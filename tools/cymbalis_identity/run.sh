@@ -128,8 +128,18 @@ PY
   else
     echo "numpy missing: BOW2's arrays against the approved test bake not compared"
   fi
+  # Revision 2's bake (75b1a77), where the repository has it: BOW2 without its level table must equal it
+  # without its velocity curve.
+  REV2=-
+  if git -C "$ROOT" show 75b1a77:resources/presets/nova_ride.bake.json > "$TMP/nova_ride.rev2.bake.json" 2>/dev/null; then
+    REV2="$TMP/nova_ride.rev2.bake.json"
+  else
+    echo "revision 2's bake (75b1a77) not here: BOW2 without its level table not compared with it"
+  fi
+  TEST=-
+  [ -f "$TMP/nova_ride.test.bake.json" ] && TEST="$TMP/nova_ride.test.bake.json"
   ${RUN[@]+"${RUN[@]}"} "$TMP/check" --nova-bow-shoulder-v2 "$TMP/nova_ride.ref.bake.json" "$ROOT/resources/presets/nova_ride.bake.json" \
-    $( [ -f "$TMP/nova_ride.test.bake.json" ] && echo "$TMP/nova_ride.test.bake.json" ) || STATUS=1
+    "$TEST" "$REV2" || STATUS=1
   exit $STATUS
 elif [ "$EDGERING" = 1 ]; then
   ${RUN[@]+"${RUN[@]}"} "$TMP/check" --edge-ring "${BAKES[@]}"

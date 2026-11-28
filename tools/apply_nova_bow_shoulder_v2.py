@@ -2,7 +2,7 @@
 """NOVA RIDE bow shoulder v2: give NOVA's BOW2 its own envelope data, from the Bow Shoulder V1-V3 captures.
 
     python tools/apply_nova_bow_shoulder_v2.py [resources/presets/nova_ride.bake.json] [--out OUT]
-    python tools/apply_nova_bow_shoulder_v2.py [BAKE] --level-offset DB --velocity-curve V06 V03
+    python tools/apply_nova_bow_shoulder_v2.py [BAKE] --level-offset DB
 
 Approved by ear on 2026-11-28 from the project session's test bake (docs/PORT_MAP.md, "NOVA RIDE
 bow shoulder v2"). The data is presets/nova/bow_shoulder_v2/ (checked against
@@ -15,17 +15,17 @@ is rewritten in place unless --out is given. The step changes nothing but:
   * BOW2's "envelope_npz": every field of nova_bow_shoulder_v2_npz.json the engine reads (its
     velocities, velw, envelopes, band index and RMS correction, each array with its fnv1a64
     checksum; frame_dur_s, onset_s 10.1, frame_decay_period_s, level_vel_gain_power 1.3,
-    use_velw, velw_normalize, envelope_active, remap_exponent 0.5, frame_decay_restart false),
-    plus "source" (the file and its MD5). EDGE's "copy_of": "BOW2" stays a label: EDGE gets
+    use_velw, velw_normalize, envelope_active, remap_exponent 0.5, frame_decay_restart false,
+    and since revision 3 level_db_by_velocity, its level per velocity on top of the level law),
+    plus "source" (the file and its MD5). BOW2 has no velocity curve (no
+    tuning.articulations.bow_shoulder): the level table replaces it. EDGE's "copy_of": "BOW2" stays a label: EDGE gets
     nothing. Nothing is shared with edge_npz; NOVA's peak-time table stays the edge's;
   * "bow_shoulder_v2": the record that this step ran (when, the three files' MD5s, the
     approval). It refuses to run twice, and on a bake without edge v2 (the data is on NOVA's
     2304 modes).
 
 After BOW2's trim is measured and stored (below), --level-offset DB adds DB to it (a plain
-offset at every velocity, recorded in its level_trim) and --velocity-curve V06 V03 writes its
-velocity curve, tuning.articulations.bow_shoulder vel_0.6_db and vel_0.3_db; nothing else
-changes. (tools/set_level_trims.py's --boost is not this: it is for a slot whose velocity curve
+offset at every velocity, recorded in its level_trim); nothing else changes. (tools/set_level_trims.py's --boost is not this: it is for a slot whose velocity curve
 takes the boost back off below 0.6, EXTRA PAPER THIN 24"'s EDGE, and refuses BOW2 here.)
 
 NOVA's pipeline (docs/BUILDS.md): tools/bake_preset.py --preset nova; edge v2
@@ -34,22 +34,20 @@ and measuring BOW2's as below; the skip thresholds. On the bake as it was on mai
 skip thresholds already there):
 
     python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json
-    # BOW2's trim: velocity 0.9 against BOW (1 s RMS from the strike), BOW2's curve not yet set
-    build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --json trims.json
+    # BOW2's trim: velocity 0.9 against BOW (1 s RMS from the strike), with no curve and with the
+    # level table off (--no-level-table: the table was fitted on top of that trim)
+    build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --no-level-table --json trims.json
     python tools/set_level_trims.py resources/presets/nova_ride.bake.json trims.json --keep BELL --keep BOW \\
         --keep EDGE --keep BELL2
-    # then +1 dB (nova_bow_shoulder_v2_settings.json: the shoulder a bit louder than the tip), and BOW2's
-    # velocity curve: +1.0 dB re BOW at 0.6 and at 0.3 (same measure): V = trim(v) - trim(0.9), trim(v)
-    # from cymbalis_trims --velocity v on the bake before the curve (1.17, 3.33, 3.84 dB at 0.9, 0.6, 0.3)
-    python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json --level-offset 1.0 \\
-        --velocity-curve 2.16 2.67
+    # then +1 dB (nova_bow_shoulder_v2_settings.json: the shoulder a bit louder than the tip)
+    python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json --level-offset 1.0
     build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --skip-thresholds --json skip.json
     python tools/set_skip_thresholds.py resources/presets/nova_ride.bake.json skip.json --only BOW2
 
-The measured values (2026-11-28, this repo's Linux machine; revision 2 of the data): BOW2's trim
-+1.17 dB measured, +2.17 dB stored; the velocity curve 2.16 dB at 0.6 and 2.67 dB at 0.3; BOW2's
-skip threshold factor 2.028e-08 (was 1.007e-07). (The first version of the data: +0.72 dB, 2.54
-and 3.40 dB; the approved test bake's EDGE, measured the same way, gave the same figures.)
+The measured values (2026-11-28, this repo's Linux machine; revision 3 of the data): BOW2's trim
++1.17 dB measured (table off), +2.17 dB stored; no velocity curve; BOW2's skip threshold factor
+3.832e-08 (the table's +5.53 dB at 1.0 raises a full hit's peak against the level) (revision 2: 2.028e-08; main: 1.007e-07). (Revision 2 had a velocity curve, 2.16 and
+2.67 dB; the first version +0.72 dB, 2.54 and 3.40 dB.)
 """
 import argparse
 import datetime
@@ -112,22 +110,6 @@ def level_offset(args, b):
     return f'{SLOT} level trim {lt["gain_db"]:+.2f} dB ({float(lt["measured_gain_db"]):+.2f} measured, {db:+.2f} offset)'
 
 
-def velocity_curve(args, b):
-    s = slot_of(b, SLOT)
-    if 'bow_shoulder_v2' not in b or 'envelope_npz' not in s:
-        raise SystemExit(f'{args.bake}: bow shoulder v2 is not applied yet: run the step first')
-    v06, v03 = args.velocity_curve
-    if not (abs(v06) <= 12.0 and abs(v03) <= 12.0):
-        raise SystemExit('the velocity curve must stay within 12 dB')
-    tun = b.setdefault('tuning', {})
-    tun.setdefault('articulations', {})[ARTICULATION] = {'vel_0.6_db': round(v06, 2), 'vel_0.3_db': round(v03, 2)}
-    b['bow_shoulder_v2']['velocity_curve'] = {
-        'vel_0.6_db': round(v06, 2), 'vel_0.3_db': round(v03, 2),
-        'rule': 'BOW2 +1.0 dB re BOW at 0.6 and at 0.3 (cymbalis_trims --velocity, 1 s RMS), within 0.3 dB',
-    }
-    return f'{SLOT} velocity curve: {v06:+.2f} dB at 0.6, {v03:+.2f} dB at 0.3'
-
-
 def apply_step(b):
     if 'edge_v2' not in b or 'added_modes' not in b or not b.get('edge_npz'):
         raise SystemExit('the bake has no edge v2: run tools/apply_nova_edge_v2.py first (the data is on its 2304 modes)')
@@ -171,6 +153,14 @@ def apply_step(b):
         'frame_decay_restart': Z['frame_decay_restart'],
         'source': {'file': 'presets/nova/bow_shoulder_v2/' + NPZ, 'md5': md5s[NPZ]},
     }
+    if 'level_db_by_velocity' in Z: # revision 3: a level per velocity, in place of a velocity curve
+        lt = Z['level_db_by_velocity']
+        if len(lt['velocities']) != len(lt['db']) or any(not (b2 > a2) for a2, b2 in zip(lt['velocities'], lt['velocities'][1:])):
+            raise SystemExit(f'{NPZ}: level_db_by_velocity must have rising velocities and one db each')
+        s['envelope_npz']['level_db_by_velocity'] = {'velocities': [float(v) for v in lt['velocities']],
+                                                     'db': [float(d) for d in lt['db']]}
+    if 'bow_shoulder' in b.get('tuning', {}).get('articulations', {}):
+        raise SystemExit('the bake already has a bow_shoulder velocity curve: start from main\'s bake')
     now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
     b['bow_shoulder_v2'] = {
         'applied_by': 'tools/apply_nova_bow_shoulder_v2.py',
@@ -180,7 +170,8 @@ def apply_step(b):
         'slot': SLOT,
         'approved': 'by ear 2026-11-28, docs/PORT_MAP.md ("NOVA RIDE bow shoulder v2")',
     }
-    return (f'{SLOT} envelope npz: {nv} velocities ({", ".join(f"{v:g}" for v in Z["velocities"])}), '
+    lt = s['envelope_npz'].get('level_db_by_velocity')
+    return (f'{SLOT} envelope npz{" with a level table of " + str(len(lt["velocities"])) + " points" if lt else ""}: {nv} velocities ({", ".join(f"{v:g}" for v in Z["velocities"])}), '
             f'{env.shape[1]} frames x {env.shape[2]} bands, window {Z["onset_s"]} s')
 
 
@@ -191,18 +182,12 @@ def main():
     ap.add_argument('--out', help='write here instead')
     ap.add_argument('--level-offset', type=float, metavar='DB',
                     help='add DB to BOW2\'s measured trim (a plain offset at every velocity)')
-    ap.add_argument('--velocity-curve', nargs=2, type=float, metavar=('V06', 'V03'),
-                    help='write BOW2\'s velocity curve (dB at 0.6 and 0.3) after its trim is measured')
     args = ap.parse_args()
     with open(args.bake) as f:
         b = json.load(f)
     if 'nova' not in str(b.get('preset', '')).lower():
         raise SystemExit(f'{args.bake}: not NOVA RIDE\'s bake (preset {b.get("preset")!r})')
-    if args.level_offset is None and args.velocity_curve is None:
-        what = apply_step(b)
-    else:
-        what = '; '.join(([level_offset(args, b)] if args.level_offset is not None else [])
-                         + ([velocity_curve(args, b)] if args.velocity_curve is not None else []))
+    what = apply_step(b) if args.level_offset is None else level_offset(args, b)
     out = args.out or args.bake
     with open(out, 'w') as f:
         f.write(dump_json(b) + '\n')

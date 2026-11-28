@@ -1239,9 +1239,9 @@
         "offset_reason": "the bow shoulder a bit louder than the tip (nova_bow_shoulder_v2_settings.json)"
       },
       "skip_threshold": {
-        "rel": 2.028e-08,
+        "rel": 3.832e-08,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -13.86,
+        "full_hit_peak_db_re_level": -8.33,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -1286,7 +1286,11 @@
         "frame_decay_restart": false,
         "source": {
           "file": "presets/nova/bow_shoulder_v2/nova_bow_shoulder_v2_npz.json",
-          "md5": "47fc4d29980433e421946b3a4667eb50"
+          "md5": "ee587420ead6963fc75c119217b7b4cc"
+        },
+        "level_db_by_velocity": {
+          "velocities": [0.1,0.2,0.3,0.45,0.6,0.75,0.825,0.875,0.9,0.95,1.0],
+          "db": [8.73,6.85,2.58,1.32,2.27,3.2,1.9,-0.26,0.26,3.81,5.53]
         }
       }
     }
@@ -1412,10 +1416,6 @@
       "edge": {
         "vel_0.6_db": -2.0,
         "vel_0.3_db": -2.0
-      },
-      "bow_shoulder": {
-        "vel_0.6_db": 2.16,
-        "vel_0.3_db": 2.67
       }
     }
   },
@@ -1479,19 +1479,14 @@
   },
   "bow_shoulder_v2": {
     "applied_by": "tools/apply_nova_bow_shoulder_v2.py",
-    "applied_utc": "2026-11-28T18:55:22Z",
+    "applied_utc": "2026-11-28T19:58:40Z",
     "source": "presets/nova/bow_shoulder_v2",
     "md5": {
-      "nova_bow_shoulder_v2_npz.json": "47fc4d29980433e421946b3a4667eb50",
-      "nova_bow_shoulder_v2_settings.json": "b6cfe08b5cc2ff4566f9e27ca0499772",
+      "nova_bow_shoulder_v2_npz.json": "ee587420ead6963fc75c119217b7b4cc",
+      "nova_bow_shoulder_v2_settings.json": "2a9fe5ac09eb541520dc54b90803a7e6",
       "assemble_reference.py": "dc06030bb6cfc3ce3c35c86225d4172d"
     },
     "slot": "BOW2",
-    "approved": "by ear 2026-11-28, docs/PORT_MAP.md (\"NOVA RIDE bow shoulder v2\")",
-    "velocity_curve": {
-      "vel_0.6_db": 2.16,
-      "vel_0.3_db": 2.67,
-      "rule": "BOW2 +1.0 dB re BOW at 0.6 and at 0.3 (cymbalis_trims --velocity, 1 s RMS), within 0.3 dB"
-    }
+    "approved": "by ear 2026-11-28, docs/PORT_MAP.md (\"NOVA RIDE bow shoulder v2\")"
   }
 }

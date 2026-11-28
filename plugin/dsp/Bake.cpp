@@ -723,12 +723,32 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
                     throw BakeError(name + ": its band_index must be edge_npz's (the engine's envelope bands)");
                 if (z.frameDecayPeriodS != b.edgeNpz.frameDecayPeriodS)
                     throw BakeError(name + ": its frame_decay_period_s must be edge_npz's (the engine's control grid)");
+                // Optional: a level per velocity (revision 3 of NOVA's bow shoulder), on top of
+                // the level law for the slot's envelope strikes.
+                if (const auto* lt = env->find("level_db_by_velocity"); lt != nullptr && ! lt->isNull())
+                {
+                    for (const auto& x : lt->at("velocities").array())
+                        z.levelTableV.push_back(x.number());
+                    for (const auto& x : lt->at("db").array())
+                        z.levelTableDb.push_back(x.number());
+                    if (z.levelTableV.empty() || z.levelTableV.size() != z.levelTableDb.size())
+                        throw BakeError(name + ".level_db_by_velocity: velocities and db must be the same length, at least one");
+                    for (size_t k = 0; k < z.levelTableV.size(); ++k)
+                    {
+                        const double v = z.levelTableV[k], d = z.levelTableDb[k];
+                        if (!(v >= 0.0 && v <= 1.0) || (k > 0 && !(v > z.levelTableV[k - 1])))
+                            throw BakeError(name + ".level_db_by_velocity: velocities must rise strictly within 0-1");
+                        if (!(std::fabs(d) <= 24.0))
+                            throw BakeError(name + ".level_db_by_velocity: each db must be within 24 dB");
+                    }
+                }
                 const json::Value& src = env->at("source");
                 slot.envelopeSource = src.at("file").string() + " (md5 " + src.at("md5").string() + ")";
                 rep.push_back("slot " + slot.name + " envelope npz " + std::to_string(z.velocities.size()) + " velocities, " +
                               std::to_string(z.numFrames) + " frames x " + std::to_string(z.numBands) + " bands, " +
                               fmt("window %.1f s", z.onsetS) + fmt(", remap ^%g", z.remapExponent) +
-                              (z.frameDecayRestart ? ", frame-decay restart" : ", no frame-decay restart") + "; from " +
+                              (z.frameDecayRestart ? ", frame-decay restart" : ", no frame-decay restart") +
+                              (z.levelTableV.empty() ? std::string() : ", level table " + std::to_string(z.levelTableV.size()) + " points") + "; from " +
                               slot.envelopeSource);
             }
             // Optional (plugin bake): the level trim of this slot in dB, measured with

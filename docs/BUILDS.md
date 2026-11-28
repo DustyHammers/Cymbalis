@@ -117,20 +117,20 @@ python tools/bake_preset.py --preset azcrash --overrides '{"nl_amount": 0.0}' --
 python tools/bake_preset.py --preset 602 --overrides '{"nl_amount": 0.0}' --out resources/presets/archive/smoke_flat_ride.bake.json
 ```
 
-**NOVA RIDE can no longer be re-baked from `presets/` alone** (since 2026-11-27, edge v2: `docs/PORT_MAP.md`, "NOVA RIDE edge v2"). Its real EDGE is a step after `tools/bake_preset.py`, like the trims and skip thresholds: `tools/apply_nova_edge_v2.py` inserts the 34 edge-only modes, the edge NPZ block, the edge settings, the EDGE trim and, last, the stereo picks of 575 modes from `presets/nova/edge_v2/` (checked against `docs/BASELINE_MANIFEST.md`), records that it ran, and refuses to run twice. Since 2026-11-28 BOW2 has envelope data of its own, a step after edge v2 (`tools/apply_nova_bow_shoulder_v2.py`, from `presets/nova/bow_shoulder_v2/`; `docs/PORT_MAP.md`, "NOVA RIDE bow shoulder v2"; it also refuses to run twice). The order is `bake_preset.py`, then edge v2, then bow shoulder v2, then the level trims keeping EDGE's (`--keep EDGE`: edge v2 sets it) with BOW2's measured at 0.9 and then given its +1 dB offset and its velocity curve (the step's `--level-offset` and `--velocity-curve`, values measured as its header says), then the skip thresholds:
+**NOVA RIDE can no longer be re-baked from `presets/` alone** (since 2026-11-27, edge v2: `docs/PORT_MAP.md`, "NOVA RIDE edge v2"). Its real EDGE is a step after `tools/bake_preset.py`, like the trims and skip thresholds: `tools/apply_nova_edge_v2.py` inserts the 34 edge-only modes, the edge NPZ block, the edge settings, the EDGE trim and, last, the stereo picks of 575 modes from `presets/nova/edge_v2/` (checked against `docs/BASELINE_MANIFEST.md`), records that it ran, and refuses to run twice. Since 2026-11-28 BOW2 has envelope data of its own, a step after edge v2 (`tools/apply_nova_bow_shoulder_v2.py`, from `presets/nova/bow_shoulder_v2/`; `docs/PORT_MAP.md`, "NOVA RIDE bow shoulder v2"; it also refuses to run twice). The order is `bake_preset.py`, then edge v2, then bow shoulder v2, then the level trims keeping EDGE's (`--keep EDGE`: edge v2 sets it) with BOW2's measured at 0.9 with its level table off (`cymbalis_trims --no-level-table`: the table was fitted on top of that trim) and then given its +1 dB offset (the step's `--level-offset`), then the skip thresholds. BOW2 has no velocity curve (revision 3: its envelope data's level per velocity replaces it):
 
 ```
 python tools/bake_preset.py --preset nova --overrides '{"nl_amount": 0.0}' --out resources/presets/nova_ride.bake.json
 python tools/apply_nova_edge_v2.py resources/presets/nova_ride.bake.json
 python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json
-build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --json trims.json
+build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --no-level-table --json trims.json
 python tools/set_level_trims.py resources/presets/nova_ride.bake.json trims.json --keep EDGE
-python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json --level-offset 1.0 --velocity-curve 2.16 2.67
+python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json --level-offset 1.0
 build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --skip-thresholds --json skip.json
 python tools/set_skip_thresholds.py resources/presets/nova_ride.bake.json skip.json
 ```
 
-On the shipped bake (2026-11-28) bow shoulder v2 was applied after edge v2, BOW2's trim measured and stored keeping the other four (`--keep BELL --keep BOW --keep EDGE --keep BELL2`), and only BOW2's skip threshold measured again (`--only BOW2`): +1.17 dB measured, +2.17 dB stored, curve 2.16 / 2.67 dB, skip threshold factor 2.028e-8 (revision 2 of the data, baked again from main's bake).
+On the shipped bake (2026-11-28) bow shoulder v2 was applied after edge v2, BOW2's trim measured and stored keeping the other four (`--keep BELL --keep BOW --keep EDGE --keep BELL2`), and only BOW2's skip threshold measured again (`--only BOW2`): +1.17 dB measured with the level table off, +2.17 dB stored, no velocity curve, skip threshold factor 3.832e-8 (revision 3 of the data, baked again from main's bake).
 
 The shipped bake had its trims and skip thresholds when edge v2 was applied to it; only EDGE's skip threshold was measured again (`set_skip_thresholds.py ... --only EDGE`). Its tuning block (`tools/apply_tuning.py`) works as on any bake, with the 2304 modes.
 

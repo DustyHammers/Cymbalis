@@ -3705,6 +3705,23 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
             npzCoupling(*slotZ, slotZ->velw.data(), slotRemap_[size_t(slotIndex)].data(), slotZ->remapExponent, velocity,
                         scratchBellVel_.data());
         npzLevel = numpyScalarPower(velocity, (npzEdge ? b.edgeNpz : *slotZ).levelVelGainPower);
+        // A slot's level per velocity (decision 25), on top of the level law at the same velocity.
+        if (npzSlot && ! slotZ->levelTableV.empty())
+        {
+            const auto& tv = slotZ->levelTableV;
+            const auto& td = slotZ->levelTableDb;
+            double db = td.front();
+            if (velocity >= tv.back())
+                db = td.back();
+            else if (velocity > tv.front())
+            {
+                size_t k = 1;
+                while (velocity > tv[k])
+                    ++k;
+                db = td[k - 1] + (td[k] - td[k - 1]) * (velocity - tv[k - 1]) / (tv[k] - tv[k - 1]);
+            }
+            npzLevel *= std::pow(10.0, db / 20.0);
+        }
         if (drawIdx_.empty())
             for (size_t i = 0; i < n; ++i)
                 scratchPhase_[i] = rng_.uniform(b.phaseLow, range);

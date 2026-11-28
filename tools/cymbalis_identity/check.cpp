@@ -1626,7 +1626,79 @@ double monoDb(const std::vector<float>& st, double sr, double t0, double t1)
     return b > a && m2 > 0.0 ? 10.0 * std::log10(m2 / double(b - a)) : -400.0;
 }
 
-int novaBowShoulderV2(const std::string& refPath, const std::string& path, const std::string& testPath)
+// A lone strike's loudness (the project session's measure, revision 3 of NOVA's bow shoulder):
+// K-weighting per ITU-R BS.1770 (its high shelf and high-pass, designed at the render's rate from
+// the standard's analogue values), power summed over both channels, momentary loudness over
+// 400 ms windows every 100 ms (-0.691 + 10 log10 of the mean power); the highest window.
+double loudnessMax(const std::vector<float>& st, double sr)
+{
+    struct Bq
+    {
+        double b0, b1, b2, a1, a2, z1 = 0.0, z2 = 0.0;
+        double run(double v)
+        {
+            const double y = b0 * v + z1;
+            z1 = b1 * v - a1 * y + z2;
+            z2 = b2 * v - a2 * y;
+            return y;
+        }
+    };
+    const double pi = 3.14159265358979323846;
+    Bq shelf {}, hp {};
+    {
+        const double G = 3.999843853973347, Q = 0.7071752369554196, fc = 1681.974450955533;
+        const double K = std::tan(pi * fc / sr), Vh = std::pow(10.0, G / 20.0), Vb = std::pow(Vh, 0.4996667741545416);
+        const double a0 = 1.0 + K / Q + K * K;
+        shelf = {(Vh + Vb * K / Q + K * K) / a0, 2.0 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0, 2.0 * (K * K - 1.0) / a0,
+                 (1.0 - K / Q + K * K) / a0};
+    }
+    {
+        const double Q = 0.5003270373238773, fc = 38.13547087602444, K = std::tan(pi * fc / sr);
+        const double a0 = 1.0 + K / Q + K * K;
+        hp = {1.0, -2.0, 1.0, 2.0 * (K * K - 1.0) / a0, (1.0 - K / Q + K * K) / a0};
+    }
+    const size_t n = st.size() / 2;
+    std::vector<double> p(n, 0.0);
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        Bq s1 = shelf, s2 = hp;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double y = s2.run(s1.run(double(st[2 * i + size_t(ch)])));
+            p[i] += y * y;
+        }
+    }
+    const size_t win = size_t(std::lround(0.4 * sr)), hop = size_t(std::lround(0.1 * sr));
+    double best = -400.0;
+    for (size_t a = 0; a + win <= n; a += hop)
+    {
+        double s2 = 0.0;
+        for (size_t i = a; i < a + win; ++i)
+            s2 += p[i];
+        if (s2 > 0.0)
+            best = std::max(best, -0.691 + 10.0 * std::log10(s2 / double(win)));
+    }
+    return best;
+}
+
+// A slot's level per velocity (decision 25), read as FastEngine reads it.
+double levelTableDb(const cymbalis::EdgeNpz& z, double v)
+{
+    const auto& tv = z.levelTableV;
+    const auto& td = z.levelTableDb;
+    if (tv.empty())
+        return 0.0;
+    if (v <= tv.front())
+        return td.front();
+    if (v >= tv.back())
+        return td.back();
+    size_t k = 1;
+    while (v > tv[k])
+        ++k;
+    return td[k - 1] + (td[k] - td[k - 1]) * (v - tv[k - 1]) / (tv[k] - tv[k - 1]);
+}
+
+int novaBowShoulderV2(const std::string& refPath, const std::string& path, const std::string& testPath, const std::string& rev2Path)
 {
     using cymbalis::BakeData;
     using cymbalis::FastEngine;
@@ -1792,6 +1864,33 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
             fail("BOW2's envelope strikes do not draw from the phase streams as EDGE's do");
     }
 
+    // Revision 3: BOW2 with its level table removed equals revision 2's BOW2 with its velocity curve
+    // removed (both with revision 2's skip threshold): the table only scales the level.
+    if (! rev2Path.empty())
+    {
+        const auto rev2 = cymbalis::loadBake(rev2Path);
+        auto noTable = std::make_shared<BakeData>(*bake);
+        auto noCurve = std::make_shared<BakeData>(*rev2);
+        noTable->slots[size_t(bow2)].envelopeNpz.levelTableV.clear();
+        noTable->slots[size_t(bow2)].envelopeNpz.levelTableDb.clear();
+        noTable->slots[size_t(bow2)].skipThresholdRel = rev2->slots[size_t(bow2)].skipThresholdRel;
+        for (auto* a : {&noCurve->slots[size_t(bow2)].articulation, &noCurve->tuning.articulations[size_t(bow2)]})
+            a->vel06Db = a->vel03Db = 0.0;
+        Cmp c;
+        for (bool hv : {false, true})
+        {
+            const auto a1 = withHv(noTable, hv), a2 = withHv(noCurve, hv);
+            for (double v : {0.2, 0.3, 0.6, 0.85, 0.9, 1.0})
+                c.add(lone<FastEngine>(a1, bow2, v, 0.5, 44100.0, 6.0, 128), lone<FastEngine>(a2, bow2, v, 0.5, 44100.0, 6.0, 128));
+            const auto seq1 = sequence(*a1, rows5, 5, 44100.0);
+            c.add(renderSt<FastEngine>(a1, seq1, 11.0, 44100.0, 128), renderSt<FastEngine>(a2, seq1, 11.0, 44100.0, 128));
+        }
+        std::printf("\nBOW2 without its level table against revision 2's BOW2 without its velocity curve (lone at 0.2-1.0 and the five rows "
+                    "in turn, HIT VARIATION off and on): %s\n", c.text().c_str());
+        if (c.differing != 0)
+            fail("BOW2 without its level table differs from revision 2's without its curve");
+    }
+
     // Part 5: the shoulder's figures (44.1 kHz, 128-sample blocks).
     const double sr = 44100.0;
     const auto f = bake;
@@ -1845,14 +1944,29 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
     }
     std::printf("\n");
     // g. The level table (mono, dB re full scale after the output gain, HIT VARIATION as baked).
-    std::printf("\ng. Levels, lone strikes (mono, dB re full scale, HIT VARIATION as baked; target BOW2 +1 dB re BOW from 0.3 to 0.9, within 0.5 dB):\n\n"
-                "| Velocity | BOW 0.05-0.55 s | BOW2 0.05-0.55 s | Difference | BOW 0-1 s | BOW2 0-1 s | Difference |\n|---|---|---|---|---|---|---|\n");
+    // Part 4 of revision 3: loudness against BOW (lone strikes at 0.5, 3 s, stereo, HIT VARIATION as
+    // baked): BOW2 - BOW +1.0 dB within 0.5 dB, 0.85 and 0.8625 reported only.
+    std::printf("\nLoudness (BS.1770 K-weighted, stereo, highest 400 ms momentary loudness of a lone strike over 3 s; "
+                "pass: BOW2 +1.0 dB re BOW within 0.5 dB, 0.85 and 0.8625 reported):\n\n| Velocity | BOW | BOW2 | Difference |\n|---|---|---|---|\n");
+    for (double v : {0.15, 0.2, 0.25, 0.3, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.8625, 0.9, 0.95, 1.0})
+    {
+        const double a = loudnessMax(lone<FastEngine>(f, bow, v, 0.5, sr, 3.0, 128), sr);
+        const double b = loudnessMax(lone<FastEngine>(f, bow2, v, 0.5, sr, 3.0, 128), sr);
+        const bool reportOnly = v == 0.85 || v == 0.8625;
+        const bool pass = std::fabs(b - a - 1.0) <= 0.5;
+        std::printf("| %.4g | %.1f LUFS | %.1f LUFS | %+.2f dB |%s\n", v, a, b, b - a, pass ? "" : reportOnly ? " (reported)" : " FAILED");
+        if (! pass && ! reportOnly)
+            fail("BOW2's loudness at " + std::to_string(v) + " is not +1.0 dB re BOW within 0.5 dB");
+    }
+    std::printf("\ng. Levels, lone strikes (mono, dB re full scale, HIT VARIATION as baked; BOW2 - BOW, RMS and loudness):\n\n"
+                "| Velocity | BOW 0.05-0.55 s | BOW2 0.05-0.55 s | Difference | BOW 0-1 s | BOW2 0-1 s | Difference | Loudness difference |\n"
+                "|---|---|---|---|---|---|---|---|\n");
     for (double v : {0.3, 0.45, 0.6, 0.75, 0.9, 0.95, 1.0})
     {
-        const auto a = lone<FastEngine>(f, bow, v, 0.5, sr, 1.2, 128), b = lone<FastEngine>(f, bow2, v, 0.5, sr, 1.2, 128);
+        const auto a = lone<FastEngine>(f, bow, v, 0.5, sr, 3.0, 128), b = lone<FastEngine>(f, bow2, v, 0.5, sr, 3.0, 128);
         const double a1 = monoDb(a, sr, 0.05, 0.55), b1 = monoDb(b, sr, 0.05, 0.55), a2 = monoDb(a, sr, 0.0, 1.0), b2 = monoDb(b, sr, 0.0, 1.0);
-        const bool target = v > 0.91 || (std::fabs(b1 - a1 - 1.0) <= 0.5 && std::fabs(b2 - a2 - 1.0) <= 0.5);
-        std::printf("| %.2f | %.1f | %.1f | %+.2f | %.1f | %.1f | %+.2f |%s\n", v, a1, b1, b1 - a1, a2, b2, b2 - a2, target ? "" : " outside the target");
+        std::printf("| %.2f | %.1f | %.1f | %+.2f | %.1f | %.1f | %+.2f | %+.2f |\n", v, a1, b1, b1 - a1, a2, b2, b2 - a2,
+                    loudnessMax(b, sr) - loudnessMax(a, sr));
     }
     // h. Decay times: lone strikes, 50 ms mono energy frames, time to -20, -40 and -60 dB re the peak frame.
     // The expected values: revision 2's (nova_bow_shoulder_v2_settings.json, revision_2) at 0.9 and
@@ -1935,8 +2049,8 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
         const auto test = cymbalis::loadBake(testPath);
         const int te = test->slotIndex("EDGE");
         std::printf("\nAgainst the approved test bake (its EDGE at 0.0; mono, dB): BOW2 now minus the test, 0.05-0.55 s / 0-1 s, "
-                    "HIT VARIATION as baked and off; the trim and curve's share; what is left (off, 0-1 s)\n\n"
-                    "| Velocity | As baked | Off | Trim and curve | Left |\n|---|---|---|---|---|\n");
+                    "HIT VARIATION as baked and off; the trim, curve and level table's share; what is left (off, 0-1 s)\n\n"
+                    "| Velocity | As baked | Off | Trim, curve, table | Left |\n|---|---|---|---|---|\n");
         double worstLeft = 0.0;
         for (double v : {0.3, 0.45, 0.6, 0.75, 0.9, 0.95, 1.0})
         {
@@ -1950,12 +2064,13 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
             }
             const double share = 20.0 * std::log10(f->slots[size_t(bow2)].levelTrim / test->slots[size_t(te)].levelTrim) +
                                  cymbalis::velocityCurveDb(f->slots[size_t(bow2)].articulation, v) -
-                                 cymbalis::velocityCurveDb(test->slots[size_t(te)].articulation, v);
+                                 cymbalis::velocityCurveDb(test->slots[size_t(te)].articulation, v) +
+                                 levelTableDb(f->slots[size_t(bow2)].envelopeNpz, v);
             const double left = d[1][1] - share;
             worstLeft = std::max(worstLeft, std::fabs(left));
             std::printf("| %.2f | %+.2f / %+.2f | %+.2f / %+.2f | %+.2f | %+.2f |\n", v, d[0][0], d[0][1], d[1][0], d[1][1], share, left);
         }
-        std::printf("\nLargest difference from the test bake not explained by the trim and curve: %.2f dB\n", worstLeft);
+        std::printf("\nLargest difference from the test bake not explained by the trim, curve and level table: %.2f dB\n", worstLeft);
     }
 
     // i. No build-up: 0.6 every 250 ms for 20 s, then 10 s of silence.
@@ -2396,9 +2511,11 @@ int main(int argc, char** argv)
         }
         if (bowShoulderMode)
         {
-            if (bakes.size() != 2 && bakes.size() != 3)
-                throw std::runtime_error("--nova-bow-shoulder-v2 takes REF's NOVA bake, the working tree's and optionally the test bake");
-            return novaBowShoulderV2(bakes[0], bakes[1], bakes.size() == 3 ? bakes[2] : std::string());
+            if (bakes.size() < 2 || bakes.size() > 4)
+                throw std::runtime_error("--nova-bow-shoulder-v2 takes REF's NOVA bake, the working tree's, and optionally the test bake "
+                                         "(or -) and revision 2's bake");
+            const auto opt = [&](size_t k) { return bakes.size() > k && bakes[k] != "-" ? bakes[k] : std::string(); };
+            return novaBowShoulderV2(bakes[0], bakes[1], opt(2), opt(3));
         }
         return time ? timing(bakes, rates, runs) : identity(bakes, mechanisms);
     }

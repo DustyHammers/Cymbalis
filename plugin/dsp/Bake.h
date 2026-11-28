@@ -102,6 +102,10 @@ struct EdgeNpz
     // EDGE VOICE FROM BOW (docs/TUNING.md): each mode's weight alpha, from the baked T60 and
     // exc_norm (edgeVoiceAlpha), computed at load. velw stays the bake's.
     std::vector<double> voiceAlpha;
+    // A slot's block only (decision 25; "level_db_by_velocity"): a level in dB per velocity on
+    // top of the level law, linear in velocity between points, the end values outside them.
+    // Empty: none (edge_npz never has one).
+    std::vector<double> levelTableV, levelTableDb;
 };
 
 // The HI-HAT preset's strike model (docs/hihat_reference.py; docs/PORT_MAP.md, "Hi-hat"),
