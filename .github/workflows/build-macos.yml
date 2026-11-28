@@ -186,6 +186,21 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
 
+      # NOVA RIDE bow shoulder v2 (docs/PORT_MAP.md, "NOVA RIDE bow shoulder v2"; live-engine decision
+      # 25): tools/cymbalis_identity/run.sh --nova-bow-shoulder-v2 against main before decision 25
+      # (19479a4), in memory: what must stay bit for bit (NOVA with BOW2's block removed, its other
+      # rows, BOW2 at the edge) and BOW2's figures (50 Hz share, stereo, levels, decay, build-up,
+      # phase streams); BOW2's arrays against the approved test bake where numpy is at hand. About 2
+      # minutes on the Linux build machine. On request only (full_tests) or on a v* tag.
+      - name: NOVA RIDE bow shoulder v2 (in memory)
+        if: (github.event_name == 'workflow_dispatch' && inputs.full_tests) || startsWith(github.ref, 'refs/tags/v')
+        timeout-minutes: 15
+        run: |
+          git fetch --no-tags --depth=1 origin 19479a4d6fc71ff49935a34de678cb1f1a078ed7
+          tools/cymbalis_identity/run.sh --ref FETCH_HEAD --build build --nova-bow-shoulder-v2 2>&1 | grep -v -e 'warning:' -e 'note:' -e '^ *[0-9][0-9]* |' -e '^  *| ' | tee bowshoulder.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          { echo "### NOVA RIDE bow shoulder v2"; echo; cat bowshoulder.txt; } >> "$GITHUB_STEP_SUMMARY"
+
       # Several cymbals rendered together through the engine pool (plugin/dsp/EnginePool.h, on
       # dhpool since step 2; the plugin doesn't use it yet; docs/PORT_MAP.md, "Multi-cymbal
       # rendering"), with the caller's wait for engines still on workers in each table: the kit

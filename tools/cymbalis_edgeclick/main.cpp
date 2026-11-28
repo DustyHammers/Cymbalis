@@ -9,7 +9,9 @@
 // |second difference| over the hand-over and the 2 samples either side against its median over the
 // next 2 ms: median, 90th percentile and max of the hits. NOVA RIDE: at most 4x, 8x and 15x. SWISH:
 // no worse than before the fix (its figures on main then, below). Bakes without NPZ edge data or a
-// contact phase are named and skipped. Exit status 1 if a limit is exceeded.
+// contact phase are named and skipped. A slot with envelope data of its own (NOVA RIDE's BOW2,
+// decision 25) is measured the same way at its position, with the preset's limits. Exit status 1
+// if a limit is exceeded.
 
 #include "Bake.h"
 #include "EdgeClick.h"
@@ -18,6 +20,7 @@
 #include <cstdio>
 #include <exception>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -78,24 +81,34 @@ int main(int argc, char** argv)
                 continue;
             }
         }
-        const Render r = render<cymbalis::FastEngine>(bake, edge);
         const Limit* limit = nullptr;
         for (const auto& l : kLimits)
             if (name == l.preset)
                 limit = &l;
-        for (int c = 0; c < 2; ++c)
+        // EDGE, then every slot with envelope data of its own (docs/PORT_MAP.md, live-engine decision
+        // 25: NOVA RIDE's BOW2), its strikes at the slot's position, with the preset's limits.
+        std::vector<int> slots { edge };
+        for (int k = 0; k < int(bake->slots.size()); ++k)
+            if (bake->slots[size_t(k)].envelopeNpz.present)
+                slots.push_back(k);
+        for (const int slot : slots)
         {
-            const Stats s = stats(ratios(c == 0 ? r.L : r.R, r));
-            bool pass = true;
-            char lim[64] = "(none)";
-            if (limit != nullptr)
+            const Render r = render<cymbalis::FastEngine>(bake, slot);
+            const std::string label = slot == edge ? name : name + " " + bake->slots[size_t(slot)].name;
+            for (int c = 0; c < 2; ++c)
             {
-                pass = s.median <= limit->median && s.p90 <= limit->p90 && s.max <= limit->max;
-                std::snprintf(lim, sizeof lim, "%.1f / %.1f / %.1f", limit->median, limit->p90, limit->max);
+                const Stats s = stats(ratios(c == 0 ? r.L : r.R, r));
+                bool pass = true;
+                char lim[64] = "(none)";
+                if (limit != nullptr)
+                {
+                    pass = s.median <= limit->median && s.p90 <= limit->p90 && s.max <= limit->max;
+                    std::snprintf(lim, sizeof lim, "%.1f / %.1f / %.1f", limit->median, limit->p90, limit->max);
+                }
+                std::printf("| %s | %s | %.1f | %.1f | %.1f | %s | %s |\n", label.c_str(), c == 0 ? "L" : "R", s.median, s.p90, s.max, lim,
+                            pass ? "ok" : "FAILED");
+                ok = ok && pass;
             }
-            std::printf("| %s | %s | %.1f | %.1f | %.1f | %s | %s |\n", name.c_str(), c == 0 ? "L" : "R", s.median, s.p90, s.max, lim,
-                        pass ? "ok" : "FAILED");
-            ok = ok && pass;
         }
     }
     std::printf("\nThe second difference at the hand-over (+-2 samples) against its median over the next 2 ms, 36 EDGE hits.\n%s\n",
