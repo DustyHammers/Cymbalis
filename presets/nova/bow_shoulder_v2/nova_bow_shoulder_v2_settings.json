@@ -2,9 +2,9 @@
  "description": "NOVA RIDE bow shoulder v2 settings (approved by ear 2026-11-28 in the project session's test bake)",
  "slot": "BOW2",
  "articulation": "bow_shoulder",
- "level_rule": "BOW2's level trim: tools/cymbalis_trims at velocity 0.9 against BOW (1 s RMS from the strike) with BOW2's velocity curve at 0, then +1.0 dB (the shoulder a bit louder than the tip)",
+ "level_rule": "BOW2's level trim: tools/cymbalis_trims at velocity 0.9 against BOW (1 s RMS from the strike) with BOW2's velocity curve at 0, then +1.0 dB (the shoulder a bit louder than the tip) (revision 3: measured with the level table off)",
  "level_offset_db": 1.0,
- "velocity_curve_rule": "bow_shoulder vel_0.6_db and vel_0.3_db set so BOW2 is +1.0 dB re BOW at 0.6 and at 0.3 (same measure), within 0.3 dB",
+ "velocity_curve_rule": "revision 3: none. BOW2 has no velocity curve; its envelope data's level_db_by_velocity sets its level per velocity",
  "reference_test_bake": {
   "played_on": "EDGE at position 0.0 (the only slot whose strikes could use envelope data)",
   "level_trim_db": 1.85,
@@ -105,5 +105,40 @@
    }
   },
   "levels": "the level rule and velocity-curve rule above still hold: re-measure BOW2's trim and curve on the new data"
+ },
+ "revision_3": {
+  "date": "2026-11-28",
+  "what": "the owner heard the loudness barely rise over the top half of the velocity range while bow tip's did. A level-by-velocity table in the envelope data (level_db_by_velocity) replaces the two-point velocity curve; chosen by ear from renders",
+  "loudness_lufs_momentary_max": {
+   "velocities": [
+    0.2,
+    0.4,
+    0.6,
+    0.8,
+    1.0
+   ],
+   "BOW": [
+    -39.6,
+    -34.1,
+    -30.9,
+    -28.6,
+    -25.0
+   ],
+   "BOW2_rev2": [
+    -42.4,
+    -32.0,
+    -30.0,
+    -28.9,
+    -29.5
+   ],
+   "BOW2_rev3": [
+    -38.6,
+    -32.8,
+    -29.9,
+    -27.6,
+    -24.0
+   ]
+  },
+  "fit_accuracy_db": "BOW2 - BOW - 1 within +-0.2 dB at the table's points and at 0.15, 0.25, 0.5, 0.7, 0.8125, 0.9125, 0.975; -0.41 at 0.85 and -0.47 at 0.8625"
  }
 }
