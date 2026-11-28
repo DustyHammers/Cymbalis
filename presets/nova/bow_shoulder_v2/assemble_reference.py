@@ -9,6 +9,10 @@ position 0.0. It was heard on 2026-11-28 next to BOW (bow tip) and approved by e
 bow shoulder, levels as in nova_bow_shoulder_v2_settings.json. The plugin task gives BOW2 its own set
 instead; this file only documents the test.
 
+Revision 2 (2026-11-28): nova_bow_shoulder_v2_npz.json now has the soft-hit attack lift and the
+shorter decay for harder hits, chosen by ear from renders through PR #87's engine. Steps 1-5 still
+describe how the first test bake was assembled; on the new file they give the revised envelopes.
+
 Steps, on the shipped nova_ride.bake.json (main 0e70201, after edge v2):
   1. edge_npz: velocities, velw, envelopes, band_index and rms_correction from nova_bow_shoulder_v2_npz.json;
      onset_s 10.1. Every other edge_npz field stays the edge's (they equal the file's values).
