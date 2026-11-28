@@ -155,6 +155,13 @@ struct SlotData
     std::string id;
     std::string copyOf;        // the entry this one copies ("copy_of"), empty for the preset's own entries
     double position = 0.0;     // 0 edge, 0.5 bow, 1 bell
+    // Optional (plugin bake; docs/PORT_MAP.md, live-engine decision 25): this slot's own envelope
+    // data (slots[].envelope_npz), in edge_npz's format and read by the same reader, with its own
+    // window (onset_s), velocity remap exponent and frame-decay restart. A strike on the slot
+    // with an edge fraction of 0.1 or less follows it as an edge NPZ strike follows edge_npz.
+    // Nothing in it is shared with edge_npz. present false: none (every bake but NOVA RIDE).
+    EdgeNpz envelopeNpz;
+    std::string envelopeSource; // its "source": the file it was taken from and that file's MD5
     double calibScalar = 1.0;  // the slot engine's _calib_scalar
     // Plugin tuning of this articulation (docs/TUNING.md): its velocity curve (level offsets
     // at velocity 0.6 and 0.3 on top of the level law) and its excitation band gains

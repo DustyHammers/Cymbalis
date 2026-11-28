@@ -424,6 +424,27 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         computeEnvRing();
     }
     envBands_ = z.present ? z.numBands : 0;
+    // Each slot's own envelope data (decision 25): its velocities remapped by its own exponent.
+    // The loader has checked that it shares edge_npz's bands and frame grid (the layout above).
+    slotNpz_.assign(b.slots.size(), nullptr);
+    slotRemap_.assign(b.slots.size(), {});
+    for (size_t s = 0; s < b.slots.size(); ++s)
+    {
+        const EdgeNpz& sz = b.slots[s].envelopeNpz;
+        if (! sz.present)
+            continue;
+        if (! envBake_ || sz.bandIndex != z.bandIndex || sz.frameDecayPeriodS != z.frameDecayPeriodS)
+            throw BakeError("FastEngine: slot " + b.slots[s].name + "'s envelope data must share edge_npz's bands and frame grid");
+        slotNpz_[s] = &sz;
+        auto& table = slotRemap_[s];
+        table.resize(sz.velocities.size());
+        const double v0 = sz.velocities.front(), v1 = sz.velocities.back();
+        for (size_t k = 0; k < table.size(); ++k)
+        {
+            const double u = (sz.velocities[k] - v0) / (v1 - v0);
+            table[k] = sz.remapExponent == 0.5 ? std::sqrt(u) : std::pow(u, sz.remapExponent);
+        }
+    }
     hihat_ = b.hihat.present;
     if (hihat_)
         setupHiHat();
@@ -2354,18 +2375,18 @@ void FastEngine::hertzVelocity(double velocity, double* out) const noexcept
 // adds the lowest captured velocity to the remapped value a second time (line 1051), which
 // shifts every strike toward the louder captures and never reaches the softest; the plugin
 // does not (PORT_MAP, "602 and Bettis").
-void FastEngine::npzCoupling(double velocity, double* out) const noexcept
+void FastEngine::npzCoupling(const EdgeNpz& z, const double* velw, const double* remapTable, double remapExp, double velocity,
+                             double* out) const noexcept
 {
-    const EdgeNpz& z = bake_->edgeNpz;
     const int nv = static_cast<int>(z.velocities.size());
     const double v0 = z.velocities.front(), v1 = z.velocities.back();
     const double u = clamp01((velocity - v0) / (v1 - v0));
-    const double x = remapExp_ == 0.5 ? std::sqrt(u) : std::pow(u, remapExp_);
-    const double mapped = numpyInterp(x, remapTable_.data(), z.velocities.data(), nv, 1);
+    const double x = remapExp == 0.5 ? std::sqrt(u) : std::pow(u, remapExp);
+    const double mapped = numpyInterp(x, remapTable, z.velocities.data(), nv, 1);
     double peak = 0.0;
     for (int i = 0; i < n_; ++i)
     {
-        out[i] = numpyInterp(mapped, z.velocities.data(), velw_.data() + i, nv, n_);
+        out[i] = numpyInterp(mapped, z.velocities.data(), velw + i, nv, n_);
         peak = std::max(peak, out[i]);
     }
     if (z.normalize && peak > 1e-12)
@@ -2377,7 +2398,7 @@ void FastEngine::npzCoupling(double velocity, double* out) const noexcept
 // velocities, peak-normalised and times the per-band RMS correction.
 void FastEngine::startEnvelope(Component& c, double velocity) noexcept
 {
-    const EdgeNpz& z = bake_->edgeNpz;
+    const EdgeNpz& z = *c.npz; // edge_npz or the slot's own (decision 25)
     const int nv = static_cast<int>(z.velocities.size());
     if (velocity <= z.velocities.front())
     {
@@ -2440,7 +2461,7 @@ void FastEngine::contactAtEnvelope(const Component& c, Contact& ct) noexcept
     const double onset = c.onsetOn ? std::exp(-te / c.onsetTau) : 0.0;
     if (c.frameRestart)
     {
-        const double phase = std::fmod(te, bake_->edgeNpz.frameDecayPeriodS);
+        const double phase = std::fmod(te, c.npz->frameDecayPeriodS);
         for (int k = 0; k < n_; ++k)
             vmArg_[size_t(k)] = negLambda_[size_t(k)] * c.epsK[size_t(k)] * phase;
         vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
@@ -2477,7 +2498,7 @@ double FastEngine::envelopeAt(const Component& c, int band, double te) const noe
 {
     if (hihat_)
         return hiHatEnvelopeAt(c, band, te);
-    const EdgeNpz& z = bake_->edgeNpz;
+    const EdgeNpz& z = *c.npz; // edge_npz or the slot's own (decision 25)
     const int nf = z.numFrames, nb = z.numBands;
     const double kf = std::min(std::max(te / z.frameDurS, 0.0), static_cast<double>(nf - 1));
     const int k0 = static_cast<int>(kf);
@@ -2559,7 +2580,7 @@ void FastEngine::restartFrames(Component& c, double elapsed) noexcept
         c.frameBlocksLeft = INT_MAX;
         return;
     }
-    const double period = bake_->edgeNpz.frameDecayPeriodS;
+    const double period = c.npz->frameDecayPeriodS;
     const double phase = std::fmod(std::max(elapsed, 0.0), period);
     int left = static_cast<int>(std::lround((period - phase) * sr_ / static_cast<double>(K_)));
     if (left <= 0)
@@ -3156,6 +3177,7 @@ FastEngine::Component* FastEngine::cascadeComponent() noexcept
     c.contactStart = sampleNow_;
     c.tStrike = timeBase_ + static_cast<double>(sampleNow_) / sr_;
     c.onsetOn = c.rampOn = c.envOn = c.envShift = c.envRing = false;
+    c.npz = nullptr;
     c.settled = true;
     c.eps = std::max(1.0 - oscWash_, 0.0); // wash_damp 1: the mode's own T60
     std::fill(c.epsK.begin(), c.epsK.end(), c.eps);
@@ -3667,14 +3689,22 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     comp.pending = contact != nullptr;
     CYM_PROF_END(strikeContact);
     // Lines 1043-1061: an edge strike of a preset with NPZ data takes its coupling from the
-    // velw tables, with a second set of random phases (Python draws both).
+    // velw tables, with a second set of random phases (Python draws both). Decision 25: a strike
+    // that is not an edge strike (edge fraction 0.1 or less) on a slot with its own envelope
+    // data does exactly the same with that data; the edge's data stays the edge strikes'.
+    const EdgeNpz* slotZ = edgeFrac > 0.1 ? nullptr : slotNpz_[size_t(slotIndex)];
     const bool npzEdge = b.edgeNpz.present && edgeFrac > 0.1 && b.edgeNpz.useVelw;
+    const bool npzSlot = slotZ != nullptr && slotZ->useVelw;
     double npzLevel = 0.0;
-    if (npzEdge)
+    if (npzEdge || npzSlot)
     {
         CYM_PROF_BEGIN(strikeNpz);
-        npzCoupling(velocity, scratchBellVel_.data());
-        npzLevel = numpyScalarPower(velocity, b.edgeNpz.levelVelGainPower);
+        if (npzEdge)
+            npzCoupling(b.edgeNpz, velw_.data(), remapTable_.data(), remapExp_, velocity, scratchBellVel_.data());
+        else
+            npzCoupling(*slotZ, slotZ->velw.data(), slotRemap_[size_t(slotIndex)].data(), slotZ->remapExponent, velocity,
+                        scratchBellVel_.data());
+        npzLevel = numpyScalarPower(velocity, (npzEdge ? b.edgeNpz : *slotZ).levelVelGainPower);
         if (drawIdx_.empty())
             for (size_t i = 0; i < n; ++i)
                 scratchPhase_[i] = rng_.uniform(b.phaseLow, range);
@@ -3700,8 +3730,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     }
     for (size_t i = 0; i < n; ++i)
     {
-        double m = npzEdge ? scratchBellVel_[i] * npzLevel
-                           : (b.excNorm[i] * numpyScalarPower(scratchVel_[i], s.velGainPower)) * scratchPosW_[i];
+        double m = npzEdge || npzSlot ? scratchBellVel_[i] * npzLevel
+                                      : (b.excNorm[i] * numpyScalarPower(scratchVel_[i], s.velGainPower)) * scratchPosW_[i];
         if (excGain != nullptr)
             m *= static_cast<double>(excGain[i]);
         if (tiltDb != 0.0)
@@ -3754,6 +3784,16 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     comp.envOn = envOn_ && edgeFrac > 0.1;
     comp.envWindow = envWindowS_;
     comp.frameRestart = frameRestart_;
+    comp.npz = comp.envOn ? &b.edgeNpz : nullptr;
+    // Decision 25: on a slot with its own envelope data, its band envelope, window and
+    // frame-decay restart (the edge's Tuning values act on the edge's data only).
+    if (slotZ != nullptr && slotZ->envelopeActive)
+    {
+        comp.envOn = true;
+        comp.envWindow = slotZ->onsetS;
+        comp.frameRestart = slotZ->frameDecayRestart;
+        comp.npz = slotZ;
+    }
     // The ring length on its envelope, kept with the strike (a later change applies from the
     // next strike); a factor above 1 lengthens the window with it (docs/TUNING.md).
     comp.envRing = comp.envOn && envRingOn_;
@@ -3765,7 +3805,7 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         {
             std::copy(envRingInv_.begin(), envRingInv_.end(), comp.envRingInv.begin());
             comp.envKeep = envRingKeepS_;
-            comp.envWindow = envWindowS_ * envWindowStretch_;
+            comp.envWindow = comp.envWindow * envWindowStretch_;
         }
         CYM_PROF_END(strikeEnvelope);
     }

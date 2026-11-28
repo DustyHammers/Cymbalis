@@ -234,6 +234,10 @@ private:
         int frameBlocksLeft = 0;    // control blocks until the in-frame decay restarts
         double envWindow = 1.5;     // its envelope window (edge_band_env_onset_s)
         bool frameRestart = true;   // its in-frame decay restarts every frame (else: none)
+        // The NPZ envelope data it follows (envOn, not the hi-hat): edge_npz, or its slot's own
+        // envelope_npz (decision 25). Read by startEnvelope, envelopeAt, restartFrames and
+        // contactAtEnvelope.
+        const EdgeNpz* npz = nullptr;
         // Its articulation's onset shift at the strike (docs/TUNING.md): band j's envelope
         // is read at (t - envDelay[j]) x envSpeed[j] (seconds). Only with envShift.
         bool envShift = false;
@@ -371,7 +375,10 @@ private:
     void startHighPassRamp() noexcept;
     void velocityParticipation(const VelocityTable& t, double v, double* out) const noexcept;
     void hertzVelocity(double velocity, double* out) const noexcept;
-    void npzCoupling(double velocity, double* out) const noexcept;
+    // An NPZ strike's coupling from block z: its velw (the edge's: velw_, after EDGE VOICE FROM
+    // BOW), its velocities remapped (remapTable, exponent remapExp), normalised as z says.
+    void npzCoupling(const EdgeNpz& z, const double* velw, const double* remapTable, double remapExp, double velocity,
+                     double* out) const noexcept;
     void startEnvelope(Component& c, double velocity) noexcept;
     void contactAtEnvelope(const Component& c, Contact& ct) noexcept;
     void startStick(int slot, double velocity, double position, double level) noexcept;
@@ -522,6 +529,10 @@ private:
     // FROM BOW 0 %, else edgeVoiceVelw at voicePercent_.
     std::vector<double> velw_;
     double voicePercent_ = 0.0;
+    // Each slot's own envelope data (decision 25; nullptr: none) and its velocities remapped by
+    // its own exponent. A strike on such a slot with an edge fraction of 0.1 or less follows it.
+    std::vector<const EdgeNpz*> slotNpz_;
+    std::vector<std::vector<double>> slotRemap_;
     // HIT VARIATION (docs/TUNING.md): on, each strike's position and velocity vary (varyHit)
     // by draws from hitRng_, a stream of its own (the strike phases draw from rng_ as before),
     // fixed per preset: a copy of the bake's render stream mixed with constants.

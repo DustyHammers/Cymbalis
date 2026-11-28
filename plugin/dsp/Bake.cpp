@@ -137,43 +137,48 @@ std::vector<size_t> shapeOf(const json::Value& v)
     return out;
 }
 
-// The NPZ edge block written by tools/bake_preset.py (602 and Bettis).
-void readEdgeNpz(const json::Value& z, size_t numModes, EdgeNpz& out, std::vector<std::string>& rep)
+// The NPZ edge block written by tools/bake_preset.py (602 and Bettis); a slot's own envelope
+// block (slots[].envelope_npz, decision 25) has the same fields and is read here too, with
+// `name` its place in the bake and no report line (the caller writes the slot's).
+void readEdgeNpz(const json::Value& z, size_t numModes, EdgeNpz& out, std::vector<std::string>& rep,
+                 const std::string& name = "edge_npz", bool report = true)
 {
     out.present = true;
-    out.velocities = readArray(z.at("velocities"), "edge_npz.velocities", {0}, rep);
+    out.velocities = readArray(z.at("velocities"), name + ".velocities", {0}, rep);
     const size_t nv = out.velocities.size();
     if (nv < 2)
-        throw BakeError("edge_npz: need at least two velocities");
+        throw BakeError(name + ": need at least two velocities");
     for (size_t i = 1; i < nv; ++i)
         if (!(out.velocities[i] > out.velocities[i - 1]))
-            throw BakeError("edge_npz: velocities must be ascending");
-    out.velw = readArray(z.at("velw"), "edge_npz.velw", {nv, numModes}, rep);
+            throw BakeError(name + ": velocities must be ascending");
+    out.velw = readArray(z.at("velw"), name + ".velw", {nv, numModes}, rep);
     const auto shape = shapeOf(z.at("envelopes"));
     if (shape.size() != 3 || shape[0] != nv || shape[1] < 1 || shape[2] < 1)
-        throw BakeError("edge_npz.envelopes: expected velocities x frames x bands");
+        throw BakeError(name + ".envelopes: expected velocities x frames x bands");
     out.numFrames = static_cast<int>(shape[1]);
     out.numBands = static_cast<int>(shape[2]);
-    out.envelopes = readArray(z.at("envelopes"), "edge_npz.envelopes", {nv, shape[1], shape[2]}, rep);
-    const auto band = readArray(z.at("band_index"), "edge_npz.band_index", {numModes}, rep);
+    out.envelopes = readArray(z.at("envelopes"), name + ".envelopes", {nv, shape[1], shape[2]}, rep);
+    const auto band = readArray(z.at("band_index"), name + ".band_index", {numModes}, rep);
     out.bandIndex.resize(numModes);
     for (size_t i = 0; i < numModes; ++i)
     {
         out.bandIndex[i] = static_cast<int>(band[i]);
         if (out.bandIndex[i] < 0 || out.bandIndex[i] >= out.numBands)
-            throw BakeError("edge_npz.band_index out of range");
+            throw BakeError(name + ".band_index out of range");
     }
     out.frameDurS = z.at("frame_dur_s").number();
     out.useVelw = z.at("use_velw").boolean();
     out.normalize = z.at("velw_normalize").boolean();
     out.levelVelGainPower = z.at("level_vel_gain_power").number();
     if (!z.at("rms_correction").isNull())
-        out.rmsCorrection = readArray(z.at("rms_correction"), "edge_npz.rms_correction", {shape[2]}, rep);
+        out.rmsCorrection = readArray(z.at("rms_correction"), name + ".rms_correction", {shape[2]}, rep);
     out.envelopeActive = z.at("envelope_active").boolean();
     out.onsetS = z.at("onset_s").number();
     out.frameDecayPeriodS = z.at("frame_decay_period_s").number();
     if (!(out.frameDurS > 0.0) || !(out.frameDecayPeriodS > 0.0) || !(out.onsetS >= 0.0))
-        throw BakeError("edge_npz: frame lengths must be positive and onset_s >= 0");
+        throw BakeError(name + ": frame lengths must be positive and onset_s >= 0");
+    if (!report)
+        return;
     rep.push_back("edge npz     " + std::to_string(nv) + " velocities, " + std::to_string(out.numFrames) + " frames x " +
                   std::to_string(out.numBands) + " bands of " + fmt("%.3f s", out.frameDurS) +
                   (out.envelopeActive ? fmt(", band envelope for %.1f s after an edge strike", out.onsetS)
@@ -695,6 +700,37 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
             }
             slot.position = s.at("position").number();
             slot.calibScalar = s.at("calib_scalar").number();
+            // Optional (plugin bake; docs/PORT_MAP.md, live-engine decision 25): the slot's own
+            // envelope data, written by a preset's build step (NOVA RIDE: tools/apply_nova_bow_shoulder_v2.py).
+            if (const auto* env = s.find("envelope_npz"); env != nullptr && ! env->isNull())
+            {
+                const std::string name = "slots[" + slot.name + "].envelope_npz";
+                if (root.find("hihat") != nullptr && ! root.at("hihat").isNull())
+                    throw BakeError(name + ": the hi-hat bake has no NPZ envelope data");
+                // FastEngine lays its modes out by envelope band, and its control blocks on the
+                // frame-decay grid, from edge_npz: a slot's block must share them (NOVA's does).
+                if (! b.edgeNpz.present)
+                    throw BakeError(name + ": a slot's envelope data needs the bake's edge_npz (the engine's envelope bands)");
+                EdgeNpz& z = slot.envelopeNpz;
+                readEdgeNpz(*env, static_cast<size_t>(b.numModes), z, rep, name, false);
+                z.remapExponent = env->at("remap_exponent").number();
+                z.frameDecayRestart = env->at("frame_decay_restart").boolean();
+                if (!(z.remapExponent > 0.0))
+                    throw BakeError(name + ".remap_exponent must be above 0");
+                if (! z.useVelw || ! z.envelopeActive)
+                    throw BakeError(name + ": use_velw and envelope_active must be true (a slot's envelope strike)");
+                if (z.bandIndex != b.edgeNpz.bandIndex || z.numBands != b.edgeNpz.numBands)
+                    throw BakeError(name + ": its band_index must be edge_npz's (the engine's envelope bands)");
+                if (z.frameDecayPeriodS != b.edgeNpz.frameDecayPeriodS)
+                    throw BakeError(name + ": its frame_decay_period_s must be edge_npz's (the engine's control grid)");
+                const json::Value& src = env->at("source");
+                slot.envelopeSource = src.at("file").string() + " (md5 " + src.at("md5").string() + ")";
+                rep.push_back("slot " + slot.name + " envelope npz " + std::to_string(z.velocities.size()) + " velocities, " +
+                              std::to_string(z.numFrames) + " frames x " + std::to_string(z.numBands) + " bands, " +
+                              fmt("window %.1f s", z.onsetS) + fmt(", remap ^%g", z.remapExponent) +
+                              (z.frameDecayRestart ? ", frame-decay restart" : ", no frame-decay restart") + "; from " +
+                              slot.envelopeSource);
+            }
             // Optional (plugin bake): the level trim of this slot in dB, measured with
             // tools/cymbalis_trims and stored by tools/set_level_trims.py; editable by hand.
             if (const auto* trim = s.find("level_trim"); trim != nullptr && !trim->isNull())
