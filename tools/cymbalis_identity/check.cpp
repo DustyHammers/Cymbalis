@@ -1170,6 +1170,104 @@ double share50Hz(const std::vector<float>& st, double sr)
     return total > 0.0 ? at50 / total : 0.0;
 }
 
+// The band-by-band stereo pattern of a lone strike (docs/PORT_MAP.md, "NOVA RIDE edge v2", stereo): per
+// third-octave band (from 89.09 Hz x 2^(j/3), j = 0-22) the left/right level difference over 0.05-2.0 s
+// (STFT 4096, Hann, hop 1024), each band's energy, and the energy-weighted coherence; a row's distance
+// from a reference pattern is the energy-weighted mean of |its band difference - the reference|.
+struct StereoPattern
+{
+    std::array<double, 23> diff {}, energy {};
+    double coherence = 0.0;
+};
+StereoPattern stereoPattern(const std::vector<float>& st, double sr2)
+{
+    constexpr int N = 4096, hop = 1024;
+    StereoPattern p;
+    std::array<double, 23> pl {}, pr {}, cre {}, cim {};
+    std::vector<double> lre(N), lim(N), rre(N), rim(N);
+    const size_t a = size_t(0.05 * sr2), b = std::min(st.size() / 2, size_t(2.0 * sr2));
+    for (size_t start = a; start + N <= b; start += hop)
+    {
+        for (int i = 0; i < N; ++i)
+        {
+            const double w = 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 * i / (N - 1));
+            lre[size_t(i)] = w * st[2 * (start + size_t(i))];
+            rre[size_t(i)] = w * st[2 * (start + size_t(i)) + 1];
+            lim[size_t(i)] = rim[size_t(i)] = 0.0;
+        }
+        // In-place radix-2 FFT of both channels.
+        for (auto* xs : {&lre, &rre})
+        {
+            auto& re = *xs;
+            auto& im = xs == &lre ? lim : rim;
+            for (int i = 1, j = 0; i < N; ++i)
+            {
+                int bit = N >> 1;
+                for (; j & bit; bit >>= 1)
+                    j ^= bit;
+                j ^= bit;
+                if (i < j)
+                {
+                    std::swap(re[size_t(i)], re[size_t(j)]);
+                    std::swap(im[size_t(i)], im[size_t(j)]);
+                }
+            }
+            for (int len = 2; len <= N; len <<= 1)
+            {
+                const double ang = -2.0 * 3.14159265358979323846 / len;
+                for (int i = 0; i < N; i += len)
+                    for (int k = 0; k < len / 2; ++k)
+                    {
+                        const double wr = std::cos(ang * k), wi = std::sin(ang * k);
+                        const size_t u = size_t(i + k), v = size_t(i + k + len / 2);
+                        const double tr = re[v] * wr - im[v] * wi, ti = re[v] * wi + im[v] * wr;
+                        re[v] = re[u] - tr;
+                        im[v] = im[u] - ti;
+                        re[u] += tr;
+                        im[u] += ti;
+                    }
+            }
+        }
+        for (int j = 0; j < 23; ++j)
+        {
+            const double lo = 89.09 * std::pow(2.0, j / 3.0), hi = 89.09 * std::pow(2.0, (j + 1) / 3.0); // named by its lower edge
+            for (int k = int(std::ceil(lo * N / sr2)); k <= int(std::floor(hi * N / sr2)) && k < N / 2; ++k)
+            {
+                const size_t q = size_t(k);
+                pl[size_t(j)] += lre[q] * lre[q] + lim[q] * lim[q];
+                pr[size_t(j)] += rre[q] * rre[q] + rim[q] * rim[q];
+                cre[size_t(j)] += lre[q] * rre[q] + lim[q] * rim[q];
+                cim[size_t(j)] += lim[q] * rre[q] - lre[q] * rim[q];
+            }
+        }
+    }
+    double we = 0.0, wc = 0.0;
+    for (int j = 0; j < 23; ++j)
+    {
+        const size_t q = size_t(j);
+        p.diff[q] = pl[q] > 0.0 && pr[q] > 0.0 ? 10.0 * std::log10(pl[q] / pr[q]) : 0.0;
+        p.energy[q] = pl[q] + pr[q];
+        if (pl[q] > 0.0 && pr[q] > 0.0)
+        {
+            wc += p.energy[q] * std::hypot(cre[q], cim[q]) / std::sqrt(pl[q] * pr[q]);
+            we += p.energy[q];
+        }
+    }
+    p.coherence = we > 0.0 ? wc / we : 0.0;
+    return p;
+}
+
+double stereoDistance(const StereoPattern& p, const std::array<double, 23>& ref)
+{
+    double num = 0.0, den = 0.0;
+    for (size_t j = 0; j < 23; ++j)
+    {
+        num += p.energy[j] * std::fabs(p.diff[j] - ref[j]);
+        den += p.energy[j];
+    }
+    return den > 0.0 ? num / den : 0.0;
+}
+
 int novaEdgeV2(const std::string& refPath, const std::string& path)
 {
     bool ok = true;
@@ -1373,96 +1471,9 @@ int novaEdgeV2(const std::string& refPath, const std::string& path)
     // distance is the energy-weighted mean of |its band difference - the reference|. Coherence:
     // the energy-weighted mean over the bands of |sum L conj(R)| / sqrt(sum |L|^2 sum |R|^2).
     {
-        struct Pattern
-        {
-            std::array<double, 23> diff {}, energy {};
-            double coherence = 0.0;
-        };
-        auto pattern = [](const std::vector<float>& st, double sr2) {
-            constexpr int N = 4096, hop = 1024;
-            Pattern p;
-            std::array<double, 23> pl {}, pr {}, cre {}, cim {};
-            std::vector<double> lre(N), lim(N), rre(N), rim(N);
-            const size_t a = size_t(0.05 * sr2), b = std::min(st.size() / 2, size_t(2.0 * sr2));
-            for (size_t start = a; start + N <= b; start += hop)
-            {
-                for (int i = 0; i < N; ++i)
-                {
-                    const double w = 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 * i / (N - 1));
-                    lre[size_t(i)] = w * st[2 * (start + size_t(i))];
-                    rre[size_t(i)] = w * st[2 * (start + size_t(i)) + 1];
-                    lim[size_t(i)] = rim[size_t(i)] = 0.0;
-                }
-                // In-place radix-2 FFT of both channels.
-                for (auto* xs : {&lre, &rre})
-                {
-                    auto& re = *xs;
-                    auto& im = xs == &lre ? lim : rim;
-                    for (int i = 1, j = 0; i < N; ++i)
-                    {
-                        int bit = N >> 1;
-                        for (; j & bit; bit >>= 1)
-                            j ^= bit;
-                        j ^= bit;
-                        if (i < j)
-                        {
-                            std::swap(re[size_t(i)], re[size_t(j)]);
-                            std::swap(im[size_t(i)], im[size_t(j)]);
-                        }
-                    }
-                    for (int len = 2; len <= N; len <<= 1)
-                    {
-                        const double ang = -2.0 * 3.14159265358979323846 / len;
-                        for (int i = 0; i < N; i += len)
-                            for (int k = 0; k < len / 2; ++k)
-                            {
-                                const double wr = std::cos(ang * k), wi = std::sin(ang * k);
-                                const size_t u = size_t(i + k), v = size_t(i + k + len / 2);
-                                const double tr = re[v] * wr - im[v] * wi, ti = re[v] * wi + im[v] * wr;
-                                re[v] = re[u] - tr;
-                                im[v] = im[u] - ti;
-                                re[u] += tr;
-                                im[u] += ti;
-                            }
-                    }
-                }
-                for (int j = 0; j < 23; ++j)
-                {
-                    const double lo = 89.09 * std::pow(2.0, j / 3.0), hi = 89.09 * std::pow(2.0, (j + 1) / 3.0); // named by its lower edge
-                    for (int k = int(std::ceil(lo * N / sr2)); k <= int(std::floor(hi * N / sr2)) && k < N / 2; ++k)
-                    {
-                        const size_t q = size_t(k);
-                        pl[size_t(j)] += lre[q] * lre[q] + lim[q] * lim[q];
-                        pr[size_t(j)] += rre[q] * rre[q] + rim[q] * rim[q];
-                        cre[size_t(j)] += lre[q] * rre[q] + lim[q] * rim[q];
-                        cim[size_t(j)] += lim[q] * rre[q] - lre[q] * rim[q];
-                    }
-                }
-            }
-            double we = 0.0, wc = 0.0;
-            for (int j = 0; j < 23; ++j)
-            {
-                const size_t q = size_t(j);
-                p.diff[q] = pl[q] > 0.0 && pr[q] > 0.0 ? 10.0 * std::log10(pl[q] / pr[q]) : 0.0;
-                p.energy[q] = pl[q] + pr[q];
-                if (pl[q] > 0.0 && pr[q] > 0.0)
-                {
-                    wc += p.energy[q] * std::hypot(cre[q], cim[q]) / std::sqrt(pl[q] * pr[q]);
-                    we += p.energy[q];
-                }
-            }
-            p.coherence = we > 0.0 ? wc / we : 0.0;
-            return p;
-        };
-        auto distance = [](const Pattern& p, const std::array<double, 23>& ref) {
-            double num = 0.0, den = 0.0;
-            for (size_t j = 0; j < 23; ++j)
-            {
-                num += p.energy[j] * std::fabs(p.diff[j] - ref[j]);
-                den += p.energy[j];
-            }
-            return den > 0.0 ? num / den : 0.0;
-        };
+        using Pattern = StereoPattern;
+        const auto pattern = stereoPattern;
+        const auto distance = stereoDistance;
         const double sr2 = 44100.0;
         std::vector<std::pair<std::string, Pattern>> refRows;
         std::array<double, 23> ref {};
@@ -1577,6 +1588,517 @@ int novaEdgeV2(const std::string& refPath, const std::string& path)
                     100.0 * share50Hz(mainEdge, sr), 100.0 * share50Hz(restart, sr));
     }
     std::printf("\n%s\n", ok ? "NOVA RIDE edge v2 checks passed." : "A NOVA RIDE edge v2 check FAILED.");
+    return ok ? 0 : 1;
+}
+// --nova-bow-shoulder-v2 ------------------------------------------------------------------------
+// NOVA RIDE bow shoulder v2 (docs/PORT_MAP.md, "NOVA RIDE bow shoulder v2"; live-engine decision
+// 25): BOW2 plays its own envelope data. REF's engine (before decision 25) against the working
+// tree's: what must stay bit for bit (part 6), then the shoulder's figures (part 5).
+
+// Interleaved L R of `hits` through engine E from a fresh start.
+template <class E>
+std::vector<float> renderSt(const std::shared_ptr<const cymbalis::BakeData>& b, const std::vector<Hit>& hits, double seconds,
+                            double sr, int block)
+{
+    E e(b);
+    e.prepare(sr);
+    std::vector<float> L, R;
+    render(e, hits, int64_t(seconds * sr), block, L, R);
+    std::vector<float> out(2 * L.size());
+    for (size_t i = 0; i < L.size(); ++i)
+    {
+        out[2 * i] = L[i];
+        out[2 * i + 1] = R[i];
+    }
+    return out;
+}
+
+// Mono mean level (dB re full scale) of an interleaved render over t0..t1 s.
+double monoDb(const std::vector<float>& st, double sr, double t0, double t1)
+{
+    const size_t a = size_t(t0 * sr), b = std::min(st.size() / 2, size_t(t1 * sr));
+    double m2 = 0.0;
+    for (size_t i = a; i < b; ++i)
+    {
+        const double m = 0.5 * (double(st[2 * i]) + st[2 * i + 1]);
+        m2 += m * m;
+    }
+    return b > a && m2 > 0.0 ? 10.0 * std::log10(m2 / double(b - a)) : -400.0;
+}
+
+// A lone strike's loudness (the project session's measure, revision 3 of NOVA's bow shoulder):
+// K-weighting per ITU-R BS.1770 (its high shelf and high-pass, designed at the render's rate from
+// the standard's analogue values), power summed over both channels, momentary loudness over
+// 400 ms windows every 100 ms (-0.691 + 10 log10 of the mean power); the highest window.
+double loudnessMax(const std::vector<float>& st, double sr)
+{
+    struct Bq
+    {
+        double b0, b1, b2, a1, a2, z1 = 0.0, z2 = 0.0;
+        double run(double v)
+        {
+            const double y = b0 * v + z1;
+            z1 = b1 * v - a1 * y + z2;
+            z2 = b2 * v - a2 * y;
+            return y;
+        }
+    };
+    const double pi = 3.14159265358979323846;
+    Bq shelf {}, hp {};
+    {
+        const double G = 3.999843853973347, Q = 0.7071752369554196, fc = 1681.974450955533;
+        const double K = std::tan(pi * fc / sr), Vh = std::pow(10.0, G / 20.0), Vb = std::pow(Vh, 0.4996667741545416);
+        const double a0 = 1.0 + K / Q + K * K;
+        shelf = {(Vh + Vb * K / Q + K * K) / a0, 2.0 * (K * K - Vh) / a0, (Vh - Vb * K / Q + K * K) / a0, 2.0 * (K * K - 1.0) / a0,
+                 (1.0 - K / Q + K * K) / a0};
+    }
+    {
+        const double Q = 0.5003270373238773, fc = 38.13547087602444, K = std::tan(pi * fc / sr);
+        const double a0 = 1.0 + K / Q + K * K;
+        hp = {1.0, -2.0, 1.0, 2.0 * (K * K - 1.0) / a0, (1.0 - K / Q + K * K) / a0};
+    }
+    const size_t n = st.size() / 2;
+    std::vector<double> p(n, 0.0);
+    for (int ch = 0; ch < 2; ++ch)
+    {
+        Bq s1 = shelf, s2 = hp;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double y = s2.run(s1.run(double(st[2 * i + size_t(ch)])));
+            p[i] += y * y;
+        }
+    }
+    const size_t win = size_t(std::lround(0.4 * sr)), hop = size_t(std::lround(0.1 * sr));
+    double best = -400.0;
+    for (size_t a = 0; a + win <= n; a += hop)
+    {
+        double s2 = 0.0;
+        for (size_t i = a; i < a + win; ++i)
+            s2 += p[i];
+        if (s2 > 0.0)
+            best = std::max(best, -0.691 + 10.0 * std::log10(s2 / double(win)));
+    }
+    return best;
+}
+
+// A slot's level per velocity (decision 25), read as FastEngine reads it.
+double levelTableDb(const cymbalis::EdgeNpz& z, double v)
+{
+    const auto& tv = z.levelTableV;
+    const auto& td = z.levelTableDb;
+    if (tv.empty())
+        return 0.0;
+    if (v <= tv.front())
+        return td.front();
+    if (v >= tv.back())
+        return td.back();
+    size_t k = 1;
+    while (v > tv[k])
+        ++k;
+    return td[k - 1] + (td[k] - td[k - 1]) * (v - tv[k - 1]) / (tv[k] - tv[k - 1]);
+}
+
+int novaBowShoulderV2(const std::string& refPath, const std::string& path, const std::string& testPath, const std::string& rev2Path)
+{
+    using cymbalis::BakeData;
+    using cymbalis::FastEngine;
+    using cymbalis::FastEngineRef;
+    bool ok = true;
+    auto fail = [&](const std::string& what) {
+        std::printf("  FAILED: %s\n", what.c_str());
+        ok = false;
+    };
+    const auto refBake = cymbalis::loadBake(refPath);
+    const auto bake = cymbalis::loadBake(path);
+    const int bow2 = bake->slotIndex("BOW2"), edge = bake->slotIndex("EDGE");
+    std::printf("NOVA RIDE bow shoulder v2: REF's engine against the working tree's (%s, BOW2 %s)\n\n", path.c_str(),
+                bow2 >= 0 && bake->slots[size_t(bow2)].envelopeNpz.present ? "with its envelope data" : "WITHOUT envelope data");
+    if (bow2 < 0 || ! bake->slots[size_t(bow2)].envelopeNpz.present || refBake->slots[size_t(bow2)].envelopeNpz.present)
+    {
+        fail("the working tree's BOW2 must have envelope data and REF's none");
+        return 1;
+    }
+    if (bake->slots[size_t(edge)].envelopeNpz.present)
+        fail("EDGE has envelope data of its own (its copy_of: BOW2 is a label)");
+    struct Cmp
+    {
+        double peak = 0.0, diff = 0.0;
+        size_t differing = 0;
+        void add(const std::vector<float>& a, const std::vector<float>& b, size_t from = 0)
+        {
+            for (size_t i = from; i < a.size(); ++i)
+            {
+                peak = std::max(peak, double(std::fabs(a[i])));
+                diff = std::max(diff, std::fabs(double(a[i]) - b[i]));
+                differing += std::memcmp(&a[i], &b[i], 4) != 0;
+            }
+        }
+        std::string text() const
+        {
+            if (differing == 0)
+                return "bit-identical";
+            char buf[96];
+            std::snprintf(buf, sizeof(buf), "%zu samples differ, largest |diff| %.1f dB re the peak", differing, 20.0 * std::log10(diff / peak));
+            return buf;
+        }
+    };
+    auto withHv = [](const std::shared_ptr<const BakeData>& b, bool hv) {
+        auto c = std::make_shared<BakeData>(*b);
+        c->tuning.cymbal.hitVariation = hv;
+        return std::shared_ptr<const BakeData>(c);
+    };
+    // The built bake with BOW2's block removed and its trim, velocity curve and skip threshold as
+    // REF's: the task's changes to the bake undone, so the engine change alone is compared.
+    auto undone = std::make_shared<BakeData>(*bake);
+    {
+        cymbalis::SlotData& s = undone->slots[size_t(bow2)];
+        s.envelopeNpz = cymbalis::EdgeNpz {};
+        s.levelTrim = refBake->slots[size_t(bow2)].levelTrim;
+        s.skipThresholdRel = refBake->slots[size_t(bow2)].skipThresholdRel;
+        s.articulation = refBake->slots[size_t(bow2)].articulation;
+        undone->tuning.articulations[size_t(bow2)] = refBake->tuning.articulations[size_t(bow2)];
+    }
+    const char* rows5[] = {"BOW", "BELL", "BELL2", "BOW2", "EDGE"};
+    const char* rows4[] = {"BOW", "BELL", "BELL2", "EDGE"};
+    auto sequence = [](const BakeData& b, const char* const* rows, int nr, double sr) {
+        std::vector<Hit> hits;
+        int k = 0;
+        for (; k * 0.024 < 5.0; ++k)
+        {
+            const int slot = b.slotIndex(rows[k % nr]);
+            hits.push_back({int64_t(std::floor(k * 0.024 * sr)), slot, kVelocities[k % 7], b.slots[size_t(slot)].position});
+        }
+        for (int j = 0; j < 8; ++j, ++k)
+        {
+            const int slot = b.slotIndex(rows[k % nr]);
+            hits.push_back({int64_t((6.5 + 0.4 * j) * sr), slot, kVelocities[k % 7], b.slots[size_t(slot)].position});
+        }
+        return hits;
+    };
+
+    // Part 6: bit for bit.
+    std::printf("| Case | Rate / block | HIT VARIATION | Result |\n|---|---|---|---|\n");
+    double phaseShiftDb = -400.0;
+    for (const auto& [sr, block] : std::vector<std::pair<double, int>> {{44100.0, 128}, {96000.0, 64}})
+        for (bool hv : {false, true})
+        {
+            const auto r = withHv(refBake, hv), u = withHv(undone, hv), f = withHv(bake, hv);
+            // (1) The block removed (the bake as REF's): every row, lone and in sequences.
+            Cmp undoneLone, undoneSeq, otherLone, otherSeq, edgeFrac, seqShift;
+            for (const char* row : rows5)
+                for (double v : {0.3, 0.6, 0.9, 1.0})
+                {
+                    const int slot = r->slotIndex(row);
+                    const double pos = r->slots[size_t(slot)].position;
+                    undoneLone.add(lone<FastEngineRef>(r, slot, v, pos, sr, 6.0, block), lone<FastEngine>(u, slot, v, pos, sr, 6.0, block));
+                }
+            for (const auto* rows : {rows5, rows4})
+                undoneSeq.add(renderSt<FastEngineRef>(r, sequence(*r, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block),
+                              renderSt<FastEngine>(u, sequence(*u, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block));
+            // (2) With the block: BOW, BELL, BELL2 and EDGE (REF's engine on the same bake),
+            // and BOW2 with an edge fraction above 0.1 (the edge's data).
+            for (const char* row : rows4)
+                for (double v : {0.3, 0.6, 0.9, 1.0})
+                {
+                    const int slot = f->slotIndex(row);
+                    const double pos = f->slots[size_t(slot)].position;
+                    otherLone.add(lone<FastEngineRef>(f, slot, v, pos, sr, 6.0, block), lone<FastEngine>(f, slot, v, pos, sr, 6.0, block));
+                }
+            otherSeq.add(renderSt<FastEngineRef>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block),
+                         renderSt<FastEngine>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block));
+            for (double pos : {0.0, 0.2, 0.44})
+                for (double v : {0.3, 0.9})
+                    edgeFrac.add(lone<FastEngineRef>(f, bow2, v, pos, sr, 4.0, block), lone<FastEngine>(f, bow2, v, pos, sr, 4.0, block));
+            // (3) Phases: the five rows in turn with BOW2 at the bow, REF's engine against the
+            // working tree's: identical up to the first BOW2 strike, then reported.
+            {
+                const auto hits = sequence(*f, rows5, 5, sr);
+                const auto a = renderSt<FastEngineRef>(f, hits, 11.0, sr, block), b = renderSt<FastEngine>(f, hits, 11.0, sr, block);
+                size_t first = 0;
+                for (const auto& h : hits)
+                    if (h.slot == bow2)
+                    {
+                        first = size_t(h.sample) * 2;
+                        break;
+                    }
+                Cmp before;
+                before.add(std::vector<float>(a.begin(), a.begin() + long(first)), std::vector<float>(b.begin(), b.begin() + long(first)));
+                seqShift.add(a, b, first);
+                if (before.differing != 0)
+                    fail("the five rows in turn differ from REF before the first BOW2 strike");
+                if (seqShift.differing != 0)
+                    phaseShiftDb = std::max(phaseShiftDb, 20.0 * std::log10(seqShift.diff / seqShift.peak));
+            }
+            const char* hvs = hv ? "on" : "off";
+            std::printf("| block removed: every row, lone at 0.3, 0.6, 0.9, 1.0 | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, undoneLone.text().c_str());
+            std::printf("| block removed: the five rows and the four rows in turn, 11 s | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, undoneSeq.text().c_str());
+            std::printf("| with the block: BOW, BELL, BELL2, EDGE, lone | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, otherLone.text().c_str());
+            std::printf("| with the block: those four rows in turn, 11 s | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, otherSeq.text().c_str());
+            std::printf("| with the block: BOW2 at 0.0, 0.2, 0.44 (edge fraction above 0.1) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, edgeFrac.text().c_str());
+            std::printf("| with the block: the five rows in turn, from the first BOW2 strike (reported) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, seqShift.text().c_str());
+            if (undoneLone.differing || undoneSeq.differing || otherLone.differing || otherSeq.differing || edgeFrac.differing)
+                fail("a case that must be bit for bit as REF differs");
+        }
+    std::printf("\nAfter a BOW2 envelope strike the later strikes' phases shift (it draws a second set, as an EDGE strike does): "
+                "largest difference from REF from the first BOW2 strike on %.1f dB re the peak\n", phaseShiftDb);
+
+    // j. The added modes take their phases from their own stream on BOW2 strikes as on EDGE strikes:
+    // a near-silent first strike (velocity 1e-6), then BOW at 0.9 0.5 s later; the BOW strike draws
+    // the same phases after an EDGE and a BOW2 envelope strike (the same draws from both streams),
+    // others after a BOW strike (no second set).
+    {
+        const auto f = withHv(bake, false);
+        auto after = [&](int first) {
+            std::vector<Hit> hits {{0, first, 1e-6, f->slots[size_t(first)].position},
+                                   {int64_t(0.5 * 44100.0), f->slotIndex("BOW"), 0.9, 0.5}};
+            return renderSt<FastEngine>(f, hits, 3.0, 44100.0, 128);
+        };
+        const auto e = after(edge), s = after(bow2), w = after(f->slotIndex("BOW"));
+        Cmp es, ew;
+        es.add(e, s, size_t(0.5 * 44100.0) * 2);
+        ew.add(e, w, size_t(0.5 * 44100.0) * 2);
+        const double esDb = 20.0 * std::log10(std::max(es.diff, 1e-30) / es.peak), ewDb = 20.0 * std::log10(std::max(ew.diff, 1e-30) / ew.peak);
+        std::printf("\nThe phase streams (j): BOW at 0.9 after a near-silent EDGE against after a near-silent BOW2: %.1f dB re the peak; "
+                    "after EDGE against after BOW (no second set): %.1f dB\n", esDb, ewDb);
+        if (!(esDb < -80.0) || !(ewDb > -40.0))
+            fail("BOW2's envelope strikes do not draw from the phase streams as EDGE's do");
+    }
+
+    // Revision 3: BOW2 with its level table removed equals revision 2's BOW2 with its velocity curve
+    // removed (both with revision 2's skip threshold): the table only scales the level.
+    if (! rev2Path.empty())
+    {
+        const auto rev2 = cymbalis::loadBake(rev2Path);
+        auto noTable = std::make_shared<BakeData>(*bake);
+        auto noCurve = std::make_shared<BakeData>(*rev2);
+        noTable->slots[size_t(bow2)].envelopeNpz.levelTableV.clear();
+        noTable->slots[size_t(bow2)].envelopeNpz.levelTableDb.clear();
+        noTable->slots[size_t(bow2)].skipThresholdRel = rev2->slots[size_t(bow2)].skipThresholdRel;
+        for (auto* a : {&noCurve->slots[size_t(bow2)].articulation, &noCurve->tuning.articulations[size_t(bow2)]})
+            a->vel06Db = a->vel03Db = 0.0;
+        Cmp c;
+        for (bool hv : {false, true})
+        {
+            const auto a1 = withHv(noTable, hv), a2 = withHv(noCurve, hv);
+            for (double v : {0.2, 0.3, 0.6, 0.85, 0.9, 1.0})
+                c.add(lone<FastEngine>(a1, bow2, v, 0.5, 44100.0, 6.0, 128), lone<FastEngine>(a2, bow2, v, 0.5, 44100.0, 6.0, 128));
+            const auto seq1 = sequence(*a1, rows5, 5, 44100.0);
+            c.add(renderSt<FastEngine>(a1, seq1, 11.0, 44100.0, 128), renderSt<FastEngine>(a2, seq1, 11.0, 44100.0, 128));
+        }
+        std::printf("\nBOW2 without its level table against revision 2's BOW2 without its velocity curve (lone at 0.2-1.0 and the five rows "
+                    "in turn, HIT VARIATION off and on): %s\n", c.text().c_str());
+        if (c.differing != 0)
+            fail("BOW2 without its level table differs from revision 2's without its curve");
+    }
+
+    // Part 5: the shoulder's figures (44.1 kHz, 128-sample blocks).
+    const double sr = 44100.0;
+    const auto f = bake;
+    const int bow = f->slotIndex("BOW");
+    // a. The 50 Hz share (the frame-decay restart's sawtooth; it is off).
+    std::printf("\na. The 50 Hz share, BOW2 lone strikes (limit 1.5 %%):");
+    for (double v : {0.35, 0.65, 0.8, 0.95, 1.0})
+    {
+        const double sh = share50Hz(lone<FastEngine>(f, bow2, v, 0.5, sr, 3.0, 128), sr);
+        std::printf(" %.2f: %.2f %%", v, 100.0 * sh);
+        if (!(sh <= 0.015))
+            fail("BOW2's 50 Hz share is above 1.5 %");
+    }
+    std::printf("\n");
+    // d. Stereo, band by band: the edge v2 reference pattern (REF's BELL, BELL2, BOW and BOW2 at 0.9).
+    {
+        std::array<double, 23> ref {};
+        for (const char* row : {"BELL", "BELL2", "BOW", "BOW2"})
+        {
+            const int slot = refBake->slotIndex(row);
+            const auto p = stereoPattern(lone<FastEngineRef>(refBake, slot, 0.9, refBake->slots[size_t(slot)].position, sr, 2.0, 128), sr);
+            for (size_t j = 0; j < 23; ++j)
+                ref[j] += 0.25 * p.diff[j];
+        }
+        const auto mainP = stereoPattern(lone<FastEngineRef>(refBake, bow2, 0.9, 0.5, sr, 2.0, 128), sr);
+        std::printf("\nd. Stereo (band by band, edge v2's method and reference pattern; reported, the edge's limit is 0.8 dB): REF's BOW2 at 0.9 "
+                    "%.2f dB, coherence %.2f; BOW2 now:", stereoDistance(mainP, ref), mainP.coherence);
+        for (double v : {0.3, 0.65, 0.9, 0.95})
+        {
+            const auto p = stereoPattern(lone<FastEngine>(f, bow2, v, 0.5, sr, 2.0, 128), sr);
+            std::printf(" %.2f: %.2f dB, coherence %.2f;", v, stereoDistance(p, ref), p.coherence);
+        }
+        std::printf("\n");
+    }
+    // f. Strike to strike: 16 strikes 6 s apart (HIT VARIATION as baked), each one's level 0.05-0.55 s after it.
+    std::printf("\nf. BOW2's level over 16 strikes 6 s apart (0.05-0.55 s after each, HIT VARIATION as baked):");
+    for (double v : {0.35, 0.65, 1.0})
+    {
+        std::vector<Hit> hits;
+        for (int k = 0; k < 16; ++k)
+            hits.push_back({int64_t(k * 6.0 * sr), bow2, v, 0.5});
+        const auto st = renderSt<FastEngine>(f, hits, 16 * 6.0, sr, 128);
+        double lo = 1e9, hi = -1e9;
+        for (int k = 0; k < 16; ++k)
+        {
+            const double d = monoDb(st, sr, k * 6.0 + 0.05, k * 6.0 + 0.55);
+            lo = std::min(lo, d);
+            hi = std::max(hi, d);
+        }
+        std::printf(" %.2f: %.1f to %.1f dB (%.1f dB);", v, lo, hi, hi - lo);
+    }
+    std::printf("\n");
+    // g. The level table (mono, dB re full scale after the output gain, HIT VARIATION as baked).
+    // Part 4 of revision 3: loudness against BOW (lone strikes at 0.5, 3 s, stereo, HIT VARIATION as
+    // baked): BOW2 - BOW +1.0 dB within 0.5 dB, 0.85 and 0.8625 reported only.
+    std::printf("\nLoudness (BS.1770 K-weighted, stereo, highest 400 ms momentary loudness of a lone strike over 3 s; "
+                "pass: BOW2 +1.0 dB re BOW within 0.5 dB, 0.85 and 0.8625 reported):\n\n| Velocity | BOW | BOW2 | Difference |\n|---|---|---|---|\n");
+    for (double v : {0.15, 0.2, 0.25, 0.3, 0.4, 0.45, 0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.8625, 0.9, 0.95, 1.0})
+    {
+        const double a = loudnessMax(lone<FastEngine>(f, bow, v, 0.5, sr, 3.0, 128), sr);
+        const double b = loudnessMax(lone<FastEngine>(f, bow2, v, 0.5, sr, 3.0, 128), sr);
+        const bool reportOnly = v == 0.85 || v == 0.8625;
+        const bool pass = std::fabs(b - a - 1.0) <= 0.5;
+        std::printf("| %.4g | %.1f LUFS | %.1f LUFS | %+.2f dB |%s\n", v, a, b, b - a, pass ? "" : reportOnly ? " (reported)" : " FAILED");
+        if (! pass && ! reportOnly)
+            fail("BOW2's loudness at " + std::to_string(v) + " is not +1.0 dB re BOW within 0.5 dB");
+    }
+    std::printf("\ng. Levels, lone strikes (mono, dB re full scale, HIT VARIATION as baked; BOW2 - BOW, RMS and loudness):\n\n"
+                "| Velocity | BOW 0.05-0.55 s | BOW2 0.05-0.55 s | Difference | BOW 0-1 s | BOW2 0-1 s | Difference | Loudness difference |\n"
+                "|---|---|---|---|---|---|---|---|\n");
+    for (double v : {0.3, 0.45, 0.6, 0.75, 0.9, 0.95, 1.0})
+    {
+        const auto a = lone<FastEngine>(f, bow, v, 0.5, sr, 3.0, 128), b = lone<FastEngine>(f, bow2, v, 0.5, sr, 3.0, 128);
+        const double a1 = monoDb(a, sr, 0.05, 0.55), b1 = monoDb(b, sr, 0.05, 0.55), a2 = monoDb(a, sr, 0.0, 1.0), b2 = monoDb(b, sr, 0.0, 1.0);
+        std::printf("| %.2f | %.1f | %.1f | %+.2f | %.1f | %.1f | %+.2f | %+.2f |\n", v, a1, b1, b1 - a1, a2, b2, b2 - a2,
+                    loudnessMax(b, sr) - loudnessMax(a, sr));
+    }
+    // h. Decay times: lone strikes, 50 ms mono energy frames, time to -20, -40 and -60 dB re the peak frame.
+    // The expected values: revision 2's (nova_bow_shoulder_v2_settings.json, revision_2) at 0.9 and
+    // 1.0, and 0.3 unchanged from the first version; none at 0.6.
+    std::printf("\nh. Decay times (lone strikes, 50 ms energy frames; to -20 / -40 / -60 dB re the peak):\n\n| Row | 0.3 | 0.6 | 0.9 | 1.0 |\n|---|---|---|---|---|\n");
+    const double expect[4][3] = {{2.15, 5.65, 10.1}, {0.0, 0.0, 0.0}, {1.5, 3.4, 5.95}, {1.25, 2.9, 4.85}}; // [velocity][-20, -40, -60]
+    for (int row : {bow, bow2})
+    {
+        std::printf("| %s |", f->slots[size_t(row)].name.c_str());
+        int vi = 0;
+        for (double v : {0.3, 0.6, 0.9, 1.0})
+        {
+            const auto st = lone<FastEngine>(f, row, v, 0.5, sr, 16.0, 128);
+            std::vector<double> e;
+            const size_t fr = size_t(0.05 * sr);
+            for (size_t a = 0; a + fr <= st.size() / 2; a += fr)
+            {
+                double s2 = 0.0;
+                for (size_t i = a; i < a + fr; ++i)
+                {
+                    const double m = 0.5 * (double(st[2 * i]) + st[2 * i + 1]);
+                    s2 += m * m;
+                }
+                e.push_back(s2);
+            }
+            const double peak = *std::max_element(e.begin(), e.end());
+            double t[3] {};
+            int ti = 0;
+            for (double dbDown : {20.0, 40.0, 60.0})
+            {
+                size_t last = 0;
+                for (size_t k = 0; k < e.size(); ++k)
+                    if (e[k] >= peak * std::pow(10.0, -dbDown / 10.0))
+                        last = k;
+                t[ti++] = double(last + 1) * 0.05;
+            }
+            std::printf(" %.2f / %.2f / %.2f s", t[0], t[1], t[2]);
+            if (row == bow2 && expect[vi][0] > 0.0)
+                for (int q = 0; q < 3; ++q)
+                    if (std::fabs(t[q] - expect[vi][q]) > (q < 2 ? 0.2 : 0.5))
+                        std::printf(" (expected %.2f s)", expect[vi][q]);
+            std::printf(" |");
+            ++vi;
+        }
+        std::printf("\n");
+    }
+    // The attack: BOW2's mean power in 0-30 ms against 100-400 ms after a lone strike, mono, in
+    // 1-4 kHz, 4-8 kHz and above 8 kHz (revision 2's "attack A" raised the soft capture's first frames).
+    std::printf("\nThe attack: BOW2's level in 0-30 ms re 100-400 ms (mono; 1-4 kHz / 4-8 kHz / above 8 kHz):");
+    for (double v : {0.3, 0.6, 0.9})
+    {
+        const auto st = lone<FastEngine>(f, bow2, v, 0.5, sr, 0.5, 128);
+        std::vector<double> mono(st.size() / 2);
+        for (size_t i = 0; i < mono.size(); ++i)
+            mono[i] = 0.5 * (double(st[2 * i]) + st[2 * i + 1]);
+        std::printf(" %.1f:", v);
+        for (const auto& [lo, hi] : std::vector<std::pair<double, double>> {{1000.0, 4000.0}, {4000.0, 8000.0}, {8000.0, 20000.0}})
+        {
+            const auto y = bandPass(mono, sr, lo, hi);
+            auto pw = [&](double t0, double t1) {
+                double s2 = 0.0;
+                const size_t a = size_t(t0 * sr), b = size_t(t1 * sr);
+                for (size_t i = a; i < b; ++i)
+                    s2 += y[i] * y[i];
+                return s2 / double(b - a);
+            };
+            std::printf(" %+.1f", 10.0 * std::log10(pw(0.0, 0.03) / pw(0.1, 0.4)));
+        }
+        std::printf(" dB;");
+    }
+    std::printf("\n");
+
+    // Against the approved test bake (assemble_reference.py on REF's bake: the shoulder's data in
+    // the edge's place, played on EDGE at position 0.0, its trim 1.85 dB and curve 2.1 / 3.0 dB),
+    // both through the working tree's engine. The trim and the velocity curve explain part of the
+    // difference (expected); the rest is reported (part 3: the stick click and the edge wander
+    // scales differ at position 0.0).
+    if (! testPath.empty())
+    {
+        const auto test = cymbalis::loadBake(testPath);
+        const int te = test->slotIndex("EDGE");
+        std::printf("\nAgainst the approved test bake (its EDGE at 0.0; mono, dB): BOW2 now minus the test, 0.05-0.55 s / 0-1 s, "
+                    "HIT VARIATION as baked and off; the trim, curve and level table's share; what is left (off, 0-1 s)\n\n"
+                    "| Velocity | As baked | Off | Trim, curve, table | Left |\n|---|---|---|---|---|\n");
+        double worstLeft = 0.0;
+        for (double v : {0.3, 0.45, 0.6, 0.75, 0.9, 0.95, 1.0})
+        {
+            double d[2][2] {};
+            for (int hv = 0; hv < 2; ++hv)
+            {
+                const auto a = lone<FastEngine>(withHv(f, hv == 0), bow2, v, 0.5, sr, 1.2, 128);
+                const auto b = lone<FastEngine>(withHv(test, hv == 0), te, v, 0.0, sr, 1.2, 128);
+                d[hv][0] = monoDb(a, sr, 0.05, 0.55) - monoDb(b, sr, 0.05, 0.55);
+                d[hv][1] = monoDb(a, sr, 0.0, 1.0) - monoDb(b, sr, 0.0, 1.0);
+            }
+            const double share = 20.0 * std::log10(f->slots[size_t(bow2)].levelTrim / test->slots[size_t(te)].levelTrim) +
+                                 cymbalis::velocityCurveDb(f->slots[size_t(bow2)].articulation, v) -
+                                 cymbalis::velocityCurveDb(test->slots[size_t(te)].articulation, v) +
+                                 levelTableDb(f->slots[size_t(bow2)].envelopeNpz, v);
+            const double left = d[1][1] - share;
+            worstLeft = std::max(worstLeft, std::fabs(left));
+            std::printf("| %.2f | %+.2f / %+.2f | %+.2f / %+.2f | %+.2f | %+.2f |\n", v, d[0][0], d[0][1], d[1][0], d[1][1], share, left);
+        }
+        std::printf("\nLargest difference from the test bake not explained by the trim, curve and level table: %.2f dB\n", worstLeft);
+    }
+
+    // i. No build-up: 0.6 every 250 ms for 20 s, then 10 s of silence.
+    std::printf("\ni. Build-up (0.6 every 250 ms for 20 s, then 10 s of silence): mono level of the last second of playing / "
+                "the first and last second of silence, and of 20-300 Hz in those seconds of silence:\n");
+    for (int row : {bow, bow2})
+    {
+        std::vector<Hit> hits;
+        for (int k = 0; k < 80; ++k)
+            hits.push_back({int64_t(k * 0.25 * sr), row, 0.6, 0.5});
+        const auto st = renderSt<FastEngine>(f, hits, 30.0, sr, 128);
+        std::vector<double> mono(st.size() / 2);
+        for (size_t i = 0; i < mono.size(); ++i)
+            mono[i] = 0.5 * (double(st[2 * i]) + st[2 * i + 1]);
+        const auto lowBand = bandPass(mono, sr, 20.0, 300.0);
+        auto lowDb = [&](double t0, double t1) {
+            double s2 = 0.0;
+            for (size_t i = size_t(t0 * sr); i < size_t(t1 * sr); ++i)
+                s2 += lowBand[i] * lowBand[i];
+            return s2 > 0.0 ? 10.0 * std::log10(s2 / ((t1 - t0) * sr)) : -400.0;
+        };
+        const double play = monoDb(st, sr, 19.0, 20.0), s1 = monoDb(st, sr, 20.0, 21.0), s10 = monoDb(st, sr, 29.0, 30.0);
+        const double l1 = lowDb(20.0, 21.0), l10 = lowDb(29.0, 30.0);
+        std::printf("  %s: %.1f dB / %.1f dB / %.1f dB; 20-300 Hz %.1f dB then %.1f dB\n", f->slots[size_t(row)].name.c_str(), play, s1, s10, l1, l10);
+        if (row == bow2 && (!(s10 < s1) || !(l10 < l1)))
+            fail("BOW2's ring rises in the silence after the playing");
+    }
+    std::printf("\n%s\n", ok ? "NOVA RIDE bow shoulder v2 checks passed." : "A NOVA RIDE bow shoulder v2 check FAILED.");
     return ok ? 0 : 1;
 }
 // --edge-ring ---------------------------------------------------------------------------------
@@ -1935,7 +2457,7 @@ int edgeClickCheck(const std::vector<std::string>& bakes)
 int main(int argc, char** argv)
 {
     noDenormals();
-    bool time = false, mechanisms = false, boundMode = false, splashMode = false, novaMode = false, edgeRingMode = false, edgeClickMode = false;
+    bool time = false, mechanisms = false, boundMode = false, splashMode = false, novaMode = false, bowShoulderMode = false, edgeRingMode = false, edgeClickMode = false;
     int runs = 4;
     std::vector<double> rates;
     std::vector<std::string> bakes;
@@ -1952,6 +2474,8 @@ int main(int argc, char** argv)
             splashMode = true;
         else if (a == "--nova-edge-v2")
             novaMode = true;
+        else if (a == "--nova-bow-shoulder-v2")
+            bowShoulderMode = true;
         else if (a == "--edge-ring")
             edgeRingMode = true;
         else if (a == "--edge-click")
@@ -1966,7 +2490,7 @@ int main(int argc, char** argv)
     if (bakes.empty())
     {
         std::fprintf(stderr, "usage: check [--mechanisms] BAKE.json ... | check --bound BAKE.json ... | check --splash BAKE.json ... | "
-                             "check --edge-ring BAKE.json ... | check --edge-click BAKE.json ... | check --time [--runs N] [--sample-rate SR ...] BAKE.json ...\n");
+                             "check --edge-ring BAKE.json ... | check --edge-click BAKE.json ... | check --nova-bow-shoulder-v2 REF_NOVA.json NOVA.json | check --time [--runs N] [--sample-rate SR ...] BAKE.json ...\n");
         return 2;
     }
     try
@@ -1984,6 +2508,14 @@ int main(int argc, char** argv)
             if (bakes.size() != 2)
                 throw std::runtime_error("--nova-edge-v2 takes REF's NOVA bake and the working tree's");
             return novaEdgeV2(bakes[0], bakes[1]);
+        }
+        if (bowShoulderMode)
+        {
+            if (bakes.size() < 2 || bakes.size() > 4)
+                throw std::runtime_error("--nova-bow-shoulder-v2 takes REF's NOVA bake, the working tree's, and optionally the test bake "
+                                         "(or -) and revision 2's bake");
+            const auto opt = [&](size_t k) { return bakes.size() > k && bakes[k] != "-" ? bakes[k] : std::string(); };
+            return novaBowShoulderV2(bakes[0], bakes[1], opt(2), opt(3));
         }
         return time ? timing(bakes, rates, runs) : identity(bakes, mechanisms);
     }

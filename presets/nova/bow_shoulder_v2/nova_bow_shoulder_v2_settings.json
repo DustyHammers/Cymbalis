@@ -1,0 +1,144 @@
+{
+ "description": "NOVA RIDE bow shoulder v2 settings (approved by ear 2026-11-28 in the project session's test bake)",
+ "slot": "BOW2",
+ "articulation": "bow_shoulder",
+ "level_rule": "BOW2's level trim: tools/cymbalis_trims at velocity 0.9 against BOW (1 s RMS from the strike) with BOW2's velocity curve at 0, then +1.0 dB (the shoulder a bit louder than the tip) (revision 3: measured with the level table off)",
+ "level_offset_db": 1.0,
+ "velocity_curve_rule": "revision 3: none. BOW2 has no velocity curve; its envelope data's level_db_by_velocity sets its level per velocity",
+ "reference_test_bake": {
+  "played_on": "EDGE at position 0.0 (the only slot whose strikes could use envelope data)",
+  "level_trim_db": 1.85,
+  "level_trim_note": "0.85 dB measured at 0.9 against BOW with the edge's own velocity curve removed, then +1.0 dB",
+  "vel_0.6_db": 2.1,
+  "vel_0.3_db": 3.0,
+  "levels_re_bow_db": {
+   "0.3": 1.0,
+   "0.6": 0.9,
+   "0.9": 1.1,
+   "1.0": -3.6
+  },
+  "decay_s": {
+   "to -20 dB": {
+    "0.3": 2.1,
+    "0.6": 1.8,
+    "1.0": 1.6
+   },
+   "to -40 dB": {
+    "0.3": 5.65,
+    "0.6": 4.35,
+    "1.0": 3.8
+   },
+   "to -60 dB": {
+    "0.3": 10.1,
+    "0.6": 8.5,
+    "1.0": 6.4
+   }
+  },
+  "bow_decay_s_for_comparison": {
+   "to -20 dB": {
+    "0.3": 2.1,
+    "0.6": 1.85,
+    "1.0": 1.45
+   },
+   "to -40 dB": {
+    "0.3": 4.8,
+    "0.6": 4.15,
+    "1.0": 3.35
+   },
+   "to -60 dB": {
+    "0.3": 7.75,
+    "0.6": 6.75,
+    "1.0": 5.7
+   }
+  }
+ },
+ "tuning_cymbal_in_test": {
+  "edge_frame_decay_restart": false,
+  "edge_velocity_remap_exponent": 0.5,
+  "ring_length": 1.0
+ },
+ "revision_2": {
+  "date": "2026-11-28",
+  "what": "heard in PR #87's build: soft hits needed more attack, hard hits a shorter decay. The owner chose 'attack A' (soft capture +3 dB in its first 60-100 ms above 1 kHz) and 'shorter D' (decay shortening k 1.0, 0.85, 0.65) by ear from renders through PR #87's engine",
+  "measured_pr87_engine": {
+   "attack_0_30ms_re_100_400ms_1_4kHz_db": {
+    "0.3": {
+     "before": 0.7,
+     "after": 3.1
+    },
+    "0.6": {
+     "before": 2.5,
+     "after": 3.4
+    },
+    "0.9": {
+     "before": 2.7,
+     "after": 2.7
+    }
+   },
+   "decay_s_0.9": {
+    "before": [
+     2.05,
+     4.3,
+     6.9
+    ],
+    "after_to_-20_-40_-60": [
+     1.5,
+     3.4,
+     5.95
+    ]
+   },
+   "decay_s_1.0": {
+    "before": [
+     1.6,
+     3.8,
+     6.35
+    ],
+    "after_to_-20_-40_-60": [
+     1.25,
+     2.9,
+     4.85
+    ]
+   },
+   "level_1s_db_change_before_retrim": {
+    "0.9": -0.4,
+    "1.0": -0.7
+   }
+  },
+  "levels": "the level rule and velocity-curve rule above still hold: re-measure BOW2's trim and curve on the new data"
+ },
+ "revision_3": {
+  "date": "2026-11-28",
+  "what": "the owner heard the loudness barely rise over the top half of the velocity range while bow tip's did. A level-by-velocity table in the envelope data (level_db_by_velocity) replaces the two-point velocity curve; chosen by ear from renders",
+  "loudness_lufs_momentary_max": {
+   "velocities": [
+    0.2,
+    0.4,
+    0.6,
+    0.8,
+    1.0
+   ],
+   "BOW": [
+    -39.6,
+    -34.1,
+    -30.9,
+    -28.6,
+    -25.0
+   ],
+   "BOW2_rev2": [
+    -42.4,
+    -32.0,
+    -30.0,
+    -28.9,
+    -29.5
+   ],
+   "BOW2_rev3": [
+    -38.6,
+    -32.8,
+    -29.9,
+    -27.6,
+    -24.0
+   ]
+  },
+  "fit_accuracy_db": "BOW2 - BOW - 1 within +-0.2 dB at the table's points and at 0.15, 0.25, 0.5, 0.7, 0.8125, 0.9125, 0.975; -0.41 at 0.85 and -0.47 at 0.8625"
+ }
+}

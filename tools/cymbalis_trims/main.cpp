@@ -29,6 +29,9 @@
 // relative to EDGE. Its strike is measured all the same (its level vs BOW is reported). On the
 // hi-hat every strike is closed (the pedal at rest).
 //
+// --no-level-table measures with every slot's envelope level per velocity off ("level_db_by_velocity",
+// docs/PORT_MAP.md, live-engine decision 25): NOVA RIDE's BOW2 trim, which that table was fitted on.
+//
 // The trims are printed and, with --json, written for tools/set_level_trims.py, which stores
 // them in the bake. The audio is only measured in memory; nothing is written but the JSON.
 //
@@ -164,7 +167,7 @@ int main(int argc, char** argv)
     std::string bakePath, jsonPath, referencePath;
     double velocity = 0.9, windowSeconds = 1.0, peakLimit = 0.0;
     int peakHits = 1024;
-    bool skipMode = false, peakHitsGiven = false;
+    bool skipMode = false, peakHitsGiven = false, noLevelTable = false;
     std::map<std::string, double> targets;
     std::map<std::string, std::string> sameAs;
     bool usage = false;
@@ -183,6 +186,7 @@ int main(int argc, char** argv)
             peakHitsGiven = true;
         }
         else if (a == "--skip-thresholds") skipMode = true;
+        else if (a == "--no-level-table") noLevelTable = true;
         else if (a == "--spear-target" && i + 1 < argc)
         {
             const std::string t = argv[++i];
@@ -203,17 +207,24 @@ int main(int argc, char** argv)
     {
         std::fprintf(stderr, "usage: cymbalis_trims --bake BAKE.json [--reference NOVA_BAKE.json] [--velocity V] "
                              "[--window S] [--spear-target SLOT=DB ...] [--peak-limit P] [--peak-hits N] "
-                             "[--same-as SLOT=SOURCE ...] [--json TRIMS.json]\n"
+                             "[--same-as SLOT=SOURCE ...] [--no-level-table] [--json TRIMS.json]\n"
                              "       cymbalis_trims --bake BAKE.json --skip-thresholds [--peak-hits N] [--json SKIP.json]\n");
         return 2;
     }
     try
     {
         // Measure without the trims the bakes may already hold, and without HIT VARIATION.
-        auto untrimmed = [](const std::string& path) {
+        auto untrimmed = [noLevelTable](const std::string& path) {
             auto b = std::make_shared<cymbalis::BakeData>(*cymbalis::loadBake(path));
             for (auto& s : b->slots)
+            {
                 s.levelTrim = 1.0;
+                if (noLevelTable) // a slot's envelope level per velocity off (NOVA's BOW2 trim, decision 25)
+                {
+                    s.envelopeNpz.levelTableV.clear();
+                    s.envelopeNpz.levelTableDb.clear();
+                }
+            }
             b->tuning.cymbal.hitVariation = false;
             return b;
         };

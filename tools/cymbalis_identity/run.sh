@@ -8,11 +8,15 @@
 # for a change meant to differ only far below hearing, the bounds of check.cpp's --bound instead
 # of bit-identity (docs/PORT_MAP.md, "One silence rule: 140 dB below a full hit").
 #
-#   tools/cymbalis_identity/run.sh [--ref REF] [--build DIR] [--arch arm64|x86_64] [--time [--runs N] | --bound | --splash | --nova-edge-v2 | --edge-ring | --edge-click]
+#   tools/cymbalis_identity/run.sh [--ref REF] [--build DIR] [--arch arm64|x86_64] [--time [--runs N] | --bound | --splash | --nova-edge-v2 | --nova-bow-shoulder-v2 | --edge-ring | --edge-click]
 #
 # --splash: the hi-hat's foot splash and fast-tap FOOT against REF (check.cpp's --splash).
 # --nova-edge-v2: NOVA RIDE edge v2 (check.cpp's --nova-edge-v2): REF's engine on REF's NOVA bake
 # against the working tree's on its own (docs/PORT_MAP.md, "NOVA RIDE edge v2").
+# --nova-bow-shoulder-v2: NOVA RIDE bow shoulder v2 (check.cpp's --nova-bow-shoulder-v2; docs/PORT_MAP.md,
+# "NOVA RIDE bow shoulder v2"): REF's engine against the working tree's on NOVA's bake (what must stay bit
+# for bit, BOW2's figures); first BOW2's envelope data against the approved test bake
+# (presets/nova/bow_shoulder_v2/assemble_reference.py on REF's NOVA bake), array for array (needs numpy).
 # --edge-ring: an envelope strike keeps its ring when another strike follows (check.cpp's
 # --edge-ring): the edge ring figures of both engines, and what must stay bit for bit.
 # --edge-click: an envelope strike's contact plays at its envelope level (check.cpp's
@@ -20,6 +24,8 @@
 #
 # A bake with added modes ("added_modes", plugin/dsp/Bake.h) whose copy at REF has none is left
 # out of the identity sequences and named: REF's engine draws its strike phases as if it had none.
+# Likewise a bake with a slot's own envelope data ("envelope_npz", decision 25) whose copy at REF
+# has none: REF's engine plays that slot on the bow path (--nova-bow-shoulder-v2 covers NOVA RIDE).
 #
 # On a Mac, --arch x86_64 checks the Intel slice (under Rosetta on Apple Silicon).
 set -euo pipefail
@@ -32,6 +38,7 @@ BOUND=0
 SPLASH=0
 NOVA=0
 EDGERING=0
+BOWSHOULDER=0
 EDGECLICK=0
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -43,9 +50,10 @@ while [ $# -gt 0 ]; do
     --bound) BOUND=1; shift ;;
     --splash) SPLASH=1; shift ;;
     --nova-edge-v2) NOVA=1; shift ;;
+    --nova-bow-shoulder-v2) BOWSHOULDER=1; shift ;;
     --edge-ring) EDGERING=1; shift ;;
     --edge-click) EDGECLICK=1; shift ;;
-    *) echo "usage: $0 [--ref REF] [--build DIR] [--arch arm64|x86_64] [--time [--runs N] | --bound | --splash | --nova-edge-v2 | --edge-ring | --edge-click]" >&2; exit 2 ;;
+    *) echo "usage: $0 [--ref REF] [--build DIR] [--arch arm64|x86_64] [--time [--runs N] | --bound | --splash | --nova-edge-v2 | --nova-bow-shoulder-v2 | --edge-ring | --edge-click]" >&2; exit 2 ;;
   esac
 done
 
@@ -87,6 +95,10 @@ for B in "$ROOT"/resources/presets/*.bake.json; do
     echo "skipped $(basename "$B"): it has added modes, its copy in $REF none (--nova-edge-v2 checks NOVA RIDE against $REF's bake)"
     continue
   fi
+  if grep -q '"envelope_npz"' "$B" && ! git -C "$ROOT" show "$REF:resources/presets/$(basename "$B")" | grep -q '"envelope_npz"'; then
+    echo "skipped $(basename "$B"): a slot has its own envelope data, its copy in $REF none (--nova-bow-shoulder-v2 checks NOVA RIDE)"
+    continue
+  fi
   BAKES+=("$B")
 done
 echo "FastEngine of the working tree against $REF ($(git -C "$ROOT" rev-parse --short "$REF"))${ARCH:+, $ARCH}"
@@ -94,6 +106,41 @@ echo "FastEngine of the working tree against $REF ($(git -C "$ROOT" rev-parse --
 if [ "$NOVA" = 1 ]; then
   git -C "$ROOT" show "$REF:resources/presets/nova_ride.bake.json" > "$TMP/nova_ride.ref.bake.json"
   ${RUN[@]+"${RUN[@]}"} "$TMP/check" --nova-edge-v2 "$TMP/nova_ride.ref.bake.json" "$ROOT/resources/presets/nova_ride.bake.json"
+elif [ "$BOWSHOULDER" = 1 ]; then
+  git -C "$ROOT" show "$REF:resources/presets/nova_ride.bake.json" > "$TMP/nova_ride.ref.bake.json"
+  STATUS=0
+  if python3 -c 'import numpy' 2>/dev/null; then
+    python3 -I "$ROOT/presets/nova/bow_shoulder_v2/assemble_reference.py" "$TMP/nova_ride.ref.bake.json" "$TMP/nova_ride.test.bake.json"
+    python3 -I - "$ROOT/resources/presets/nova_ride.bake.json" "$TMP/nova_ride.test.bake.json" <<'PY' || STATUS=1
+import json, sys
+b = json.load(open(sys.argv[1])); r = json.load(open(sys.argv[2]))
+blk = [s for s in b['slots'] if s['name'] == 'BOW2'][0]['envelope_npz']; z = r['edge_npz']
+same = True
+for k in ('velocities', 'velw', 'envelopes', 'band_index', 'rms_correction'):
+    eq = blk[k]['shape'] == z[k]['shape'] and [float(x) for x in blk[k]['data']] == [float(x) for x in z[k]['data']] \
+        and blk[k]['fnv1a64'] == z[k]['fnv1a64']
+    same = same and eq
+    print(f"BOW2's {k} against the approved test bake's (data and checksum): {'equal' if eq else 'DIFFERENT'}")
+eq = blk['onset_s'] == z['onset_s']
+print(f"BOW2's onset_s {blk['onset_s']} against the test bake's {z['onset_s']}: {'equal' if eq else 'DIFFERENT'}")
+sys.exit(0 if same and eq else 1)
+PY
+  else
+    echo "numpy missing: BOW2's arrays against the approved test bake not compared"
+  fi
+  # Revision 2's bake (75b1a77), where the repository has it: BOW2 without its level table must equal it
+  # without its velocity curve.
+  REV2=-
+  if git -C "$ROOT" show 75b1a77:resources/presets/nova_ride.bake.json > "$TMP/nova_ride.rev2.bake.json" 2>/dev/null; then
+    REV2="$TMP/nova_ride.rev2.bake.json"
+  else
+    echo "revision 2's bake (75b1a77) not here: BOW2 without its level table not compared with it"
+  fi
+  TEST=-
+  [ -f "$TMP/nova_ride.test.bake.json" ] && TEST="$TMP/nova_ride.test.bake.json"
+  ${RUN[@]+"${RUN[@]}"} "$TMP/check" --nova-bow-shoulder-v2 "$TMP/nova_ride.ref.bake.json" "$ROOT/resources/presets/nova_ride.bake.json" \
+    "$TEST" "$REV2" || STATUS=1
+  exit $STATUS
 elif [ "$EDGERING" = 1 ]; then
   ${RUN[@]+"${RUN[@]}"} "$TMP/check" --edge-ring "${BAKES[@]}"
 elif [ "$EDGECLICK" = 1 ]; then

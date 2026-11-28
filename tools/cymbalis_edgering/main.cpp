@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <exception>
 #include <string>
+#include <vector>
 
 namespace
 {
@@ -67,16 +68,24 @@ int main(int argc, char** argv)
             std::printf("| %s | (no NPZ edge data: skipped) | | | | | | | | | | |\n", nameOf(argv[i]).c_str());
             continue;
         }
-        for (const char* second : { "BOW", "BELL", "CENTER" })
+        // EDGE first, then every slot with envelope data of its own (decision 25: NOVA RIDE's BOW2)
+        // first, followed by BOW, BELL, BELL2, EDGE and itself.
+        std::vector<std::pair<int, std::vector<std::string>>> runs { { edge, { "BOW", "BELL", "CENTER" } } };
+        for (int k = 0; k < int(bake->slots.size()); ++k)
+            if (bake->slots[size_t(k)].envelopeNpz.present)
+                runs.push_back({ k, { "BOW", "BELL", "BELL2", "EDGE", bake->slots[size_t(k)].name } });
+        for (const auto& [first, seconds] : runs)
+        for (const std::string& second : seconds)
         {
             const int s = bake->slotIndex(second);
             if (s < 0)
                 continue;
+            const std::string label = first == edge ? nameOf(argv[i]) : nameOf(argv[i]) + " " + bake->slots[size_t(first)].name + " first";
             for (const double after : { 0.8, 0.801 })
             {
-                const Result r = measure<cymbalis::FastEngine>(bake, edge, s, after);
+                const Result r = measure<cymbalis::FastEngine>(bake, first, s, after);
                 bool pass = r.dipDb <= kDipLimitDb;
-                std::printf("| %s | %s | %.3f s | ", nameOf(argv[i]).c_str(), second, after);
+                std::printf("| %s | %s | %.3f s | ", label.c_str(), second.c_str(), after);
                 for (int b = 0; b < kBands; ++b)
                 {
                     std::printf("%+.1f | ", r.band[b]);

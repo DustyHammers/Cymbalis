@@ -52,7 +52,7 @@ Since 2026-11-26 CI is lean while the presets are being developed (Kris: "we are
 - **Every push to `main`, every pull request, and a manual run without "full tests":**
   - checkout, Xcode, Ninja, the caches, configure and build;
   - the edge ring check (`tools/cymbalis_edgering`, a few seconds; `docs/PORT_MAP.md`, "An envelope strike keeps its ring when another strike follows");
-  - the edge attack check (`tools/cymbalis_edgeclick`, about 15 seconds; `docs/PORT_MAP.md`, "An envelope strike's contact plays at its envelope level");
+  - the edge attack check (`tools/cymbalis_edgeclick`, about 15 seconds; `docs/PORT_MAP.md`, "An envelope strike's contact plays at its envelope level"), on EDGE and on any slot with envelope data of its own (NOVA RIDE's BOW2);
   - the CPU benchmark (about 2 minutes; the 3× real-time check in `CLAUDE.md`);
   - the bundle checks: both architectures, minimum macOS 11.0, no AVX in the Intel slice, the JUCE splash screen off;
   - ad-hoc code signing;
@@ -64,7 +64,8 @@ Since 2026-11-26 CI is lean while the presets are being developed (Kris: "we are
   - the engine block times in dense playing (about 11 minutes);
   - the kit benchmark (about 14 minutes);
   - the editor mouse test (about 7 minutes);
-  - the hit display timing (about 9 minutes).
+  - the hit display timing (about 9 minutes);
+  - the NOVA RIDE bow shoulder v2 check (`tools/cymbalis_identity/run.sh --nova-bow-shoulder-v2` against the commit before live-engine decision 25, about 2 minutes on the Linux build machine; `docs/PORT_MAP.md`, "NOVA RIDE bow shoulder v2").
 
   Their steps and timeouts are as they were; only when they run has changed (`if:` on each: a manual run with `full_tests`, or a `v*` tag).
 - **To run the full tests:** Actions → "Build macOS (VST3 + AU)" → Run workflow → pick the branch → tick "full tests".
@@ -116,16 +117,20 @@ python tools/bake_preset.py --preset azcrash --overrides '{"nl_amount": 0.0}' --
 python tools/bake_preset.py --preset 602 --overrides '{"nl_amount": 0.0}' --out resources/presets/archive/smoke_flat_ride.bake.json
 ```
 
-**NOVA RIDE can no longer be re-baked from `presets/` alone** (since 2026-11-27, edge v2: `docs/PORT_MAP.md`, "NOVA RIDE edge v2"). Its real EDGE is a step after `tools/bake_preset.py`, like the trims and skip thresholds: `tools/apply_nova_edge_v2.py` inserts the 34 edge-only modes, the edge NPZ block, the edge settings, the EDGE trim and, last, the stereo picks of 575 modes from `presets/nova/edge_v2/` (checked against `docs/BASELINE_MANIFEST.md`), records that it ran, and refuses to run twice. The order is `bake_preset.py`, then edge v2, then the level trims keeping EDGE's (`--keep EDGE`: edge v2 sets it), then the skip thresholds:
+**NOVA RIDE can no longer be re-baked from `presets/` alone** (since 2026-11-27, edge v2: `docs/PORT_MAP.md`, "NOVA RIDE edge v2"). Its real EDGE is a step after `tools/bake_preset.py`, like the trims and skip thresholds: `tools/apply_nova_edge_v2.py` inserts the 34 edge-only modes, the edge NPZ block, the edge settings, the EDGE trim and, last, the stereo picks of 575 modes from `presets/nova/edge_v2/` (checked against `docs/BASELINE_MANIFEST.md`), records that it ran, and refuses to run twice. Since 2026-11-28 BOW2 has envelope data of its own, a step after edge v2 (`tools/apply_nova_bow_shoulder_v2.py`, from `presets/nova/bow_shoulder_v2/`; `docs/PORT_MAP.md`, "NOVA RIDE bow shoulder v2"; it also refuses to run twice). The order is `bake_preset.py`, then edge v2, then bow shoulder v2, then the level trims keeping EDGE's (`--keep EDGE`: edge v2 sets it) with BOW2's measured at 0.9 with its level table off (`cymbalis_trims --no-level-table`: the table was fitted on top of that trim) and then given its +1 dB offset (the step's `--level-offset`), then the skip thresholds. BOW2 has no velocity curve (revision 3: its envelope data's level per velocity replaces it):
 
 ```
 python tools/bake_preset.py --preset nova --overrides '{"nl_amount": 0.0}' --out resources/presets/nova_ride.bake.json
 python tools/apply_nova_edge_v2.py resources/presets/nova_ride.bake.json
-build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --json trims.json
+python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json
+build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --no-level-table --json trims.json
 python tools/set_level_trims.py resources/presets/nova_ride.bake.json trims.json --keep EDGE
+python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json --level-offset 1.0
 build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --skip-thresholds --json skip.json
 python tools/set_skip_thresholds.py resources/presets/nova_ride.bake.json skip.json
 ```
+
+On the shipped bake (2026-11-28) bow shoulder v2 was applied after edge v2, BOW2's trim measured and stored keeping the other four (`--keep BELL --keep BOW --keep EDGE --keep BELL2`), and only BOW2's skip threshold measured again (`--only BOW2`): +1.17 dB measured with the level table off, +2.17 dB stored, no velocity curve, skip threshold factor 3.832e-8 (revision 3 of the data, baked again from main's bake).
 
 The shipped bake had its trims and skip thresholds when edge v2 was applied to it; only EDGE's skip threshold was measured again (`set_skip_thresholds.py ... --only EDGE`). Its tuning block (`tools/apply_tuning.py`) works as on any bake, with the 2304 modes.
 

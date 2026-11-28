@@ -637,6 +637,15 @@ These are plugin mechanisms; none is a port of Python. Kris tunes them by ear in
     - **What stays bit for bit** (`run.sh --edge-ring`, in memory, HIT VARIATION off and on, 44.1 kHz / 128 and 96 kHz / 64): lone strikes on every row of every preset at 0.3, 0.6, 0.9 and 1.0; the identity sequence with only the rows at or above position 0.45, where no strike is an envelope strike; EDGE at 0.8, then BOW once its window has ended; the hi-hat's identity sequence and the --dense pattern with its pedal. The plain identity sequences (`run.sh`) differ on the eight edge presets, as they play EDGE among the other rows; the hi-hat's stay bit for bit.
     - **Cost.** At a strike, a pass over the modes per envelope strike still in its window at the rebase, and the skip test reads those strikes' `B`, `E` and `emax` for the modes the state alone would drop. In dense playing (`run.sh --time`, both engines in one process, 44.1 kHz, 128- and 64-sample blocks, Linux) a block with one strike costs 4–16 µs more at the median (1–5 %; NOVA 812 → 823 µs at 128 samples), a flam 6–37 µs; the worst blocks move within the runs' noise either way, the blocks without a strike and the hi-hat not at all.
 
+25. **A slot may carry its own envelope data** (2026-11-28, approved by ear from the project session's test bake: "NOVA RIDE bow shoulder v2" below). `slots[].envelope_npz` holds what the top-level `edge_npz` holds (velocities, velw, envelopes, band index, RMS correction, window `onset_s`, level law), read by the same reader (`readEdgeNpz`), plus its own `remap_exponent`, `frame_decay_restart` and `source`. Nothing is shared with `edge_npz`, and nothing is read from it; the peak-time table (`shared.pk_t_edge_*`) stays the edge's.
+    - **Which data a strike uses** (`FastEngine::strike`): with an edge fraction above 0.1 (position below 0.45), the edge's, as before, on every slot (BOW2 with BLEND POSITION 2 towards the edge still becomes the edge); otherwise, if the struck slot has `envelope_npz`, that block; otherwise the bow/bell path.
+    - **Using the block** is exactly an edge NPZ strike with the block in `edge_npz`'s place: the coupling (`npzCoupling`, its velw, normalisation and remap exponent), the level (`npzLevel`, its level law), the second set of strike phases (own modes from `rng_`, added modes from `addRng_`), the band envelope (`startEnvelope`, its envelopes and RMS correction, its window, its frame-decay restart), no onset ramp, the contact at its envelope level (decision 23) and the ring kept when another strike follows (decision 24). Each strike records the block it follows (`Component::npz`), which `envelopeAt`, `restartFrames` and `contactAtEnvelope` read.
+    - **What stays the strike's own** (position, slot, articulation), as for any strike there: the slot's calibration, level trim and velocity curve; the excitation and attack band gains; the brightness tilt; the stick click (BOW2 at 0.5: the bow weight); the wander scales (edge fraction about 0: none added); the velocity-dependent decay; and the ring length, per-band ring lengths and kept onset (`edge_ring_keep_ms`), which act on its envelope as on the edge's.
+    - **The edge-only Tuning values act on the edge's data only:** EDGE ONSET ENVELOPE, `edge_band_env_onset_s`, `edge_velocity_remap_exponent`, `edge_frame_decay_restart` and EDGE VOICE FROM BOW (`docs/TUNING.md`).
+    - **A level per velocity** (since 2026-11-28, NOVA's bow shoulder revision 3): a slot's block may carry `level_db_by_velocity` (`velocities` rising strictly within 0–1, `db` the same length, each within ±24 dB; the loader refuses anything else and names it, `level table 11 points`). For a strike that uses the slot's block, `npzLevel` is multiplied by 10^(db / 20) right after the level law sets it, db read at the same velocity, linear between neighbouring points, the first value below the first point and the last at or above the last. Edge strikes never read it; the bow/bell path and bakes without it are unchanged. One multiply per such strike, read at load. A velocity curve on the slot's articulation applies on top of it.
+    - **A limit:** `FastEngine` lays its modes out by envelope band and its control blocks on the 20 ms frame grid from `edge_npz`, so a slot's block needs the bake's `edge_npz` and must share its `band_index` and `frame_decay_period_s` (the loader refuses it otherwise). NOVA's does.
+    - **Real time:** read at load like `edge_npz`; at a strike nothing is allocated or locked.
+
 ### Implementation notes for these decisions
 
 - **Calibration is applied when the strike is injected.** Python multiplies the whole output by one scalar at the end. With NL off, every remaining mechanism is linear in amplitude, so the two give the same result to within rounding.
@@ -1796,3 +1805,93 @@ The new EDGE, lone strikes at 44.1 kHz (mono mean, dB re full scale after the ou
 - **Loader:** it accepts baked stereo picks for listed original modes as well as for added ones. The kit's loader needs the same: a bank's positions are no longer purely seeded.
 - **Saved state, parameters, MIDI, UI, dhpool:** none. The edge values are existing tuning values; the Tuning window shows NOVA the edge envelope values because its bake has NPZ data.
 - **Bench:** NOVA's figures move slightly with the added modes and the NPZ edge.
+
+## NOVA RIDE bow shoulder v2
+
+Approved by ear on 2026-11-28 from the project session's test bake. New bow shoulder captures (Bow Shoulder V1-V3) put into BOW2's mode tables (the bow path) sounded like a bell; played through the edge's envelope path they sound like the bow shoulder, as NOVA's edge v2 did. BOW2 now plays them through that path with data of its own (live-engine decision 25).
+
+### Revision 3 (2026-11-28): a level per velocity
+
+Heard in revision 2: BOW2's timbre changes correctly with velocity, but its loudness barely rose over the top half of the range (BOW sounds correct). By the project session's loudness measure (below) BOW rose 5.9 dB from 0.6 to 1.0 and BOW2 0.5 dB. The envelope path peak-normalises each blend of the captures, so the harder blends, with their sharper attacks, come out with less body, and the shorter decay takes a little more; the two-point velocity curve (points at 0.3 and 0.6, 0 dB at 1.0) can't follow that; and the trims tool's 1 s RMS showed similar ranges for both, which is why the checks missed it. The fix (`presets-nova-bow-shoulder-v2` at `c0141b2`): a level per velocity in BOW2's envelope data, `level_db_by_velocity` (decision 25), in place of its velocity curve, fitted so BOW2 sounds 1 dB louder than BOW at every velocity. Timbre, attack and decay stay as in revision 2.
+
+| Velocity | 0.1 | 0.2 | 0.3 | 0.45 | 0.6 | 0.75 | 0.825 | 0.875 | 0.9 | 0.95 | 1.0 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| dB | 8.73 | 6.85 | 2.58 | 1.32 | 2.27 | 3.2 | 1.9 | −0.26 | 0.26 | 3.81 | 5.53 |
+
+- **The bake** (from main's, again): the step writes the table into BOW2's block and no velocity curve (no `tuning.articulations.bow_shoulder`); BOW2's trim measured at 0.9 against BOW with no curve and the table off (`cymbalis_trims --no-level-table`: the table was fitted on top of that trim): **+1.17 dB, +2.17 dB stored** (as revision 2); its skip threshold factor **3.832e-8** (revision 2: 2.028e-8): the table's +5.53 dB at 1.0 raises a full hit's peak against the level.
+- **Loudness** (the project session's measure: a lone strike at 0.5, 3 s, stereo, HIT VARIATION as baked, 44.1 kHz; ITU-R BS.1770 K-weighting designed at 44.1 kHz from its analogue values; power summed over both channels; momentary loudness over 400 ms windows every 100 ms, −0.691 + 10 log10 of the mean power; the highest window), LUFS:
+
+  | Velocity | 0.15 | 0.2 | 0.25 | 0.3 | 0.4 | 0.45 | 0.5 | 0.6 | 0.7 | 0.75 | 0.8 | 0.85 | 0.8625 | 0.9 | 0.95 | 1.0 |
+  |---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+  | BOW | −42.0 | −39.6 | −37.7 | −36.2 | −34.1 | −33.5 | −32.6 | −30.9 | −29.2 | −28.4 | −28.6 | −28.1 | −27.9 | −27.1 | −26.0 | −25.0 |
+  | BOW2 | −40.8 | −38.6 | −36.6 | −35.2 | −32.8 | −32.5 | −31.6 | −29.9 | −28.1 | −27.4 | −27.6 | −27.5 | −27.3 | −26.1 | −25.0 | −24.0 |
+  | Difference | +1.18 | +1.00 | +1.12 | +1.00 | +1.33 | +1.00 | +1.02 | +1.00 | +1.07 | +1.01 | +0.99 | +0.59 | +0.53 | +1.00 | +1.00 | +1.00 |
+
+  BOW2 is +1.0 dB re BOW within 0.5 dB at every checked velocity (at 0.85 and 0.8625, between table points, +0.59 and +0.53 dB, as the project session found: reported). The rows equal the project session's at 0.2, 0.4, 0.6, 0.8 and 1.0. `run.sh --nova-bow-shoulder-v2` checks it.
+- **The table only scales the level:** BOW2 with its table removed is bit for bit revision 2's BOW2 with its velocity curve removed (with revision 2's skip threshold; lone at 0.2–1.0 and the five rows in turn, HIT VARIATION off and on).
+
+### Revision 2 (2026-11-28)
+
+Heard in #87's build, the owner chose two changes by ear from the project session's renders through this engine: **"attack A"**, more attack on soft hits, and **"shorter D"**, a shorter decay on hard hits. Only the data changed (`presets-nova-bow-shoulder-v2` at `2dcc471`): the envelopes of `nova_bow_shoulder_v2_npz.json` and its records. The softest capture's (0.21) envelope is raised 3 dB in its first frames (0–60 ms full, 60–80 ms half, 80–100 ms a quarter) in bands 11–21 (from 1131 Hz) and band 10 by half, before the decay shortening; the 0.792 and 1.0 captures are unchanged, so the lift fades out towards medium velocity through the engine's interpolation. The decay shortening after 100 ms is now k 1.0, 0.85, 0.65 (was 1.0, 0.95, 0.85). NOVA was baked again from main's bake (the step, BOW2's level, its skip threshold). The engine, the format and the build step are unchanged. The figures below are revision 3's, which keeps revision 2's envelopes; earlier figures are given where they changed.
+
+### The data
+
+`presets/nova/bow_shoulder_v2/` (merged from `presets-nova-bow-shoulder-v2`, `f64f8ae`; MD5s in `docs/BASELINE_MANIFEST.md`): `nova_bow_shoulder_v2_npz.json` in the edge NPZ's format on NOVA's 2304 modes (velocities 0.21, 0.792, 1.0; velw 3 x 2304; envelopes 3 x 478 x 22, 20 ms frames, 9.56 s; band index equal to the edge's; window 10.1 s; level law 1.3; remap exponent 0.5; frame-decay restart off), built with edge v2's steps (revision 2: the harder captures' decay after 100 ms 15 % and 35 % faster, the soft capture's attack raised 3 dB above 1 kHz); `nova_bow_shoulder_v2_settings.json` (BOW2's level and velocity-curve rules, the test bake's figures); `assemble_reference.py` (how the test bake was made: the data in the edge's place, played on EDGE at position 0.0; reference only).
+
+### The build step (`tools/apply_nova_bow_shoulder_v2.py`)
+
+- **It writes** BOW2's `envelope_npz` (every field of the NPZ file, arrays with checksums, and `source`: the file and its MD5) and the bake's `bow_shoulder_v2` record. It checks the files against the manifest, needs edge v2, refuses to run twice and changes nothing else. EDGE (`copy_of: BOW2`, a label) gets nothing.
+- **Equivalence:** BOW2's block equals the new file's arrays and the test bake's `edge_npz` (`assemble_reference.py` on main's bake, revision 2's data) array for array, checksums included, and its window is the same 10.1 s.
+- **BOW2's trim:** `cymbalis_trims` at 0.9 against BOW (1 s RMS), no curve: **+1.17 dB** (first version +0.72; the shorter decay lowers the 1 s level at 0.9 by 0.45 dB, the task expected about 0.4). Then +1.0 dB: **+2.17 dB** stored (first version +1.72). `tools/set_level_trims.py --boost` could not do this: its boost is for a slot whose curve takes it back off below 0.6 (EXTRA PAPER THIN's EDGE) and it refuses BOW2, so the step's `--level-offset 1.0` adds the offset and records it in `level_trim` (`offset_db`, `offset_reason`).
+- **BOW2's velocity curve, revisions 1 and 2** (`tuning.articulations.bow_shoulder`; since revision 3 none, the level table replaces it): BOW2 needs +3.33 dB at 0.6 and +3.84 dB at 0.3 without a trim (first version 3.26 and 4.12; the lift raises the soft level by 0.28 dB, the task expected 0.1–0.2), so **`vel_0.6_db` 2.16, `vel_0.3_db` 2.67** (first version 2.54 and 3.40): +1.00 dB re BOW at both, measured again. In the first version the settings file expected about 2.1 and 3.0 and the test bake's EDGE measured the same way gave the same figures as BOW2, so its figures came from another measure. At 0.9 the curve adds 0.45 dB: BOW2 is +1.45 dB re BOW there by this measure.
+- **BOW2's skip threshold factor:** 3.832e-8 in revision 3 (2.028e-8 in revisions 1 and 2, whose envelope strike's full-hit peak sat 13.9 dB below its level; 1.007e-7 on main).
+- **NOVA's pipeline:** `tools/bake_preset.py`; edge v2; this step; the level trims keeping EDGE's (and BOW2's measured as above); the skip thresholds (`docs/BUILDS.md`).
+
+### Checks (`tools/cymbalis_identity/run.sh --nova-bow-shoulder-v2`, in memory; on request with the long tests)
+
+- **Bit for bit** against REF's engine (44.1 kHz / 128 and 96 kHz / 64, HIT VARIATION off and on): NOVA with BOW2's block removed (and its trim, curve and skip threshold as on main) in every row, lone at 0.3, 0.6, 0.9 and 1.0, and the five and four rows in turn; with the block, BOW, BELL, BELL2 and EDGE lone and in turn, and BOW2 at 0.0, 0.2 and 0.44 (edge fraction above 0.1). Every other preset: `run.sh` (NOVA is left out there, as for edge v2).
+- **Against the test bake** (its EDGE at 0.0, both through this engine): the same levels at every velocity once the trim and curve are taken out (0.00 dB left, HIT VARIATION off and on). The stick click and the edge wander scales (part 3's expected differences) make no measurable difference.
+- **a. 50 Hz share** (limit 1.5 %): 0.11 % at 0.35, 0.10 % at 0.65, 0.09 % at 0.8, 0.01 % at 0.95, 0.03 % at 1.0.
+- **b. Attack** (`tools/cymbalis_edgeclick`, which now also measures every slot with envelope data of its own): BOW2 median / 90 % / max 1.8 / 3.5 / 4.4 (L), 1.8 / 4.0 / 5.7 (R); EDGE 2.0 / 3.8 / 4.9, 2.0 / 3.1 / 3.9; limits 4 / 8 / 15.
+- **c. The ring kept** (`tools/cymbalis_edgering`, likewise): BOW2 at 0.8 first, then BOW, BELL, BELL2, EDGE or BOW2 at 1e-6 0.8 s (and 0.801 s) later: the bands move −0.0, −0.4, −0.5, −0.7, −0.8, −0.1 and −0.5 to −0.8 dB (none below −1 dB), the 4 ms difference −36.4 dB (−37.4 dB); all 10 cases pass.
+- **d. Stereo** (edge v2's band-by-band method and reference pattern; reported, no picks changed): 1.11 dB at 0.3, 0.20 at 0.65, 1.04 at 0.9, 1.66 at 0.95 (coherence 0.61, 0.70, 0.65, 0.71), against main's BOW2 0.31 dB at 0.9 (0.59) and the edge's 0.8 dB limit. The test bake measured 1.13, 0.20, 1.03 and 1.66.
+- **e. Phases:** the five rows in turn are bit for bit as REF up to the first BOW2 strike; after it every later strike's phases shift (it draws a second set, as an EDGE strike does): 2.0-2.3 dB re the peak.
+- **f. Strike to strike** (16 strikes 6 s apart, 0.05-0.55 s, HIT VARIATION as baked): 1.2 dB at 0.35, 0.9 dB at 0.65, 0.9 dB at 1.0 (revision 2: 1.2, 0.5, 0.5 dB; HIT VARIATION moves the velocity by up to 3 %, and the level table is steep in places).
+- **g. Levels** (mono, dB re full scale after the output gain, HIT VARIATION as baked; BOW / BOW2 / difference, 0.05-0.55 s, then 0-1 s):
+
+  | Velocity | 0.05-0.55 s | 0-1 s |
+  |---|---|---|
+  | Velocity | 0.05-0.55 s | 0-1 s | Loudness difference |
+  |---|---|---|---|
+  | 0.30 | −43.5 / −42.3 / +1.15 | −44.7 / −43.9 / +0.73 | +1.00 |
+  | 0.45 | −40.5 / −39.4 / +1.05 | −41.7 / −41.0 / +0.71 | +1.00 |
+  | 0.60 | −37.8 / −36.5 / +1.28 | −39.0 / −38.0 / +1.02 | +1.00 |
+  | 0.75 | −35.5 / −33.8 / +1.68 | −36.8 / −35.3 / +1.46 | +1.01 |
+  | 0.90 | −36.2 / −32.5 / +3.77 | −37.4 / −34.1 / +3.29 | +1.00 |
+  | 0.95 | −35.8 / −31.1 / +4.67 | −37.0 / −32.6 / +4.33 | +1.00 |
+  | 1.00 | −35.2 / −30.1 / +5.15 | −36.4 / −31.4 / +4.98 | +1.00 |
+
+  The RMS columns no longer show the hits' loudness: BOW2's harder hits put more of their level into their sharper attacks, which the loudness weighs as the ear does (revision 3, above).
+- **h. Decay times** (lone strikes, 50 ms energy frames, to −20 / −40 / −60 dB re the peak frame):
+
+  | | 0.3 | 0.6 | 0.9 | 1.0 |
+  |---|---|---|---|---|
+  | BOW2 | 2.15 / 5.65 / 10.10 s | 1.80 / 4.35 / 7.60 s | 1.50 / 3.40 / 5.95 s | 1.25 / 2.90 / 4.85 s |
+  | BOW2, first version | 2.15 / 5.65 / 10.10 s | 2.10 / 4.65 / 8.50 s | 2.05 / 4.30 / 6.90 s | 1.60 / 3.80 / 6.35 s |
+  | BOW | 2.20 / 4.80 / 7.85 s | 1.95 / 4.30 / 6.85 s | 1.75 / 3.75 / 6.35 s | 1.65 / 3.60 / 6.05 s |
+
+  Revision 2's expected values (1.5 / 3.4 / 5.95 s at 0.9, 1.25 / 2.9 / 4.85 s at 1.0, 0.3 unchanged) are met exactly.
+- **The attack** (revision 2): BOW2's level in 0–30 ms re 100–400 ms after a lone strike, mono, 1–4 kHz / 4–8 kHz / above 8 kHz: at 0.3 −0.0 / +6.6 / +14.5 → +2.2 / +9.1 / +16.8 dB; at 0.6 +1.9 / +8.0 / +15.6 → +2.9 / +9.1 / +16.6 dB; at 0.9 +2.1 / +9.3 / +16.6 → +2.6 / +10.0 / +17.5 dB. The project session measured 1–4 kHz 0.7 → 3.1, 2.5 → 3.4 and 2.7 → 2.7 dB: the same rises at 0.3 and 0.6 within 0.2 dB, about 0.6 dB lower in level here (the measure's band filters or window); at 0.9 it rises 0.5 dB here, where the shorter decay lowers the 100–400 ms window.
+- **i. No build-up** (0.6 every 250 ms for 20 s, then 10 s of silence; the last second of playing, the first and last second of silence, and 20-300 Hz in those seconds of silence): BOW −37.9 / −45.1 / −101.7 dB, −61.9 → −107.6 dB; BOW2 −36.1 / −45.3 / −95.1 dB, −75.2 → −112.1 dB. Nothing rises.
+- **j. The added modes** take their phases from their own stream on BOW2 strikes as on EDGE strikes: BOW at 0.9 after a near-silent EDGE and after a near-silent BOW2 differ by −124.7 dB re the peak (after a BOW, which draws no second set: 1.4 dB).
+
+### Cost
+
+`cymbalis_bench` on this repo's Linux machine (48 kHz / 256, all slots playing): NOVA 11.8 → 13.1 % of a core (7.7x real time), mean strike 242 → 269 µs; revision 2 the same (13.3 % against main's bake's 13.3 % in the same session). Dense playing (44.1 kHz / 128, 3 runs): block median 280 → 291 µs, p99 909 → 1011 µs, `strike()` mean 283 → 303 µs. BOW2 strikes now cost as much as EDGE strikes (the NPZ coupling and an envelope).
+
+### Merge impact
+
+- **Engine:** the strike path picks envelope data per slot; the edge's data and path are unchanged. Per instrument, no shared state; the kit's engine inherits it.
+- **Bake format and loader:** the optional per-slot `envelope_npz`. The kit's loader and bake pipeline must carry it, and NOVA's order: `bake_preset.py`, edge v2, bow shoulder v2, trims, skip thresholds.
+- **Bench:** BOW2 strikes cost as much as EDGE strikes.
+- **Saved state, parameters, MIDI, UI, dhpool, threading:** none.
