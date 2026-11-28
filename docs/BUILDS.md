@@ -125,12 +125,12 @@ python tools/apply_nova_edge_v2.py resources/presets/nova_ride.bake.json
 python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json
 build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --json trims.json
 python tools/set_level_trims.py resources/presets/nova_ride.bake.json trims.json --keep EDGE
-python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json --level-offset 1.0 --velocity-curve 2.54 3.40
+python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json --level-offset 1.0 --velocity-curve 2.16 2.67
 build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --skip-thresholds --json skip.json
 python tools/set_skip_thresholds.py resources/presets/nova_ride.bake.json skip.json
 ```
 
-On the shipped bake (2026-11-28) bow shoulder v2 was applied after edge v2, BOW2's trim measured and stored keeping the other four (`--keep BELL --keep BOW --keep EDGE --keep BELL2`), and only BOW2's skip threshold measured again (`--only BOW2`): +0.72 dB measured, +1.72 dB stored, curve 2.54 / 3.40 dB, skip threshold factor 2.028e-8.
+On the shipped bake (2026-11-28) bow shoulder v2 was applied after edge v2, BOW2's trim measured and stored keeping the other four (`--keep BELL --keep BOW --keep EDGE --keep BELL2`), and only BOW2's skip threshold measured again (`--only BOW2`): +1.17 dB measured, +2.17 dB stored, curve 2.16 / 2.67 dB, skip threshold factor 2.028e-8 (revision 2 of the data, baked again from main's bake).
 
 The shipped bake had its trims and skip thresholds when edge v2 was applied to it; only EDGE's skip threshold was measured again (`set_skip_thresholds.py ... --only EDGE`). Its tuning block (`tools/apply_tuning.py`) works as on any bake, with the 2304 modes.
 

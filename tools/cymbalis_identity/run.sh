@@ -117,9 +117,10 @@ b = json.load(open(sys.argv[1])); r = json.load(open(sys.argv[2]))
 blk = [s for s in b['slots'] if s['name'] == 'BOW2'][0]['envelope_npz']; z = r['edge_npz']
 same = True
 for k in ('velocities', 'velw', 'envelopes', 'band_index', 'rms_correction'):
-    eq = blk[k]['shape'] == z[k]['shape'] and [float(x) for x in blk[k]['data']] == [float(x) for x in z[k]['data']]
+    eq = blk[k]['shape'] == z[k]['shape'] and [float(x) for x in blk[k]['data']] == [float(x) for x in z[k]['data']] \
+        and blk[k]['fnv1a64'] == z[k]['fnv1a64']
     same = same and eq
-    print(f"BOW2's {k} against the approved test bake's: {'equal' if eq else 'DIFFERENT'}")
+    print(f"BOW2's {k} against the approved test bake's (data and checksum): {'equal' if eq else 'DIFFERENT'}")
 eq = blk['onset_s'] == z['onset_s']
 print(f"BOW2's onset_s {blk['onset_s']} against the test bake's {z['onset_s']}: {'equal' if eq else 'DIFFERENT'}")
 sys.exit(0 if same and eq else 1)

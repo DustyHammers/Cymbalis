@@ -1855,13 +1855,15 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
         std::printf("| %.2f | %.1f | %.1f | %+.2f | %.1f | %.1f | %+.2f |%s\n", v, a1, b1, b1 - a1, a2, b2, b2 - a2, target ? "" : " outside the target");
     }
     // h. Decay times: lone strikes, 50 ms mono energy frames, time to -20, -40 and -60 dB re the peak frame.
-    std::printf("\nh. Decay times (lone strikes, 50 ms energy frames; to -20 / -40 / -60 dB re the peak):\n\n| Row | 0.3 | 0.6 | 1.0 |\n|---|---|---|---|\n");
-    const double test[3][3] = {{2.1, 5.65, 10.1}, {1.8, 4.35, 8.5}, {1.6, 3.8, 6.4}}; // [velocity][-20, -40, -60]
+    // The expected values: revision 2's (nova_bow_shoulder_v2_settings.json, revision_2) at 0.9 and
+    // 1.0, and 0.3 unchanged from the first version; none at 0.6.
+    std::printf("\nh. Decay times (lone strikes, 50 ms energy frames; to -20 / -40 / -60 dB re the peak):\n\n| Row | 0.3 | 0.6 | 0.9 | 1.0 |\n|---|---|---|---|---|\n");
+    const double expect[4][3] = {{2.15, 5.65, 10.1}, {0.0, 0.0, 0.0}, {1.5, 3.4, 5.95}, {1.25, 2.9, 4.85}}; // [velocity][-20, -40, -60]
     for (int row : {bow, bow2})
     {
         std::printf("| %s |", f->slots[size_t(row)].name.c_str());
         int vi = 0;
-        for (double v : {0.3, 0.6, 1.0})
+        for (double v : {0.3, 0.6, 0.9, 1.0})
         {
             const auto st = lone<FastEngine>(f, row, v, 0.5, sr, 16.0, 128);
             std::vector<double> e;
@@ -1887,15 +1889,42 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
                         last = k;
                 t[ti++] = double(last + 1) * 0.05;
             }
-            std::printf(" %.2f / %.2f / %.2f s |", t[0], t[1], t[2]);
-            if (row == bow2)
+            std::printf(" %.2f / %.2f / %.2f s", t[0], t[1], t[2]);
+            if (row == bow2 && expect[vi][0] > 0.0)
                 for (int q = 0; q < 3; ++q)
-                    if (std::fabs(t[q] - test[vi][q]) > (q < 2 ? 0.2 : 0.5))
-                        std::printf(" (test %.2f s)", test[vi][q]);
+                    if (std::fabs(t[q] - expect[vi][q]) > (q < 2 ? 0.2 : 0.5))
+                        std::printf(" (expected %.2f s)", expect[vi][q]);
+            std::printf(" |");
             ++vi;
         }
         std::printf("\n");
     }
+    // The attack: BOW2's mean power in 0-30 ms against 100-400 ms after a lone strike, mono, in
+    // 1-4 kHz, 4-8 kHz and above 8 kHz (revision 2's "attack A" raised the soft capture's first frames).
+    std::printf("\nThe attack: BOW2's level in 0-30 ms re 100-400 ms (mono; 1-4 kHz / 4-8 kHz / above 8 kHz):");
+    for (double v : {0.3, 0.6, 0.9})
+    {
+        const auto st = lone<FastEngine>(f, bow2, v, 0.5, sr, 0.5, 128);
+        std::vector<double> mono(st.size() / 2);
+        for (size_t i = 0; i < mono.size(); ++i)
+            mono[i] = 0.5 * (double(st[2 * i]) + st[2 * i + 1]);
+        std::printf(" %.1f:", v);
+        for (const auto& [lo, hi] : std::vector<std::pair<double, double>> {{1000.0, 4000.0}, {4000.0, 8000.0}, {8000.0, 20000.0}})
+        {
+            const auto y = bandPass(mono, sr, lo, hi);
+            auto pw = [&](double t0, double t1) {
+                double s2 = 0.0;
+                const size_t a = size_t(t0 * sr), b = size_t(t1 * sr);
+                for (size_t i = a; i < b; ++i)
+                    s2 += y[i] * y[i];
+                return s2 / double(b - a);
+            };
+            std::printf(" %+.1f", 10.0 * std::log10(pw(0.0, 0.03) / pw(0.1, 0.4)));
+        }
+        std::printf(" dB;");
+    }
+    std::printf("\n");
+
     // Against the approved test bake (assemble_reference.py on REF's bake: the shoulder's data in
     // the edge's place, played on EDGE at position 0.0, its trim 1.85 dB and curve 2.1 / 3.0 dB),
     // both through the working tree's engine. The trim and the velocity curve explain part of the

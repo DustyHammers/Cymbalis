@@ -40,16 +40,16 @@ skip thresholds already there):
         --keep EDGE --keep BELL2
     # then +1 dB (nova_bow_shoulder_v2_settings.json: the shoulder a bit louder than the tip), and BOW2's
     # velocity curve: +1.0 dB re BOW at 0.6 and at 0.3 (same measure): V = trim(v) - trim(0.9), trim(v)
-    # from cymbalis_trims --velocity v on the bake before the curve (0.72, 3.26, 4.12 dB at 0.9, 0.6, 0.3)
+    # from cymbalis_trims --velocity v on the bake before the curve (1.17, 3.33, 3.84 dB at 0.9, 0.6, 0.3)
     python tools/apply_nova_bow_shoulder_v2.py resources/presets/nova_ride.bake.json --level-offset 1.0 \\
-        --velocity-curve 2.54 3.40
+        --velocity-curve 2.16 2.67
     build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/nova_ride.bake.json --skip-thresholds --json skip.json
     python tools/set_skip_thresholds.py resources/presets/nova_ride.bake.json skip.json --only BOW2
 
-The measured values (2026-11-28, this repo's Linux machine): BOW2's trim +0.72 dB measured,
-+1.72 dB stored; the velocity curve 2.54 dB at 0.6 and 3.40 dB at 0.3; BOW2's skip threshold
-factor 2.028e-08 (was 1.007e-07). The approved test bake (assemble_reference.py on main's bake),
-its EDGE measured the same way, gives the same 0.72, 3.26 and 4.12 dB.
+The measured values (2026-11-28, this repo's Linux machine; revision 2 of the data): BOW2's trim
++1.17 dB measured, +2.17 dB stored; the velocity curve 2.16 dB at 0.6 and 2.67 dB at 0.3; BOW2's
+skip threshold factor 2.028e-08 (was 1.007e-07). (The first version of the data: +0.72 dB, 2.54
+and 3.40 dB; the approved test bake's EDGE, measured the same way, gave the same figures.)
 """
 import argparse
 import datetime
