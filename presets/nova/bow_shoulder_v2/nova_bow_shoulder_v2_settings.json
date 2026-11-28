@@ -56,5 +56,54 @@
   "edge_frame_decay_restart": false,
   "edge_velocity_remap_exponent": 0.5,
   "ring_length": 1.0
+ },
+ "revision_2": {
+  "date": "2026-11-28",
+  "what": "heard in PR #87's build: soft hits needed more attack, hard hits a shorter decay. The owner chose 'attack A' (soft capture +3 dB in its first 60-100 ms above 1 kHz) and 'shorter D' (decay shortening k 1.0, 0.85, 0.65) by ear from renders through PR #87's engine",
+  "measured_pr87_engine": {
+   "attack_0_30ms_re_100_400ms_1_4kHz_db": {
+    "0.3": {
+     "before": 0.7,
+     "after": 3.1
+    },
+    "0.6": {
+     "before": 2.5,
+     "after": 3.4
+    },
+    "0.9": {
+     "before": 2.7,
+     "after": 2.7
+    }
+   },
+   "decay_s_0.9": {
+    "before": [
+     2.05,
+     4.3,
+     6.9
+    ],
+    "after_to_-20_-40_-60": [
+     1.5,
+     3.4,
+     5.95
+    ]
+   },
+   "decay_s_1.0": {
+    "before": [
+     1.6,
+     3.8,
+     6.35
+    ],
+    "after_to_-20_-40_-60": [
+     1.25,
+     2.9,
+     4.85
+    ]
+   },
+   "level_1s_db_change_before_retrim": {
+    "0.9": -0.4,
+    "1.0": -0.7
+   }
+  },
+  "levels": "the level rule and velocity-curve rule above still hold: re-measure BOW2's trim and curve on the new data"
  }
 }
