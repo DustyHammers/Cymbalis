@@ -383,7 +383,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 10.61,
+        "gain_db": 10.27,
         "spear_target_db": 4.72,
         "capped": true,
         "capped_level_db": -2.44249771229374,
@@ -405,12 +405,13 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from raven.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 7.419e-08,
+        "rel": 9.636e-08,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -2.59,
+        "full_hit_peak_db_re_level": -0.32,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -583,9 +584,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 3.993e-07,
+        "rel": 3.776e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 12.03,
+        "full_hit_peak_db_re_level": 11.54,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -737,7 +738,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 3.77,
+        "gain_db": 11.63,
         "spear_target_db": 16.23,
         "capped": true,
         "capped_level_db": -0.8823935846099444,
@@ -759,12 +760,13 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from raven.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 1.657e-07,
+        "rel": 1.514e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 4.39,
+        "full_hit_peak_db_re_level": 3.6,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -918,7 +920,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 10.61,
+        "gain_db": 6.86,
         "spear_target_db": 4.72,
         "capped": true,
         "capped_level_db": -2.44249771229374,
@@ -940,18 +942,31 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from raven.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 7.419e-08,
+        "rel": 1.985e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -2.59,
+        "full_hit_peak_db_re_level": 5.95,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,1.07,2.96,2.19,0.42,-0.66,-0.02,4.56,7.68,5.22,4.03,3.49,-1.57,-5.1,-5.62,-4.07,-0.93],
+        "set_by": "tools/apply_tuning.py from raven.tuning.json (2026-11-29T20:08:00Z)"
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,12.0,12.0,12.0,5.11,5.11,5.11,-11.02,-11.02,-11.02,3.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,12.0,12.0,12.0,5.11,5.11,5.11,-11.02,-11.02,-11.02,3.0],
+        "time_ms": 300.0,
+        "set_by": "tools/apply_tuning.py from raven.tuning.json (2026-11-29T20:08:00Z)"
       }
     },
     {
@@ -1099,7 +1114,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": -1.23,
+        "gain_db": -1.75,
         "spear_target_db": 0,
         "measured_gain_db": -1.2296332383686202,
         "level_db": 0.0,
@@ -1117,18 +1132,31 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from raven.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 3.993e-07,
+        "rel": 7.02e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 12.03,
+        "full_hit_peak_db_re_level": 16.93,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [-12.0,0.0,0.0,0.0,0.0,0.57,6.96,9.12,5.83,2.57,1.78,3.71,6.59,7.27,4.44,3.61,4.39,3.18,1.12,-1.46,-3.04,-3.75],
+        "set_by": "tools/apply_tuning.py from raven.tuning.json (2026-11-29T20:08:00Z)"
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [-1.58,-1.58,-1.58,-0.26,-0.26,-0.26,0.45,0.45,0.45,0.82,0.82,0.82,0.92,0.92,0.92,0.92,0.92,0.92,-0.67,-0.67,-0.67,-1.58],
+        "gains_db_soft": [-1.58,-1.58,-1.58,-0.26,-0.26,-0.26,0.45,0.45,0.45,0.82,0.82,0.82,0.92,0.92,0.92,0.92,0.92,0.92,-0.67,-0.67,-0.67,-1.58],
+        "time_ms": 80.0,
+        "set_by": "tools/apply_tuning.py from raven.tuning.json (2026-11-29T20:08:00Z)"
       }
     }
   ],
@@ -1237,29 +1265,56 @@
     "format": "cymbalis-tuning",
     "version": 1,
     "applied_by": "tools/apply_tuning.py",
-    "applied_utc": "2026-10-31T15:45:36Z",
+    "applied_utc": "2026-11-29T20:08:00Z",
     "source": "raven.tuning.json",
-    "source_date": "2026-10-31T00:00:00.000+00:00",
+    "source_date": "2026-11-28T07:35:55.404-08:00",
     "cymbal": {
       "output_gain_db": -11.0,
-      "hit_variation": true
+      "edge_velocity_remap_exponent": 0.4452308581189711,
+      "ring_length": 0.6217845659163987,
+      "edge_ring_keep_ms": 0.0,
+      "rehit_damp_amount": 0.4222392483922829,
+      "rehit_damp_time_ms": 6.710799336816721,
+      "hit_variation": true,
+      "rehit_damp_weights": {
+        "bell": 1.0,
+        "bow": 1.260324557877814,
+        "edge": 0.4115253215434084,
+        "bell_shoulder": 1.0,
+        "bow_shoulder": 1.0
+      }
     },
     "articulations": {
       "bell": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "brightness_db_per_oct": -2.688753673884646,
+        "stick_gain": 4.027029742765274,
+        "stick_bp_hi": 5020.181872990353,
+        "stick_len_ms": 15.01019895498392
       },
       "bow": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "brightness_db_per_oct": -1.725932130476286,
+        "stick_gain": 8.896302250803858,
+        "stick_bp_lo": 4258.532204581994,
+        "stick_bp_hi": 4539.954280546624,
+        "stick_len_ms": 16.45282355305466,
+        "stick_decay_ms": 17.81468892480783
+      },
+      "edge": {
+        "brightness_db_per_oct": -2.219252411575563
       },
       "bell_shoulder": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "brightness_db_per_oct": -1.615454180064309
       },
       "bow_shoulder": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "brightness_db_per_oct": -1.160869831440916
       }
     }
   }

@@ -383,7 +383,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": -0.59,
+        "gain_db": -3.71,
         "spear_target_db": 4.72,
         "capped": true,
         "capped_level_db": 1.2063563453935555,
@@ -407,12 +407,13 @@
         "peak_percentile": 99.0,
         "peak_window_s": 1.0,
         "target_reason": "SPEAR target +4.72 dB against BOW (RAVEN's measured bell level; the bell is inferred), capped at the 0.9 peak before the -11 dB output gain (peak limit 0.25365), as before. The trim fell by 26.63 dB (+26.04 dB before, 2026-10-31) because the bell ratios were scaled by 21.4516 on 2026-11-29 so that the bell's energy equals the bow's (presets/konstan/data/konstan_build_info.json, bell_scale): a strike at exactly 1.0 plays as before; the cap holds at the same level (+1.21 dB against BOW, +1.20 before)",
-        "trim_change_from_bell_scale_db": -26.63
+        "trim_change_from_bell_scale_db": -26.63,
+        "set_by": "tools/apply_tuning.py from konstan.tuning.json (2026-11-29T20:07:59Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 3.375e-07,
+        "rel": 3.39e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 10.57,
+        "full_hit_peak_db_re_level": 10.61,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -564,7 +565,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": -1.37,
+        "gain_db": -4.93,
         "spear_target_db": 0,
         "measured_gain_db": -1.3681736619632336,
         "level_db": 0.0,
@@ -582,7 +583,8 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from konstan.tuning.json (2026-11-29T20:07:59Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
         "rel": 4.013e-07,
@@ -739,7 +741,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 3.32,
+        "gain_db": 9.35,
         "spear_target_db": 13.5,
         "capped": true,
         "capped_level_db": -0.22136736456372574,
@@ -761,7 +763,8 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from konstan.tuning.json (2026-11-29T20:07:59Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
         "rel": 2.014e-07,
@@ -920,7 +923,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": -0.59,
+        "gain_db": -8.08,
         "spear_target_db": 4.72,
         "capped": true,
         "capped_level_db": 1.2063563453935555,
@@ -944,18 +947,31 @@
         "peak_percentile": 99.0,
         "peak_window_s": 1.0,
         "target_reason": "SPEAR target +4.72 dB against BOW (RAVEN's measured bell level; the bell is inferred), capped at the 0.9 peak before the -11 dB output gain (peak limit 0.25365), as before. The trim fell by 26.63 dB (+26.04 dB before, 2026-10-31) because the bell ratios were scaled by 21.4516 on 2026-11-29 so that the bell's energy equals the bow's (presets/konstan/data/konstan_build_info.json, bell_scale): a strike at exactly 1.0 plays as before; the cap holds at the same level (+1.21 dB against BOW, +1.20 before); the shoulder copy of BELL, with BELL's target and trim",
-        "trim_change_from_bell_scale_db": -26.63
+        "trim_change_from_bell_scale_db": -26.63,
+        "set_by": "tools/apply_tuning.py from konstan.tuning.json (2026-11-29T20:07:59Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 3.375e-07,
+        "rel": 9.255e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 10.57,
+        "full_hit_peak_db_re_level": 19.33,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,1.07,2.96,2.19,0.42,-0.66,-0.02,4.56,7.68,5.22,4.03,3.49,-1.57,-5.1,-5.62,-4.07,-0.93],
+        "set_by": "tools/apply_tuning.py from konstan.tuning.json (2026-11-29T20:07:59Z)"
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,12.0,12.0,12.0,5.11,5.11,5.11,-11.02,-11.02,-11.02,3.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,12.0,12.0,12.0,5.11,5.11,5.11,-11.02,-11.02,-11.02,3.0],
+        "time_ms": 300.0,
+        "set_by": "tools/apply_tuning.py from konstan.tuning.json (2026-11-29T20:07:59Z)"
       }
     },
     {
@@ -1103,7 +1119,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": -1.37,
+        "gain_db": -5.28,
         "spear_target_db": 0,
         "measured_gain_db": -1.3681736619632336,
         "level_db": 0.0,
@@ -1121,18 +1137,31 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from konstan.tuning.json (2026-11-29T20:07:59Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 4.013e-07,
+        "rel": 6.955e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 12.07,
+        "full_hit_peak_db_re_level": 16.85,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [-12.0,0.0,0.0,0.0,0.0,0.57,6.96,9.12,5.83,2.57,1.78,3.71,6.59,7.27,4.44,3.61,4.39,3.18,1.12,-1.46,-3.04,-3.75],
+        "set_by": "tools/apply_tuning.py from konstan.tuning.json (2026-11-29T20:07:59Z)"
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [-1.58,-1.58,-1.58,-0.26,-0.26,-0.26,0.45,0.45,0.45,0.82,0.82,0.82,0.92,0.92,0.92,0.92,0.92,0.92,-0.67,-0.67,-0.67,-1.58],
+        "gains_db_soft": [-1.58,-1.58,-1.58,-0.26,-0.26,-0.26,0.45,0.45,0.45,0.82,0.82,0.82,0.92,0.92,0.92,0.92,0.92,0.92,-0.67,-0.67,-0.67,-1.58],
+        "time_ms": 80.0,
+        "set_by": "tools/apply_tuning.py from konstan.tuning.json (2026-11-29T20:07:59Z)"
       }
     }
   ],
@@ -1244,9 +1273,9 @@
     "format": "cymbalis-tuning",
     "version": 1,
     "applied_by": "tools/apply_tuning.py",
-    "applied_utc": "2026-10-31T15:46:13Z",
+    "applied_utc": "2026-11-29T20:07:59Z",
     "source": "konstan.tuning.json",
-    "source_date": "2026-10-31T00:00:00.000+00:00",
+    "source_date": "2026-11-29T11:48:13.725-08:00",
     "cymbal": {
       "output_gain_db": -11.0,
       "edge_voice_from_bow": 100.0,
@@ -1255,19 +1284,30 @@
     "articulations": {
       "bell": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "brightness_db_per_oct": -3.948352090032154,
+        "stick_gain": 1.703778135048232,
+        "stick_bp_lo": 3760.25924437299,
+        "stick_bp_hi": 8844.345357717042,
+        "stick_len_ms": 14.38489750803858,
+        "stick_decay_ms": 9.738972065916398
       },
       "bow": {
         "vel_0.6_db": 4.437,
         "vel_0.3_db": 10.458
       },
+      "edge": {
+        "brightness_db_per_oct": -1.296671680315514
+      },
       "bell_shoulder": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "brightness_db_per_oct": -2.56425844051447
       },
       "bow_shoulder": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "brightness_db_per_oct": -1.794360587067926
       }
     }
   }

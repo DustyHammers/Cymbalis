@@ -383,7 +383,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 9.93,
+        "gain_db": 1.98,
         "spear_target_db": 1.54,
         "capped": true,
         "capped_level_db": 0.20007558825316174,
@@ -406,18 +406,24 @@
         "peak_hits": 1024,
         "peak_percentile": 99.0,
         "peak_window_s": 1.0,
-        "target_reason": "SPEAR target: the loudest bell capture (Bell V3) against the loudest bow capture (Bow V3), RMS of the first 500 ms (presets/crash18/data/crash18_build_info.json, spear_level_vs_bow_db.bell); capped at the 0.9 peak before the -11 dB output gain (peak limit 0.25365), as CRASH 16\""
+        "target_reason": "SPEAR target: the loudest bell capture (Bell V3) against the loudest bow capture (Bow V3), RMS of the first 500 ms (presets/crash18/data/crash18_build_info.json, spear_level_vs_bow_db.bell); capped at the 0.9 peak before the -11 dB output gain (peak limit 0.25365), as CRASH 16\"",
+        "set_by": "tools/apply_tuning.py from crash18.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 7.148e-08,
+        "rel": 6.472e-08,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -2.92,
+        "full_hit_peak_db_re_level": -3.78,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-7.298,-2.584,0.0,-6.996,0.0,-8.096,-6.836,0.0,0.0],
+        "set_by": "tools/apply_tuning.py from crash18.tuning.json (2026-11-29T20:08:00Z)"
       }
     },
     {
@@ -563,7 +569,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": -2.74,
+        "gain_db": -5.94,
         "spear_target_db": 0,
         "measured_gain_db": -2.7440351697435474,
         "level_db": 0.0,
@@ -582,7 +588,8 @@
         "peak_hits": 1024,
         "peak_percentile": 99.0,
         "peak_window_s": 1.0,
-        "target_reason": "matched to Nova BOW (tip): velocity 1.0, RMS of the first 500 ms, both with their -11 dB output gain; no SPEAR target, never capped"
+        "target_reason": "matched to Nova BOW (tip): velocity 1.0, RMS of the first 500 ms, both with their -11 dB output gain; no SPEAR target, never capped",
+        "set_by": "tools/apply_tuning.py from crash18.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
         "rel": 3.466e-07,
@@ -739,7 +746,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 2.68,
+        "gain_db": 6.7,
         "spear_target_db": 14.96,
         "capped": true,
         "capped_level_db": 0.08992763397824399,
@@ -762,18 +769,24 @@
         "peak_hits": 1024,
         "peak_percentile": 99.0,
         "peak_window_s": 1.0,
-        "target_reason": "SPEAR target: the loudest edge capture (Edge V3) against the loudest bow capture (Bow V3), RMS of the first 500 ms (presets/crash18/data/crash18_build_info.json, spear_level_vs_bow_db.edge); capped at the 0.9 peak before the -11 dB output gain (peak limit 0.25365), as CRASH 16\""
+        "target_reason": "SPEAR target: the loudest edge capture (Edge V3) against the loudest bow capture (Bow V3), RMS of the first 500 ms (presets/crash18/data/crash18_build_info.json, spear_level_vs_bow_db.edge); capped at the 0.9 peak before the -11 dB output gain (peak limit 0.25365), as CRASH 16\"",
+        "set_by": "tools/apply_tuning.py from crash18.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 1.707e-07,
+        "rel": 1.542e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 4.65,
+        "full_hit_peak_db_re_level": 3.76,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-3.228,-6.383,0.0,0.0],
+        "set_by": "tools/apply_tuning.py from crash18.tuning.json (2026-11-29T20:08:00Z)"
       }
     },
     {
@@ -921,7 +934,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 9.93,
+        "gain_db": -1.66,
         "spear_target_db": 1.54,
         "capped": true,
         "capped_level_db": 0.20007558825316174,
@@ -944,18 +957,31 @@
         "peak_hits": 1024,
         "peak_percentile": 99.0,
         "peak_window_s": 1.0,
-        "target_reason": "BELL's SPEAR target (presets/crash18/data/crash18_build_info.json, spear_level_vs_bow_db.bell), the shoulder copy of BELL: the same trim as its source; capped as BELL"
+        "target_reason": "BELL's SPEAR target (presets/crash18/data/crash18_build_info.json, spear_level_vs_bow_db.bell), the shoulder copy of BELL: the same trim as its source; capped as BELL",
+        "set_by": "tools/apply_tuning.py from crash18.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 7.148e-08,
+        "rel": 1.525e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -2.92,
+        "full_hit_peak_db_re_level": 3.67,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,1.07,2.96,2.19,0.42,-0.66,-0.02,4.56,7.68,5.22,4.03,3.49,-1.57,-11.481,-11.17,-4.07,-0.93],
+        "set_by": "tools/apply_tuning.py from crash18.tuning.json (2026-11-29T20:08:00Z)"
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,12.0,12.0,12.0,5.11,5.11,5.11,-11.02,-11.02,-11.02,3.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,12.0,12.0,12.0,5.11,5.11,5.11,-11.02,-11.02,-11.02,3.0],
+        "time_ms": 300.0,
+        "set_by": "tools/apply_tuning.py from crash18.tuning.json (2026-11-29T20:08:00Z)"
       }
     },
     {
@@ -1103,7 +1129,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": -2.74,
+        "gain_db": -9.55,
         "spear_target_db": 0,
         "measured_gain_db": -2.7440351697435474,
         "level_db": 0.0,
@@ -1122,18 +1148,31 @@
         "peak_hits": 1024,
         "peak_percentile": 99.0,
         "peak_window_s": 1.0,
-        "target_reason": "matched to Nova BOW (tip), the shoulder copy of BOW: the same trim as its source"
+        "target_reason": "matched to Nova BOW (tip), the shoulder copy of BOW: the same trim as its source",
+        "set_by": "tools/apply_tuning.py from crash18.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 3.466e-07,
+        "rel": 6.773e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 10.8,
+        "full_hit_peak_db_re_level": 16.62,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [-12.0,0.0,0.0,0.0,0.0,0.57,6.96,9.12,5.83,2.57,1.78,3.71,6.59,7.27,4.44,3.61,4.39,3.18,1.12,-1.46,-3.04,-3.75],
+        "set_by": "tools/apply_tuning.py from crash18.tuning.json (2026-11-29T20:08:00Z)"
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [-1.58,-1.58,-1.58,-0.26,-0.26,-0.26,0.45,0.45,0.45,0.82,0.82,0.82,0.92,0.92,0.92,0.92,0.92,0.92,-0.67,-0.67,-0.67,-1.58],
+        "gains_db_soft": [-1.58,-1.58,-1.58,-0.26,-0.26,-0.26,0.45,0.45,0.45,0.82,0.82,0.82,0.92,0.92,0.92,0.92,0.92,0.92,-0.67,-0.67,-0.67,-1.58],
+        "time_ms": 80.0,
+        "set_by": "tools/apply_tuning.py from crash18.tuning.json (2026-11-29T20:08:00Z)"
       }
     }
   ],
@@ -1245,21 +1284,26 @@
     "format": "cymbalis-tuning",
     "version": 1,
     "applied_by": "tools/apply_tuning.py",
-    "applied_utc": "2026-11-29T16:40:44Z",
+    "applied_utc": "2026-11-29T20:08:00Z",
     "source": "crash18.tuning.json",
-    "source_date": "2026-11-29",
+    "source_date": "2026-11-29T08:59:34.847-08:00",
     "cymbal": {
       "output_gain_db": -11.0,
-      "hit_variation": true
+      "hit_variation": true,
+      "ring_length_bands": [0.6550676369292598,0.7796334255885174,0.8467524888009341,0.9039481103719049,0.7718729432341842,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,0.5642816032915339,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]
     },
     "articulations": {
       "bell": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "brightness_db_per_oct": -2.283309887459807,
+        "stick_gain": 1.228999196141479,
+        "stick_bp_hi": 8590.184251595156
       },
       "bow": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "brightness_db_per_oct": -2.057825217293006
       },
       "bell_shoulder": {
         "vel_0.6_db": 4.437,
@@ -1267,7 +1311,8 @@
       },
       "bow_shoulder": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "brightness_db_per_oct": -1.945086414790997
       }
     }
   }

@@ -383,7 +383,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 16.81,
+        "gain_db": 7.87,
         "spear_target_db": -0.7,
         "capped": false,
         "measured_gain_db": 16.80637394042806,
@@ -402,18 +402,24 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from azcrash.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 3.364e-08,
+        "rel": 3.256e-08,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -9.46,
+        "full_hit_peak_db_re_level": -9.75,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-24.0,-6.815,0.0,0.0,0.0,0.0,0.0,0.0,0.0],
+        "set_by": "tools/apply_tuning.py from azcrash.tuning.json (2026-11-29T20:08:00Z)"
       }
     },
     {
@@ -559,7 +565,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 3.82,
+        "gain_db": 1.06,
         "spear_target_db": 0,
         "measured_gain_db": 3.8157225530664207,
         "level_db": 0.0,
@@ -577,18 +583,24 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from azcrash.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 1.868e-07,
+        "rel": 2.079e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 5.43,
+        "full_hit_peak_db_re_level": 6.36,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-24.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],
+        "set_by": "tools/apply_tuning.py from azcrash.tuning.json (2026-11-29T20:08:00Z)"
       }
     },
     {
@@ -734,7 +746,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 1.02,
+        "gain_db": 5.0,
         "spear_target_db": 18.1,
         "capped": true,
         "capped_level_db": -2.56147616247839,
@@ -756,12 +768,13 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from azcrash.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 2.03e-07,
+        "rel": 2.263e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 6.15,
+        "full_hit_peak_db_re_level": 7.09,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -915,7 +928,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 16.81,
+        "gain_db": 5.01,
         "spear_target_db": -0.7,
         "capped": false,
         "measured_gain_db": 16.80637394042806,
@@ -934,18 +947,31 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from azcrash.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 3.364e-08,
+        "rel": 5.207e-08,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -9.46,
+        "full_hit_peak_db_re_level": -5.67,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,1.07,2.96,2.19,0.42,-0.66,-0.02,4.56,-24.0,5.22,4.03,3.49,-1.57,-5.1,-5.62,-4.07,-0.93],
+        "set_by": "tools/apply_tuning.py from azcrash.tuning.json (2026-11-29T20:08:00Z)"
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,12.0,12.0,12.0,5.11,5.11,5.11,-11.02,-11.02,-11.02,3.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,12.0,12.0,12.0,5.11,5.11,5.11,-11.02,-11.02,-11.02,3.0],
+        "time_ms": 300.0,
+        "set_by": "tools/apply_tuning.py from azcrash.tuning.json (2026-11-29T20:08:00Z)"
       }
     },
     {
@@ -1093,7 +1119,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 3.82,
+        "gain_db": 0.32,
         "spear_target_db": 0,
         "measured_gain_db": 3.8157225530664207,
         "level_db": 0.0,
@@ -1111,18 +1137,31 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from azcrash.tuning.json (2026-11-29T20:08:00Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 1.868e-07,
+        "rel": 3.807e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 5.43,
+        "full_hit_peak_db_re_level": 11.61,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [-12.0,0.0,0.0,0.0,0.0,0.57,6.96,9.12,5.83,2.57,1.78,3.71,6.59,-24.0,4.44,3.61,4.39,3.18,1.12,-1.46,-3.04,-3.75],
+        "set_by": "tools/apply_tuning.py from azcrash.tuning.json (2026-11-29T20:08:00Z)"
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [-1.58,-1.58,-1.58,-0.26,-0.26,-0.26,0.45,0.45,0.45,0.82,0.82,0.82,0.92,0.92,0.92,0.92,0.92,0.92,-0.67,-0.67,-0.67,-1.58],
+        "gains_db_soft": [-1.58,-1.58,-1.58,-0.26,-0.26,-0.26,0.45,0.45,0.45,0.82,0.82,0.82,0.92,0.92,0.92,0.92,0.92,0.92,-0.67,-0.67,-0.67,-1.58],
+        "time_ms": 80.0,
+        "set_by": "tools/apply_tuning.py from azcrash.tuning.json (2026-11-29T20:08:00Z)"
       }
     }
   ],
@@ -1234,12 +1273,25 @@
     "format": "cymbalis-tuning",
     "version": 1,
     "applied_by": "tools/apply_tuning.py",
-    "applied_utc": "2026-11-22T23:25:34Z",
+    "applied_utc": "2026-11-29T20:08:00Z",
     "source": "azcrash.tuning.json",
-    "source_date": "2026-11-22",
+    "source_date": "2026-11-26T09:25:25.972-08:00",
     "cymbal": {
       "output_gain_db": -11.0,
-      "hit_variation": true
+      "ring_length": 1.060505611795775,
+      "mf_max_scale": 1.759357577758216,
+      "mf_lo_hz": 876.593565605056,
+      "mf_hi_hz": 5073.606922704849,
+      "rehit_damp_amount": 0.2883014947595731,
+      "hit_variation": true,
+      "ring_length_bands": [1.0,1.0,1.230155676730274,1.403422826245632,1.160982424576958,1.119605719817607,1.244695065227509,1.219534659619628,1.0,1.0,1.0,1.0,1.0,0.4197395542149005,0.4945822241029547,0.8890750682667335,1.0,1.0,1.0,1.0,1.0,1.0],
+      "rehit_damp_weights": {
+        "bell": 0.0723116162797095,
+        "bow": 1.0,
+        "edge": 0.9724178403755869,
+        "bell_shoulder": 0.09551070665529636,
+        "bow_shoulder": 1.0
+      }
     },
     "articulations": {
       "bell": {
