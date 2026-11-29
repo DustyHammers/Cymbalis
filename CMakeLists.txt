@@ -29,6 +29,7 @@ add_subdirectory(tools/cymbalis_bench)
 add_subdirectory(tools/cymbalis_trims)
 add_subdirectory(tools/cymbalis_edgering)
 add_subdirectory(tools/cymbalis_edgeclick)
+add_subdirectory(tools/cymbalis_brightness)
 
 if(NOT CYMBALIS_BUILD_PLUGIN)
     return()

@@ -132,6 +132,32 @@ double brightnessTiltDb(const ArticulationTuning& a, double v) noexcept
     return std::min(std::max(a.brightnessDbOct * x / x3, -24.0), 24.0);
 }
 
+bool brightnessGainLn(const ArticulationTuning& a, double v, const double* lnF1k, int n, double* out) noexcept
+{
+    constexpr double dbOctToLn = 0.16609640474436813; // ln 10 / (20 ln 2): dB per octave to the exponent of f / 1 kHz
+    const double tiltDb = brightnessTiltDb(a, v);
+    if (! (v < 0.3))
+    {
+        // At 0.3 and above: the tilt as it is, every mode raised or lowered by it.
+        if (tiltDb == 0.0)
+            return false;
+        const double tiltExp = tiltDb * dbOctToLn;
+        for (int i = 0; i < n; ++i)
+            out[i] = tiltExp * lnF1k[i];
+        return true;
+    }
+    // Below 0.3: the tilt up to its 0.3 value as above; what the tilt adds beyond it may only
+    // lower a mode (for a negative value the modes above 1 kHz, for a positive one those below).
+    const double baseDb = brightnessTiltDb(a, 0.3);
+    if (baseDb == 0.0 && tiltDb == 0.0)
+        return false;
+    const double baseExp = baseDb * dbOctToLn;
+    const double extraExp = (tiltDb - baseDb) * dbOctToLn;
+    for (int i = 0; i < n; ++i)
+        out[i] = baseExp * lnF1k[i] + std::min(0.0, extraExp * lnF1k[i]);
+    return true;
+}
+
 void attackFromOnsetGains(const double* gains, int numGains, const double* edgesHz,
                           std::array<double, kExcitationBands>& outDb) noexcept
 {

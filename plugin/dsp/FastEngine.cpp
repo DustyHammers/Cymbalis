@@ -3735,23 +3735,19 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     // This articulation's excitation band gains (docs/TUNING.md) scale the energy the strike
     // puts into each mode, whatever the coupling path.
     const float* excGain = excGainOn_[size_t(slotIndex)] != 0 ? excGain_.data() + size_t(slotIndex) * n : nullptr;
-    // Brightness vs velocity (docs/TUNING.md): a tilt of tiltDb per octave around 1 kHz,
-    // gain (f / 1 kHz) ^ (tiltDb ln 10 / (20 ln 2)) per mode.
-    const double tiltDb = brightnessTiltDb(slotCurve_[size_t(slotIndex)], velocity);
-    const double tiltExp = tiltDb * 0.16609640474436813; // ln 10 / (20 ln 2)
-    if (tiltDb != 0.0)
-    {
-        for (size_t i = 0; i < n; ++i)
-            vmArg_[i] = tiltExp * logF1k_[i];
+    // Brightness vs velocity (docs/TUNING.md; live-engine decision 26): a tilt per octave around
+    // 1 kHz, as a gain per mode (brightnessGainLn: below velocity 0.3 the tilt beyond its 0.3
+    // value only cuts).
+    const bool tilt = brightnessGainLn(slotCurve_[size_t(slotIndex)], velocity, logF1k_.data(), n_, vmArg_.data());
+    if (tilt)
         vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
-    }
     for (size_t i = 0; i < n; ++i)
     {
         double m = npzEdge || npzSlot ? scratchBellVel_[i] * npzLevel
                                       : (b.excNorm[i] * numpyScalarPower(scratchVel_[i], s.velGainPower)) * scratchPosW_[i];
         if (excGain != nullptr)
             m *= static_cast<double>(excGain[i]);
-        if (tiltDb != 0.0)
+        if (tilt)
             m *= vmExp_[i];
         const double cr = (m * phaseCos_[i]) * calib;
         const double ci = (m * phaseSin_[i]) * calib;
@@ -5056,20 +5052,15 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
 
     // Coupling: weight x peak, with the band gains and brightness, the phase and the level.
     const float* excGain = excGainOn_[size_t(slotIndex)] != 0 ? excGain_.data() + size_t(slotIndex) * n : nullptr;
-    const double tiltDb = brightnessTiltDb(slotCurve_[size_t(slotIndex)], velocity);
-    if (tiltDb != 0.0)
-    {
-        const double tiltExp = tiltDb * 0.16609640474436813; // ln 10 / (20 ln 2)
-        for (size_t i = 0; i < n; ++i)
-            vmArg_[i] = tiltExp * logF1k_[i];
+    const bool tilt = brightnessGainLn(slotCurve_[size_t(slotIndex)], velocity, logF1k_.data(), n_, vmArg_.data());
+    if (tilt)
         vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
-    }
     for (size_t i = 0; i < n; ++i)
     {
         double m = scratchVel_[i] * peak;
         if (excGain != nullptr)
             m *= static_cast<double>(excGain[i]);
-        if (tiltDb != 0.0)
+        if (tilt)
             m *= vmExp_[i];
         const double cr = (m * phaseCos_[i]) * calib;
         const double ci = (m * phaseSin_[i]) * calib;

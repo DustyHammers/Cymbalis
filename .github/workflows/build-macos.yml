@@ -100,7 +100,7 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick dhpool_selftest --parallel 2>&1 | tee build.log; then
+          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick cymbalis_brightness dhpool_selftest --parallel 2>&1 | tee build.log; then
             .github/scripts/annotate_errors.sh build.log Build
             exit 1
           fi
@@ -140,6 +140,16 @@ jobs:
           build/tools/cymbalis_edgeclick/cymbalis_edgeclick resources/presets/*.bake.json | tee edgeclick.txt
           test "${PIPESTATUS[0]}" -eq 0
           { echo "### Edge attack, no click"; echo; cat edgeclick.txt; } >> "$GITHUB_STEP_SUMMARY"
+      # Brightness vs velocity never boosts a mode below velocity 0.3 and is unchanged at 0.3 and
+      # above (docs/PORT_MAP.md, live-engine decision 26): brightnessGainLn over brightness -6 to +6,
+      # velocities 1e-4 to 1.0 and 2022 frequencies (tools/cymbalis_brightness, well under a
+      # second). Every run; printed to the log and the job summary.
+      - name: Brightness never boosts a soft strike (unit test)
+        timeout-minutes: 2
+        run: |
+          build/tools/cymbalis_brightness/cymbalis_brightness | tee brightness.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          { echo "### Brightness vs velocity"; echo; cat brightness.txt; } >> "$GITHUB_STEP_SUMMARY"
 
       # CPU cost of the real-time engine on this runner (Apple Silicon), every slot playing (on
       # HI-HAT with the pedal moving: cymbalis_bench). Printed to the log and the job summary
