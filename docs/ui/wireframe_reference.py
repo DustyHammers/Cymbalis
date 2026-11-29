@@ -44,6 +44,12 @@ History:
   the felt, washer and wing nut drawn at 75 % of their true size (BELL_HARDWARE_SCALE), every
   size and offset; at true size the stack covered much of the bell and made the cymbals look
   smaller than they are.
+- 2026-11-29: CRASH 18" (crash18, new preset, separate from KONSTAN CRASH 18"), from the owner's photos
+  (1678_hole_big, 1678_stamp_big, 1678_top_big) and the project session's mockup
+  (CRASH18_ui_mockup.png). The bell darkened, hammered and unlathed (copper zone, copper_k 0.35, with
+  dents); a bright ring around the hole (0.081 R) and at the bell's edge (0.285 R), a dark groove
+  outside it; the bow lathed all over in gold and hand-hammered all over, the lathe lines through
+  the dents. Drawn at the common radius (draw_scale 1).
 """
 import math
 import numpy as np
@@ -199,6 +205,21 @@ CYMBALS = {
                   photo_lum=[0.0] * 4 + [100.0] * 196, bell_line=False, zone_edges=False, ring_step=5,
                   dent_depth=0.7, dent_contrast=4.0, lum_gamma=1.0, lines_follow_dents=True,
                   dent_zones=[(0.28, 0.70, 90, (0.012, 0.018), (0.55, 0.9), 0.7)]),
+    # CRASH 18" (2026-11-29, from the owner's photos 1678_hole_big, 1678_stamp_big and 1678_top_big; an
+    # 18" crash): a darkened bell, hammered and unlathed (the hole's own small bright ring at
+    # 0.081 R), a bright lathed ring at the bell's edge (0.285 R) with a dark groove outside it, then the
+    # bow lathed all over in gold and hand-hammered all over, the lathe lines through the dents. Rings
+    # measured from 1678_stamp_big with its rim ellipse made round (rim 18"): the hole 0.03 R, the bell
+    # 0.088-0.278 R, the bright ring 0.278-0.292 R, the groove 0.292-0.302 R, the bow from 0.302 R.
+    'crash18': dict(title='CRASH 18"', R=9.0, bell=0.28, hammer=None, hammer_zone=(0.30, 0.97),
+                  profile=[(0.0, 1.60), (0.5, 1.56), (1.2, 1.38), (1.8, 1.06), (2.3, 0.80), (2.55, 0.72),
+                           (3.5, 0.60), (5.5, 0.38), (7.5, 0.16), (9.0, 0.0)],
+                  lathe=[], fine_lathe=[], gold=[(0.302, 1.0)], gold_step=0.022,
+                  copper=[(0.02, 0.278), (0.292, 0.302)], copper_k=0.35, edge_lines=[0.081, 0.285],
+                  photo_lum=[0.0] * 4 + [100.0] * 196, bell_line=False, zone_edges=False, ring_step=5,
+                  dent_depth=1.4, dent_contrast=8.0, lum_gamma=1.0, lines_follow_dents=True,
+                  dent_zones=[(0.10, 0.27, 70, (0.014, 0.020), (0.55, 0.9), 0.9),     # the hammered bell
+                              (0.31, 0.97, 420, (0.018, 0.030), (0.45, 0.85), 1.0)]),  # the bow
 }
 
 ROSE_DARK = np.array([58, 74, 112], np.float32)     # BGR: deep rose bronze
@@ -505,7 +526,7 @@ class Cymbal:
 # sampled finely (197 radial x 480 around) so the rings and spokes bend through each dent; the
 # lighting picks out the dent walls. The defaults are the approved values.
 # =====================================================================================
-DENTED = {'hammered', 'swish', 'raven', 'konstan', 'paperthin', 'azcrash'}
+DENTED = {'hammered', 'swish', 'raven', 'konstan', 'paperthin', 'azcrash', 'crash18'}
 
 
 

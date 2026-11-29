@@ -577,7 +577,7 @@ These are plugin mechanisms; none is a port of Python. Kris tunes them by ear in
     - **The value.** `edge_voice_from_bow` (0–100 %, per cymbal; not a host parameter). Within each envelope band, each mode's weight α grows with its baked T60 against the band's median (0 at half the median or less, 1 at twice or more, over the modes with `exc_norm` > 0); the long-ringing modes move from the edge's velw pattern to the bow's `exc_norm` pattern by a·α, and the band is scaled back to its velw norm at every NPZ velocity. The short-ringing modes keep the edge's pattern, and the envelopes are untouched, so the crash, the onset and the velocity behaviour stay as recorded.
     - **Per strike.** `FastEngine` keeps its own velw table (the bake's at 0 %) and reads it in `npzCoupling` at the strike. A new value's table is computed off the audio thread and handed over with the other tuning values; it applies from the next strike.
     - **At 100 %**, of the 20 longest-ringing edge modes, the bow's share 14 on the 602 (was 2), 6 on Swish (was 0) and 10 on Konstan (was 2; 3 before its T60 refit). No band has α = 1 for most of its modes (the most is 43 %, the 602's 566–713 Hz band), so no band takes the bow's pattern whole.
-    - **Starting values.** Konstan starts at 100 %, Kris's choice by ear from renders in the project session (2026-10-29), with EDGE re-trimmed at 100 %; the 602, Bettis, Swish, Raven, Extra Paper Thin and Crash 16 stay at 0 %. The 602 was tried at 100 % in the build and set back to 0 % by Kris by ear (2026-10-31): he prefers its edge as it was.
+    - **Starting values.** Konstan starts at 100 %, Kris's choice by ear from renders in the project session (2026-10-29), with EDGE re-trimmed at 100 %; the 602, Bettis, Swish, Raven, Extra Paper Thin, Crash 16 and Crash 18 stay at 0 %. The 602 was tried at 100 % in the build and set back to 0 % by Kris by ear (2026-10-31): he prefers its edge as it was.
     - **Neutral.** At 0 % every preset plays bit for bit as before (`tools/cymbalis_identity`, in memory).
     - **Cost.** None per strike or block: the table replaces the bake's. Per value change, one pass over the velw table on the message thread.
 
@@ -1407,7 +1407,7 @@ Added 2026-11-21. EXTRA PAPER THIN 24" was built from Kris's SPEAR captures (`do
 
 ## Crash 16"
 
-Added 2026-11-22. CRASH 16" (a 16" A Zildjian crash) was built from Kris's SPEAR captures (`docs/BASELINE_MANIFEST.md`, Crash 16") in the Bettis format, as Raven, Konstan and Extra Paper Thin, then calibrated by rendering the plugin against the recordings the captures came from; Kris chose its sound by ear from the project session's plugin-engine renders ("v3"). It needs no new engine code: every mechanism it uses is one Extra Paper Thin already has, its uncapped T60s included. Its preset JSON differs from Konstan's only in its data files, its edge envelope window (`edge_band_env_onset_s` 8.9 s) and its `edge_rms_correction`. It is baked with `nl_amount = 0`. Every other preset bakes and plays bit for bit as before (their bakes and the engine are unchanged).
+Added 2026-11-22. CRASH 16" (a 16" crash) was built from Kris's SPEAR captures (`docs/BASELINE_MANIFEST.md`, Crash 16") in the Bettis format, as Raven, Konstan and Extra Paper Thin, then calibrated by rendering the plugin against the recordings the captures came from; Kris chose its sound by ear from the project session's plugin-engine renders ("v3"). It needs no new engine code: every mechanism it uses is one Extra Paper Thin already has, its uncapped T60s included. Its preset JSON differs from Konstan's only in its data files, its edge envelope window (`edge_band_env_onset_s` 8.9 s) and its `edge_rms_correction`. It is baked with `nl_amount = 0`. Every other preset bakes and plays bit for bit as before (their bakes and the engine are unchanged).
 
 ### What Crash 16 uses
 
@@ -1639,7 +1639,7 @@ Added 2026-11-26, with the foot splash, as part of the same approved spec.
 
 - **Bake** (`tools/bake_hihat.py` → `resources/presets/hihat.bake.json`, packed like the others; `docs/BUILDS.md`). It runs the reference's preparation (stick envelopes, levels, band rates) and writes the plugin's bake format: the shared per-mode arrays (frequencies; each mode's T60 from the fully open knot's decay rate of its band, ln 1000 / rate, for what the engine still uses T60 for: the cascade component; `exc_norm` the fully open knot's weights, the cascade's share weights; position weights 1; pick vectors and LFO tables drawn as V19 draws them, seed 14), four entries and a `hihat` block (per knot its stick envelope, the closed EDGE knots' and the splash knots' raw envelopes, its weights and its level per band; the band decay rates; the choke rate, the FOOT rules and the pedal smoothing). Entries: `TIP` (articulation `tip`, position 0.5), `EDGE` (`edge`, 0.0), `FOOT` (`foot`, 0.0), `SPLASH` (`splash`, 0.0; since 2026-11-26). No contact, onset ramp, velocity table or NPZ data. Its tuning block: output gain −11 dB and HIT VARIATION on, as every preset.
 - **Engine** (`FastEngine`; the other presets' paths are untouched): every hi-hat strike is an envelope strike whose envelopes are its own, interpolated at the strike (about 0.15–0.2 ms; `strikeHiHat`, `hiHatEnvelope`), not on the per-sample path. Each mode's coupling is its weight × the envelope's peak, with the strike's phase and level; the envelope, divided by its peak, scales it at every control point, times the choke. The shared oscillator carries no decay. The pool holds 48 hi-hat strikes (24 on the other presets) and never merges them: when it is full, the quietest strike's slot is taken.
-- **Preset** HI-HAT (placeholder name until Kris names it), id `hihat`, after CRASH 16" (`plugin/SlotTable.h`; after KONSTAN CRASH 18" until 2026-11-22). Rows: BOW plays TIP (stick TIP, fixed), EDGE plays EDGE (SHOULDER, fixed), on General MIDI's closed and open hi-hat notes, 42 (F#1) and 46 (A#1). No BELL, BELL2 or BOW2 rows. The hi-hat keeps its own notes, apart from the notes the cymbals share (`docs/UI_SPEC.md` sections 7–9). The Blend Position knobs do nothing on it (each row strikes at its base position), and the editor hides them on it; its wireframe (the two hats opening with the pedal), its pedal drawing and its PEDAL CC box came with part 2, the editor (`docs/UI_SPEC.md` sections 3 and 11, 2026-11-20).
+- **Preset** HI-HAT (placeholder name until Kris names it), id `hihat`, after CRASH 18" (`plugin/SlotTable.h`; after CRASH 16" until 2026-11-29, after KONSTAN CRASH 18" until 2026-11-22). Rows: BOW plays TIP (stick TIP, fixed), EDGE plays EDGE (SHOULDER, fixed), on General MIDI's closed and open hi-hat notes, 42 (F#1) and 46 (A#1). No BELL, BELL2 or BOW2 rows. The hi-hat keeps its own notes, apart from the notes the cymbals share (`docs/UI_SPEC.md` sections 7–9). The Blend Position knobs do nothing on it (each row strikes at its base position), and the editor hides them on it; its wireframe (the two hats opening with the pedal), its pedal drawing and its PEDAL CC box came with part 2, the editor (`docs/UI_SPEC.md` sections 3 and 11, 2026-11-20).
 
 ### Levels and the stick click
 
@@ -1895,3 +1895,95 @@ Heard in #87's build, the owner chose two changes by ear from the project sessio
 - **Bake format and loader:** the optional per-slot `envelope_npz`. The kit's loader and bake pipeline must carry it, and NOVA's order: `bake_preset.py`, edge v2, bow shoulder v2, trims, skip thresholds.
 - **Bench:** BOW2 strikes cost as much as EDGE strikes.
 - **Saved state, parameters, MIDI, UI, dhpool, threading:** none.
+
+## Crash 18"
+
+Added 2026-11-29. CRASH 18" (an 18" crash; id `crash18`) is a preset of its own: KONSTAN CRASH 18" stays as it is, and nothing maps one onto the other. It was built from the owner's SPEAR captures (`docs/BASELINE_MANIFEST.md`, Crash 18") in the Bettis format, as Raven, Konstan, Extra Paper Thin and Crash 16, by the documented builder and T60 refit only (`build_preset.py --low-wash`, then `refit_t60.py`, as `SPEAR_Preset_Builder.md` in the project describes; neither is in this repo), plus one change the owner asked for: the 260 Hz pair's decay (below). No calibration by rendering and no values from another preset. The owner chose it from the project session's plugin-engine renders. It needs no new engine code: every mechanism it uses is one Crash 16 and Extra Paper Thin already have, its uncapped T60s included. Its preset JSON differs from Crash 16's only in its data files, its edge envelope window (`edge_band_env_onset_s` 11.4 s) and its `edge_rms_correction`. It is baked with `nl_amount = 0`. Every other preset bakes and plays bit for bit as before: their bakes, re-baked on main and on this branch, are identical, and the engine is unchanged (`tools/cymbalis_identity`, every preset, NOVA RIDE included).
+
+### What Crash 18 uses
+
+| | Crash 18 (`Crash18_Baseline1.json`) |
+|---|---|
+| Modes | 900, 30.4 Hz–20.4 kHz. 756 seen in at least 2 bow captures; 144 seen only in the edge captures, with `exc` 0, 120 of them below 400 Hz (the crash wash, below): they sound only on edge strikes, through the NPZ velw (every one has velw in some row) |
+| Velocity response | `hertz_vel_scale`, `tau_ref_ms` 0.2 (no participation tables) |
+| Edge strikes (`edge_frac > 0.1`) | NPZ velw coupling (3 rows, at velocities 0.09, 0.308 and 1.0: Edge V1, V2 and V3, from the captures' levels; each row its own mode weights) and the NPZ band envelope, switched on by the all-zero trigger file: 22 bands, exactly the plugin's thirds, 547 frames (10.94 s of data), 11.4 s window, `edge_rms_correction` per band, level exponent `vel_gain_power` 1.0 |
+| Bow and bell strikes | standard coupling with the neutral edge ratios (all 1) and the measured bell ratios (Bell V1–V3 against the upper half of the bow captures, V2–V3, each normalised to its capture, then to the 95th percentile and clipped to 1) as position weights |
+| Onset ramp data | bow pk_t, velocity-bracketed edge pk_t (3 velocities), edge velocity tilt |
+| Contact | none (`permode_contact` false, `tip_contact_ms` 0): instantaneous strikes |
+| MF / LF accumulators | as Raven, Konstan, Extra Paper Thin and Crash 16 (MF in boost mode, depth 0.4, tau 3 s, max 1.4, 500 Hz–4 kHz; bow 1, edge 1, bell 0.2. LF in boost mode, depth 0.2, tau 3 s, max 1.7, cutoff 1.5 kHz; bow 0.5, edge 1, bell 0.1) |
+| Wander, `vel_len_tilt`, onset gains, bloom, sparkle, stick click, attack noise, NL, edge level boost, rate jitter, hammering tilt | off |
+
+**The builder's steps** (the manifest; `data/crash18_build_info.json`):
+
+- **The crash wash** (`--low-wash`): besides the modes seen in at least two bow captures, up to 24 edge modes in each band below 400 Hz, so a crash strike has its low wash. They are the 120 edge-only modes below 400 Hz.
+- **T60 refit from the bow captures** (`refit_t60.py`, the KONSTAN method, as Extra Paper Thin): 645 of the 756 bow modes refitted (median ×2.37); the others keep their T60 after V19's cap. The fingerprint holds the result.
+- **Meant to be baked without V19's cap** (`T60_UNCAPPED`): 225 of the final T60s are above it (decision 5).
+
+**The 260 Hz pair, shortened** (the owner, 2026-11-29: "remove or greatly shorten"; `mode_260_shortened` in `data/crash18_build_info.json`). In the bow captures the 260 Hz partial is strong at the strike and drops about 20 dB in the first 0.5 s; then a quieter partial at the same pitch rings on for 10 s or more. One mode with one decay can't do both. As built, the two modes at 260.46 and 261.11 Hz had T60s of 65.5 and 67.0 s: they rang at full strike level, held almost all of a bow hit's tail after 3 s (in the captures about 8 % of it), and after a minute of bow playing they were nearly all that was left ringing. Both now take the first half second's decay, T60 1.65 s (Bow V2 1.70 s, Bow V3 1.60 s). In the bake both are at 1.65 s; checked in memory below (150–300 Hz is now 82 dB under what is left after a minute of playing).
+
+**The edge rows and their velocities.** Three rows, Edge V1–V3 (CrashSoft, CrashMedium, CrashLoud, with the stick's shoulder), at velocities 0.09, 0.308 and 1.0, the captures' levels against the loudest. Each row has its own mode weights (velw: the peak amplitude of the strongest partial within ±0.25 % of each mode, ^0.8) and its own band envelopes (the SPEAR band levels, loudest band 1, 20 ms frames, smoothed after 200 ms, extended past each capture by its late decay). Below 0.09 an edge strike takes the V1 row. Every row's envelope peaks in band 7 (449–566 Hz), at frame 9 (V1), 4 (V2) and 1 (V3).
+
+### Bake and plugin
+
+- **Bake** (`tools/bake_preset.py --preset crash18`; `tools/ab_common.py` `PRESETS`): `BELL` (1.0), `BOW` (0.5) and `EDGE` (0.0), no overlays, no articulation folder, and the copies `BELL_SHOULDER` (`bell_shoulder`, from `BELL`) and `BOW_SHOULDER` (`bow_shoulder`, from `BOW`) (`COPIED_ENTRIES`), as Crash 16. No `ENVELOPE_ON` entry: the trigger file switches the envelope on (`edge_npz.envelope_active` true, `onset_s` 11.4). Its T60s are baked without V19's cap (`T60_UNCAPPED`; decision 5). Every entry has the same calibration scalar, 0.087111 (0.087333 with the capped T60s). 5 slots, 900 modes; every locked file matches the manifest.
+- **Preset** CRASH 18", id `crash18`, after CRASH 16" and before HI-HAT (`plugin/SlotTable.h`): CRASH 16"'s rows (`docs/UI_SPEC.md` section 8); packed at build time (231,172 bytes packed, from 534,243 bytes of JSON; the pack tool checks that it unpacks to the same JSON, bit for bit, and loads). Its wireframe cymbal `kCrash18Shape` (section 11), drawn at the common radius, whose bell radius, 0.28, is the hit display's bell zone (section 10).
+
+### Live-engine decisions for Crash 18
+
+1. **Slots.** As Crash 16: BELL and BELL2 play `bell` (TIP) or `bell_shoulder` (SHOULDER); BOW and BOW2 play `bow` (TIP) or `bow_shoulder` (SHOULDER); EDGE plays `edge` (SHOULDER, fixed). BELL and BOW start on TIP, BELL2 and BOW2 on SHOULDER (`docs/UI_SPEC.md` section 8). There are no shoulder captures for the bell and bow: the copies are tip data, to be tuned by ear (`docs/TUNING.md`; they have the NOVA SHOULDER PROFILE button, the bell profile on `bell_shoulder` and the bow profile on `bow_shoulder`).
+2. **Level trims**, as for Crash 16: velocity 1.0, the mean level of the first 500 ms. BOW is matched to Nova BOW (tip) and never capped. BELL and EDGE go to their SPEAR targets (`data/crash18_build_info.json`, the loudest captures against the loudest bow capture), capped where one hit (99th percentile of 1024 hits) would peak above 0.9 before the output gain. `bell_shoulder` takes BELL's target; the copies come out with their sources' trims. The tuning block (decision 3) was applied first, so the cap is `--peak-limit 0.25365` (0.9 × 10^(−11/20), `docs/BUILDS.md`): `tools/cymbalis_trims --reference resources/presets/nova_ride.bake.json --velocity 1.0 --window 0.5 --spear-target BELL=1.54 --spear-target BELL_SHOULDER=1.54 --spear-target EDGE=14.96 --peak-limit 0.25365`. Each bake entry records its target, cap and reason (`slots[].level_trim`, with `target_reason`).
+
+   | Entry | Target vs BOW | Trim | Level vs BOW | Peak of one hit with trim (99th percentile), before the output gain | Capped |
+   |---|---|---|---|---|---|
+   | BOW | 0 dB | −2.74 dB | 0 dB | 1.02 | no (BOW) |
+   | BOW_SHOULDER | 0 dB (BOW's) | −2.74 dB | 0 dB | 1.02 | no (BOW's target) |
+   | BELL | +1.54 dB | +9.93 dB | +0.20 dB | 0.90 | yes (+11.27 dB would peak at 1.06) |
+   | BELL_SHOULDER | +1.54 dB (BELL's) | +9.93 dB | +0.20 dB | 0.90 | yes (as BELL) |
+   | EDGE | +14.96 dB | +2.68 dB | +0.09 dB | 0.90 | yes (+17.55 dB would peak at 5.0) |
+
+   **These differ from the project session's** (BELL +0.27, BOW −13.74, EDGE +2.68 dB capped, +11.09 dB above BOW) by 11 dB on BOW and by 9.66 dB on BELL; EDGE is the same. The project session's figures are exactly what the tool gives on this bake **without its tuning block** (so without the −11 dB output gain) and with the peak limit at 0.9 (checked: BELL +0.27, uncapped, at its target; BOW −13.74; EDGE +2.68, capped, +11.09 dB above BOW). The cap then comes out the same, since the peak and the limit both move by 11 dB, but BOW and BELL are matched against Nova BOW 11 dB too loud, and once the −11 dB is in place they would play 11 dB under Nova BOW and every other preset's BOW. That is the case `docs/BUILDS.md` warns about ("a new preset gets its tuning block before its trims are measured"). The stored trims follow the documented method, as Crash 16's: BOW at Nova BOW's level. As a consequence BELL and EDGE are both capped, EDGE 14.9 dB under its SPEAR target, so EDGE at velocity 1.0 is about as loud as BOW (with the project session's trims it was 11.09 dB above BOW, with BOW 11 dB quieter than the other presets). The owner's call; each trim is the bake's `gain_db`, to change by ear.
+3. **Tuning block** (`tools/apply_tuning.py`), as Crash 16's: `output_gain_db` −11.0, `hit_variation` true, and on `bell`, `bow`, `bell_shoulder` and `bow_shoulder` the velocity curve that makes the Hertz law's v² linear (`vel_0.6_db` 4.437, `vel_0.3_db` 10.458). EDGE is not touched: its NPZ rows are already linear in velocity. EDGE VOICE FROM BOW is not in the block, so it starts at 0 %, as Crash 16's.
+4. **Seed.** The strike-phase sequence starts from Crash 18's seed, 13 (Raven's, Konstan's, Extra Paper Thin's, Crash 16's and Stine's too).
+5. **No T60 cap**, as Konstan, Extra Paper Thin, Crash 16 and Stine: `crash18` is in `T60_UNCAPPED`, so each mode's T60 is max(fingerprint `t60` × `t60_scale`, 0.02), the contact-phase mode step is recomputed from it, and so is the calibration scalar (0.087333 → 0.087111). 225 of the 900 T60s differ from the capped ones, the manifest's count. The task's figures, 227 and 0.08732822 → 0.08710581, are those of the data before the 260 Hz pair was shortened (checked by baking a copy with the pair's T60s set back to 65.458 and 66.9964 s: exactly 227 and those scalars): the pair was then above the cap. 11 modes ring longer than 12 s, the longest 31.6 s at 456.1 Hz (then 18.5 s at 380.9 Hz, 15.7 s at 854.2 Hz, 14.1 s at 1683.8 Hz).
+
+Its skip threshold factors ("One silence rule: 140 dB below a full hit", above): BELL and BELL_SHOULDER 7.148e-8, BOW and BOW_SHOULDER 3.466e-7, EDGE 1.707e-7.
+
+Its CPU cost (`cymbalis_bench`, 60 s, every slot playing, this container): 4.45 % of a core at 44.1 kHz with 256-sample blocks (about 22× real time; the project session measured 5.25 %), 4.80 % at 48 kHz with 64-sample blocks and 6.76 % at 96 kHz.
+
+**Checked in memory** (FastEngine on the bake; nothing written):
+
+- **Level against velocity** (RMS of the first 500 ms against velocity 1.0, HIT VARIATION off; the project session's values in brackets). It rises on all three:
+
+  | | 0.15 | 0.3 | 0.45 | 0.6 | 0.8 |
+  |---|---|---|---|---|---|
+  | BOW | −18.2 (−18.2) | −11.6 (−11.5) | −7.7 (−7.7) | −4.9 (−4.9) | −2.1 (−2.1) |
+  | BELL | −18.5 (−18.4) | −11.8 (−11.7) | −7.8 (−7.7) | −5.0 (−5.0) | −2.2 (−2.2) |
+  | EDGE | −21.0 (−20.8) | −16.8 (−17.1) | −9.5 (−9.5) | −2.8 (−2.7) | −1.5 (−1.4) |
+
+  Every value within 0.3 dB of the project session's. At velocity 1.0 BOW, BELL and EDGE are at −29.5, −29.3 and −29.4 dB full scale.
+- **The edge's late brightness** (the spectral centroid of 0.4–0.8 s, power-weighted, L+R): 1.36 kHz at 0.15, 2.60 at 0.3, 3.25 at 0.45, 3.91 at 0.6, 4.64 at 0.8, 5.18 at 1.0 (the project session: about 1.4 to 5.2 kHz). Magnitude-weighted it is 2.46 to 5.36 kHz.
+- **No low hum:** a minute of BOW hits (one every 0.3 s, velocities uniform 0.5–0.75, seeded, HIT VARIATION as baked), then 5 s of silence. In the last half second (4.5–5.0 s after the last hit) the level is −57.4 dB full scale, and 150–300 Hz is 82.3 dB under it: the 260 Hz pair is gone. What is left is the long mid partials: the bands 449–566 and 566–713 Hz (each −5.5 dB of it) and 1.43–1.80 kHz (−6.7 dB); the strongest peaks 456.2 Hz (−9.0 dB), 702.5 Hz, 1683.6 Hz, 1337.8 Hz and 2512.7 Hz. While playing, −26.1 dB full scale. The project session measured −75.9 dB full scale with 150–300 Hz at −37.6 dB of what was left; its level was measured with its trims (BOW 11 dB lower, decision 2) and its window and velocity sequence are not given, so the figures are not comparable directly. With V19's cap, as a test (not shipped), the same run leaves −70.8 dB full scale.
+
+### Things in the Crash 18 data or engine that look wrong (ported as they are)
+
+- **The 456.1 Hz mode rings for 31.6 s**, 3.5 × its band's measured decay (9.08 s, 449–566 Hz; `t60_band_measured_s`), and it is what is left loudest after a minute of bow playing (above), with the other long mid modes (380.9 Hz 18.5 s, 702 Hz, 854.2 Hz 15.7 s, 1683.8 Hz 14.1 s, 2513.3 Hz 13.1 s against 7.1 s). 204 of the 657 excited bow modes in the 22 bands ring longer than their band's measured decay.
+- **The edge's level is not steady between its V2 and V3 rows.** RMS of the first 500 ms against velocity 1.0: −16.6 dB at 0.308 (the V2 row), −14.5 at 0.35, −12.0 at 0.4, −9.5 at 0.45, −6.8 at 0.5, −4.2 at 0.55, −2.8 at 0.6, −2.0 at 0.7, −1.5 at 0.8, −0.8 at 0.9. It climbs 14 dB from 0.308 to 0.6, then only 2.8 dB to 1.0 (BOW: 6.4 dB, then 4.9 dB). The rows peak in band 7 at different frames (V1 9, V2 4, V3 1) and the engine normalises a blend of two rows by the blend's own peak (`startEnvelope`), which lifts the blends, as Stine's and, before its rows were aligned, Crash 16's. The project session's values show the same.
+- **The rows' mode weights differ widely in the low range:** the cosine similarity of the velw below 400 Hz is 0.14 between V1 and V3 and 0.22 between V2 and V3 (0.52 and 0.71 over all modes). Crash 16's loud edge sounded like another cymbal for the same reason, until its rows shared one set of velw.
+- **Two modes below the lowest band (89 Hz), at 30.4 and 62.5 Hz**, both excited (`exc` 0.026 and 0.010, T60 11.7 s, bell ratios 1.0 and 0.85). A 30 Hz partial on an 18" crash is unusual; it may be rumble in the captures.
+- **`edge_rms_correction` is at its cap in the four lowest bands** (×4, 89–178 Hz), as Crash 16's and Stine's.
+- **73 modes have bell ratio 0**, 14 of them with `exc` above 0: a bell strike leaves those out; a bow strike plays them.
+- **The NPZ envelopes are a little shorter than the window**: 10.94 s of data for an 11.4 s window; the last frame is held to the window's end, as for the other NPZ presets.
+- **BELL and EDGE stay below their SPEAR targets** once capped (decision 2): BELL 1.34 dB under, EDGE 14.87 dB under (EDGE at its target would peak at 5.0 before the output gain).
+- **BOW peaks at 1.02 at velocity 1.0** before the output gain (99th percentile, with its trim): BOW is never capped, by the rule.
+- **The pk_t ramps have no effect** with the envelope on (as for the other NPZ presets): the edge pk_t and the edge velocity tilt are inaudible, and bow strikes never ramp.
+- **The calibration does not see the envelope** (as for the other NPZ presets); the trims make up for the level.
+- **`data/crash18_build_info.json` says the pair rang "for 40–66 s"**; the manifest says 65–67 s, and its `t60_before_s` 65.5 and 67.0 s.
+
+### Merge impact (the rule from 2026-11-26)
+
+- **Engine:** none new. CRASH 18" uses the mechanisms the NPZ rides have, in its own `FastEngine`: a preset like the others for the kit's engine pool, about 4.5 % of a core at 44.1 kHz here.
+- **Bake pipeline:** one more preset in `bake_preset.py` (`COPIED_ENTRIES`, `T60_UNCAPPED`), which the kit's pipeline must carry.
+- **UI:** one more shape for the shared wireframe renderer, no new fields.
+- **Saved state:** a new preset id, `crash18`.
+- **Parameters, MIDI, dhpool, threading:** none.
+- **Bench:** the kit bench's preset list does not include it yet (its cases are 1 to 10 cymbals, ten in the list); the per-preset CPU benchmark and the dense block times do.

@@ -531,6 +531,49 @@ inline constexpr CymbalShape kAzCrashShape = [] {
     return s;
 }();
 
+// CRASH 18" (2026-11-29, approved from the project session's mockup CRASH18_ui_mockup.png; the
+// reference's crash18, from the photos 1678_hole_big, 1678_stamp_big and 1678_top_big; an 18"
+// crash, a preset of its own beside KONSTAN CRASH 18"): a bell to 2.55" (its edge
+// 0.72" high, its top 1.6" above the rim), a gently falling bow; drawn at the common radius
+// (drawScale 1). The bell darkened, hammered and unlathed (a copper zone, copperK 0.35, with the
+// first dent zone), the hole's own bright ring at 0.081 R and a bright ring at the bell's edge,
+// 0.285 R (edgeLines, drawn as the zone-edge rings; no other zone edges, no bell line), a dark
+// groove outside it (the second copper zone, 0.292-0.302 R); the bow lathed all over in an even
+// gold (the flat brightness table) and hand-hammered all over (the second dent zone), the lathe
+// lines following the dents.
+inline constexpr CymbalShape kCrash18Shape = [] {
+    CymbalShape s {};
+    s.key = "crash18";
+    s.R = 9.0;
+    s.bell = 0.28;
+    s.profile = { { { 0.0, 1.60 }, { 0.5, 1.56 }, { 1.2, 1.38 }, { 1.8, 1.06 }, { 2.3, 0.80 }, { 2.55, 0.72 }, { 3.5, 0.60 },
+                    { 5.5, 0.38 }, { 7.5, 0.16 }, { 9.0, 0.0 } } };
+    s.numProfile = 10;
+    s.hammer = Hammer::none;
+    s.hammerZone = { 0.30, 0.97 };
+    s.gold = { { { 0.302, 1.0, 1.0 } } }; // the bow, lathed all over
+    s.numGold = 1;
+    s.zoneEdges = false;
+    s.goldStep = 0.022;
+    s.copper = { { { 0.02, 0.278 }, { 0.292, 0.302 } } }; // the darkened bell; the groove outside its ring
+    s.numCopper = 2;
+    s.copperK = 0.35;
+    s.hasEdgeLines = true;
+    s.edgeLines = { { 0.081, 0.285 } }; // the ring around the hole; the bright ring at the bell's edge
+    s.numEdgeLines = 2;
+    s.photoLum = &kPaperThinPhotoLum; // the same flat table: 0 for the first four entries, then 100
+    s.bellLine = false;
+    s.dented = true;
+    s.dents.ringStep = 5;
+    s.dents.depth = 1.4;
+    s.dents.contrast = 8.0;
+    s.dents.zones = { { { 0.10, 0.27, 70, 0.014, 0.020, 0.55, 0.9, 0.9 },      // the hammered bell
+                        { 0.31, 0.97, 420, 0.018, 0.030, 0.45, 0.85, 1.0 } } }; // the bow
+    s.dents.numZones = 2;
+    s.dents.linesFollowDents = true;
+    return s;
+}();
+
 // HI-HAT (2026-11-20, approved by Kris from mockups; the reference's hihat_draw): 14" hats, R 7",
 // both on one profile (a bell to 2.6", its top 1.1"), drawn at centre 787,430 and 270 design
 // units per radius. No photo tables. Hammered in dents in the mesh, the lathe lines following them.
