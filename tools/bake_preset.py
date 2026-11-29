@@ -93,9 +93,9 @@ COPIED_ENTRIES = {
 }
 # Presets whose mode T60s are the fingerprint's without V19's T60 cap (multi_strike_engine_v19.py
 # lines 136-138, _T60_CAP_F / _T60_CAP_VAL: 12 s at 200 Hz, 6 s at 1 kHz, 3 s at 4 kHz, 1.6 s at
-# 10 kHz). KONSTAN's, EXTRA PAPER THIN 24"'s, CRASH 16"'s, STINE FLAT RIDE's and CRASH 18"'s fingerprints hold
+# 10 kHz). DARK CRASH 18"'s (id konstan), EXTRA PAPER THIN 24"'s, CRASH 16"'s, STINE FLAT RIDE's and CRASH 18"'s fingerprints hold
 # T60s refit from their bow captures, meant to be used uncapped (docs/BASELINE_MANIFEST.md, Konstan,
-# Extra Paper Thin Ride 24", Crash 16", Stine Flat Ride and Crash 18"; docs/PORT_MAP.md, "Konstan
+# Extra Paper Thin Ride 24", Crash 16", Stine Flat Ride and Crash 18"; docs/PORT_MAP.md, "Dark
 # Crash 18"", "Extra Paper Thin Ride 24"", "Crash 16"", "Stine Flat Ride" and "Crash 18"").
 T60_UNCAPPED = {'konstan', 'paperthin', 'azcrash', 'stine', 'crash18'}
 # Presets whose NPZ edge band envelope the bake switches on (docs/PORT_MAP.md, "Swish"):

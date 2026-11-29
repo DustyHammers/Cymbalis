@@ -7,7 +7,7 @@
 //                  [--runs 3] [--spin-us 50] [--no-quiet] [--free] [--normal-priority]
 //
 // The kit, in this order (the first N play): NOVA RIDE, HI-HAT (its pedal moving as in
-// --dense, Dense.h), CRASH 16", KONSTAN CRASH 18", STINE FLAT RIDE, RAVEN, SWISH, EXTRA PAPER
+// --dense, Dense.h), CRASH 16", DARK CRASH 18", STINE FLAT RIDE, RAVEN, SWISH, EXTRA PAPER
 // THIN 24", HAMMERED THIN RIDE, SMOKE FLAT RIDE (resources/presets/archive, read as a file).
 //
 // The patterns, each from fixed seeds (one random sequence per cymbal, so the first N cymbals
@@ -15,8 +15,8 @@
 //   groove  140 bpm in 4/4. The ride plays 8th notes on BOW, one in four on BELL (at random),
 //           velocities 0.45-0.75; the hi-hat 8th notes on TIP, 0.45-0.75. Each other cymbal
 //           crashes (EDGE, 0.8-1.0) once every 2 bars, cymbal k (3-10) on beat k - 3 of the two
-//           bars. On bar 1 of every 4 the ride, CRASH 16" and KONSTAN hit on the same sample
-//           (KONSTAN's crash moves from beat 1 to beat 0). It starts on bar 4, the lead (one
+//           bars. On bar 1 of every 4 the ride, CRASH 16" and DARK CRASH 18" hit on the same sample
+//           (DARK CRASH 18"'s crash moves from beat 1 to beat 0). It starts on bar 4, the lead (one
 //           bar, in which cymbals 7-10 crash); the timed part starts on bar 1.
 //   stress  Every cymbal every 200 ms, on a random row at a random velocity (0.3-1.0); every
 //           4th hit on the same sample for every cymbal, the others 20 ms apart from cymbal to
@@ -88,7 +88,7 @@ constexpr KitCymbal kKit[] = {
     {"NOVA RIDE", "nova_ride"},
     {"HI-HAT", "hihat"},
     {"CRASH 16\"", "azcrash"},
-    {"KONSTAN CRASH 18\"", "konstan"},
+    {"DARK CRASH 18\"", "konstan"},
     {"STINE FLAT RIDE", "stine_flat_ride"},
     {"RAVEN", "raven"},
     {"SWISH", "swish"},
@@ -721,7 +721,7 @@ int runKit(int argc, char** argv)
         std::printf("%s %d. %s (%d modes)", i == 0 ? "" : ",", i + 1, kKit[i].name, kit.bakes[size_t(i)]->numModes);
     std::printf(".\n\n- groove: 140 bpm; ride 8ths (BOW, BELL one in four, 0.45-0.75), hi-hat 8ths (TIP) with its pedal "
                 "moving, each other cymbal's EDGE once every 2 bars, staggered by a beat; on bar 1 of every 4, ride, "
-                "CRASH 16\" and KONSTAN on one sample. Lead: one bar; timed from bar 1.\n"
+                "CRASH 16\" and DARK CRASH 18\" on one sample. Lead: one bar; timed from bar 1.\n"
                 "- stress: every cymbal every 200 ms, random rows and velocities (0.3-1.0); every 4th hit on one sample "
                 "for every cymbal, the others 20 ms apart. Lead: 0.8 s.\n");
     report(o, cases, runs);

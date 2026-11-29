@@ -7,7 +7,7 @@
 // Hammered's dents, Smoke's lighter gold), SWISH the same day (round 3: gold lathing, a
 // copper bell and band, shallow dents in three zones), RAVEN (round 4: measured lathing,
 // power-hammer dents along a spiral) and the new KONSTAN CRASH 18" (fully lathed, shallow
-// hand-hammered dents). Data only: the mesh, the surface lines and the motion are
+// hand-hammered dents; DARK CRASH 18" since 2026-11-29). Data only: the mesh, the surface lines and the motion are
 // built from it in CymbalModel.
 
 #include <array>
@@ -170,8 +170,8 @@ inline constexpr std::array<double, 200> kRavenPhotoLum { {
     130.5, 141.3, 140.9, 140.4,
 } };
 
-// KONSTAN's from Kris's reference photo (2026-10-28; left and right radii, rim 374.5 px; the
-// reference's KONSTAN_PHOTO_LUM).
+// DARK CRASH 18"'s (named KONSTAN CRASH 18" until 2026-11-29) from Kris's reference photo
+// (2026-10-28; left and right radii, rim 374.5 px; the reference's KONSTAN_PHOTO_LUM).
 inline constexpr std::array<double, 200> kKonstanPhotoLum { {
     255.0, 255.0, 255.0, 254.9, 254.2, 211.6, 82.0, 90.5, 91.9, 92.2, 90.8, 87.1, 85.2, 85.2,
     84.7, 84.7, 85.7, 85.7, 85.5, 85.3, 93.4, 87.3, 85.3, 90.9, 80.9, 88.1, 91.6, 84.7,
@@ -410,7 +410,8 @@ inline constexpr CymbalShape kRavenShape = [] {
     return s;
 }();
 
-// KONSTAN CRASH 18" (2026-10-28, from Kris's reference photo): fully lathed, a small rounded
+// DARK CRASH 18" (named KONSTAN CRASH 18" until 2026-11-29; id konstan; 2026-10-28, from Kris's
+// reference photo): fully lathed, a small rounded
 // bell (its edge at 2.25", its top 1.6"), a gently falling bow; hand-hammered all over the bow in
 // shallow random dents, larger and more numerous towards the edge, the lathe lines running
 // through them. Its photo brightness is compressed (lumGamma 0.35) so the evenly lathed metal
@@ -533,7 +534,7 @@ inline constexpr CymbalShape kAzCrashShape = [] {
 
 // CRASH 18" (2026-11-29, approved from the project session's mockup CRASH18_ui_mockup.png; the
 // reference's crash18, from the photos 1678_hole_big, 1678_stamp_big and 1678_top_big; an 18"
-// crash, a preset of its own beside KONSTAN CRASH 18"): a bell to 2.55" (its edge
+// crash, a preset of its own beside DARK CRASH 18"): a bell to 2.55" (its edge
 // 0.72" high, its top 1.6" above the rim), a gently falling bow; drawn at the common radius
 // (drawScale 1). The bell darkened, hammered and unlathed (a copper zone, copperK 0.35, with the
 // first dent zone), the hole's own bright ring at 0.081 R and a bright ring at the bell's edge,

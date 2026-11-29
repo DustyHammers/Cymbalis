@@ -204,7 +204,7 @@ jobs:
       # Several cymbals rendered together through the engine pool (plugin/dsp/EnginePool.h, on
       # dhpool since step 2; the plugin doesn't use it yet; docs/PORT_MAP.md, "Multi-cymbal
       # rendering"), with the caller's wait for engines still on workers in each table: the kit
-      # (NOVA RIDE, HI-HAT with its pedal moving, CRASH 16", KONSTAN, STINE, RAVEN, SWISH, EXTRA
+      # (NOVA RIDE, HI-HAT with its pedal moving, CRASH 16", DARK CRASH 18", STINE, RAVEN, SWISH, EXTRA
       # PAPER THIN, HAMMERED, SMOKE FLAT RIDE) in a groove and a stress pattern, 1, 2, 4, 6 and 10
       # cymbals, 1 to 3 threads (the runner's performance cores; 1 cymbal at 1 and 3), 44.1 and
       # 96 kHz, 128- and 64-sample blocks, the calling thread real-time, each case three times in
@@ -321,18 +321,18 @@ jobs:
       # (1104 x 736, smaller on a small display such as the runner's; docs/UI_SPEC.md section 2), EDGE's default note (64) and the
       # default sticks of every preset (BELL and BOW TIP, BELL2 and BOW2 SHOULDER), then change
       # the MIDI channel, the slot notes (drag, menu, RESET DEFAULT, note list), a stick, the
-      # preset and a stick of that preset, then SWISH, RAVEN, EXTRA PAPER THIN 24", KONSTAN CRASH 18" and CRASH 16", in the
+      # preset and a stick of that preset, then SWISH, RAVEN, EXTRA PAPER THIN 24", DARK CRASH 18" and CRASH 16", in the
       # editor, and check the plugin's saved state; HI-HAT: its Blend Position knobs hidden, its two
       # rows and the pedal played through the host (MIDI notes and CC), the hats and the pedal drawing
       # following the pedal CC, also on channel 1 with MIDI CHANNEL 16 (a keyboard's mod wheel), with
-      # one FOOT on the close, a pedal CC picked in the PEDAL box saved and restored; then KONSTAN
+      # one FOOT on the close, a pedal CC picked in the PEDAL box saved and restored; then DARK CRASH 18"
       # again, its Blend Position knobs shown; the scroll wheel over the knobs and boxes
       # must change nothing; dragging, double-clicking and automating each of the five knobs
       # must move its parameter and the value the knob shows, which its position arc is drawn
       # from (docs/UI_SPEC.md section 6). Then click the TUNING tab: the TUNING page must show its
       # panel in the page area, with the knobs hidden, and the session save the page;
       # the wheel over its sliders and numeric boxes must change nothing; EDGE VOICE FROM BOW
-      # must move on KONSTAN, RAVEN, SWISH, EXTRA PAPER THIN, CRASH 16", HAMMERED and STINE (STINE FLAT RIDE: every row played
+      # must move on DARK CRASH 18", RAVEN, SWISH, EXTRA PAPER THIN, CRASH 16", HAMMERED and STINE (STINE FLAT RIDE: every row played
       # with both sticks, its tuning saved and loaded back, and a SMOKE FLAT RIDE session reopening on it with its sticks and
       # notes; the rows and the session through Cymbalis's processor compiled into the tool); SWISH's bow_shoulder must take
       # NOVA SHOULDER PROFILE's bow profile, EXTRA PAPER THIN's and CRASH 16"'s bell_shoulder and bow_shoulder Nova's bell and
@@ -370,7 +370,7 @@ jobs:
       # real-time audio thread) with the editor closed, open and idle, open with the hits, and on
       # the TUNING page with the hits and idle (the cymbal hidden must draw nothing), each three
       # times, with the message thread's CPU, then once more with HAMMERED THIN RIDE selected, and once each with
-      # SWISH, RAVEN, EXTRA PAPER THIN 24", KONSTAN CRASH 18" and CRASH 16" (their dented meshes) and HI-HAT (two dented cymbals,
+      # SWISH, RAVEN, EXTRA PAPER THIN 24", DARK CRASH 18" and CRASH 16" (their dented meshes) and HI-HAT (two dented cymbals,
       # the clutch and rod, the pedal CC moving the hats and the pedal drawing);
       # the CPU used besides; the editor's paint calls and the cymbal's OpenGL frames; and
       # once, that nothing is drawn after every hit is older than 6 s.

@@ -407,7 +407,7 @@ HitTiming::HitTiming (std::function<void (int)> f) : finished (std::move (f))
             steps.push_back ({ Editor::none, block, realtime, false });
         }
     // Once more with HAMMERED THIN RIDE selected, and once each with SWISH, RAVEN, EXTRA PAPER THIN
-    // 24", KONSTAN CRASH 18", CRASH 16", CRASH 18" (the dented meshes) and HI-HAT (two dented cymbals,
+    // 24", DARK CRASH 18", CRASH 16", CRASH 18" (the dented meshes) and HI-HAT (two dented cymbals,
     // its clutch and rod, the pedal moving).
     for (const auto* shape : { &cymbalis::ui::kHammeredShape, &cymbalis::ui::kSwishShape, &cymbalis::ui::kRavenShape,
                                &cymbalis::ui::kPaperThinShape, &cymbalis::ui::kKonstanShape, &cymbalis::ui::kAzCrashShape,
