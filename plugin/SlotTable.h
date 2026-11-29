@@ -148,8 +148,8 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
     }} },
     // Dark Crash 18" (named KONSTAN CRASH 18" until 2026-11-29; id konstan): as Raven, no overlays;
-    // one entry per position (the bell inferred, not captured: since 2026-11-29 from two crash
-    // bells), and the shoulder copies of the bell and bow.
+    // one entry per position (the bell inferred, not captured; its ratios scaled to the bow's
+    // energy since 2026-11-29), and the shoulder copies of the bell and bow.
     { "konstan", "DARK CRASH 18\"", "konstan.bake.json", &ui::kKonstanShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
