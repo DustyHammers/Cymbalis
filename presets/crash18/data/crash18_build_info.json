@@ -79,9 +79,9 @@
  "t60_fitted_fraction": 0.783,
  "edge_envelope_frames": 547,
  "edge_band_env_onset_s": 11.4,
- "builder": "build_preset.py --name crash18 --title Crash18 --cymbal \"18-inch K Zildjian crash (New Stamp)\" --seed 13 --low-wash",
+ "builder": "build_preset.py --name crash18 --title Crash18 --cymbal \"18-inch crash\" --seed 13 --low-wash",
  "low_wash": true,
- "captures": "Bell V1-V3 (BellSoft/Medium/Loud, tip), Bow V1-V3 (BeadSoft/Medium/Loud, tip), Edge V1-V3 (CrashSoft/Medium/Loud, shoulder), from the KZildjNewStamp18 SPEAR files",
+ "captures": "Bell V1-V3 (soft, medium, loud; tip), Bow V1-V3 (soft, medium, loud; tip), Edge V1-V3 (soft, medium, loud; shoulder)",
  "t60_refit": {
   "tool": "refit_t60.py (KONSTAN method, as EXTRA PAPER THIN)",
   "bow_modes": 756,

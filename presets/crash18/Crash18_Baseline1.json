@@ -1,6 +1,6 @@
 {
   "preset_name": "Crash18 Baseline 1",
-  "cymbal": "18-inch K Zildjian crash (New Stamp)",
+  "cymbal": "18-inch crash",
   "engine_file": "multi_strike_engine_v19.py",
   "engine_class": "MultiStrikeEngineV16",
   "data_files": {
