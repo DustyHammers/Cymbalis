@@ -655,8 +655,8 @@
       "matches_manifest": true
     },
     "presets/hihat/data/hihat_splash.json": {
-      "md5": "22d8b8c85f980b95eac37dd902358ac1",
-      "manifest_md5": "22d8b8c85f980b95eac37dd902358ac1",
+      "md5": "c48c4b84649e5202056596e39ede89ab",
+      "manifest_md5": "c48c4b84649e5202056596e39ede89ab",
       "matches_manifest": true
     }
   },
@@ -935,7 +935,7 @@
       },
       {
         "id": "splash_v1",
-        "capture": "SplashV1_AZildjian60s",
+        "capture": "Splash V1",
         "articulation": "splash",
         "openness": 1.0,
         "velocity": 0.7195,
@@ -963,7 +963,7 @@
       },
       {
         "id": "splash_v2",
-        "capture": "SplashV2_AZildjian60s",
+        "capture": "Splash V2",
         "articulation": "splash",
         "openness": 1.0,
         "velocity": 0.7584,
@@ -991,7 +991,7 @@
       },
       {
         "id": "splash_v3",
-        "capture": "SplashV3_AZildjian60s",
+        "capture": "Splash V3",
         "articulation": "splash",
         "openness": 1.0,
         "velocity": 0.8461,

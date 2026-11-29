@@ -532,8 +532,8 @@ inline constexpr CymbalShape kAzCrashShape = [] {
 }();
 
 // CRASH 18" (2026-11-29, approved from the project session's mockup CRASH18_ui_mockup.png; the
-// reference's crash18, from the photos 1678_hole_big, 1678_stamp_big and 1678_top_big; an 18" K
-// Zildjian, New Stamp, a preset of its own beside KONSTAN CRASH 18"): a bell to 2.55" (its edge
+// reference's crash18, from the photos 1678_hole_big, 1678_stamp_big and 1678_top_big; an 18"
+// crash, a preset of its own beside KONSTAN CRASH 18"): a bell to 2.55" (its edge
 // 0.72" high, its top 1.6" above the rim), a gently falling bow; drawn at the common radius
 // (drawScale 1). The bell darkened, hammered and unlathed (a copper zone, copperK 0.35, with the
 // first dent zone), the hole's own bright ring at 0.081 R and a bright ring at the bell's edge,

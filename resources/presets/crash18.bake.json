@@ -2,7 +2,7 @@
   "format": "cymbalis-bake",
   "format_version": 1,
   "generator": "tools/bake_preset.py",
-  "created_utc": "20261129T160718623553Z",
+  "created_utc": "20261129T164044665211Z",
   "python": {
     "version": "3.13.18",
     "numpy": "2.5.5",
@@ -1164,8 +1164,8 @@
       "matches_manifest": true
     },
     "presets/crash18/Crash18_Baseline1.json": {
-      "md5": "9b182261450687d1cde4d807e13b816d",
-      "manifest_md5": "9b182261450687d1cde4d807e13b816d",
+      "md5": "d33e3cbe6fe89cab3ef680e4f3c90a8d",
+      "manifest_md5": "d33e3cbe6fe89cab3ef680e4f3c90a8d",
       "matches_manifest": true
     },
     "presets/crash18/data/crash18_bell_excitation_ratios.json": {
@@ -1245,7 +1245,7 @@
     "format": "cymbalis-tuning",
     "version": 1,
     "applied_by": "tools/apply_tuning.py",
-    "applied_utc": "2026-11-29T16:07:48Z",
+    "applied_utc": "2026-11-29T16:40:44Z",
     "source": "crash18.tuning.json",
     "source_date": "2026-11-29",
     "cymbal": {
