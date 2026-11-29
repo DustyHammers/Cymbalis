@@ -24,7 +24,7 @@
 //   swish     click the CYMBAL box, then SWISH (the fourth)          -> preset swish
 //   raven     click the CYMBAL box, then RAVEN (the fifth)           -> preset raven
 //   paperthin click the CYMBAL box, then EXTRA PAPER THIN 24" (the sixth) -> preset paperthin
-//   konstan   click the CYMBAL box, then KONSTAN CRASH 18" (the seventh) -> preset konstan
+//   konstan   click the CYMBAL box, then DARK CRASH 18" (the seventh)  -> preset konstan
 //   azcrash   click the CYMBAL box, then CRASH 16" (the eighth)       -> preset azcrash
 //   crash18   click the CYMBAL box, then CRASH 18" (the ninth)        -> preset crash18
 //   hihat     click the CYMBAL box, then HI-HAT (the tenth)            -> preset hihat
@@ -1839,7 +1839,7 @@ private:
         }
         else if (name == "konstan")
         {
-            // The same list; KONSTAN CRASH 18" is its seventh row.
+            // The same list; DARK CRASH 18" (id konstan) is its seventh row.
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 6.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "konstan";

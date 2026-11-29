@@ -347,7 +347,7 @@ void Geometry::buildLum()
     for (auto& v : lumTable)
     {
         v /= p98;
-        if (shape.lumGamma < 1.0 || shape.lumGamma > 1.0) // lum_gamma (KONSTAN): compressed toward 1
+        if (shape.lumGamma < 1.0 || shape.lumGamma > 1.0) // lum_gamma (DARK CRASH 18"): compressed toward 1
             v = std::pow (v, shape.lumGamma);
     }
     hasLum = true;

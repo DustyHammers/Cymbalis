@@ -47,7 +47,7 @@ const Named kShapes[] = {
     { &kSmokeShape, "STINE FLAT RIDE (SMOKE's shape)" },
     { &kSwishShape, "SWISH" },
     { &kRavenShape, "RAVEN" },
-    { &kKonstanShape, "KONSTAN CRASH 18\"" },
+    { &kKonstanShape, "DARK CRASH 18\"" },
     { &kPaperThinShape, "EXTRA PAPER THIN 24\"" },
     { &kAzCrashShape, "CRASH 16\"" },
     { &kHiHatTopShape, "HI-HAT top" },

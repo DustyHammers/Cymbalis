@@ -91,5 +91,14 @@
   ],
   "t60_fitted_fraction": 0.818,
   "edge_envelope_frames": 356,
-  "edge_band_env_onset_s": 7.6
+  "edge_band_env_onset_s": 7.6,
+  "bell_scale": {
+    "date": "2026-11-29",
+    "factor": 21.4516,
+    "rule": "bell ratios x factor so that sum((exc*ratio)^2) = sum(exc^2) (exc from the fingerprint, as baked in exc_norm)",
+    "before_db_bow_over_bell": 26.63,
+    "after_db_bow_over_bell": 0.0,
+    "why": "The inferred bell was normalised to its strongest mode, leaving its energy 26.6 dB below the bow's (the other presets: about 10-13 dB). The engine blends bell and bow weights linearly by position, so a strike 2-4 % off the bell (HIT VARIATION's inward move; BLEND POSITION 1) took a bow share louder than the bell: some hits sounded like bow, and BLEND POSITION 1 towards BOW was up to 27 dB louder than the BOW row. Scaled, a strike at exactly 1.0 sounds as before once BELL's trim is lowered by the same factor; chosen by ear by the owner, 2026-11-29.",
+    "trim_change_db": -26.6292
+  }
 }
