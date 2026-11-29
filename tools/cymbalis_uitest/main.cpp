@@ -26,7 +26,8 @@
 //   paperthin click the CYMBAL box, then EXTRA PAPER THIN 24" (the sixth) -> preset paperthin
 //   konstan   click the CYMBAL box, then KONSTAN CRASH 18" (the seventh) -> preset konstan
 //   azcrash   click the CYMBAL box, then CRASH 16" (the eighth)       -> preset azcrash
-//   hihat     click the CYMBAL box, then HI-HAT (the ninth)            -> preset hihat
+//   crash18   click the CYMBAL box, then CRASH 18" (the ninth)        -> preset crash18
+//   hihat     click the CYMBAL box, then HI-HAT (the tenth)            -> preset hihat
 //   hihatplay (on HI-HAT) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
 //             the pedal open, 46 must ring on long after a closed one has gone; the pedal
@@ -111,6 +112,7 @@
 //                then on bow_shoulder's                               -> bell_shoulder's band gains,
 //                attack gains and attack time are Nova's bell profile, bow_shoulder's its bow profile
 //   azprofile    (on CRASH 16") the same as ptprofile                 -> as ptprofile
+//   c18profile   (on CRASH 18") the same as ptprofile                 -> as ptprofile
 //   noprofile    (on NOVA RIDE) look for NOVA SHOULDER PROFILE down the list -> none
 //   hihattuning  (on HI-HAT) the list shows the values that act on it and not the others
 //                (stick click weights, position spread, EDGE VOICE FROM BOW, tau_ref)
@@ -1212,7 +1214,7 @@ private:
                 return bands && attack && soft && time ? juce::String ("bow profile") : juce::String ("not the bow profile");
             };
         }
-        else if (name == "ptprofile" || name == "azprofile")
+        else if (name == "ptprofile" || name == "azprofile" || name == "c18profile")
         {
             s.actions = { [this] {
                              actionError = cymbalis::uitest::clickTuningButtonBeside (*editor, "Band gains, attack gains and time: Nova's bell",
@@ -1355,8 +1357,8 @@ private:
         }
         else if (name == "hihat")
         {
-            // The same list; HI-HAT is its ninth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 40.0f + 20.0f), wait };
+            // The same list; HI-HAT is its tenth row.
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 9.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "hihat";
         }
@@ -1848,6 +1850,13 @@ private:
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 7.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "azcrash";
+        }
+        else if (name == "crash18")
+        {
+            // The same list; CRASH 18" is its ninth row.
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 40.0f + 20.0f), wait };
+            s.key = "preset";
+            s.expected = "crash18";
         }
         else
         {

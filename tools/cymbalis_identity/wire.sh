@@ -42,7 +42,11 @@ if [ -n "$ARCH" ]; then
   if [ "$ARCH" = x86_64 ] && [ "$(uname -m)" = arm64 ]; then RUN=(arch -x86_64); fi
 fi
 
-"$CXX" "${FLAGS[@]}" -I"$TMP/ref" "$TMP/ref/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/ref/wire" &
+# A REF from before CRASH 18" has no kCrash18Shape: wire.cpp leaves it out of REF's list.
+REFDEFS=()
+grep -q kCrash18Shape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_CRASH18)
+
+"$CXX" "${FLAGS[@]}" ${REFDEFS[@]+"${REFDEFS[@]}"} -I"$TMP/ref" "$TMP/ref/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/ref/wire" &
 "$CXX" "${FLAGS[@]}" -I"$ROOT/plugin" "$ROOT/plugin/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/new/wire" &
 wait
 

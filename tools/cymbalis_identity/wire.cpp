@@ -12,7 +12,8 @@
 //
 //   wire compare REF_DIR DIR
 //       Per shape: every shape but NOVA RIDE bit for bit as REF; on NOVA RIDE (roseK 0.62), how many
-//       colours differ. And each shape's two rose ends from bronze(): the light end at full light,
+//       colours differ; a shape REF does not have (CRASH 18" against a REF from before it) is named,
+//       its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
 //       (NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096). Exit status 1 if one
 //       fails.
@@ -51,6 +52,9 @@ const Named kShapes[] = {
     { &kAzCrashShape, "CRASH 16\"" },
     { &kHiHatTopShape, "HI-HAT top" },
     { &kHiHatBottomShape, "HI-HAT bottom" },
+#ifndef WIRE_REF_WITHOUT_CRASH18 // REF from before CRASH 18" (wire.sh): a new shape, last, so the others keep their files
+    { &kCrash18Shape, "CRASH 18\"" },
+#endif
 };
 
 // The shape's roseK, or 1 where the model has none.
@@ -221,6 +225,12 @@ int compare (const std::string& refDir, const std::string& dir)
         const bool endsOk = std::memcmp (got, want, sizeof (got)) == 0;
         std::printf ("%-34s roseK %g: rose ends #%02X%02X%02X, #%02X%02X%02X (%s); ", kShapes[i].name, k, got[0], got[1], got[2], got[3],
                      got[4], got[5], endsOk ? "as expected" : "FAILED");
+        if (a.empty() && n != 0)
+        {
+            std::printf ("new in the working tree, not in REF (%zu colours)\n", n / 3);
+            ok = ok && endsOk;
+            continue;
+        }
         if (a.size() != b.size() || n == 0)
         {
             std::printf ("FAILED: %zu colours against REF's %zu\n", n / 3, a.size() / 3);
