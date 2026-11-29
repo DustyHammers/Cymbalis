@@ -285,6 +285,13 @@ void layeredAttack(const ArticulationTuning& a, double t, double* attackDb) noex
 // Brightness vs velocity: the tilt (dB per octave around 1 kHz) of a strike at velocity v:
 // 0 at 1.0, brightnessDbOct at 0.3, linear in log velocity, within +/-24 dB per octave.
 double brightnessTiltDb(const ArticulationTuning& a, double v) noexcept;
+// Brightness vs velocity as a strike applies it (docs/TUNING.md, live-engine decision 26): the
+// natural log of each mode's gain, out[i] for lnF1k[i] = ln(f_i / 1 kHz), i < n. In dB, with
+// L_i = log2(f_i / 1 kHz) and t = brightnessTiltDb: t(v) L_i at v >= 0.3, as before; below 0.3,
+// t(0.3) L_i + min(0, (t(v) - t(0.3)) L_i), so the tilt beyond its 0.3 value only ever cuts a
+// mode. Returns false and writes nothing where the strike has no tilt (as brightnessTiltDb 0).
+// Does not allocate.
+bool brightnessGainLn(const ArticulationTuning& a, double v, const double* lnF1k, int n, double* out) noexcept;
 // Attack band gains from Nova-style onset gains: each band takes the gain (in dB) of the band
 // of `edgesHz` (numGains bands, ascending edges) that contains its centre.
 void attackFromOnsetGains(const double* gains, int numGains, const double* edgesHz,

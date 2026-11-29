@@ -53,6 +53,7 @@ Since 2026-11-26 CI is lean while the presets are being developed (Kris: "we are
   - checkout, Xcode, Ninja, the caches, configure and build;
   - the edge ring check (`tools/cymbalis_edgering`, a few seconds; `docs/PORT_MAP.md`, "An envelope strike keeps its ring when another strike follows");
   - the edge attack check (`tools/cymbalis_edgeclick`, about 15 seconds; `docs/PORT_MAP.md`, "An envelope strike's contact plays at its envelope level"), on EDGE and on any slot with envelope data of its own (NOVA RIDE's BOW2);
+  - the brightness unit test (`tools/cymbalis_brightness`, well under a second; `docs/PORT_MAP.md`, live-engine decision 26): below velocity 0.3 brightness never raises a mode above its gain at the 0.3 tilt, and at 0.3 and above it is the old law, bit for bit;
   - the CPU benchmark (about 2 minutes; the 3× real-time check in `CLAUDE.md`);
   - the bundle checks: both architectures, minimum macOS 11.0, no AVX in the Intel slice, the JUCE splash screen off;
   - ad-hoc code signing;
