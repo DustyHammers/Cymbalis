@@ -1,0 +1,106 @@
+{
+ "velocities": {
+  "bell": {
+   "1": 0.062,
+   "2": 0.302,
+   "3": 1.0
+  },
+  "bow": {
+   "1": 0.239,
+   "2": 0.578,
+   "3": 1.0
+  },
+  "edge": {
+   "1": 0.09,
+   "2": 0.308,
+   "3": 1.0
+  }
+ },
+ "spear_level_vs_bow_db": {
+  "bell": 1.54,
+  "edge": 14.96
+ },
+ "spear_level_note": "RMS of the first 500 ms of the loudest capture of each articulation, relative to the loudest bow",
+ "bell_inferred": false,
+ "bell_shaping": null,
+ "modes": 900,
+ "freq_range_hz": [
+  30.4087,
+  20424.0974
+ ],
+ "t60_band_factor": [
+  6.0,
+  1.225,
+  1.225,
+  6.0,
+  1.78,
+  6.0,
+  1.067,
+  1.35,
+  1.434,
+  1.175,
+  1.117,
+  1.148,
+  0.974,
+  1.118,
+  0.971,
+  1.214,
+  1.368,
+  1.124,
+  0.934,
+  0.968,
+  0.832,
+  1.017
+ ],
+ "t60_band_measured_s": [
+  81.589,
+  45.133,
+  60.025,
+  55.004,
+  37.71,
+  59.535,
+  13.677,
+  9.084,
+  14.493,
+  12.924,
+  9.417,
+  10.282,
+  9.349,
+  8.107,
+  7.074,
+  6.198,
+  4.128,
+  3.309,
+  2.945,
+  1.642,
+  1.293,
+  1.103
+ ],
+ "t60_fitted_fraction": 0.783,
+ "edge_envelope_frames": 547,
+ "edge_band_env_onset_s": 11.4,
+ "builder": "build_preset.py --name crash18 --title Crash18 --cymbal \"18-inch K Zildjian crash (New Stamp)\" --seed 13 --low-wash",
+ "low_wash": true,
+ "captures": "Bell V1-V3 (BellSoft/Medium/Loud, tip), Bow V1-V3 (BeadSoft/Medium/Loud, tip), Edge V1-V3 (CrashSoft/Medium/Loud, shoulder), from the KZildjNewStamp18 SPEAR files",
+ "t60_refit": {
+  "tool": "refit_t60.py (KONSTAN method, as EXTRA PAPER THIN)",
+  "bow_modes": 756,
+  "refitted": 645,
+  "median_change": 2.37,
+  "above_cap": 225,
+  "note": "bake without V19 cap (T60_UNCAPPED)"
+ },
+ "mode_260_shortened": {
+  "modes_hz": [
+   260.4605,
+   261.1145
+  ],
+  "t60_before_s": [
+   65.458,
+   66.9964
+  ],
+  "t60_s": 1.65,
+  "why": "In the bow captures the 260 Hz partial is strong at the strike and drops about 20 dB in the first 0.5 s, then a quieter partial at the same pitch rings on for 10 s or more. One mode with one decay cannot do both: built as is, the pair rang at full strike level for 40-66 s, held almost all of a bow hit's tail after 3 s (the captures: about 8 %) and, after a minute of bow playing, was nearly all that was left ringing (a hum). The owner asked for it removed or greatly shortened (2026-11-29). Both modes take the first half second's decay (Bow V2 1.70 s, Bow V3 1.60 s; median 1.65 s); the quiet long ring is gone.",
+  "check": "a minute of BOW hits (every 0.3 s, velocity 0.5-0.75), 5 s after the last: -75.9 dB full scale, 150-300 Hz -37.6 dB of what is left (was -57.2 dB and -0.1 dB)"
+ }
+}

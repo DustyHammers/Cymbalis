@@ -234,6 +234,33 @@ Built 2026-11-22 in the project session from Kris's SPEAR captures (Bell V1 and 
 - Build-up (LF and MF) as Bettis and Swish; wander, stick click and NL off. No velocity tables: bell and bow use the hertz law (v^2).
 - No photo: the plugin draws the wireframe (`docs/ui/wireframe_reference.py`, `azcrash`), from Kris's photos of 2026-11-22.
 
+# Crash 18" (K Zildjian, New Stamp)
+
+Built 2026-11-29 in the project session from the owner's SPEAR captures of an 18" K Zildjian crash (New Stamp): Bell V1-V3 (BellSoft, BellMedium, BellLoud) and Bow V1-V3 (BeadSoft, BeadMedium, BeadLoud) with the stick tip, Edge V1-V3 (CrashSoft, CrashMedium, CrashLoud) with the shoulder. Built by `build_preset.py --low-wash` and `refit_t60.py` only, as `SPEAR_Preset_Builder.md` in the project describes (neither is in this repo), with one change the owner asked for (the 260 Hz pair, below). No calibration against recordings, no values from another preset. SPEAR files excluded. A separate preset from KONSTAN CRASH 18", which stays as it is.
+
+| File | MD5 |
+|---|---|
+| `presets/crash18/Crash18_Baseline1.json` | `9b182261450687d1cde4d807e13b816d` |
+| `presets/crash18/data/crash18_bell_excitation_ratios.json` | `f92cad213a862c08352e2635f0307bcd` |
+| `presets/crash18/data/crash18_build_info.json` | `0050ac06c12690787a56e6faa3de56bd` |
+| `presets/crash18/data/crash18_edge_benv_trigger.json` | `9870f1c76eddc9bfb9f806d042008356` |
+| `presets/crash18/data/crash18_edge_excitation_ratios_neutral.json` | `5e291e60bb26cd717a5eff38fb2ea555` |
+| `presets/crash18/data/crash18_edge_npz_data.json` | `1d5e4179d4333a86f5ec7996ab43b2db` |
+| `presets/crash18/data/crash18_edge_vel_tilt.json` | `486e986463516b07e802fc8771f945d4` |
+| `presets/crash18/data/crash18_fingerprint.json` | `d47418b16402921f6bbb6ca91924305a` |
+| `presets/crash18/data/crash18_pkt_data.json` | `fb759b96611666c2d543199552e89602` |
+
+## Notes
+
+- Bettis format, as RAVEN, KONSTAN, EXTRA PAPER THIN and CRASH 16": fingerprint (900 modes, 30.4 Hz-20.4 kHz), measured bell ratios (Bell V1-V3 against the upper half of the bow captures, V2-V3), neutral edge ratios, NPZ edge (3 rows, velocities 0.09, 0.308 and 1.0 from the captures' levels) in the plugin's 22 bands with `edge_rms_correction`, edge pk_t by velocity, edge velocity tilt, and the all-zero trigger file that switches the NPZ envelope on (window 11.4 s, 547 frames).
+- Mode bank: 756 modes seen in at least 2 bow captures and 144 edge-only modes (exc 0), with up to 24 edge modes in each band below 400 Hz (`--low-wash`, the crash wash).
+- **T60 refit from the bow captures, as KONSTAN and EXTRA PAPER THIN:** 645 of the 756 bow modes refitted (median x2.37); the others keep their T60 after V19's cap. Meant to be baked **without** the cap (`T60_UNCAPPED`): 225 are above it.
+- **The 260 Hz pair shortened (the owner, 2026-11-29: "remove or greatly shorten").** In the bow captures the 260 Hz partial is strong at the strike and drops about 20 dB in the first 0.5 s; then a quieter partial at the same pitch rings on for 10 s or more. One mode with one decay can't do both: as built, the two modes at 260.46 and 261.11 Hz rang at full strike level for 65-67 s, held almost all of a bow hit's tail after 3 s (in the captures about 8 % of it) and, after a minute of bow playing, were nearly all that was left ringing. Both now take the first half second's decay, T60 1.65 s (Bow V2 1.70 s, Bow V3 1.60 s). Checked by rendering: a minute of BOW hits (every 0.3 s, velocities 0.5-0.75), 5 s after the last hit, -75.9 dB full scale with 150-300 Hz at -37.6 dB of what is left (before: -57.2 dB, and 150-300 Hz -0.1 dB of it). A bow hit's spectrum 3-6 s after the strike now follows Bow V3's from 300 Hz to 5 kHz within about 2 dB. Recorded in `data/crash18_build_info.json` (`mode_260_shortened`).
+- SPEAR level targets in `data/crash18_build_info.json`: BELL +1.54 dB and EDGE +14.96 dB above BOW (the loudest captures, first 500 ms).
+- Build-up (LF and MF) as Bettis and Swish; wander, stick click and NL off. No velocity tables: bell and bow use the hertz law (v^2), made linear by the tuning block's velocity curve.
+- Checked in the project session's bake (scratch): 5 slots, 900 modes, envelope on; trims BELL +0.27 dB, BOW -13.74 dB, EDGE +2.68 dB (capped at a peak of 0.9 before the output gain; +11.09 dB against BOW); levels rise with velocity on all three; the edge's late brightness (0.4-0.8 s) rises from 1.4 to 5.2 kHz (captures 1.0 to 4.4 kHz); `cymbalis_bench` 5.25 % of a core at 44.1 kHz.
+- No photo: the plugin draws the wireframe (`docs/ui/wireframe_reference.py`, `crash18`), from the owner's photos of 2026-11-29.
+
 # Stine Flat Ride
 
 Built 2026-11-23 in the project session from Kris's SPEAR captures (Bow V1-V3 with the stick tip, Edge V1-V3 with the shoulder; no bell captures) by `build_preset.py` with the T60 refit (`refit_t60.py`; both kept in the project with their documentation, `SPEAR_Preset_Builder.md`, not in this repo). Built under the working name "New Flat"; Kris named it STINE FLAT RIDE (2026-11-23). It replaces SMOKE FLAT RIDE in the plugin; the 602's data (`presets/602/`) stays in the repo, locked, and the plugin as it was is kept on the branch `backup/smoke-flat-ride-602` (main at `81c1620`). SPEAR files excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
