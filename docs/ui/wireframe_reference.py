@@ -205,8 +205,8 @@ CYMBALS = {
                   photo_lum=[0.0] * 4 + [100.0] * 196, bell_line=False, zone_edges=False, ring_step=5,
                   dent_depth=0.7, dent_contrast=4.0, lum_gamma=1.0, lines_follow_dents=True,
                   dent_zones=[(0.28, 0.70, 90, (0.012, 0.018), (0.55, 0.9), 0.7)]),
-    # CRASH 18" (2026-11-29, from Kris's photos 1678_hole_big, 1678_stamp_big and 1678_top_big; a K Zildjian
-    # 18" crash, New Stamp): a darkened bell, hammered and unlathed (the hole's own small bright ring at
+    # CRASH 18" (2026-11-29, from the owner's photos 1678_hole_big, 1678_stamp_big and 1678_top_big; an
+    # 18" crash): a darkened bell, hammered and unlathed (the hole's own small bright ring at
     # 0.081 R), a bright lathed ring at the bell's edge (0.285 R) with a dark groove outside it, then the
     # bow lathed all over in gold and hand-hammered all over, the lathe lines through the dents. Rings
     # measured from 1678_stamp_big with its rim ellipse made round (rim 18"): the hole 0.03 R, the bell

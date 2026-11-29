@@ -198,7 +198,7 @@ Built 2026-11-21 in the project session from Kris's SPEAR captures (Bell V1-V3 a
 - Build-up (LF and MF) as Bettis and Swish; wander, stick click and NL off. No velocity tables: bell and bow use the hertz law (v^2).
 - No photo: the plugin draws the wireframe (`docs/ui/wireframe_reference.py`, `paperthin`), from Kris's photos of 2026-11-21.
 
-# Crash 16" (A Zildjian)
+# Crash 16"
 
 Built 2026-11-22 in the project session from Kris's SPEAR captures (Bell V1 and Bow V1-V2 with the stick tip, Edge V1-V3 with the shoulder) by `build_preset.py` with the T60 refit (`refit_t60.py`; both kept in the project with their documentation, `SPEAR_Preset_Builder.md`, not in this repo), then calibrated by rendering the plugin against the recordings the captures came from (below). SPEAR files and recordings excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
 
@@ -234,15 +234,15 @@ Built 2026-11-22 in the project session from Kris's SPEAR captures (Bell V1 and 
 - Build-up (LF and MF) as Bettis and Swish; wander, stick click and NL off. No velocity tables: bell and bow use the hertz law (v^2).
 - No photo: the plugin draws the wireframe (`docs/ui/wireframe_reference.py`, `azcrash`), from Kris's photos of 2026-11-22.
 
-# Crash 18" (K Zildjian, New Stamp)
+# Crash 18"
 
-Built 2026-11-29 in the project session from the owner's SPEAR captures of an 18" K Zildjian crash (New Stamp): Bell V1-V3 (BellSoft, BellMedium, BellLoud) and Bow V1-V3 (BeadSoft, BeadMedium, BeadLoud) with the stick tip, Edge V1-V3 (CrashSoft, CrashMedium, CrashLoud) with the shoulder. Built by `build_preset.py --low-wash` and `refit_t60.py` only, as `SPEAR_Preset_Builder.md` in the project describes (neither is in this repo), with one change the owner asked for (the 260 Hz pair, below). No calibration against recordings, no values from another preset. SPEAR files excluded. A separate preset from KONSTAN CRASH 18", which stays as it is.
+Built 2026-11-29 in the project session from the owner's SPEAR captures of an 18" crash: Bell V1-V3 and Bow V1-V3 (soft, medium, loud) with the stick tip, Edge V1-V3 (soft, medium, loud) with the shoulder. Built by `build_preset.py --low-wash` and `refit_t60.py` only, as `SPEAR_Preset_Builder.md` in the project describes (neither is in this repo), with one change the owner asked for (the 260 Hz pair, below). No calibration against recordings, no values from another preset. SPEAR files excluded. A separate preset from KONSTAN CRASH 18", which stays as it is.
 
 | File | MD5 |
 |---|---|
-| `presets/crash18/Crash18_Baseline1.json` | `9b182261450687d1cde4d807e13b816d` |
+| `presets/crash18/Crash18_Baseline1.json` | `d33e3cbe6fe89cab3ef680e4f3c90a8d` |
 | `presets/crash18/data/crash18_bell_excitation_ratios.json` | `f92cad213a862c08352e2635f0307bcd` |
-| `presets/crash18/data/crash18_build_info.json` | `0050ac06c12690787a56e6faa3de56bd` |
+| `presets/crash18/data/crash18_build_info.json` | `ab48043f2125866a823fd282bc3d33ca` |
 | `presets/crash18/data/crash18_edge_benv_trigger.json` | `9870f1c76eddc9bfb9f806d042008356` |
 | `presets/crash18/data/crash18_edge_excitation_ratios_neutral.json` | `5e291e60bb26cd717a5eff38fb2ea555` |
 | `presets/crash18/data/crash18_edge_npz_data.json` | `1d5e4179d4333a86f5ec7996ab43b2db` |
@@ -296,7 +296,7 @@ Built 2026-11-20 in the project session from Kris's SPEAR captures of a pair of 
 | `presets/hihat/data/hihat_envelopes.json` | `d78586a3de2d06f65bae5764e0d52269` |
 | `presets/hihat/data/hihat_weights.json` | `6f9f0a6e61d34fb535ce84647dcaa89d` |
 | `presets/hihat/data/hihat_weights_free.json` | `687ef98f22320a52a3c5b99b13df7dc2` |
-| `presets/hihat/data/hihat_splash.json` | `22d8b8c85f980b95eac37dd902358ac1` |
+| `presets/hihat/data/hihat_splash.json` | `c48c4b84649e5202056596e39ede89ab` |
 
 ## Notes
 
@@ -306,4 +306,4 @@ Built 2026-11-20 in the project session from Kris's SPEAR captures of a pair of 
 - What the captures show: closed hits fade 20 dB in about 0.1 s in the upper bands, with a low body around 150-300 Hz; open hits ring 2-2.5 s (V4, V5) to 4-6 s (V6, V7) and lose the low body. SPEAR shows every strike rising over 20-40 ms (its analysis window), which sounds like the pedal closing the cymbals rather than a stick: the stick articulations replace that rise (`docs/hihat_reference.py`); the FOOT articulation keeps it.
 - `hihat_weights_free.json` (added 2026-11-21, Kris: "version C"): the fully open knot (V7) as a single free-ringing cymbal, its mode weights from the SPEAR partials lasting at least 0.4 s only, each partial to its nearest mode, no floor (237 modes above 0.05, against 510). The fully open capture still has the bottom cymbal in it: its level pulses at about 1 and 4 Hz and its partials are short-lived (about 7,200 tracks in 1.5 s); the long partials are the top cymbal ringing.
 - No photo: the plugin draws the wireframe (`docs/ui/wireframe_reference.py`, HI-HAT section).
-- `hihat_splash.json` (added 2026-11-25, Kris: the foot splash): three foot splash knots from Kris's SPEAR captures SplashV1-V3 of the same hats (the pedal pressed down quickly and let up, the foot up at the end). Band envelopes and mode weights as the other knots (10 ms frames, 22 bands, the same 683 modes); 961-963 frames (9.6 s). Velocity matched by attack level (first 20 ms) to the closed EDGE: V1 0.72, V2 0.76, V3 0.85 (Kris: the dynamics of this articulation are hard to vary, so the three play at similar levels). Openness 1.0. What the captures show: a wash from the start, peaking within 10-40 ms and staying within about 10 dB of the peak for 300 ms; the first 50 ms close to the closed EDGE's attack (the hats meeting); the ring an open-hat ring (band shape as the open knots, not the closed), longer and darker than the open knots (-40 dB at 5.4-6.6 s against 3.9 s for V7; centroid about 1.4 kHz after 1 s against 3-4 kHz). Read by the hi-hat bake only; no existing file changes.
+- `hihat_splash.json` (added 2026-11-25, Kris: the foot splash): three foot splash knots from Kris's SPEAR captures SplashV1-V3 of the same hats (the pedal pressed down quickly and let up, the foot up at the end). Band envelopes and mode weights as the other knots (10 ms frames, 22 bands, the same 683 modes); 961-963 frames (9.6 s). Velocity matched by attack level (first 20 ms) to the closed EDGE: V1 0.72, V2 0.76, V3 0.85 (Kris: the dynamics of this articulation are hard to vary, so the three play at similar levels). Openness 1.0. What the captures show: a wash from the start, peaking within 10-40 ms and staying within about 10 dB of the peak for 300 ms; the first 50 ms close to the closed EDGE's attack (the hats meeting); the ring an open-hat ring (band shape as the open knots, not the closed), longer and darker than the open knots (-40 dB at 5.4-6.6 s against 3.9 s for V7; centroid about 1.4 kHz after 1 s against 3-4 kHz). Read by the hi-hat bake only; no existing file changes. (2026-11-29: the knots' capture names written as Splash V1-V3, without the maker's name; nothing else changed.)
