@@ -306,6 +306,10 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     logF1k_.resize(n);
     for (size_t i = 0; i < n; ++i)
         logF1k_[i] = std::log(b.freqHz[i] / 1000.0);
+    // The noise layer (live-engine decision 27): nothing without a noise block.
+    noise_.setup(b);
+    for (int j = 0; j < kExcitationBands; ++j)
+        noiseLnF1k_[size_t(j)] = std::log(excitationBandCentre(j) / 1000.0);
     ringBandNow_ = b.tuning.cymbal.ringBand;
     ringLengthBuilt_ = b.tuning.cymbal.ringLength;
     hitVar_ = b.tuning.cymbal.hitVariation;
@@ -728,6 +732,13 @@ void FastEngine::prepare(double sampleRate)
         stick_[v].noise = stickNoise_.data() + v * size_t(stickMaxLen_);
     }
     stickActive_ = 0;
+    // The noise layer at this rate, silent, its generator from its seed.
+    if (noise_.present())
+    {
+        noise_.prepare(sr_, K_);
+        noiseL_.assign(size_t(NoiseLayer::kChunk), 0.0f);
+        noiseR_.assign(size_t(NoiseLayer::kChunk), 0.0f);
+    }
 
     // Silence: no ringing, no running contact, no components, a fresh (silent) segment.
     std::fill(zr_.begin(), zr_.end(), 0.0);
@@ -934,7 +945,11 @@ void FastEngine::processSpan(float* left, float* right, int numSamples) noexcept
     else
         hpZ0_ = hpZ1_ = 0.0; // off: the right channel as it is; the filter starts clear when switched on
 
-    // Output gain of the preset (docs/TUNING.md), smoothed when it changes.
+    // Output gain of the preset (docs/TUNING.md), smoothed when it changes. The noise layer takes the same
+    // per-sample gain, from where it starts here.
+    const double gainStart = outGain_;
+    const bool gainOn = outGain_ != 1.0 || outGainTarget_ != 1.0;
+    const bool gainConst = gainOn && std::fabs(outGainTarget_ - outGain_) <= 1e-7 * outGainTarget_;
     if (outGain_ != 1.0 || outGainTarget_ != 1.0)
     {
         double g = outGain_;
@@ -958,7 +973,107 @@ void FastEngine::processSpan(float* left, float* right, int numSamples) noexcept
         outGain_ = g;
     }
     CYM_PROF_END(highPass);
+    // The noise layer (live-engine decision 27), onto the finished samples: the modal output above is
+    // computed exactly as without it. Nothing runs while no noise strike sounds.
+    if (noise_.active())
+        addNoise(left, right, numSamples, gainStart, gainOn, gainConst);
     clock_ += static_cast<uint64_t>(numSamples);
+}
+
+// The noise layer's output added to the finished left and right samples, times the output gain of each
+// sample as the loop above applied it: none, the constant gain (in float, as there), or the smoothed gain
+// from gainStart (the same steps). Only the samples the layer produced while it sounds are touched.
+void FastEngine::addNoise(float* left, float* right, int numSamples, double gainStart, bool gainOn, bool gainConst) noexcept
+{
+    double g = gainStart;
+    const float gf = static_cast<float>(outGainTarget_);
+    int pos = 0;
+    while (pos < numSamples && noise_.active())
+    {
+        const int m = std::min(numSamples - pos, NoiseLayer::kChunk);
+        const int got = noise_.render(noiseL_.data(), noiseR_.data(), m);
+        if (noiseOut_)
+        {
+            for (int j = 0; j < got; ++j)
+            {
+                float nl = noiseL_[size_t(j)], nr = noiseR_[size_t(j)];
+                if (gainConst)
+                {
+                    nl *= gf;
+                    nr *= gf;
+                }
+                else if (gainOn)
+                {
+                    g += (outGainTarget_ - g) * outGainCoef_;
+                    nl = static_cast<float>(nl * g);
+                    nr = static_cast<float>(nr * g);
+                }
+                left[pos + j] += nl;
+                right[pos + j] += nr;
+            }
+        }
+        else if (gainOn && ! gainConst)
+            for (int j = 0; j < got; ++j)
+                g += (outGainTarget_ - g) * outGainCoef_;
+        pos += got;
+        if (got < m)
+            break; // the last noise strike has ended
+    }
+}
+
+// A strike's noise strike (live-engine decision 27): the set its path reaches (the edge's on the NPZ edge
+// path; the slot's own on its own envelope path; else the bow and bell sets by the bell fraction), at its
+// velocity, with what its articulation adds per band: (NOISE LAYER / 100)^2, its calibration (calibration
+// scalar x level trim x velocity curve)^2, its band gain^2 and its brightness^2 at the band's centre.
+void FastEngine::startNoise(int slot, double velocity, double position, bool npzEdge, bool npzSlot, double calib) noexcept
+{
+    const NoiseData& nz = bake_->noise;
+    const ArticulationTuning& a = slotCurve_[size_t(slot)];
+    const double k = a.noisePct;
+    if (! (k > 0.0))
+        return;
+    int sets[NoiseLayer::kMaxSets];
+    double w[NoiseLayer::kMaxSets];
+    int numSets = 0;
+    if (npzEdge)
+    {
+        if (nz.edge >= 0)
+        {
+            sets[numSets] = nz.edge;
+            w[numSets++] = 1.0;
+        }
+    }
+    else if (npzSlot)
+    {
+        if (nz.ownSet[size_t(slot)] >= 0)
+        {
+            sets[numSets] = nz.ownSet[size_t(slot)];
+            w[numSets++] = 1.0;
+        }
+    }
+    else
+    {
+        const double bf = clamp01((clamp01(position) - 0.5) / 0.5);
+        if (nz.bow >= 0 && bf < 1.0)
+        {
+            sets[numSets] = nz.bow;
+            w[numSets++] = 1.0 - bf;
+        }
+        if (nz.bell >= 0 && bf > 0.0)
+        {
+            sets[numSets] = nz.bell;
+            w[numSets++] = bf;
+        }
+    }
+    if (numSets == 0)
+        return;
+    std::array<double, kExcitationBands> lnH {};
+    const bool tilt = brightnessGainLn(a, velocity, noiseLnF1k_.data(), kExcitationBands, lnH.data());
+    std::array<double, kExcitationBands> factor {};
+    const double base = (k / 100.0) * (k / 100.0) * calib * calib;
+    for (size_t j = 0; j < size_t(kExcitationBands); ++j)
+        factor[j] = base * std::pow(10.0, a.bandDb[j] / 10.0) * (tilt ? std::exp(2.0 * lnH[j]) : 1.0);
+    noise_.strike(sets, w, numSets, clamp01(velocity), factor);
 }
 
 // Contact phase, one sample, as Engine::renderContactSample, with the host-rate force and
@@ -3486,7 +3601,7 @@ void FastEngine::continueFrom(const FastEngine& previous) noexcept
 
 bool FastEngine::isSilent() const noexcept
 {
-    if (nAct_ != 0 || activeContacts_ != 0 || stickActive_ != 0)
+    if (nAct_ != 0 || activeContacts_ != 0 || stickActive_ != 0 || noise_.active())
         return false;
     for (const auto& c : components_)
         if (c.used)
@@ -3976,6 +4091,10 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     CYM_PROF_BEGIN(strikeStick);
     startStick(slotIndex, velocity, rawPos, calib);
     CYM_PROF_END(strikeStick);
+    // The noise layer (live-engine decision 27): on the strike's own path, velocity and calibration; it
+    // reads them and changes nothing of the above.
+    if (noise_.present())
+        startNoise(slotIndex, velocity, pos, npzEdge, npzSlot, calib);
 
     freeStarted_ = false;
     freePos_ = 0;

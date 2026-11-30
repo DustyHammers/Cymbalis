@@ -45,14 +45,39 @@
 // skip_threshold_rel = 10^((peak dB re level - 140) / 20), the threshold being
 // skip_threshold_rel x calibration x trim. With --json, written for tools/set_skip_thresholds.py,
 // which stores the factors in the bake.
+//
+//   cymbalis_trims --noise-gains BAKE.json
+//
+// The noise layer's calibration (docs/PORT_MAP.md, live-engine decision 27), after
+// tools/add_noise_data.py: for every set of the bake's noise block and every capture velocity v_c, a
+// lone strike on the set's home slot at its base position and v_c (HIT VARIATION off, the home
+// articulation's band gains at 0 dB and its brightness at 0, the output gain at 0 dB, everything else
+// as the bake has it, its tuning block included), at 44.1 kHz. Its power P_b per band over the first
+// 300 ms, mono (the mean of the two channels' powers), counting only the FFT bins within the band's edges,
+// gives the capture's gain in band b:
+//     gain_db_b = 10 log10(P_b / (calib(v_c)^2 x kept_ref_b)) + C_b,
+// calib(v_c) being the factor FastEngine::strike gives the home slot at v_c (calibration scalar x
+// level trim x velocity curve) and C_b the share of unit-power noise from the layer's band filter
+// (NoiseLayer::bandPass) that falls outside the band's edges, in dB (-10 log10 of the share inside).
+// A band gets no gain (null) when its upper edge is not above the block's fmin_hz, it lies above
+// 0.45 x the rate, its kept_ref is 0, or the render's band power is more than 60 dB under its loudest
+// band. The gains are written into the bake's noise block in place, and nothing else: the bake read
+// back must be the same as before, number for number, everywhere but the noise block's gain_db.
+// Re-run it after any change to the bake's tuning block or trims; it only reads the modal sound.
 #include "Bake.h"
 #include "FastEngine.h"
+#include "NoiseLayer.h"
 
 #include <algorithm>
+#include <array>
 #include <cmath>
+#include <complex>
 #include <cstdio>
+#include <cstring>
+#include <fstream>
 #include <map>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -160,6 +185,321 @@ int skipThresholds(const std::shared_ptr<const cymbalis::BakeData>& bake, int hi
     }
     return 0;
 }
+
+// --noise-gains -------------------------------------------------------------------------------------
+
+constexpr double kNoiseRate = 44100.0;
+constexpr double kNoiseWindowS = 0.3;
+constexpr double kNoiseFloorDb = 60.0;
+constexpr double kNoiseTopRate = 0.45; // bands above this x the rate get no noise
+constexpr int kFftSize = 16384;        // >= 300 ms at 44.1 kHz (13230 samples), zero-padded
+
+// In-place radix-2 FFT of n (a power of 2) complex values.
+void fft(std::vector<std::complex<double>>& a)
+{
+    const size_t n = a.size();
+    for (size_t i = 1, j = 0; i < n; ++i)
+    {
+        size_t bit = n >> 1;
+        for (; j & bit; bit >>= 1)
+            j ^= bit;
+        j ^= bit;
+        if (i < j)
+            std::swap(a[i], a[j]);
+    }
+    for (size_t len = 2; len <= n; len <<= 1)
+    {
+        const double ang = -2.0 * 3.14159265358979323846 / static_cast<double>(len);
+        for (size_t i = 0; i < n; i += len)
+            for (size_t k = 0; k < len / 2; ++k)
+            {
+                const std::complex<double> w = std::polar(1.0, ang * static_cast<double>(k));
+                const auto u = a[i + k], v = a[i + k + len / 2] * w;
+                a[i + k] = u + v;
+                a[i + k + len / 2] = u - v;
+            }
+    }
+}
+
+// Mean-square power per band (FFT bins within its edges) of the first `count` samples of x.
+std::array<double, cymbalis::kExcitationBands> bandPowers(const std::vector<double>& x, size_t count, double sr)
+{
+    std::vector<std::complex<double>> a(size_t(kFftSize), 0.0);
+    for (size_t i = 0; i < count && i < a.size(); ++i)
+        a[i] = x[i];
+    fft(a);
+    std::array<double, cymbalis::kExcitationBands> p {};
+    const double norm = 2.0 / (double(kFftSize) * double(count)); // one side of the spectrum, mean square
+    for (int k = 1; k < kFftSize / 2; ++k)
+    {
+        const double f = double(k) * sr / double(kFftSize);
+        for (int j = 0; j < cymbalis::kExcitationBands; ++j)
+            if (f >= cymbalis::excitationBandEdge(j) && f < cymbalis::excitationBandEdge(j + 1))
+                p[size_t(j)] += std::norm(a[size_t(k)]) * norm;
+    }
+    return p;
+}
+
+// C_b in dB: -10 log10 of the share of the band filter's output power (unit-power white input) within
+// the band's edges, from its frequency response on a fine grid.
+double outsideShareDb(int band, double sr)
+{
+    double sos[cymbalis::NoiseLayer::kSections][3];
+    const double lo = cymbalis::excitationBandEdge(band), hi = cymbalis::excitationBandEdge(band + 1);
+    cymbalis::NoiseLayer::bandPass(lo, hi, sr, sos);
+    constexpr int grid = 1 << 20;
+    double total = 0.0, inside = 0.0;
+    for (int i = 0; i < grid; ++i)
+    {
+        const double f = (double(i) + 0.5) * (sr / 2.0) / double(grid);
+        const double w = 2.0 * 3.14159265358979323846 * f / sr;
+        const std::complex<double> e1 = std::polar(1.0, -w), e2 = std::polar(1.0, -2.0 * w);
+        double h2 = 1.0;
+        for (const auto& s : sos)
+            h2 *= std::norm(s[0] * (1.0 - e2) / (1.0 + s[1] * e1 + s[2] * e2));
+        total += h2;
+        if (f >= lo && f < hi)
+            inside += h2;
+    }
+    return -10.0 * std::log10(inside / total);
+}
+
+// Python's repr of a number rounded to 0.001 (the shortest round-trip form of a 3-decimal value), as
+// tools/bake_preset.py's writer prints it.
+std::string pyNumber(double x)
+{
+    char buf[64];
+    std::snprintf(buf, sizeof buf, "%.3f", std::round(x * 1000.0) / 1000.0 + 0.0);
+    std::string s = buf;
+    while (s.size() > 2 && s.back() == '0' && s[s.size() - 2] != '.')
+        s.pop_back();
+    if (s == "-0.0")
+        s = "0.0";
+    return s;
+}
+
+bool sameBits(const cymbalis::json::Value& a, const cymbalis::json::Value& b)
+{
+    using T = cymbalis::json::Value::Type;
+    if (a.type() != b.type())
+        return false;
+    switch (a.type())
+    {
+        case T::Null: return true;
+        case T::Bool: return a.boolean() == b.boolean();
+        case T::Number:
+        {
+            const double x = a.number(), y = b.number();
+            return std::memcmp(&x, &y, sizeof x) == 0;
+        }
+        case T::String: return a.string() == b.string();
+        case T::Array:
+            if (a.array().size() != b.array().size())
+                return false;
+            for (size_t i = 0; i < a.array().size(); ++i)
+                if (! sameBits(a.array()[i], b.array()[i]))
+                    return false;
+            return true;
+        case T::Object:
+            if (a.object().size() != b.object().size())
+                return false;
+            for (size_t i = 0; i < a.object().size(); ++i)
+                if (a.object()[i].first != b.object()[i].first || ! sameBits(a.object()[i].second, b.object()[i].second))
+                    return false;
+            return true;
+    }
+    return false;
+}
+
+// The noise block of `v` with every capture's gain_db set to null (to compare the rest).
+bool sameNoiseButGains(const cymbalis::json::Value& a, const cymbalis::json::Value& b)
+{
+    using cymbalis::json::Value;
+    auto strip = [](const Value& n) {
+        std::vector<std::pair<std::string, Value>> top;
+        for (const auto& [k, v] : n.object())
+        {
+            if (k != "sets")
+            {
+                top.emplace_back(k, v);
+                continue;
+            }
+            std::vector<std::pair<std::string, Value>> sets;
+            for (const auto& [sk, sv] : v.object())
+            {
+                std::vector<std::pair<std::string, Value>> set;
+                for (const auto& [ck, cv] : sv.object())
+                {
+                    if (ck != "captures")
+                    {
+                        set.emplace_back(ck, cv);
+                        continue;
+                    }
+                    std::vector<Value> caps;
+                    for (const auto& c : cv.array())
+                    {
+                        std::vector<std::pair<std::string, Value>> cap;
+                        for (const auto& [kk, vv] : c.object())
+                            cap.emplace_back(kk, kk == "gain_db" ? Value::makeNull() : vv);
+                        caps.push_back(Value::makeObject(std::move(cap)));
+                    }
+                    set.emplace_back(ck, Value::makeArray(std::move(caps)));
+                }
+                sets.emplace_back(sk, Value::makeObject(std::move(set)));
+            }
+            top.emplace_back(k, Value::makeObject(std::move(sets)));
+        }
+        return Value::makeObject(std::move(top));
+    };
+    return sameBits(strip(a), strip(b));
+}
+
+int noiseGains(const std::string& path)
+{
+    using namespace cymbalis;
+    std::string text;
+    {
+        std::ifstream in(path, std::ios::binary);
+        if (! in)
+            throw std::runtime_error("cannot read " + path);
+        std::ostringstream ss;
+        ss << in.rdbuf();
+        text = ss.str();
+    }
+    const auto loaded = loadBakeFromText(text, path);
+    if (! loaded->noise.present)
+        throw std::runtime_error(path + " has no noise block (tools/add_noise_data.py writes it)");
+    // The bake as calibrated: HIT VARIATION off, band gains 0 dB, brightness 0, output gain 0 dB, no
+    // noise layer (only the modes are measured).
+    auto bake = std::make_shared<BakeData>(*loaded);
+    bake->tuning.cymbal.hitVariation = false;
+    bake->outputGainDb = 0.0;
+    for (auto& s : bake->slots)
+    {
+        s.articulation.bandDb.fill(0.0);
+        s.articulation.brightnessDbOct = 0.0;
+        s.articulation.noisePct = 0.0;
+    }
+    const NoiseData& nz = loaded->noise;
+    std::array<double, kExcitationBands> cb {};
+    std::printf("C_b (dB, the share of the band filter's unit-power output outside the band's edges, at %.0f Hz; "
+                "the project session measured +3.7 dB for its filters):\n",
+                kNoiseRate);
+    for (int j = 0; j < kExcitationBands; ++j)
+    {
+        cb[size_t(j)] = outsideShareDb(j, kNoiseRate);
+        std::printf("  band %2d  %7.1f-%7.1f Hz  C_b %+.2f dB\n", j, excitationBandEdge(j), excitationBandEdge(j + 1), cb[size_t(j)]);
+    }
+    const size_t count = static_cast<size_t>(std::lround(kNoiseWindowS * kNoiseRate));
+    std::vector<std::string> gainText;
+    std::printf("\n| Set | Home | Capture | Velocity | calib | Bands with a gain | Gain range (dB) | No noise (band: why) |\n"
+                "|---|---|---|---|---|---|---|---|\n");
+    for (const auto& set : nz.sets)
+    {
+        const SlotData& home = bake->slots[size_t(set.home)];
+        for (const auto& c : set.captures)
+        {
+            FastEngine engine(bake);
+            engine.prepare(kNoiseRate);
+            engine.strike(set.home, c.velocity, home.position);
+            std::vector<float> L(count), R(count);
+            engine.process(L.data(), R.data(), static_cast<int>(count));
+            std::vector<double> l(count), r(count);
+            for (size_t i = 0; i < count; ++i)
+            {
+                l[i] = L[i];
+                r[i] = R[i];
+            }
+            // Mono: the mean of the two channels' powers (the project session's levels; for the modes the
+            // same as its figures for main's engine).
+            const auto pl = bandPowers(l, count, kNoiseRate), pr = bandPowers(r, count, kNoiseRate);
+            std::array<double, kExcitationBands> p {};
+            for (int j = 0; j < kExcitationBands; ++j)
+                p[size_t(j)] = 0.5 * (pl[size_t(j)] + pr[size_t(j)]);
+            const double calib = home.calibScalar * home.levelTrim *
+                                 std::pow(10.0, velocityCurveDb(home.articulation, c.velocity) / 20.0);
+            double loudest = 0.0;
+            for (double x : p)
+                loudest = std::max(loudest, x);
+            std::string arr = "[", none;
+            int with = 0;
+            double gmin = 1e300, gmax = -1e300;
+            for (int j = 0; j < kExcitationBands; ++j)
+            {
+                const char* why = nullptr;
+                if (! (excitationBandEdge(j + 1) > nz.fminHz))
+                    why = "below fmin";
+                else if (excitationBandEdge(j + 1) > kNoiseTopRate * kNoiseRate)
+                    why = "above 0.45 x rate";
+                else if (! (c.keptRef[size_t(j)] > 0.0))
+                    why = "kept_ref 0";
+                else if (! (p[size_t(j)] > loudest * std::pow(10.0, -kNoiseFloorDb / 10.0)))
+                    why = "render 60 dB under its loudest band";
+                if (j > 0)
+                    arr += ",";
+                if (why != nullptr)
+                {
+                    arr += "null";
+                    if (std::strcmp(why, "below fmin") != 0)
+                        none += (none.empty() ? "" : "; ") + std::to_string(j) + ": " + why;
+                    continue;
+                }
+                const double g = 10.0 * std::log10(p[size_t(j)] / (calib * calib * c.keptRef[size_t(j)])) + cb[size_t(j)];
+                arr += pyNumber(g);
+                ++with;
+                gmin = std::min(gmin, g);
+                gmax = std::max(gmax, g);
+            }
+            arr += "]";
+            gainText.push_back(arr);
+            std::printf("| %s | %s | %s | %.3f | %.5g | %d | %+.1f to %+.1f | 0-4: below fmin%s%s |\n", set.name.c_str(),
+                        set.homeSlot.c_str(), c.name.c_str(), c.velocity, calib, with, gmin, gmax, none.empty() ? "" : "; ",
+                        none.c_str());
+        }
+    }
+
+    // In place: the k-th "gain_db" line of the noise block takes the k-th capture's gains.
+    const std::string start = "\n  \"noise\": {\n";
+    const size_t at = text.find(start);
+    if (at == std::string::npos)
+        throw std::runtime_error(path + ": no top-level noise block in the text (written by tools/add_noise_data.py?)");
+    std::string out = text.substr(0, at);
+    size_t pos = at, k = 0;
+    const std::string key = "\"gain_db\": ";
+    for (;;)
+    {
+        const size_t g = text.find(key, pos);
+        if (g == std::string::npos)
+            break;
+        const size_t eol = text.find('\n', g);
+        if (k >= gainText.size())
+            throw std::runtime_error(path + ": more gain_db entries in the noise block than captures");
+        out += text.substr(pos, g + key.size() - pos) + gainText[k++];
+        pos = eol;
+    }
+    out += text.substr(pos);
+    if (k != gainText.size())
+        throw std::runtime_error(path + ": the noise block has " + std::to_string(k) + " gain_db entries for " +
+                                 std::to_string(gainText.size()) + " captures");
+    // Nothing else changes.
+    const auto before = json::parse(text), after = json::parse(out);
+    if (before.object().size() != after.object().size())
+        throw std::runtime_error("refusing to write: the bake's keys would change");
+    for (size_t i = 0; i < before.object().size(); ++i)
+    {
+        const auto& [kb, vb] = before.object()[i];
+        const auto& [ka, va] = after.object()[i];
+        if (kb != ka || (kb == "noise" ? ! sameNoiseButGains(vb, va) : ! sameBits(vb, va)))
+            throw std::runtime_error("refusing to write: " + kb + " would change");
+    }
+    loadBakeFromText(out, path); // and it loads
+    std::ofstream f(path, std::ios::binary | std::ios::trunc);
+    if (! f)
+        throw std::runtime_error("cannot write " + path);
+    f << out;
+    std::printf("\n%s: gain_db written for %zu captures; everything else unchanged\n", path.c_str(), gainText.size());
+    return 0;
+}
 } // namespace
 
 int main(int argc, char** argv)
@@ -186,6 +526,18 @@ int main(int argc, char** argv)
             peakHitsGiven = true;
         }
         else if (a == "--skip-thresholds") skipMode = true;
+        else if (a == "--noise-gains" && i + 1 < argc)
+        {
+            try
+            {
+                return noiseGains(argv[++i]);
+            }
+            catch (const std::exception& e)
+            {
+                std::fprintf(stderr, "cymbalis_trims: %s\n", e.what());
+                return 1;
+            }
+        }
         else if (a == "--no-level-table") noLevelTable = true;
         else if (a == "--spear-target" && i + 1 < argc)
         {
@@ -208,7 +560,8 @@ int main(int argc, char** argv)
         std::fprintf(stderr, "usage: cymbalis_trims --bake BAKE.json [--reference NOVA_BAKE.json] [--velocity V] "
                              "[--window S] [--spear-target SLOT=DB ...] [--peak-limit P] [--peak-hits N] "
                              "[--same-as SLOT=SOURCE ...] [--no-level-table] [--json TRIMS.json]\n"
-                             "       cymbalis_trims --bake BAKE.json --skip-thresholds [--peak-hits N] [--json SKIP.json]\n");
+                             "       cymbalis_trims --bake BAKE.json --skip-thresholds [--peak-hits N] [--json SKIP.json]\n"
+                             "       cymbalis_trims --noise-gains BAKE.json\n");
         return 2;
     }
     try

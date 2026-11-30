@@ -87,7 +87,9 @@
 #include "Bake.h"
 
 #define FastEngine FastEngineRef
+#define NoiseLayer NoiseLayerRef // a REF with the noise layer has its own (live-engine decision 27)
 #include "ref/FastEngine.h"
+#undef NoiseLayer
 #undef FastEngine
 #include "FastEngine.h"
 #include "../cymbalis_edgering/EdgeRing.h"

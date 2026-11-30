@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <limits>
 
 namespace cymbalis
 {
@@ -489,7 +490,135 @@ UniformForm verifyAgainstNumpy(const std::vector<double>& baked, const char* nam
                             fmt("%.17g", mine[i]) + " vs numpy " + fmt("%.17g", baked[i]));
     throw BakeError(std::string("PCG64/numpy mismatch in ") + name + " (length)");
 }
+
+// The noise layer's block (tools/add_noise_data.py; docs/PORT_MAP.md, live-engine decision 27), after
+// the slots: every set's home slot must exist and sit where its path takes its strikes.
+void readNoise(const json::Value& z, const BakeData& b, NoiseData& out, std::vector<std::string>& rep)
+{
+    out.fminHz = z.at("fmin_hz").number();
+    if (! (out.fminHz > 0.0) || ! std::isfinite(out.fminHz))
+        throw BakeError("noise.fmin_hz must be > 0");
+    const auto& src = z.at("source");
+    out.sourcePath = src.at("path").string();
+    out.sourceMd5 = src.at("md5").string();
+    out.ownSet.assign(b.slots.size(), -1);
+    const size_t nb = size_t(kExcitationBands);
+    int captures = 0, frames = 0;
+    for (const auto& [name, s] : z.at("sets").object())
+    {
+        NoiseSet set;
+        set.name = name;
+        set.homeSlot = s.at("home_slot").string();
+        set.home = b.slotIndex(set.homeSlot);
+        const std::string where = "noise.sets." + name;
+        if (set.home < 0)
+            throw BakeError(where + ": the bake has no slot " + set.homeSlot);
+        const SlotData& home = b.slots[size_t(set.home)];
+        const std::string path = s.at("path").string();
+        const double pos = home.position;
+        int* index = nullptr;
+        if (path == "modal" && (name == "bow" || name == "bell"))
+        {
+            set.path = NoisePath::modal;
+            index = name == "bow" ? &out.bow : &out.bell;
+            if (pos != (name == "bow" ? 0.5 : 1.0))
+                throw BakeError(where + ": a modal " + name + " set's home slot must be at position " + (name == "bow" ? "0.5" : "1.0"));
+        }
+        else if (path == "edge" && name == "edge")
+        {
+            set.path = NoisePath::edge;
+            index = &out.edge;
+            if (! (b.edgeNpz.present && b.edgeNpz.useVelw) || ! (1.0 - pos / 0.5 > 0.1))
+                throw BakeError(where + ": the edge set needs NPZ edge data with velw and a home slot at the edge");
+        }
+        else if (path == "own_envelope")
+        {
+            set.path = NoisePath::ownEnvelope;
+            index = &out.ownSet[size_t(set.home)];
+            if (! (home.envelopeNpz.present && home.envelopeNpz.useVelw) || 1.0 - pos / 0.5 > 0.1)
+                throw BakeError(where + ": an own-envelope set's home slot needs its own envelope data (decision 25), off the edge");
+        }
+        else
+            throw BakeError(where + ": unknown path '" + path + "' for this set");
+        if (*index >= 0)
+            throw BakeError(where + ": a second set for the same path");
+        for (const auto& c : s.at("captures").array())
+        {
+            NoiseCapture cap;
+            cap.name = c.at("capture").string();
+            const std::string cw = where + " '" + cap.name + "'";
+            cap.velocity = c.at("velocity").number();
+            cap.frameS = c.at("frame_s").number();
+            if (! (cap.velocity > 0.0 && cap.velocity <= 1.0) || ! (cap.frameS > 0.0) || ! std::isfinite(cap.frameS))
+                throw BakeError(cw + ": velocity must be in (0, 1] and frame_s > 0");
+            if (! set.captures.empty() && ! (cap.velocity > set.captures.back().velocity))
+                throw BakeError(cw + ": captures must be in rising velocity");
+            const auto& shape = c.at("dropped").at("shape").array();
+            if (shape.size() != 2)
+                throw BakeError(cw + ".dropped: unexpected rank");
+            cap.frames = static_cast<int>(shape[1].number());
+            if (cap.frames < 1)
+                throw BakeError(cw + ".dropped: no frames");
+            cap.dropped = readArray(c.at("dropped"), cw + ".dropped", {nb, size_t(cap.frames)}, rep);
+            const auto kept = readArray(c.at("kept_ref"), cw + ".kept_ref", {nb}, rep);
+            for (double x : cap.dropped)
+                if (! (x >= 0.0) || ! std::isfinite(x))
+                    throw BakeError(cw + ".dropped must be finite and >= 0");
+            const auto& gains = c.at("gain_db");
+            if (! gains.isNull() && gains.array().size() != nb)
+                throw BakeError(cw + ".gain_db needs 22 values (or null)");
+            for (size_t j = 0; j < nb; ++j)
+            {
+                cap.keptRef[j] = kept[j];
+                if (! (kept[j] >= 0.0) || ! std::isfinite(kept[j]))
+                    throw BakeError(cw + ".kept_ref must be finite and >= 0");
+                const json::Value* g = gains.isNull() ? nullptr : &gains.array()[j];
+                if (g == nullptr || g->isNull())
+                {
+                    cap.gainDb[j] = std::numeric_limits<double>::quiet_NaN();
+                    cap.gainPow[j] = 0.0;
+                    continue;
+                }
+                cap.gainDb[j] = g->number();
+                if (! std::isfinite(cap.gainDb[j]) || std::fabs(cap.gainDb[j]) > 300.0)
+                    throw BakeError(cw + ".gain_db values must be finite (or null)");
+                cap.gainPow[j] = std::pow(10.0, cap.gainDb[j] / 10.0);
+                out.bandOn[j] = true;
+            }
+            ++captures;
+            frames += cap.frames;
+            set.captures.push_back(std::move(cap));
+        }
+        if (set.captures.empty())
+            throw BakeError(where + ": no captures");
+        *index = static_cast<int>(out.sets.size());
+        out.sets.push_back(std::move(set));
+    }
+    if (out.sets.empty())
+        throw BakeError("noise: no sets");
+    out.present = true;
+    int bands = 0;
+    for (bool on : out.bandOn)
+        bands += on ? 1 : 0;
+    rep.push_back("noise layer  " + std::to_string(out.sets.size()) + " sets, " + std::to_string(captures) + " captures, " +
+                  std::to_string(frames) + " frames; " + std::to_string(bands) + " bands with a gain");
+}
 } // namespace
+
+bool noiseLayerApplies(const BakeData& b, size_t slot) noexcept
+{
+    if (! b.noise.present || slot >= b.slots.size() || b.hihat.present)
+        return false;
+    const SlotData& s = b.slots[slot];
+    const double pos = std::min(std::max(s.position, 0.0), 1.0);
+    const double edgeFrac = std::min(std::max(1.0 - pos / 0.5, 0.0), 1.0);
+    if (edgeFrac > 0.1 && b.edgeNpz.present && b.edgeNpz.useVelw)
+        return b.noise.edge >= 0;
+    if (edgeFrac <= 0.1 && s.envelopeNpz.present && s.envelopeNpz.useVelw)
+        return slot < b.noise.ownSet.size() && b.noise.ownSet[slot] >= 0;
+    const double bellFrac = std::min(std::max((pos - 0.5) / 0.5, 0.0), 1.0);
+    return (bellFrac < 1.0 && b.noise.bow >= 0) || (bellFrac > 0.0 && b.noise.bell >= 0);
+}
 
 int BakeData::slotIndex(const std::string& name) const
 {
@@ -1214,6 +1343,13 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
         b.gainL = b.pickL;
         b.gainR = b.pickR;
         b.tuning = u;
+        // The noise layer (optional), before the tuning block, whose NOISE LAYER values it decides.
+        if (const json::Value* nz = root.find("noise"); nz != nullptr && ! nz->isNull())
+        {
+            if (b.hihat.present)
+                throw BakeError(path + ": the hi-hat has no noise layer");
+            readNoise(*nz, b, b.noise, rep);
+        }
         try
         {
             if (const json::Value* block = root.find("tuning"); block != nullptr && ! block->isNull())

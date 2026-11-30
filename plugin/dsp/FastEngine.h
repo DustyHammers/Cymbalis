@@ -63,7 +63,8 @@
 //     points; the new strike's own energy is not scaled.
 //   - Stick click (_add_transient lines 1194-1211; Swish's bow tip), off at gain 0: a strike
 //     starts a band-passed noise burst from the strike-phase random sequence, mixed into
-//     both channels before the right-channel high-pass. It is the engine's only noise source.
+//     both channels before the right-channel high-pass. With the noise layer (below, off at NOISE LAYER
+//     0 %) it is one of the engine's two noise sources, and the only one that draws from rng_.
 //   - HI-HAT (bakes with a hihat block, tools/bake_hihat.py; docs/PORT_MAP.md, "Hi-hat"): every
 //     strike is an envelope strike whose band envelopes and mode weights are interpolated from
 //     the bake's knots at the strike's openness and velocity (docs/hihat_reference.py), at the
@@ -75,12 +76,19 @@
 //     captured envelope at its openness's rate, to 120 dB under its peak or kHiHatMaxRingS; a
 //     FOOT ends with its envelope and a 10 ms fade. The shared oscillator carries no decay, and the pool
 //     holds kMaxPool strikes, none merged: when it is full the quietest is replaced.
+//   - Noise layer (bakes with a noise block; NoiseLayer.h; docs/PORT_MAP.md, live-engine decision 27),
+//     off at NOISE LAYER 0 %: a strike of an articulation above 0 whose path reaches a noise set starts
+//     a noise strike, band noise from what the modal bank drops from the captures. It never touches
+//     the modal computation: its output, in a buffer of its own with its own random generator, is added
+//     to the finished left and right samples at the very end of process(), after the right channel's
+//     high-pass, with the same output gain.
 //
 // Thread use: the constructor and prepare() allocate and must not run on the audio
 // thread. strike() and process() never allocate, lock or touch files.
 #pragma once
 
 #include "Bake.h"
+#include "NoiseLayer.h"
 #include "Pcg64.h"
 
 #include <array>
@@ -193,6 +201,11 @@ public:
     // shift), else 0; per band the mean over its modes, weighted by their energy at the strike.
     const std::array<float, kExcitationBands>& onsetPeaksMs(int slot) const noexcept { return onsetPeakMs_[size_t(slot)]; }
 #endif
+
+    // The noise layer (live-engine decision 27): whether a noise strike sounds. setNoiseOutput(false) is
+    // for tests only: the layer runs as ever, but its output is not added (the modal output alone).
+    bool noiseActive() const noexcept { return noise_.active(); }
+    void setNoiseOutput(bool add) noexcept { noiseOut_ = add; }
 
     // Engine time of the next sample, in seconds since construction.
     double timeSeconds() const noexcept;
@@ -386,6 +399,10 @@ private:
     void onsetPeaks(const Component& c, int slot) noexcept;
 #endif
     void renderStick(float* left, float* right, int n) noexcept;
+    // The noise layer: a strike's noise strike (from its path, velocity and calibration), and the
+    // layer's output added to the finished samples with the output gain as it ran from gainStart.
+    void startNoise(int slot, double velocity, double position, bool npzEdge, bool npzSlot, double calib) noexcept;
+    void addNoise(float* left, float* right, int numSamples, double gainStart, bool gainOn, bool gainConst) noexcept;
     double envelopeAt(const Component& c, int band, double te) const noexcept;
     void envelopeModes(const Component& c, double t, float* em) const noexcept;
     double ringTime(const Component& c, int band, double te) const noexcept;
@@ -693,6 +710,13 @@ private:
     std::vector<float> stickNoise_;
     int stickMaxLen_ = 0, stickActive_ = 0;
     uint64_t stickOrder_ = 0;
+
+    // The noise layer (NoiseLayer.h): its strikes and filters, its output buffers (NoiseLayer::kChunk
+    // each), ln(band centre / 1 kHz) per band (its brightness), and whether its output is added.
+    NoiseLayer noise_;
+    std::vector<float> noiseL_, noiseR_;
+    std::array<double, kExcitationBands> noiseLnF1k_ {};
+    bool noiseOut_ = true;
 
     // HI-HAT (bakes with a hihat block). Each slot's articulation (0 TIP, 1 EDGE, 2 FOOT, -1
     // none) and the FOOT entry; each knot's envelopes in log (ln max(x, 1e-9), bands x frames;

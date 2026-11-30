@@ -77,11 +77,24 @@ if [ -n "$ARCH" ]; then
 fi
 
 # REF's engine with its class renamed; its own FastEngine.h is found next to it first.
-"$CXX" "${FLAGS[@]}" -DFastEngine=FastEngineRef -c "$TMP/ref/FastEngine.cpp" -o "$TMP/ref.o" &
+"$CXX" "${FLAGS[@]}" -DFastEngine=FastEngineRef -DNoiseLayer=NoiseLayerRef -c "$TMP/ref/FastEngine.cpp" -o "$TMP/ref.o" &
 "$CXX" "${FLAGS[@]}" -c "$ROOT/plugin/dsp/FastEngine.cpp" -o "$TMP/new.o" &
 "$CXX" "${FLAGS[@]}" -I"$TMP" -c "$ROOT/tools/cymbalis_identity/check.cpp" -o "$TMP/check.o" &
+# The noise layer (plugin/dsp/NoiseLayer.cpp, live-engine decision 27): the working tree's, and REF's
+# under its own name where REF has one.
+OBJS=("$TMP/check.o" "$TMP/ref.o" "$TMP/new.o")
+if [ -f "$ROOT/plugin/dsp/NoiseLayer.cpp" ]; then
+  "$CXX" "${FLAGS[@]}" -c "$ROOT/plugin/dsp/NoiseLayer.cpp" -o "$TMP/noise.o" &
+  OBJS+=("$TMP/noise.o")
+fi
+if git -C "$ROOT" cat-file -e "$REF:plugin/dsp/NoiseLayer.cpp" 2>/dev/null; then
+  git -C "$ROOT" show "$REF:plugin/dsp/NoiseLayer.cpp" > "$TMP/ref/NoiseLayer.cpp"
+  git -C "$ROOT" show "$REF:plugin/dsp/NoiseLayer.h" > "$TMP/ref/NoiseLayer.h"
+  "$CXX" "${FLAGS[@]}" -DNoiseLayer=NoiseLayerRef -c "$TMP/ref/NoiseLayer.cpp" -o "$TMP/refnoise.o" &
+  OBJS+=("$TMP/refnoise.o")
+fi
 wait
-"$CXX" ${ARCH:+-arch "$ARCH"} "$TMP/check.o" "$TMP/ref.o" "$TMP/new.o" "$BUILD/plugin/dsp/libcymbalis_engine.a" -o "$TMP/check"
+"$CXX" ${ARCH:+-arch "$ARCH"} "${OBJS[@]}" "$BUILD/plugin/dsp/libcymbalis_engine.a" -o "$TMP/check"
 
 # Every bake REF's engine can play: a preset newer than REF (the hi-hat, with its own strike
 # model, before it was added) is left out and named.

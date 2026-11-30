@@ -88,6 +88,11 @@ struct ArticulationTuning
     // fraction x bell weight + edge fraction x edge weight) x velocity^1.7. The bake's values
     // are the articulation's stick_*_weight parameters (Python's default 1 where it has none).
     double stickBowWeight = 1.0, stickBellWeight = 1.0, stickEdgeWeight = 1.0;
+    // NOISE LAYER (docs/TUNING.md; docs/PORT_MAP.md, live-engine decision 27), 0 .. 200 %: band noise from
+    // what the modal bank drops from the captures, added on top of the modes; 100 % = as measured, 50 %
+    // = -6 dB, 200 % = +6 dB. 0: off (no noise strike starts). Only on the articulations whose strike
+    // reaches a noise set (noiseLayerApplies); elsewhere it stays 0.
+    double noisePct = 0.0;
 };
 
 constexpr int kMaxArticulations = 8;
@@ -260,6 +265,8 @@ constexpr double kStickLoMinHz = 100.0, kStickLoMaxHz = 16000.0;
 constexpr double kStickHiMinHz = 200.0, kStickHiMaxHz = 20000.0;
 constexpr double kStickLenMinMs = 1.0, kStickLenMaxMs = 50.0;
 constexpr double kStickDecayMinMs = 0.5, kStickDecayMaxMs = 50.0;
+constexpr const char* kNoiseLayerKey = "noise_layer_pct"; // NOISE LAYER, %
+constexpr double kNoiseLayerMax = 200.0;
 
 // The articulation id of a bake entry without an "articulation" key: its overlay, or its
 // name in lower case (the loader's SlotData::id).

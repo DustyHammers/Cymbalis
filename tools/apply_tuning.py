@@ -27,6 +27,9 @@ tuning block it already has). Then:
     (bow_onset_band_gains in 22 bands, onset_tau_s) in both layers remove it;
   * a file from before the velocity layers (a layered value without its _soft key) gives
     both layers the same values;
+  * each articulation's NOISE LAYER (noise_layer_pct, 0 to 200 %), only on the articulations whose
+    strike reaches a set of the bake's noise block, goes into the tuning block where it is not 0;
+    a file without it (from before it) gives 0 %;
   * each articulation's stick click (stick_gain, stick_bp_lo, stick_bp_hi, stick_len_ms,
     stick_decay_ms, and its position weights stick_bow_weight, stick_bell_weight,
     stick_edge_weight) goes into the tuning block where it differs from the slot's own value
@@ -49,7 +52,8 @@ tuning block it already has). Then:
     without it, from before it, gives 0 % on a bake with NPZ edge data). A value equal to the bake's own drops out of the block, so applying the
     same file twice gives the same bake.
 
-Nothing else in the bake changes. Running it on resources/presets is a separate task, done
+Nothing else in the bake changes: its noise block (tools/add_noise_data.py) stays as it is; re-run
+tools/cymbalis_trims --noise-gains after a tuning file changes a bake that has one (docs/BUILDS.md). Running it on resources/presets is a separate task, done
 only when Kris asks.
 """
 import argparse
@@ -134,6 +138,11 @@ CYMBAL_BAND_KEYS = {
 STEREO_KEY = 'stereo'                 # the bake's per-mode stereo gains (gain_l, gain_r)
 LEVEL_KEY, VEL06_KEY, VEL03_KEY = 'level_db', 'vel_0.6_db', 'vel_0.3_db'
 BRIGHT_KEY = 'brightness_db_per_oct'   # with the velocity curve, in the tuning block
+# NOISE LAYER (%, docs/TUNING.md; docs/PORT_MAP.md, live-engine decision 27): on the articulations whose
+# strike reaches a set of the bake's noise block (noise_ids), in the tuning block; 0 % (off) unless a
+# file sets it, and a file without it (from before it) gives 0 %.
+NOISE_KEY = 'noise_layer_pct'
+NOISE_MAX = 200.0
 # Excitation band gains (plugin/dsp/Tuning.h): 22 one-third-octave bands, edge j at
 # 11404 x 2^((j - 21) / 3) Hz, 89.1 Hz up to 14368 Hz.
 BANDS_KEY, SLOT_BANDS_KEY = 'band_gains_db', 'excitation_band_gains_db'
@@ -196,6 +205,33 @@ def own_values(bake):
     for key, (_, _, neutral) in CYMBAL_BAND_KEYS.items():
         own[key] = [neutral] * N_BANDS
     return own
+
+
+def noise_ids(bake):
+    """The articulations whose strike at their base position reaches a noise set (plugin/dsp/Bake.cpp,
+    noiseLayerApplies): the edge set on the NPZ edge path, the slot's own set on its own envelope path,
+    else the bow and bell sets by the bell fraction."""
+    nz = bake.get('noise')
+    if not nz or bake.get('hihat'):
+        return set()
+    sets = nz['sets']
+    edge_path = bool(bake.get('edge_npz')) and bake['edge_npz'].get('use_velw', True)
+    own = {s['home_slot'] for s in sets.values() if s['path'] == 'own_envelope'}
+    out = set()
+    for slot in bake['slots']:
+        pos = min(max(float(slot['position']), 0.0), 1.0)
+        edge_frac = min(max(1.0 - pos / 0.5, 0.0), 1.0)
+        env = slot.get('envelope_npz')
+        if edge_frac > 0.1 and edge_path:
+            reaches = 'edge' in sets
+        elif edge_frac <= 0.1 and env and env.get('use_velw', True):
+            reaches = slot['name'] in own
+        else:
+            bf = min(max((pos - 0.5) / 0.5, 0.0), 1.0)
+            reaches = (bf < 1.0 and 'bow' in sets) or (bf > 0.0 and 'bell' in sets)
+        if reaches:
+            out.add(articulation_id(slot))
+    return out
 
 
 def own_stick(slot):
@@ -402,6 +438,11 @@ def main():
         if not current[key] > 0.0:
             fail(f'{key} must be above 0')
     levels = {}
+    # NOISE LAYER: a file without it for an articulation that has it (from before it) gives 0 %.
+    noisy = noise_ids(bake)
+    for aid in noisy:
+        if NOISE_KEY not in ((tun.get('articulations') or {}).get(aid) or {}):
+            curves[aid][NOISE_KEY] = 0.0
     for aid, vals in (tun.get('articulations') or {}).items():
         if aid not in ids:
             fail(f'the bake has no articulation {aid!r} (it has {sorted(ids)})')
@@ -417,6 +458,12 @@ def main():
                 levels[aid] = finite(f'{aid}.{key}', v)
             elif key in (VEL06_KEY, VEL03_KEY, BRIGHT_KEY):
                 curves[aid][key] = finite(f'{aid}.{key}', v)
+            elif key == NOISE_KEY:
+                if aid not in noisy:
+                    fail(f'{aid}.{key}: this articulation has no noise layer (it has one on {sorted(noisy) or "none"})')
+                curves[aid][key] = finite(f'{aid}.{key}', v)
+                if not 0.0 <= curves[aid][key] <= NOISE_MAX:
+                    fail(f'{aid}.{key} must lie in 0 to {NOISE_MAX:g} %')
             elif key in STICK_KEYS:
                 lo, hi = STICK_KEYS[key][1]
                 curves[aid][key] = finite(f'{aid}.{key}', v)

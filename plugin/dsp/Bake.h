@@ -165,6 +165,52 @@ inline bool hiHatTipPath(const std::string& id) noexcept
 }
 inline bool hiHatBellGains(const std::string& id) noexcept { return id == "bell" || id == "bell_shoulder"; }
 
+// The noise layer (bake block "noise", written by tools/add_noise_data.py and calibrated by
+// tools/cymbalis_trims --noise-gains; docs/PORT_MAP.md, live-engine decision 27): per set, the energy
+// per band and 10 ms frame of the partials the modal bank drops from its captures. FastEngine plays
+// it back as band noise added after the modal output, from a strike whose articulation's NOISE LAYER
+// is above 0 and whose path reaches a set.
+enum class NoisePath
+{
+    modal,       // the `bow` and `bell` sets, blended by the strike's bell fraction
+    edge,        // the `edge` set: a strike on the NPZ edge path (edge fraction above 0.1)
+    ownEnvelope  // a slot's own envelope data (decision 25): the set whose home slot it is
+};
+
+struct NoiseCapture
+{
+    std::string name;
+    double velocity = 0.0;
+    double frameS = 0.01;
+    int frames = 0;
+    std::vector<double> dropped; // bands x frames (kExcitationBands)
+    std::array<double, kExcitationBands> keptRef {};
+    // gain_db per band (NaN: no noise in the band) and the power factor 10^(gain_db / 10) (0: none).
+    std::array<double, kExcitationBands> gainDb {};
+    std::array<double, kExcitationBands> gainPow {};
+};
+
+struct NoiseSet
+{
+    std::string name;     // the data's articulation: bow, bell, edge, bow_shoulder
+    std::string homeSlot; // the entry it was captured on
+    int home = -1;        // its slot index
+    NoisePath path = NoisePath::modal;
+    std::vector<NoiseCapture> captures; // velocity ascending
+};
+
+struct NoiseData
+{
+    bool present = false;
+    double fminHz = 300.0;
+    std::string sourcePath, sourceMd5;
+    std::vector<NoiseSet> sets;
+    int bow = -1, bell = -1, edge = -1; // set indices (-1: none)
+    std::vector<int> ownSet;            // per slot: the own-envelope set whose home it is (-1: none)
+    // The bands with a gain in some capture (the engine filters only these).
+    std::array<bool, kExcitationBands> bandOn {};
+};
+
 struct SlotData
 {
     std::string name;
@@ -277,6 +323,7 @@ struct BakeData
 
     EdgeNpz edgeNpz;
     HiHatData hihat;
+    NoiseData noise;
 
     EngineParams params;
 
@@ -298,6 +345,11 @@ struct BakeData
 
     int slotIndex(const std::string& name) const;
 };
+
+// Whether a strike of `slot` at its base position reaches a noise set (FastEngine::strike's choice of
+// path: the edge set on the NPZ edge path, the slot's own set on its own envelope path, else the bow
+// and bell sets by the bell fraction): where NOISE LAYER shows and may be set (docs/TUNING.md).
+bool noiseLayerApplies(const BakeData& bake, size_t slot) noexcept;
 
 std::shared_ptr<const BakeData> loadBake(const std::string& path);
 // The same from a bake held in memory as JSON text. `name` labels errors.

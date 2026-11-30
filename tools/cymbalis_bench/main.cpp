@@ -11,6 +11,9 @@
 // It also reports the output's peak and fails if any sample is not finite. Nothing is
 // written to disk. On the hi-hat the pedal moves as well (pedalOpenness, Dense.h): a CC every
 // 10 ms, opening and closing every 1.5 s, so the choke runs and FOOT fires at every close.
+// --noise-layer PCT sets NOISE LAYER (docs/TUNING.md; live-engine decision 27) to PCT % on the slots
+// --noise-slots names (comma-separated, e.g. BOW,EDGE; default: every slot that has it), so the noise
+// layer's cost shows; without it every NOISE LAYER stays at 0 %, as the bakes have it.
 //
 //   cymbalis_bench --dense --bake BAKE.json [--bake ...] [options]
 //
@@ -88,9 +91,9 @@ int main(int argc, char** argv)
             }
         }
     }
-    std::string bakePath;
+    std::string bakePath, noiseSlots;
     std::vector<double> rates;
-    double seconds = 60.0;
+    double seconds = 60.0, noisePct = -1.0;
     int block = 256;
     for (int i = 1; i < argc; ++i)
     {
@@ -103,9 +106,12 @@ int main(int argc, char** argv)
         else if (a == "--sample-rate") rates.push_back(std::stod(next()));
         else if (a == "--seconds") seconds = std::stod(next());
         else if (a == "--block") block = std::stoi(next());
+        else if (a == "--noise-layer") noisePct = std::stod(next());
+        else if (a == "--noise-slots") noiseSlots = next();
         else
         {
-            std::fprintf(stderr, "usage: cymbalis_bench --bake BAKE.json [--sample-rate SR ...] [--seconds S] [--block N]\n");
+            std::fprintf(stderr, "usage: cymbalis_bench --bake BAKE.json [--sample-rate SR ...] [--seconds S] [--block N] "
+                                 "[--noise-layer PCT [--noise-slots A,B]]\n");
             return 2;
         }
     }
@@ -114,7 +120,26 @@ int main(int argc, char** argv)
 
     try
     {
-        auto bake = cymbalis::loadBake(bakePath);
+        std::shared_ptr<const cymbalis::BakeData> bake = cymbalis::loadBake(bakePath);
+        if (noisePct >= 0.0)
+        {
+            auto b = std::make_shared<cymbalis::BakeData>(*bake);
+            std::string named;
+            for (size_t s = 0; s < b->slots.size(); ++s)
+            {
+                const auto& name = b->slots[s].name;
+                const bool listed = noiseSlots.empty() || ("," + noiseSlots + ",").find("," + name + ",") != std::string::npos;
+                if (listed && cymbalis::noiseLayerApplies(*b, s))
+                {
+                    b->slots[s].articulation.noisePct = noisePct;
+                    named += (named.empty() ? "" : ", ") + name;
+                }
+            }
+            if (named.empty())
+                throw std::runtime_error("--noise-layer: no slot named has a noise layer");
+            std::printf("NOISE LAYER %.0f %% on %s\n\n", noisePct, named.c_str());
+            bake = b;
+        }
         const int slots = static_cast<int>(bake->slots.size());
         std::printf("| Sample rate | Control block | Host block | Strikes | CPU (%% of one core) | Mean strike (us) | "
                     "Block p99 (us) | Worst block (us) | Block budget (us) | Peak |\n");

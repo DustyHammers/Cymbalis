@@ -146,6 +146,14 @@
 //   nohihatvalues (on any preset but HI-HAT) look for TIP OPEN LEVEL, TIP OPEN TICK, RING FLOOR,
 //                FREE RING, TIP MODES, MAX OPEN, SPLASH WINDOW and SPLASH REOPEN down the list
 //                                                                    -> none
+//   noiserows    count the NOISE LAYER rows down the whole list (2026-11-30) -> the preset's
+//                (STINE FLAT RIDE 3: BOW, EDGE, BOW SHOULDER; NOVA RIDE, RAVEN and the others with
+//                noise data 5)
+//   nonoise      (on DARK CRASH 18" or HI-HAT) the same               -> none
+//   noiseset     click the first NOISE LAYER slider halfway along     -> moved, and the session's
+//                tuning holds NOISE LAYER on exactly the preset's articulations
+//   noiseold     (after noiseset, savetuning, loadtuning) the saved file without NOISE LAYER (a file
+//                from before it): RESET ALL, then LOAD... that file   -> every NOISE LAYER 0 %
 //
 //   opensize  (first, on a new instance) the editor's size and the session's editorWidth and
 //             editorHeight: the opening size for the primary display's user area
@@ -259,6 +267,27 @@ juce::var currentTuning (const juce::String& session)
             if (t->getStringAttribute ("preset") == xml->getStringAttribute ("preset"))
                 return juce::JSON::parse (t->getAllSubText());
     return {};
+}
+
+// NOISE LAYER's articulations on each preset (docs/TUNING.md; those whose strike reaches a noise set), in
+// bake order, and how many.
+juce::String noiseArticulations (const juce::String& preset)
+{
+    if (preset == "stine_flat_ride")
+        return "bow, edge, bow_shoulder";
+    if (preset == "nova_ride")
+        return "bell_shoulder, bow_tip, edge, bell_tip, bow_shoulder";
+    if (preset == "swish")
+        return "bell, bow_tip, bow_shoulder, edge, bell_shoulder";
+    if (preset == "hammered_thin_ride" || preset == "raven" || preset == "paperthin" || preset == "azcrash" || preset == "crash18")
+        return "bell, bow, edge, bell_shoulder, bow_shoulder";
+    return {}; // DARK CRASH 18", HI-HAT
+}
+
+int noiseRows (const juce::String& preset)
+{
+    const auto a = noiseArticulations (preset);
+    return a.isEmpty() ? 0 : juce::StringArray::fromTokens (a, ",", "").size();
 }
 
 // STINE FLAT RIDE's index in the preset table (docs/PORT_MAP.md, "Stine Flat Ride").
@@ -1973,6 +2002,105 @@ private:
             s.key = "hi-hat values";
             s.expected = "none";
             s.probe = [this] { return actionError; };
+        }
+        else if (name == "noiserows" || name == "nonoise")
+        {
+            // NOISE LAYER (docs/TUNING.md) on exactly the articulations whose strike reaches a noise set:
+            // its rows counted down the whole list.
+            auto count = std::make_shared<int> (-1);
+            s.actions = { [this, count] { *count = cymbalis::uitest::tuningCount (*editor, "NOISE LAYER", actionError); }, wait };
+            s.key = "NOISE LAYER rows";
+            s.expected = name == "nonoise" ? "none" : "the preset's";
+            s.probe = [this, count] {
+                if (actionError.isNotEmpty())
+                    return actionError;
+                const auto preset = attribute (sessionNow(), "preset");
+                const int want = noiseRows (preset);
+                std::printf ("      %s: %d NOISE LAYER rows, %d expected\n", preset.toRawUTF8(), *count, want);
+                if (*count != want)
+                    return juce::String (*count) + " rows on " + preset;
+                return want == 0 ? juce::String ("none") : juce::String ("the preset's");
+            };
+        }
+        else if (name == "noiseset")
+        {
+            // The first NOISE LAYER row (the first articulation that has it) halfway along; the session's tuning
+            // then holds the value on exactly the articulations that have it (the TUNING page writes it there
+            // and nowhere else, by the same rule as its rows), the first one moved from 0.
+            s.actions = { [this] { actionError = cymbalis::uitest::clickTuningSlider (*editor, "NOISE LAYER", 0.5f); }, wait, wait };
+            s.key = "NOISE LAYER";
+            s.expected = "moved, on the preset's articulations";
+            s.probe = [this] {
+                if (actionError.isNotEmpty())
+                    return actionError;
+                const auto preset = attribute (sessionNow(), "preset");
+                auto* arts = currentTuning (sessionNow())["effective"]["articulations"].getDynamicObject();
+                if (arts == nullptr)
+                    return juce::String ("no tuning in the session");
+                juce::StringArray with;
+                double first = -1.0;
+                for (const auto& p : arts->getProperties())
+                {
+                    const auto& v = p.value["noise_layer_pct"];
+                    if (v.isVoid())
+                        continue;
+                    with.add (p.name.toString());
+                    if (first < 0.0)
+                        first = (double) v;
+                }
+                std::printf ("      %s: NOISE LAYER on %s; the first %.1f %%\n", preset.toRawUTF8(), with.joinIntoString (", ").toRawUTF8(), first);
+                if (with.joinIntoString (", ") != noiseArticulations (preset))
+                    return "on " + with.joinIntoString (", ");
+                return first > 20.0 && first < 180.0 ? juce::String ("moved, on the preset's articulations") : "the first at " + juce::String (first);
+            };
+        }
+        else if (name == "noiseold")
+        {
+            // (after savetuning) the saved file without NOISE LAYER, as a file from before it: RESET ALL, LOAD...,
+            // every NOISE LAYER back at 0 %.
+            auto waited = std::make_shared<int> (0);
+            const auto old = tuningFile().getSiblingFile ("ui_test_old.tuning.json");
+            s.actions = { [this, old] {
+                             auto v = juce::JSON::parse (tuningFile());
+                             for (const auto* part : { "articulations", "effective" })
+                             {
+                                 auto* arts = (juce::String (part) == "effective" ? v["effective"]["articulations"] : v[part]).getDynamicObject();
+                                 if (arts != nullptr)
+                                     for (const auto& p : arts->getProperties())
+                                         if (auto* a = p.value.getDynamicObject())
+                                             a->removeProperty ("noise_layer_pct");
+                             }
+                             old.replaceWithText (juce::JSON::toString (v));
+                             actionError = cymbalis::uitest::clickTuningButton (*editor, "RESET ALL", false);
+                         },
+                          wait,
+                          [this, old] {
+                              if (actionError.isNotEmpty())
+                                  return;
+                              cymbalis::uitest::answerFilePanels (old);
+                              actionError = cymbalis::uitest::clickTuningButton (*editor, "LOAD...", false);
+                          },
+                          waitUntil ([this, old] {
+                              const auto now = currentTuning (sessionNow());
+                              return actionError.isNotEmpty()
+                                     || (! now.isVoid()
+                                         && juce::JSON::toString (now["effective"]["cymbal"])
+                                                == juce::JSON::toString (juce::JSON::parse (old)["effective"]["cymbal"]));
+                          }, 30, waited), wait };
+            s.key = "NOISE LAYER";
+            s.expected = "0 %";
+            s.probe = [this, waited] {
+                cymbalis::uitest::endFilePanels();
+                if (actionError.isNotEmpty())
+                    return actionError;
+                const auto t = currentTuning (sessionNow());
+                if (auto* arts = t["effective"]["articulations"].getDynamicObject())
+                    for (const auto& p : arts->getProperties())
+                        if (const auto& v = p.value["noise_layer_pct"]; ! v.isVoid() && (double) v != 0.0)
+                            return p.name.toString() + " at " + v.toString() + " %";
+                std::printf ("      after %d tick(s): %s\n", *waited, t.isVoid() ? "the bake's tuning (nothing else in the file)" : "the file's tuning, every NOISE LAYER 0 %");
+                return juce::String ("0 %");
+            };
         }
         else if (name == "paperthin")
         {

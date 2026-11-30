@@ -560,6 +560,14 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
                 else if (v.first == kStickBowWeightKey) t.articulations[size_t(slot)].stickBowWeight = x;
                 else if (v.first == kStickBellWeightKey) t.articulations[size_t(slot)].stickBellWeight = x;
                 else if (v.first == kStickEdgeWeightKey) t.articulations[size_t(slot)].stickEdgeWeight = x;
+                else if (v.first == kNoiseLayerKey)
+                {
+                    if (! noiseLayerApplies(b, size_t(slot)))
+                        throw std::runtime_error("tuning: " + kv.first + " has no noise layer (" + kNoiseLayerKey + ")");
+                    if (! (x >= 0.0 && x <= kNoiseLayerMax))
+                        throw std::runtime_error("tuning: " + kv.first + "." + kNoiseLayerKey + " must lie in 0 to 200");
+                    t.articulations[size_t(slot)].noisePct = x;
+                }
                 else
                     throw std::runtime_error("tuning: unknown articulation value \"" + v.first + "\" (the level is "
                                              "slots[].level_trim.gain_db)");
