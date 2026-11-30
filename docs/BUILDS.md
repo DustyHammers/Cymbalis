@@ -197,18 +197,11 @@ python tools/set_skip_thresholds.py resources/presets/nova_ride.bake.json skip.j
 - **`tools/cymbalis_trims --noise-gains BAKE.json`** writes each capture's `gain_db` per band (null where a band gets no noise) from a lone strike on the set's home slot at the capture's velocity, at 44.1 kHz, and nothing else.
 - **Order and re-runs:** both run last, after the bake's tuning block, trims and skip factors. A re-bake drops the block: run both again. A change to the bake's tuning block (`tools/apply_tuning.py`) or trims changes the modes the gains were measured against: run `--noise-gains` again (it only reads the modal sound and never changes it). PR #90's tuning files, when they go in, need it too.
 
+For each of the eight, with its bake id (`<id>`) and its noise file's path from the manifest's "Noise layer data" table:
+
 ```
-python tools/add_noise_data.py resources/presets/stine_flat_ride.bake.json presets/stine/data/stine_flat_ride_noise.json
-python tools/add_noise_data.py resources/presets/hammered_thin_ride.bake.json presets/bettis/data/hammered_thin_ride_noise.json
-python tools/add_noise_data.py resources/presets/swish.bake.json presets/swish/data/swish_noise.json
-python tools/add_noise_data.py resources/presets/raven.bake.json presets/raven/data/raven_noise.json
-python tools/add_noise_data.py resources/presets/paperthin.bake.json presets/paperthin/data/paperthin_noise.json
-python tools/add_noise_data.py resources/presets/azcrash.bake.json presets/azcrash/data/azcrash_noise.json
-python tools/add_noise_data.py resources/presets/crash18.bake.json presets/crash18/data/crash18_noise.json
-python tools/add_noise_data.py resources/presets/nova_ride.bake.json presets/nova/data/nova_ride_noise.json
-for p in stine_flat_ride hammered_thin_ride swish raven paperthin azcrash crash18 nova_ride; do
-  build/tools/cymbalis_trims/cymbalis_trims --noise-gains resources/presets/$p.bake.json
-done
+python tools/add_noise_data.py resources/presets/<id>.bake.json presets/<preset dir>/data/<id>_noise.json
+build/tools/cymbalis_trims/cymbalis_trims --noise-gains resources/presets/<id>.bake.json
 ```
 
 Every tool that rewrites a bake in place keeps the block: `tools/apply_tuning.py`, `tools/set_level_trims.py`, `tools/set_skip_thresholds.py`, `tools/apply_nova_edge_v2.py` and `tools/apply_nova_bow_shoulder_v2.py` read the whole bake and write it back with its other keys; `cymbalis_trims` writes only its own JSON, except with `--noise-gains`. `tools/cymbalis_bench --noise-layer PCT [--noise-slots BOW,EDGE]` measures the layer's cost (NOISE LAYER at PCT % on those slots).

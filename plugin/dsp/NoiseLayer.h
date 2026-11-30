@@ -98,6 +98,8 @@ private:
     void clearFilters() noexcept;
     void warmStart() noexcept; // every filter's state from its stationary distribution
     float gauss() noexcept;
+    float gaussSlow(int32_t hz, uint32_t iz) noexcept;
+    int32_t next32() noexcept;
     uint64_t next64() noexcept;
 
     const NoiseData* noise_ = nullptr;
@@ -107,7 +109,7 @@ private:
     int nb_ = 0, nbPad_ = 0;  // their number, rounded up to 4 (left lanes 0 .. nbPad, right nbPad ..)
     // Per section and lane (2 x nbPad): b0, a1, a2 and the state (direct form II transposed).
     std::vector<float> b0_, a1_, a2_, z0_, z1_;
-    std::vector<float> x_;            // per lane: the current sample through the sections
+    std::vector<float> in_;           // per sample of a segment and lane: the white noise, then the band noise
     std::vector<float> amp_, damp_;   // per lane: its band's amplitude now and its step per sample
     std::vector<float> ampNext_;      // scratch (bands played)
     // Per band played: the lower triangle (row by row, 36 values) of the Cholesky factor of its filter's

@@ -23,6 +23,9 @@ uint64_t splitmix64(uint64_t& x) noexcept
 }
 
 uint64_t rotl(uint64_t x, int k) noexcept { return (x << k) | (x >> (64 - k)); }
+typedef float v4f __attribute__((vector_size(16)));
+
+uint32_t zigMag(int32_t h) noexcept { return static_cast<uint32_t>(h < 0 ? -static_cast<int64_t>(h) : h); }
 
 constexpr int kStates = 2 * NoiseLayer::kSections;
 
@@ -225,7 +228,7 @@ void NoiseLayer::prepare(double sampleRate, int controlBlock)
     a2_.assign(size_t(kSections) * lanes, 0.0f);
     z0_.assign(size_t(kSections) * lanes, 0.0f);
     z1_.assign(size_t(kSections) * lanes, 0.0f);
-    x_.assign(lanes, 0.0f);
+    in_.assign(size_t(kChunk) * lanes, 0.0f);
     amp_.assign(lanes, 0.0f);
     damp_.assign(lanes, 0.0f);
     ampNext_.assign(size_t(std::max(nb_, 1)), 0.0f);
@@ -301,7 +304,7 @@ void NoiseLayer::warmStart() noexcept
     }
 }
 
-uint64_t NoiseLayer::next64() noexcept
+inline uint64_t NoiseLayer::next64() noexcept
 {
     // xoshiro256** (Blackman & Vigna).
     const uint64_t result = rotl(s_[1] * 5, 7) * 9;
@@ -315,26 +318,35 @@ uint64_t NoiseLayer::next64() noexcept
     return result;
 }
 
-float NoiseLayer::gauss() noexcept
+inline int32_t NoiseLayer::next32() noexcept
 {
-    auto next32 = [this]() noexcept -> int32_t {
-        if (hasPend_)
-        {
-            hasPend_ = false;
-            return static_cast<int32_t>(pend_);
-        }
-        const uint64_t r = next64();
-        pend_ = static_cast<uint32_t>(r >> 32);
-        hasPend_ = true;
-        return static_cast<int32_t>(static_cast<uint32_t>(r));
-    };
-    auto uni = [this]() noexcept { return (static_cast<double>(next64() >> 11) + 0.5) * (1.0 / 9007199254740992.0); };
-    int32_t hz = next32();
-    uint32_t iz = static_cast<uint32_t>(hz) & 127u;
-    auto mag = [](int32_t h) noexcept { return static_cast<uint32_t>(h < 0 ? -static_cast<int64_t>(h) : h); };
-    if (mag(hz) < kn_[iz])
+    // The two halves of each 64-bit draw in turn, low first.
+    if (hasPend_)
+    {
+        hasPend_ = false;
+        return static_cast<int32_t>(pend_);
+    }
+    const uint64_t r = next64();
+    pend_ = static_cast<uint32_t>(r >> 32);
+    hasPend_ = true;
+    return static_cast<int32_t>(static_cast<uint32_t>(r));
+}
+
+inline float NoiseLayer::gauss() noexcept
+{
+    // The ziggurat's fast path (a point inside its strip's rectangle: about 99 % of draws) inline, the rest in
+    // gaussSlow().
+    const int32_t hz = next32();
+    const uint32_t iz = static_cast<uint32_t>(hz) & 127u;
+    if (zigMag(hz) < kn_[iz])
         return static_cast<float>(hz) * wn_[iz];
-    // The slow path (RNOR's nfix): the tail beyond r, or a point under the curve of a strip's wedge.
+    return gaussSlow(hz, iz);
+}
+
+float NoiseLayer::gaussSlow(int32_t hz, uint32_t iz) noexcept
+{
+    // RNOR's nfix: the tail beyond r, or a point under the curve of a strip's wedge.
+    auto uni = [this]() noexcept { return (static_cast<double>(next64() >> 11) + 0.5) * (1.0 / 9007199254740992.0); };
     constexpr double r = 3.442620;
     for (;;)
     {
@@ -353,7 +365,7 @@ float NoiseLayer::gauss() noexcept
             return static_cast<float>(x);
         hz = next32();
         iz = static_cast<uint32_t>(hz) & 127u;
-        if (mag(hz) < kn_[iz])
+        if (zigMag(hz) < kn_[iz])
             return static_cast<float>(hz) * wn_[iz];
     }
 }
@@ -541,6 +553,9 @@ void NoiseLayer::nextControlPoint() noexcept
 
 int NoiseLayer::render(float* outL, float* outR, int n) noexcept
 {
+    // Per segment (to the next control point, or the end of the call): the white noise of every lane and sample
+    // into in_ (sample-major), then each group of 4 lanes through its sections over the whole segment, its state
+    // held in registers, then the lanes times their amplitudes summed into the two channels.
     const size_t lanes = size_t(2 * nbPad_);
     const size_t half = size_t(nbPad_);
     int done = 0;
@@ -556,39 +571,65 @@ int NoiseLayer::render(float* outL, float* outR, int n) noexcept
             }
         }
         const int m = std::min(segLeft_, n - done);
-        float* __restrict x = x_.data();
-        float* __restrict amp = amp_.data();
-        const float* __restrict damp = damp_.data();
-        for (int jj = 0; jj < m; ++jj)
-        {
+
+        float* row = in_.data();
+        for (int jj = 0; jj < m; ++jj, row += lanes)
             for (int i = 0; i < nb_; ++i)
             {
-                x[size_t(i)] = gauss();
-                x[half + size_t(i)] = gauss();
+                row[size_t(i)] = gauss();
+                row[half + size_t(i)] = gauss();
+            }
+
+        for (size_t g = 0; g < lanes; g += 4)
+        {
+            v4f b0[kSections], a1[kSections], a2[kSections], z0[kSections], z1[kSections];
+            for (int k = 0; k < kSections; ++k)
+            {
+                const size_t at = size_t(k) * lanes + g;
+                std::memcpy(&b0[k], b0_.data() + at, sizeof(v4f));
+                std::memcpy(&a1[k], a1_.data() + at, sizeof(v4f));
+                std::memcpy(&a2[k], a2_.data() + at, sizeof(v4f));
+                std::memcpy(&z0[k], z0_.data() + at, sizeof(v4f));
+                std::memcpy(&z1[k], z1_.data() + at, sizeof(v4f));
+            }
+            float* p = in_.data() + g;
+            for (int jj = 0; jj < m; ++jj, p += lanes)
+            {
+                v4f x;
+                std::memcpy(&x, p, sizeof(v4f));
+                for (int k = 0; k < kSections; ++k)
+                {
+                    const v4f y = b0[k] * x + z0[k];
+                    z0[k] = z1[k] - a1[k] * y;
+                    z1[k] = -b0[k] * x - a2[k] * y;
+                    x = y;
+                }
+                std::memcpy(p, &x, sizeof(v4f));
             }
             for (int k = 0; k < kSections; ++k)
             {
-                const float* __restrict b0 = b0_.data() + size_t(k) * lanes;
-                const float* __restrict a1 = a1_.data() + size_t(k) * lanes;
-                const float* __restrict a2 = a2_.data() + size_t(k) * lanes;
-                float* __restrict z0 = z0_.data() + size_t(k) * lanes;
-                float* __restrict z1 = z1_.data() + size_t(k) * lanes;
-                for (size_t l = 0; l < lanes; ++l)
-                {
-                    const float in = x[l];
-                    const float y = b0[l] * in + z0[l];
-                    z0[l] = z1[l] - a1[l] * y;
-                    z1[l] = -b0[l] * in - a2[l] * y;
-                    x[l] = y;
-                }
+                const size_t at = size_t(k) * lanes + g;
+                std::memcpy(z0_.data() + at, &z0[k], sizeof(v4f));
+                std::memcpy(z1_.data() + at, &z1[k], sizeof(v4f));
             }
-            float accL[4] = {}, accR[4] = {};
+        }
+
+        float* __restrict amp = amp_.data();
+        const float* __restrict damp = damp_.data();
+        row = in_.data();
+        for (int jj = 0; jj < m; ++jj, row += lanes)
+        {
+            v4f accL = {}, accR = {};
             for (size_t l = 0; l < half; l += 4)
-                for (size_t q = 0; q < 4; ++q)
-                {
-                    accL[q] += x[l + q] * amp[l + q];
-                    accR[q] += x[half + l + q] * amp[half + l + q];
-                }
+            {
+                v4f xl, xr, al, ar;
+                std::memcpy(&xl, row + l, sizeof(v4f));
+                std::memcpy(&xr, row + half + l, sizeof(v4f));
+                std::memcpy(&al, amp + l, sizeof(v4f));
+                std::memcpy(&ar, amp + half + l, sizeof(v4f));
+                accL += xl * al;
+                accR += xr * ar;
+            }
             outL[done + jj] = (accL[0] + accL[1]) + (accL[2] + accL[3]);
             outR[done + jj] = (accR[0] + accR[1]) + (accR[2] + accR[3]);
             for (size_t l = 0; l < lanes; ++l)
