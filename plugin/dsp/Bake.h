@@ -148,7 +148,22 @@ struct HiHatData
     double pedalSmoothS = 0.01;         // one-pole time constant of the pedal's openness
     double endFadeS = 0.01;             // a strike ends with this fade after its envelope
     int maxFrames = 0;                  // the longest knot
+    // The inferred bell (hihat.bell, 2026-11-29; docs/PORT_MAP.md, "Hi-hat"): per mode a gain on the
+    // TIP strike, one row per knot of the TIP path. BELL's and BELL_SHOULDER's strikes multiply their
+    // couplings by the row of the knot whose mode weights the strike takes (FastEngine). Empty: no bell.
+    std::vector<double> bellGains;           // rows x modes
+    int bellClosedRow[3] = { -1, -1, -1 };   // the row of the closed TIP knot at closedVelocity[i]
+    std::vector<int> bellOpenRow;            // the row of each open EDGE knot, in `open`'s order
 };
+
+// The hi-hat's articulations (docs/PORT_MAP.md, "Hi-hat"): those that strike on the TIP path (TIP,
+// BELL and its shoulder copy, the bow's shoulder copy: the same envelope, knots, weights and openness
+// rules), and those of them that take the bell gains.
+inline bool hiHatTipPath(const std::string& id) noexcept
+{
+    return id == "tip" || id == "bell" || id == "bell_shoulder" || id == "bow_shoulder";
+}
+inline bool hiHatBellGains(const std::string& id) noexcept { return id == "bell" || id == "bell_shoulder"; }
 
 struct SlotData
 {

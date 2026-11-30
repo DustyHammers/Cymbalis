@@ -29,10 +29,10 @@ constexpr std::array<float, kNumSlots> kRowLabelY { 148.0f, 228.0f, 307.0f, 387.
 constexpr std::array<float, kNumSlots> kRowLabelSpacing { 3.33f, 2.88f, 2.83f, 3.50f, 3.25f };
 const juce::Rectangle<int> kStickBox (1265, 0, 99, 25);
 const juce::Rectangle<int> kNoteBox (1424, 0, 66, 25);
-// The hi-hat's PEDAL row (UI_SPEC section 3), below its BOW and EDGE rows (y 220 and 300): its
-// label and its box, drawn like a row's label and stick box.
-const juce::Rectangle<int> kPedalBox (1265, 380, 99, 25);
-constexpr float kPedalLabelY = 387.0f;
+// The hi-hat's PEDAL row (UI_SPEC section 3), below its five rows (BOW2 at y 460, since 2026-11-29):
+// its label and its box, drawn like a row's label and stick box.
+const juce::Rectangle<int> kPedalBox (1265, 540, 99, 25);
+constexpr float kPedalLabelY = 547.0f;
 constexpr float kPedalLabelSpacing = 3.0f;
 constexpr int kPedalMenuLeft = 1196; // its grid's left: the right column's, clear of the cymbal area
 const juce::Rectangle<int> kPresetBox (61, 371, 277, 62);
@@ -1204,7 +1204,7 @@ void Content::openStickMenu (int slot)
 
 // The pedal's CC, 1-127: a grid drawn like the MIDI CHANNEL box's, 8 a row (16 rows, the last
 // short) of items 40 x 24, so that it fits the right column: from x 1196 (the rows' labels), just
-// below the PEDAL box (336 x 400: to x 1532 and y 808, over the hidden blend knobs' area), clear
+// below the PEDAL box (336 x 400: y 568 to 968, to x 1532, over the hidden blend knobs' area), clear
 // of the cymbal area.
 void Content::openPedalMenu()
 {

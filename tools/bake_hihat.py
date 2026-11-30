@@ -14,16 +14,22 @@ The bake has the format of tools/bake_preset.py, so the plugin's loader reads it
     knot's decay rate of its band (ln 1000 / rate); exc_norm the fully open knot's mode
     weights (the energy cascade's share weights); position weights 1; no drift; the pick
     vectors and LFO tables drawn as V19 draws them, from SEED;
-  * four entries: TIP (articulation tip, position 0.5, the BOW row), EDGE (edge, position
-    0.0, the EDGE row), FOOT (foot, the pedal; no row) and SPLASH (splash, the pedal's foot
-    splash; no row), each with its stick click (STICK_CLICK; FOOT and SPLASH none) and no
-    contact, onset ramp, velocity table or NPZ data;
+  * seven entries: TIP (articulation tip, position 0.5, the BOW row with TIP), EDGE (edge, position
+    0.0, the EDGE row), FOOT (foot, the pedal; no row), SPLASH (splash, the pedal's foot splash;
+    no row), then BELL (bell, position 1.0, the BELL rows with TIP: the TIP path with the bell
+    gains), BELL_SHOULDER (bell_shoulder, a copy of BELL) and BOW_SHOULDER (bow_shoulder, 0.5, a
+    copy of TIP), the shoulder copies tuned on their own in the plugin; each with its stick click
+    (STICK_CLICK; BELL and the copies TIP's, FOOT and SPLASH none) and no contact, onset ramp,
+    velocity table or NPZ data;
   * the "hihat" block: per knot its stick envelope, its raw envelope (the closed EDGE knots:
     FOOT plays them), its mode weights and its level per band (the fully open knot also its FREE
     RING weights, from hihat_weights_free.json, and its smoothed stick envelope); the foot splash
     knots (articulation splash, from hihat_splash.json: their envelope as both stick and raw, as
     FOOT keeps SPEAR's rise, their weights and level per band); the band decay rates at
     openness 0 (the closed EDGE V3) to 1; the choke rate, the FOOT rules, the pedal smoothing;
+    and the inferred bell (2026-11-29, from hihat_bell.json): per mode a gain on the TIP strike,
+    one row per knot of the TIP path (the closed TIP knots at velocity 0.3, 0.6 and 1.0, the open
+    EDGE knots), which BELL's and BELL_SHOULDER's strikes take (docs/PORT_MAP.md, "Hi-hat");
   * a tuning block: the output gain of every preset (-11 dB), HIT VARIATION on, and the hi-hat's
     TIP OPEN LEVEL 60 %, TIP OPEN TICK +4 dB and RING FLOOR 100 %, FREE RING off, TIP MODES 0 dB
     and MAX OPEN 100 %, and SPLASH WINDOW 150 ms and SPLASH REOPEN 25 % (docs/TUNING.md).
@@ -59,7 +65,8 @@ TAU_REF_MS = 0.2               # unused: the hi-hat's strikes do not take the he
 PRESET_DIR = 'presets/hihat'
 SOURCES = ['presets/hihat/HiHat_A60.json', 'presets/hihat/data/hihat_envelopes.json',
            'presets/hihat/data/hihat_weights.json', 'docs/hihat_reference.py',
-           'presets/hihat/data/hihat_weights_free.json', 'presets/hihat/data/hihat_splash.json']
+           'presets/hihat/data/hihat_weights_free.json', 'presets/hihat/data/hihat_splash.json',
+           'presets/hihat/data/hihat_bell.json']
 # The stick click per articulation (Kris, 2026-11-20): gain, band (Hz), length and decay (ms).
 # The gains are set so that on a closed hit at velocity 1.0 the click's first-3 ms RMS is 3 dB
 # under the cymbal's own (mean power over 256 hits, measured with FastEngine; docs/PORT_MAP.md,
@@ -71,9 +78,19 @@ STICK_CLICK = {
     'foot': dict(stick_gain=0.0),
     'splash': dict(stick_gain=0.0),
 }
-# (entry name, articulation id, position): the BOW row plays TIP, the EDGE row EDGE; FOOT and SPLASH
-# have no row (the pedal plays them).
-ENTRIES = [('TIP', 'tip', 0.5), ('EDGE', 'edge', 0.0), ('FOOT', 'foot', 0.0), ('SPLASH', 'splash', 0.0)]
+# (entry name, articulation id, position, its stick click's articulation, the entry it copies): the
+# BOW rows play TIP or BOW_SHOULDER, the EDGE row EDGE, the BELL rows BELL or BELL_SHOULDER; FOOT and
+# SPLASH have no row (the pedal plays them). BELL, BELL_SHOULDER and BOW_SHOULDER (2026-11-29) come
+# after the first four, which keep their order; they play the TIP path, BELL and its copy with the
+# bell gains, and start with TIP's stick click. The copies start as exact copies of their sources.
+ENTRIES = [('TIP', 'tip', 0.5, 'tip', None), ('EDGE', 'edge', 0.0, 'edge', None), ('FOOT', 'foot', 0.0, 'foot', None),
+           ('SPLASH', 'splash', 0.0, 'splash', None), ('BELL', 'bell', 1.0, 'tip', None),
+           ('BELL_SHOULDER', 'bell_shoulder', 1.0, 'tip', 'BELL'), ('BOW_SHOULDER', 'bow_shoulder', 0.5, 'tip', 'TIP')]
+# The inferred bell's gains (presets/hihat/data/hihat_bell.json): one row per knot of the TIP path,
+# in this order (the plugin picks the row as the TIP path picks its weights).
+BELL_FILE = 'presets/hihat/data/hihat_bell.json'
+BELL_KNOTS = ['tip_closed_v1', 'tip_closed_v2', 'tip_closed_v3', 'edge_open_25', 'edge_open_50', 'edge_open_75',
+              'edge_open_100']
 
 
 def effective(stick_gain):
@@ -184,6 +201,27 @@ def bake():
             'stick': enc(env), 'raw': enc(env), 'weights': enc(w),
             'level_db': enc(ref.HiHat._lvl100(env)),
         })
+    # The inferred bell (2026-11-29): its seven rows of per-mode gains, checked against the knots.
+    bell = json.load(open(os.path.join(REPO, BELL_FILE)))
+    if bell.get('format') != 'cymbalis-hihat-bell-1' or bell.get('modes') != n:
+        raise BakeError(f'FAIL: {BELL_FILE}: unknown format, or not the hi-hat\'s {n} modes')
+    if bell.get('knots') != BELL_KNOTS:
+        raise BakeError(f'FAIL: {BELL_FILE}: its knots must be {BELL_KNOTS}')
+    by_id = {k['id']: k for k in knots}
+    for row, kid in enumerate(BELL_KNOTS):
+        k = by_id.get(kid)
+        want = ('tip', 0.0, (0.3, 0.6, 1.0)[row]) if row < 3 else ('edge', (0.25, 0.5, 0.75, 1.0)[row - 3], None)
+        if k is None or k['articulation'] != want[0] or k['openness'] != want[1] or (want[2] is not None and k['velocity'] != want[2]):
+            raise BakeError(f'FAIL: {BELL_FILE}: row {row} ({kid}) is not the bake\'s knot it names')
+    rows = bell.get('gains')
+    bad = f'FAIL: {BELL_FILE}: gains must be {len(BELL_KNOTS)} rows of {n} finite, non-negative numbers'
+    if not isinstance(rows, list) or len(rows) != len(BELL_KNOTS) or any(
+            not isinstance(r, list) or len(r) != n or not all(isinstance(x, (int, float)) and not isinstance(x, bool) for x in r)
+            for r in rows):
+        raise BakeError(bad)
+    gains = np.array(rows, dtype=np.float64)
+    if not np.all(np.isfinite(gains)) or np.any(gains < 0.0):
+        raise BakeError(bad)
     hihat = {
         'format': 'cymbalis-hihat-1',
         'reference': 'docs/hihat_reference.py',
@@ -198,13 +236,15 @@ def bake():
         'foot': {k: float(v) for k, v in ref.FOOT.items()},
         'pedal_smoothing_s': 0.01,
         'end_fade_s': float(ref.FR),
+        'bell': {'knots': list(BELL_KNOTS), 'gains': enc(gains)},
     }
 
     slots = []
-    for name, art, pos in ENTRIES:
-        click = STICK_CLICK[art]
+    for name, art, pos, click_art, copy_of in ENTRIES:
+        click = STICK_CLICK[click_art]
         slots.append({
-            'name': name, 'articulation': art, 'overlay': None, 'overlay_file': None,
+            'name': name, 'articulation': art, **({'copy_of': copy_of} if copy_of else {}),
+            'overlay': None, 'overlay_file': None,
             'position': float(pos), 'calib_scalar': 1.0, 'bow_vp': None, 'bell_vp': None,
             'onset_gains': None, 'onset_tau_s': 0.08,
             'effective': effective(click['stick_gain']),
