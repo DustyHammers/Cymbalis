@@ -276,6 +276,7 @@ Built 2026-11-23 in the project session from Kris's SPEAR captures (Bow V1-V3 wi
 | `presets/stine/data/stine_edge_vel_tilt.json` | `45b44a177ecd6f84e2c725115a6eed5a` |
 | `presets/stine/data/stine_fingerprint.json` | `ce353bff6f345bf0b832dde4ef491612` |
 | `presets/stine/data/stine_pkt_data.json` | `56c43c17328039029fc10e2980606051` |
+| `presets/stine/data/stine_noise.json` | `9f397e07492d158918be69dcf87424c5` |
 
 ## Notes
 
@@ -286,6 +287,7 @@ Built 2026-11-23 in the project session from Kris's SPEAR captures (Bow V1-V3 wi
 - SPEAR level target in `data/stine_build_info.json`: EDGE +19.25 dB above BOW (Edge V3 against Bow V3, first 500 ms). The 0.9 cap holds EDGE at -2.95 dB against BOW (trim +5.44 dB; BOW -8.83 dB).
 - Not the 602: the captures' strongest ringing partials (bow about 400, 557, 595, 852 Hz and 2 kHz) don't match SMOKE FLAT RIDE's (297-738 Hz). The edge has a low body (117-413 Hz) and brightens with velocity (spectral centroid 0.88, 3.1 and 4.1 kHz from Edge V1 to V3).
 - Build-up (LF and MF) as Bettis and Swish; wander, stick click and NL off. No velocity tables: bow uses the hertz law (v^2).
+- `stine_noise.json` (added 2026-11-29, the noise layer; the owner chose its level "as measured" by ear from the project session's renders): per articulation (bow: Bow V1-V3; edge: Edge V1-V3) and capture, the energy per band (the plugin's 22) and 10 ms frame from the onset of all SPEAR partials (`all`) and of the partials the modal bank drops (`dropped`): tracks shorter than 150 ms, or not within +-0.25 % (the builder's WIN) of one of the 900 fingerprint modes. SPEAR's units (amplitude squared). Velocities from `stine_build_info.json`. What the captures show (dropped against all): bow about -5 dB in the first 50 ms and -8 to -12 dB after; edge -1 to -4 dB in the first 50 ms and -5 to -9 dB after; below 250 Hz almost all of it is dropped (room or stand rumble, so the layer starts at 300 Hz). Made by `claude/noise_data.py` in the project (MD5 49d40ffb2979af1cdbe9a47fd5cdfaa8); matches the prototype's analysis to the file's rounding (5 significant digits). Read by the bake only when the noise layer is built; no existing file changes.
 
 # HI-HAT (GF A60, 14")
 
