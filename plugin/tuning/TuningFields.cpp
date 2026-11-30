@@ -56,6 +56,7 @@ juce::String scopeNames (Scope scope, const BakeData& b)
                         : scope == Scope::bell ? x >= 0.75
                         : scope == Scope::hertz ? x > 0.25 && ! s.hasBowVp
                         : scope == Scope::envelope ? b.hihat.present || x <= 0.25
+                        : scope == Scope::hhTipPath ? b.hihat.present && hiHatTipPath (s.id)
                                                 : false;
         if (in)
             names.add (juce::String (s.id).toUpperCase());
@@ -72,10 +73,10 @@ const std::vector<Field>& cymbalFields()
         { "tau_ref_ms", "Bow brightness vs velocity (tau_ref)", "ms", Group::cymbal, Needs::noVelocityTables, 0.05, 8.0, 2, &C::tauRefMs, false, Scope::hertz },
         { "ring_length", "Ring length (x t60_scale)", "x", Group::cymbal, Needs::always, 0.5, 2.0, 2, &C::ringLength, true },
         { "edge_ring_keep_ms", "Kept onset (ring length acts after it)", "ms", Group::cymbal, Needs::bandEnvelope, 0.0, 300.0, 0, &C::edgeRingKeepMs, false, Scope::envelope },
-        { kHhTipOpenLevelKey, "TIP OPEN LEVEL (share of the closed tip/edge gap an open tip drops at full opening)", "%", Group::cymbal, Needs::hihat, 0.0, kHhTipOpenLevelMax, 0, &C::hhTipOpenLevel, false },
-        { kHhTipOpenTickKey, "TIP OPEN TICK (the tip's stick click raised at full opening)", "dB", Group::cymbal, Needs::hihat, 0.0, kHhTipOpenTickMax, 1, &C::hhTipOpenTickDb, false },
+        { kHhTipOpenLevelKey, "TIP OPEN LEVEL (share of the closed tip/edge gap an open tip drops at full opening)", "%", Group::cymbal, Needs::hihat, 0.0, kHhTipOpenLevelMax, 0, &C::hhTipOpenLevel, false, Scope::hhTipPath },
+        { kHhTipOpenTickKey, "TIP OPEN TICK (the tip's stick click raised at full opening)", "dB", Group::cymbal, Needs::hihat, 0.0, kHhTipOpenTickMax, 1, &C::hhTipOpenTickDb, false, Scope::hhTipPath },
         { kHhRingFloorKey, "RING FLOOR (each band's decay rate at least this share of the median; 0 = off)", "%", Group::cymbal, Needs::hihat, 0.0, kHhRingFloorMax, 0, &C::hhRingFloor, false },
-        { kHhTipModesKey, "TIP MODES (an open tip favours the modes a tip strike favours; 0 = off)", "dB", Group::cymbal, Needs::hihat, 0.0, kHhTipModesMax, 1, &C::hhTipModesDb, false },
+        { kHhTipModesKey, "TIP MODES (an open tip favours the modes a tip strike favours; 0 = off)", "dB", Group::cymbal, Needs::hihat, 0.0, kHhTipModesMax, 1, &C::hhTipModesDb, false, Scope::hhTipPath },
         { kHhMaxOpenKey, "MAX OPEN (the openness the pedal reaches at CC 127)", "%", Group::cymbal, Needs::hihat, kHhMaxOpenMin, kHhMaxOpenMax, 0, &C::hhMaxOpen, false },
         { kHhSplashWindowKey, "SPLASH WINDOW (after a FOOT, how long the pedal has to reopen for a splash)", "ms", Group::cymbal, Needs::hihat, kHhSplashWindowMin, kHhSplashWindowMax, 0, &C::hhSplashWindowMs, false },
         { kHhSplashReopenKey, "SPLASH REOPEN (the opening that plays the splash)", "%", Group::cymbal, Needs::hihat, kHhSplashReopenMin, kHhSplashReopenMax, 0, &C::hhSplashReopen, false },

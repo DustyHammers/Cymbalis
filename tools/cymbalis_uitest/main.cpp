@@ -45,9 +45,21 @@
 //             CC sent on channel 1 (as a keyboard's mod wheel), sweeping 0 -> 127 -> 0 in steps:
 //             after each, the hats and the pedal drawing must show its opening, and over the
 //             sweep the output must start one sound, FOOT, on the close    -> followed, 1 FOOT
-//   pedalcc   (on HI-HAT) click the PEDAL box, then CC 4 in its grid; then CC 1; then the state
-//             saved with CC 4 set again through the host            -> pedalCc 4 saved, 1 picked,
+//   pedalcc   (on HI-HAT) click the PEDAL box (below BOW2, y 540), then CC 4 in its grid (y 568 to
+//             968); then CC 1; then the state saved with CC 4 set again through the host
+//                                                                    -> pedalCc 4 saved, 1 picked,
 //             4 restored, and the box shows each (its accessibility description)
+//   hihatrows (on HI-HAT) its five rows: the notes and sticks a new instance has (BELL 53, BOW 42,
+//             EDGE 46, BELL2 and BOW2 none; BELL and BOW TIP, BELL2 and BOW2 SHOULDER); BOW's stick
+//             box to SHOULDER and back to TIP, BELL2's to TIP and back to SHOULDER, BELL's note box
+//             to NONE and RESET DEFAULT; then BELL's note through the host must sound
+//                                                                    -> as expected
+//   hihatlearn (on HI-HAT) BELL2's note box, MIDI LEARN, note 49 through the host; BOW2's, MIDI
+//             LEARN, note 51; then each note must sound (BELL2 and BOW2 on SHOULDER)
+//                                                                    -> learned, both sound
+//   hihatsession a HI-HAT session saved before the bell (no BELL, BELL2 or BOW2 notes, no hi-hat
+//             sticks; BOW on note 44) reopened in a new processor -> BOW on TIP and note 44, the
+//             new rows at their defaults
 //   blendhidden (on HI-HAT) no slider at either Blend Position knob   -> hidden
 //   blendshown  (on another preset) both Blend Position knobs give their values -> shown
 //   wheel     the scroll wheel over the five knobs, a note box, a stick box, the CYMBAL and
@@ -113,6 +125,8 @@
 //                attack gains and attack time are Nova's bell profile, bow_shoulder's its bow profile
 //   azprofile    (on CRASH 16") the same as ptprofile                 -> as ptprofile
 //   c18profile   (on CRASH 18") the same as ptprofile                 -> as ptprofile
+//   hhprofile    (on HI-HAT) the same as ptprofile, on its bell_shoulder and bow_shoulder (2026-11-29)
+//                                                                    -> as ptprofile
 //   noprofile    (on NOVA RIDE) look for NOVA SHOULDER PROFILE down the list -> none
 //   hihattuning  (on HI-HAT) the list shows the values that act on it and not the others
 //                (stick click weights, position spread, EDGE VOICE FROM BOW, tau_ref)
@@ -372,6 +386,46 @@ juce::String reopenSmokeSession()
     std::printf ("      a SMOKE FLAT RIDE session reopened: %s\n", got.toRawUTF8());
     return got == "preset stine_flat_ride, BELL SHOULDER, BOW SHOULDER, note_BOW 70, tunings []" ? juce::String ("on STINE with its sticks and note")
                                                                                                : got;
+}
+
+// hihatsession: a HI-HAT session saved before the bell (2026-11-29): no BELL, BELL2 or BOW2 notes and no
+// hi-hat sticks (its rows had no choice), BOW on note 44, reopened in a new processor.
+juce::String reopenOldHiHatSession()
+{
+    CymbalisProcessor fresh;
+    juce::MemoryBlock state;
+    fresh.getStateInformation (state);
+    std::unique_ptr<juce::XmlElement> xml (juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize()));
+    auto* session = xml != nullptr ? xml->getChildByName ("Session") : nullptr;
+    if (session == nullptr)
+        return "no session in a new processor's state";
+    session->setAttribute ("preset", "hihat");
+    for (int i = session->getNumAttributes(); --i >= 0;)
+    {
+        const auto key = session->getAttributeName (i);
+        if (key.startsWith ("stick_hihat_") || key == "note_hihat_BELL" || key == "note_hihat_BELL2" || key == "note_hihat_BOW2")
+            session->removeAttribute (key);
+    }
+    session->setAttribute ("note_hihat_BOW", 44);
+    juce::MemoryBlock old;
+    juce::AudioProcessor::copyXmlToBinary (*xml, old);
+
+    CymbalisProcessor reopened;
+    reopened.setStateInformation (old.getData(), (int) old.getSize());
+    juce::MemoryBlock after;
+    reopened.getStateInformation (after);
+    std::unique_ptr<juce::XmlElement> s2 (juce::parseXML (findSession (after)));
+    if (s2 == nullptr)
+        return "no session after reopening";
+    juce::String got = "preset " + s2->getStringAttribute ("preset");
+    for (const char* row : { "BELL", "BOW", "BELL2", "BOW2" })
+        got << ", " << row << " " << s2->getStringAttribute (juce::String ("stick_hihat_") + row) << " "
+            << s2->getStringAttribute (juce::String ("note_hihat_") + row, "-");
+    got << ", EDGE " << s2->getStringAttribute ("note_hihat_EDGE");
+    std::printf ("      an old HI-HAT session reopened: %s\n", got.toRawUTF8());
+    return got == "preset hihat, BELL TIP 53, BOW TIP 44, BELL2 SHOULDER -1, BOW2 SHOULDER -1, EDGE 46"
+               ? juce::String ("BOW on TIP and note 44, the new rows at their defaults")
+               : got;
 }
 
 // The temporary tuning file of savetuning and loadtuning.
@@ -675,6 +729,31 @@ private:
         return {};
     }
 
+    // hihatrows, hihatlearn: `note` (velocity 100) on the session's channel through the hosted plugin's
+    // processBlock (blocks of 512 at 48 kHz), then `seconds` rendered; the mean square, both channels.
+    double playNote (int note, double seconds)
+    {
+        std::unique_ptr<juce::XmlElement> xml (juce::parseXML (sessionNow()));
+        const int ch = xml != nullptr ? xml->getIntAttribute ("midiChannel", 16) : 16;
+        constexpr int block = 512;
+        juce::AudioBuffer<float> buffer (juce::jmax (2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels()), block);
+        double sum = 0.0;
+        long count = 0;
+        for (int b = 0; b < juce::roundToInt (seconds * 48000.0 / block); ++b)
+        {
+            juce::MidiBuffer midi;
+            if (b == 0 && note >= 0)
+                midi.addEvent (juce::MidiMessage::noteOn (ch, note, (juce::uint8) 100), 0);
+            buffer.clear();
+            plugin->processBlock (buffer, midi);
+            for (int c = 0; c < 2; ++c)
+                for (int i = 0; i < block; ++i)
+                    sum += double (buffer.getSample (c, i)) * buffer.getSample (c, i);
+            count += 2 * block;
+        }
+        return sum / (double) juce::jmax (1L, count);
+    }
+
     // hihatswing: the hi-hat's BOW note (the session's), velocity 110, on the session's channel,
     // then 0.05 s rendered.
     juce::String playBow()
@@ -816,7 +895,7 @@ private:
         {
             // A new instance: in every preset BELL and BOW start on TIP, BELL2 and BOW2 on
             // SHOULDER (UI_SPEC section 8). NOVA RIDE's keys have no preset id (stick_BELL). Only
-            // rows with a TIP / SHOULDER choice have one (none on HI-HAT).
+            // rows with a TIP / SHOULDER choice have one (HI-HAT's bell and bow rows since 2026-11-29).
             s.actions = { wait };
             s.key = "sticks";
             s.expected = "defaults";
@@ -1214,7 +1293,7 @@ private:
                 return bands && attack && soft && time ? juce::String ("bow profile") : juce::String ("not the bow profile");
             };
         }
-        else if (name == "ptprofile" || name == "azprofile" || name == "c18profile")
+        else if (name == "ptprofile" || name == "azprofile" || name == "c18profile" || name == "hhprofile")
         {
             s.actions = { [this] {
                              actionError = cymbalis::uitest::clickTuningButtonBeside (*editor, "Band gains, attack gains and time: Nova's bell",
@@ -1640,24 +1719,24 @@ private:
         }
         else if (name == "pedalcc")
         {
-            // The PEDAL box (PluginEditor.cpp kPedalBox: 1265, 380, 99 x 25). Its grid: 8 a row,
-            // items 40 x 24, inset 8, 3 below the box (top 408), its left at x 1196 (clear of the
+            // The PEDAL box (PluginEditor.cpp kPedalBox: 1265, 540, 99 x 25, below BOW2). Its grid: 8 a
+            // row, items 40 x 24, inset 8, 3 below the box (top 568), its left at x 1196 (clear of the
             // cymbal area). CC n is item n - 1.
             const auto item = [this] (int cc) {
                 const int i = cc - 1;
-                return click (1196.0f + 8.0f + 40.0f * (float) (i % 8) + 20.0f, 408.0f + 8.0f + 24.0f * (float) (i / 8) + 12.0f);
+                return click (1196.0f + 8.0f + 40.0f * (float) (i % 8) + 20.0f, 568.0f + 8.0f + 24.0f * (float) (i / 8) + 12.0f);
             };
             auto saved = std::make_shared<juce::MemoryBlock>();
             auto seen = std::make_shared<juce::StringArray>();
             const auto look = [this, seen] {
                 seen->add (attribute (sessionNow(), "pedalCc") + " (" + cymbalis::uitest::elementText (*editor, "PEDAL CC") + ")");
             };
-            s.actions = { click (1314.0f, 392.0f), wait, item (4), wait,
+            s.actions = { click (1314.0f, 552.0f), wait, item (4), wait,
                           [this, saved, look] {
                               look();
                               plugin->getStateInformation (*saved);
                           },
-                          click (1314.0f, 392.0f), wait, item (1), wait,
+                          click (1314.0f, 552.0f), wait, item (1), wait,
                           [this, saved, look] {
                               look();
                               plugin->setStateInformation (saved->getData(), (int) saved->getSize());
@@ -1666,6 +1745,70 @@ private:
             s.key = "pedal CC";
             s.expected = "4 (CC 4), 1 (CC 1), 4 (CC 4)";
             s.probe = [seen] { return seen->joinIntoString (", "); };
+        }
+        else if (name == "hihatrows")
+        {
+            // HI-HAT's five rows in the cymbals' places (PluginEditor.cpp kRowTop 140 ... 460): stick boxes
+            // at x 1314, note boxes at x 1457, each 12 below its row's top. A stick popup's items are 32
+            // high from 3 + 8 below the box (TIP first); a note box's menu items 34 high (MIDI LEARN,
+            // RESET DEFAULT, NONE).
+            auto seen = std::make_shared<juce::StringArray>();
+            const auto look = [this, seen] (const char* key) {
+                return [this, seen, key] { seen->add (juce::String (key).fromFirstOccurrenceOf ("_hihat_", false, false) + " "
+                                                      + attribute (sessionNow(), key)); };
+            };
+            const auto stickItem = [this] (float rowTop, int item) { return click (1314.0f, rowTop + 25.0f + 3.0f + 8.0f + 32.0f * (float) item + 16.0f); };
+            s.actions = { [this, seen] {
+                              for (const char* row : { "BELL", "BOW", "EDGE", "BELL2", "BOW2" })
+                                  seen->add (juce::String (row) + " " + attribute (sessionNow(), juce::String ("note_hihat_") + row) + "/"
+                                             + attribute (sessionNow(), juce::String ("stick_hihat_") + row));
+                          },
+                          click (1314.0f, 232.0f), wait, stickItem (220.0f, 1), wait, look ("stick_hihat_BOW"),
+                          click (1314.0f, 232.0f), wait, stickItem (220.0f, 0), wait, look ("stick_hihat_BOW"),
+                          click (1314.0f, 392.0f), wait, stickItem (380.0f, 0), wait, look ("stick_hihat_BELL2"),
+                          click (1314.0f, 392.0f), wait, stickItem (380.0f, 1), wait, look ("stick_hihat_BELL2"),
+                          click (1457.0f, 152.0f), wait, click (1420.0f, menuItemY (165.0f, 2)), wait, look ("note_hihat_BELL"),
+                          click (1457.0f, 152.0f), wait, click (1420.0f, menuItemY (165.0f, 1)), wait, look ("note_hihat_BELL"),
+                          [this, seen] {
+                              const double ms = playNote (53, 0.5);
+                              seen->add (ms > 1e-8 ? "BELL sounds" : "BELL silent");
+                              playNote (-1, 2.0);
+                          } };
+            s.key = "HI-HAT rows";
+            s.expected = "BELL 53/TIP, BOW 42/TIP, EDGE 46/, BELL2 -1/SHOULDER, BOW2 -1/SHOULDER, BOW SHOULDER, BOW TIP, BELL2 TIP, BELL2 SHOULDER, "
+                         "BELL -1, BELL 53, BELL sounds";
+            s.probe = [seen] { return seen->joinIntoString (", "); };
+        }
+        else if (name == "hihatlearn")
+        {
+            // MIDI LEARN (the first item of a note box's menu) on BELL2 and BOW2, the note sent through the host.
+            auto seen = std::make_shared<juce::StringArray>();
+            const auto learn = [this, seen] (const char* key, int note) {
+                return [this, seen, key, note] {
+                    playNote (note, 0.2);
+                    playNote (-1, 0.5);
+                    seen->add (juce::String (key).fromFirstOccurrenceOf ("_hihat_", false, false) + " " + attribute (sessionNow(), key));
+                };
+            };
+            s.actions = { click (1457.0f, 392.0f), wait, click (1420.0f, menuItemY (405.0f, 0)), wait, learn ("note_hihat_BELL2", 49), wait,
+                          click (1457.0f, 472.0f), wait, click (1420.0f, menuItemY (485.0f, 0)), wait, learn ("note_hihat_BOW2", 51), wait,
+                          [this, seen] {
+                              playNote (-1, 2.0);
+                              const double bell2 = playNote (49, 0.5);
+                              playNote (-1, 2.0);
+                              const double bow2 = playNote (51, 0.5);
+                              seen->add (bell2 > 1e-8 && bow2 > 1e-8 ? "both sound" : "silent: BELL2 " + juce::String (bell2) + ", BOW2 " + juce::String (bow2));
+                          } };
+            s.key = "MIDI LEARN on BELL2 and BOW2";
+            s.expected = "BELL2 49, BOW2 51, both sound";
+            s.probe = [seen] { return seen->joinIntoString (", "); };
+        }
+        else if (name == "hihatsession")
+        {
+            s.actions = { wait };
+            s.key = "an old HI-HAT session";
+            s.expected = "BOW on TIP and note 44, the new rows at their defaults";
+            s.probe = [] { return reopenOldHiHatSession(); };
         }
         else if (name == "blendhidden" || name == "blendshown")
         {
@@ -1693,19 +1836,20 @@ private:
             s.probe = [this] {
                 const std::pair<const char*, const char*> rows[] = {
                     { "STICK CLICK gain (0 = none)", "shown" },
-                    { "Kept onset (ring length acts after it): TIP, EDGE, FOOT, SPLASH", "shown" },
+                    { "Kept onset (ring length acts after it): TIP, EDGE, FOOT, SPLASH, BELL, BELL_SHOULDER, BOW_SHOULDER", "shown" },
                     { "VELOCITY SPREAD", "shown" },
-                    { "TIP OPEN LEVEL (share of the closed tip/edge gap an open tip drops at full opening)", "shown" },
-                    { "TIP OPEN TICK (the tip's stick click raised at full opening)", "shown" },
+                    { "TIP OPEN LEVEL (share of the closed tip/edge gap an open tip drops at full opening): TIP, BELL, BELL_SHOULDER, BOW_SHOULDER",
+                      "shown" },
+                    { "TIP OPEN TICK (the tip's stick click raised at full opening): TIP, BELL, BELL_SHOULDER, BOW_SHOULDER", "shown" },
                     { "RING FLOOR (each band's decay rate at least this share of the median; 0 = off)", "shown" },
                     { "FREE RING (the fully open hats as a single free cymbal)", "shown" },
-                    { "TIP MODES (an open tip favours the modes a tip strike favours; 0 = off)", "shown" },
+                    { "TIP MODES (an open tip favours the modes a tip strike favours; 0 = off): TIP, BELL, BELL_SHOULDER, BOW_SHOULDER", "shown" },
                     { "MAX OPEN (the openness the pedal reaches at CC 127)", "shown" },
                     { "SPLASH WINDOW (after a FOOT, how long the pedal has to reopen for a splash)", "shown" },
                     { "SPLASH REOPEN (the opening that plays the splash)", "shown" },
                     { "STICK CLICK bow weight", "none" },
                     { "POSITION SPREAD (0 edge, 0.5 bow, 1 bell)", "none" },
-                    { "Bow brightness vs velocity (tau_ref): TIP", "none" },
+                    { "Bow brightness vs velocity (tau_ref): TIP, BELL, BELL_SHOULDER, BOW_SHOULDER", "none" },
                     { "EDGE VOICE FROM BOW (0: the edge's own modes, 100: its long-ringing modes take the bow's): EDGE, FOOT, SPLASH",
                       "none" },
                 };
