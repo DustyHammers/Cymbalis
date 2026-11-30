@@ -53,7 +53,8 @@ enum class Scope
     bow,          // entries on the bow (between 0.25 and 0.75)
     bell,         // entries at the bell or centre (0.75 or above)
     hertz,        // entries off the edge without velocity tables (hertz_vel_scale)
-    envelope      // entries whose strikes follow band envelopes: at the edge with NPZ data, every one on the hi-hat
+    envelope,     // entries whose strikes follow band envelopes: at the edge with NPZ data, every one on the hi-hat
+    hhTipPath     // the hi-hat's entries on the TIP path: TIP, BELL, BELL_SHOULDER, BOW_SHOULDER (hiHatTipPath)
 };
 // The ids of the articulations of `bake` in `scope`, in upper case, joined by ", " (empty
 // for Scope::all).

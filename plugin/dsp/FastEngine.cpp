@@ -4417,10 +4417,14 @@ void FastEngine::setupHiHat()
     computeEnvRing();
 
     hhArt_.assign(b.slots.size(), -1);
+    hhBell_.assign(b.slots.size(), 0);
+    hhBellRow_.assign(h.bellGains.empty() ? 0 : size_t(n_), 0.0);
     for (size_t s = 0; s < b.slots.size(); ++s)
     {
         const std::string& id = b.slots[s].id;
-        hhArt_[s] = id == "tip" ? 0 : id == "edge" ? 1 : id == "foot" ? 2 : id == "splash" ? 3 : -1;
+        // TIP and the entries that strike as it does (BELL, BELL_SHOULDER, BOW_SHOULDER) take the TIP path.
+        hhArt_[s] = hiHatTipPath(id) ? 0 : id == "edge" ? 1 : id == "foot" ? 2 : id == "splash" ? 3 : -1;
+        hhBell_[s] = hiHatBellGains(id) && ! h.bellGains.empty() ? 1 : 0;
         if (id == "foot")
             hhFootSlot_ = static_cast<int>(s);
         if (id == "splash" && ! h.splash.empty())
@@ -4566,6 +4570,7 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                 constant[b] += share * (lc[b] - l[b]) * (kLn10 / 20.0);
         }
     };
+    hhWeightOpen_ = 0; // the closed side's mode weights, unless an open knot's are taken below
     if (art == 3)
     {
         // SPLASH: the splash knot nearest v, its own envelope (SPEAR's rise kept) and weights,
@@ -4687,6 +4692,7 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
         else
             openKnot(j, 1.0 - a, 1.0 - upper);
         openKnot(j + 1, a, upper);
+        hhWeightOpen_ = upper != 0.0 ? j + 1 : j; // 0 when the closed side's weights are taken
     }
 
     // The log envelope, bands x frames, then its exp.
@@ -5050,7 +5056,39 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     comp.pending = false;
     const double peak = hiHatEnvelope(comp, art, art == 2 ? 0.0 : open, v);
 
-    // Coupling: weight x peak, with the band gains and brightness, the phase and the level.
+    // BELL and BELL_SHOULDER: each mode's gain from the inferred bell's row of the knot whose mode
+    // weights the strike took (docs/PORT_MAP.md, "Hi-hat"). On the closed side, the closed rows
+    // linear in v between 0.3, 0.6 and 1.0 (clamped outside), as the closed weights are; open, the
+    // nearest open knot's row (the upper from halfway).
+    const double* bellGain = nullptr;
+    if (hhBell_[size_t(slotIndex)] != 0)
+    {
+        if (hhWeightOpen_ == 0)
+        {
+            const double* vs = h.closedVelocity;
+            int i0 = 0, i1 = 0;
+            double t = 0.0;
+            if (v <= vs[0])
+                i0 = i1 = 0;
+            else if (v >= vs[2])
+                i0 = i1 = 2;
+            else
+            {
+                i0 = v < vs[1] ? 0 : 1;
+                i1 = i0 + 1;
+                t = (v - vs[i0]) / (vs[i1] - vs[i0]);
+            }
+            const double* g0 = h.bellGains.data() + size_t(h.bellClosedRow[i0]) * n;
+            const double* g1 = h.bellGains.data() + size_t(h.bellClosedRow[i1]) * n;
+            for (size_t i = 0; i < n; ++i)
+                hhBellRow_[i] = (1.0 - t) * g0[i] + t * g1[i];
+            bellGain = hhBellRow_.data();
+        }
+        else
+            bellGain = h.bellGains.data() + size_t(h.bellOpenRow[size_t(hhWeightOpen_ - 1)]) * n;
+    }
+
+    // Coupling: weight x peak, with the band gains, brightness and bell gains, the phase and the level.
     const float* excGain = excGainOn_[size_t(slotIndex)] != 0 ? excGain_.data() + size_t(slotIndex) * n : nullptr;
     const bool tilt = brightnessGainLn(slotCurve_[size_t(slotIndex)], velocity, logF1k_.data(), n_, vmArg_.data());
     if (tilt)
@@ -5062,6 +5100,8 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
             m *= static_cast<double>(excGain[i]);
         if (tilt)
             m *= vmExp_[i];
+        if (bellGain != nullptr)
+            m *= bellGain[i];
         const double cr = (m * phaseCos_[i]) * calib;
         const double ci = (m * phaseSin_[i]) * calib;
         comp.Br[i] = comp.Er[i] = static_cast<float>(cr); // Br: its level for the skip threshold (no decay)

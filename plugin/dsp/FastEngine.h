@@ -712,6 +712,12 @@ private:
     static constexpr double kHiHatOpenBlend = 0.1, kHiHatOpenAfterS = 0.03, kHiHatMaxRingS = 8.0;
     static constexpr double kHiHatOpenEps = 0.004, kHiHatStepMax = 50.0, kHiHatFloor = 1e-6;
     std::vector<int8_t> hhArt_;
+    // The inferred bell (docs/PORT_MAP.md, "Hi-hat"): per slot whether its strikes take the bell gains
+    // (BELL, BELL_SHOULDER); the closed rows interpolated at a strike's velocity (made at load); which
+    // knot's mode weights the last hiHatEnvelope took (0: the closed side, k: the k-th open knot).
+    std::vector<uint8_t> hhBell_;
+    std::vector<double> hhBellRow_;
+    int hhWeightOpen_ = 0;
     int hhFootSlot_ = -1, hhSplashSlot_ = -1;
     std::vector<std::vector<double>> hhLnStick_, hhLnRaw_, hhLnStickFree_; // FREE RING's: the knots that have it
     std::vector<double> hhWTip_, hhWEdge_, hhWMod_; // TIP MODES' scratch: closed TIP and EDGE weights at v, the result

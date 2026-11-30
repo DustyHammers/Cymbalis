@@ -283,6 +283,44 @@ void readHiHat(const json::Value& h, const BakeData& b, HiHatData& out, std::vec
     for (size_t i = 1; i < out.open.size(); ++i)
         if (!(out.knots[size_t(out.open[i])].openness > out.knots[size_t(out.open[i - 1])].openness))
             throw BakeError("hihat: two open knots have the same openness");
+    // The inferred bell (optional): one row of gains per knot of the TIP path, each closed TIP knot
+    // and each open EDGE knot once.
+    if (const json::Value* bell = h.find("bell"); bell != nullptr && !bell->isNull())
+    {
+        const auto& ids = bell->at("knots").array();
+        const size_t rows = ids.size();
+        out.bellGains = readArray(bell->at("gains"), "hihat.bell.gains", {rows, n}, rep);
+        for (double x : out.bellGains)
+            if (!(x >= 0.0) || !std::isfinite(x))
+                throw BakeError("hihat.bell.gains must be finite and >= 0");
+        out.bellOpenRow.assign(out.open.size(), -1);
+        for (size_t row = 0; row < rows; ++row)
+        {
+            const std::string id = ids[row].string();
+            bool placed = false;
+            for (int v = 0; v < 3; ++v)
+                if (out.knots[size_t(out.closed[0][v])].id == id && out.bellClosedRow[v] < 0)
+                {
+                    out.bellClosedRow[v] = static_cast<int>(row);
+                    placed = true;
+                }
+            for (size_t i = 0; i < out.open.size() && !placed; ++i)
+                if (out.knots[size_t(out.open[i])].id == id && out.bellOpenRow[i] < 0)
+                {
+                    out.bellOpenRow[i] = static_cast<int>(row);
+                    placed = true;
+                }
+            if (!placed)
+                throw BakeError("hihat.bell: knot '" + id + "' is not a closed TIP or open EDGE knot of the bake, or is named twice");
+        }
+        for (int v = 0; v < 3; ++v)
+            if (out.bellClosedRow[v] < 0)
+                throw BakeError("hihat.bell: every closed TIP knot needs a row");
+        for (int row : out.bellOpenRow)
+            if (row < 0)
+                throw BakeError("hihat.bell: every open EDGE knot needs a row");
+        rep.push_back("hi-hat bell  " + std::to_string(rows) + " rows of mode gains (BELL and BELL_SHOULDER)");
+    }
     const auto& r = h.at("rate_knots");
     out.rateOpenness = readArray(r.at("openness"), "hihat.rate_knots.openness", {0}, rep);
     const size_t nr = out.rateOpenness.size();
@@ -982,8 +1020,12 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
                     throw BakeError(std::string("hihat: the bake needs an entry with articulation id '") + id + "'");
             }
             for (const auto& s : b.slots)
+            {
                 if (s.id == "splash" && b.hihat.splash.empty())
                     throw BakeError("hihat: the splash entry needs the splash knots");
+                if (hiHatBellGains(s.id) && b.hihat.bellGains.empty())
+                    throw BakeError("hihat: the " + s.id + " entry needs the bell's gains (hihat.bell)");
+            }
         }
 
         // ---- RNG streams (stage 0: exact PCG64, uniform() and choice())

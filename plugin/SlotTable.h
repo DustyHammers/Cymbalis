@@ -175,17 +175,19 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
     }} },
-    // HI-HAT (GF A60, 14"; docs/PORT_MAP.md, "Hi-hat"; a placeholder name until Kris names it):
-    // the BOW row plays TIP and the EDGE row EDGE, each with its fixed stick, on General MIDI's
-    // closed and open hi-hat notes; no BELL, BELL2 or BOW2 rows. FOOT and SPLASH have no row: the
-    // pedal (a MIDI CC) plays them. Its wireframe is the pair of hats (the top cymbal's shape names the
-    // bottom one); the Blend Position knobs do nothing on it.
+    // HI-HAT (GF A60, 14"; docs/PORT_MAP.md, "Hi-hat"; a placeholder name until it is named): the
+    // cymbals' five rows (2026-11-29). The BELL rows play BELL (the inferred bell on the TIP path) or
+    // its shoulder copy, the BOW rows TIP or its shoulder copy, BELL and BOW starting on TIP, BELL2 and
+    // BOW2 on SHOULDER; the EDGE row plays EDGE, SHOULDER only. Notes of its own: BOW and EDGE on
+    // General MIDI's closed and open hi-hat notes, BELL on 53, BELL2 and BOW2 unassigned. FOOT and
+    // SPLASH have no row: the pedal (a MIDI CC) plays them. Its wireframe is the pair of hats (the top
+    // cymbal's shape names the bottom one); the Blend Position knobs do nothing on it.
     { "hihat", "HI-HAT", "hihat.bake.json", &ui::kHiHatTopShape, {{
-        { "", "", StickDisplay::dash, Stick::none },
-        { "TIP", "TIP", StickDisplay::tip, Stick::none, nullptr, 0.0f, 42 },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },
-        { "", "", StickDisplay::dash, Stick::none },
-        { "", "", StickDisplay::dash, Stick::none },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
     }}, "BELL", true, false, true },
 }};
 
