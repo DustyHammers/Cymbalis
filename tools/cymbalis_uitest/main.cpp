@@ -2034,7 +2034,8 @@ private:
                 if (actionError.isNotEmpty())
                     return actionError;
                 const auto preset = attribute (sessionNow(), "preset");
-                auto* arts = currentTuning (sessionNow())["effective"]["articulations"].getDynamicObject();
+                const auto t = currentTuning (sessionNow()); // held here: arts points into it
+                auto* arts = t["effective"]["articulations"].getDynamicObject();
                 if (arts == nullptr)
                     return juce::String ("no tuning in the session");
                 juce::StringArray with;
