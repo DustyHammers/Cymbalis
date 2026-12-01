@@ -49,6 +49,9 @@ const char* const partNames[kParts] = {
     "onset ramp ends inside a block",
     "stick click render",
     "high-pass and output gain",
+    "shared bloom: strike scheduling the merge",
+    "shared bloom: merge (search and split)",
+    "shared bloom: two joined components merged",
 };
 
 const char* const eventNames[kEvents] = {

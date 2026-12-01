@@ -185,14 +185,36 @@ public:
     // settings over 20 ms. velw is the NPZ velw table for t's EDGE VOICE FROM BOW
     // (edgeVoiceVelw), computed off the audio thread; nullptr: the table stays. Does not
     // allocate.
+    // bloomCoupling is SHARED BLOOM's coupling table for t (bloomCouplingTable), computed off the
+    // audio thread; nullptr: computed here when the bake has edge data.
     void setTuning(const Tuning& t, const float* modeGains, const DecaySet* decay = nullptr,
-                   const double* gainL = nullptr, const double* gainR = nullptr, const double* velw = nullptr) noexcept;
+                   const double* gainL = nullptr, const double* gainR = nullptr, const double* velw = nullptr,
+                   const double* bloomCoupling = nullptr) noexcept;
     // When each one-third-octave band of the slot's last strike peaks, in ms after the strike
     // (-1: the band has no energy in it, or the slot has not been struck): per mode the end of
     // its onset ramp, or with a band envelope when its envelope band peaks (after the onset
     // shift), else 0; per band the mean over its modes, weighted by their energy at the strike.
     const std::array<float, kExcitationBands>& onsetPeaksMs(int slot) const noexcept { return onsetPeakMs_[size_t(slot)]; }
 #endif
+
+    // SHARED BLOOM (docs/TUNING.md, "Shared bloom"): its search's velocity grid (kBloomVel
+    // velocities from the edge NPZ's lowest to its highest), and the coupling part of its
+    // trajectories: per slot, grid velocity and envelope band, ln of the band's summed |coupling|^2
+    // of an edge strike on that slot at that velocity, as strike() computes it for the tuning t
+    // and the edge velw table velw (EDGE VOICE FROM BOW's: edgeVoiceVelw). Empty without edge
+    // data, and for the hi-hat. Allocates (off the audio thread, for setTuning).
+    static constexpr int kBloomVel = 46;
+    static void bloomCouplingTable(const BakeData& b, const Tuning& t, const double* velw, std::vector<double>& out);
+    // Whether this cymbal can have the shared bloom (edge envelope data, not the hi-hat).
+    bool hasSharedBloom() const noexcept { return bloomReady_; }
+    // The shared bloom's merges so far, the forced merges that kept two joined strikes in it,
+    // whether a merge is waiting for its control point, and where the bloom is (engine time
+    // of its start, -1 before any; the grid velocity it follows).
+    uint64_t bloomMerges() const noexcept { return bloomMerges_; }
+    uint64_t bloomPairMerges() const noexcept { return bloomPairMerges_; }
+    bool bloomPending() const noexcept { return bloomPendingT_ >= 0.0; }
+    double bloomStart() const noexcept { return bloomEnd_ >= 0.0 ? bloomT0_ : -1.0; }
+    double bloomVelocity() const noexcept { return bloomVel_.empty() ? 0.0 : bloomVel_[size_t(bloomVi_)]; }
 
     // Engine time of the next sample, in seconds since construction.
     double timeSeconds() const noexcept;
@@ -297,6 +319,18 @@ private:
         // envelope is read hhEnvT0 seconds ahead of its strike time (from its FOOT's time).
         bool hhSplash = false;
         double hhOMax = 0.0, hhEnvT0 = 0.0;
+        // SHARED BLOOM (docs/TUNING.md, "Shared bloom"): joined to the cymbal's shared bloom (an
+        // envelope strike on edge_npz from then on). Per envelope band its level is
+        // em = sqrt((bA es)^2 + (bP own)^2): es the shared bloom's envelope (bloomShared), own what
+        // carries on as before, from bTm: its own envelope over bOwn0 (rung on at the band's mean
+        // decay past its own window, bOwnWin), or with bOwn0 0 a plain ring at that decay. bPlain:
+        // it joined from a plain ring (E holds what it played then), and every band's own part is
+        // a plain ring per mode at its own decay, bO at time bOT (stepped by dmul per block).
+        // bOwnPk: its own envelope's peak per band (the bound for dropping quiet modes).
+        bool bloomJoined = false, bPlain = false;
+        double bTm = 0.0, bOwnWin = 0.0, bOT = -1.0;
+        std::vector<float> bA, bP, bOwn0, bOwnPk; // per envelope band
+        std::vector<float> bO;                    // per mode
     };
 
     // A component of one mode whose onset ramp reaches 1 inside the current block.
@@ -392,6 +426,28 @@ private:
     void computeEnvRing() noexcept;
     void varyHit(double& position, double& velocity) noexcept;
     void restartFrames(Component& c, double elapsed) noexcept;
+    // SHARED BLOOM (docs/TUNING.md, "Shared bloom").
+    void bloomTables();                                        // constructor: the envelope part
+    // At a strike (after its set-up): a silent cymbal records a fresh bloom from an edge strike;
+    // on a ringing one, a merge is asked for (eNow: the state's energy before the strike's own).
+    void bloomStrike(const Component& comp, int slot, double t, double position, double eNow) noexcept;
+    void bloomMergeNow(double t) noexcept;                          // the merge, at a control point
+    bool bloomInBloom(const Component& c) const noexcept;           // joined, its bloom still running
+    void bloomMergePair(Component& into, Component& from) noexcept; // a forced merge of two joined strikes
+    void bloomLeave(Component& c, double t) noexcept;               // it rings on from what it plays at t
+    double bloomEnvGrid(int vi, int band, double te) const noexcept; // a grid velocity's band envelope at te
+    double bloomTau(int band, double tau) const noexcept;       // bloom time to envelope time (onset shift, ring)
+    double bloomShared(int band, double t) const noexcept;      // the shared envelope at engine time t
+    double bloomOwn(const Component& c, int band, double t) const noexcept; // a joined strike's own part
+    double bloomErr(int vi, double tau, double lnFloor) const noexcept;     // the search's distance at a point
+    void bloomModesAt(const Component& c, double t, float* em) const noexcept; // a joined strike's levels at t
+    void bloomBlock(Component& c, double t0, double t1) noexcept;   // ... at a block's ends (em0, em1)
+    void bloomEsCache(double t0, double t1) noexcept;
+    static double bloomRimDrive(double position) noexcept;
+    static void bloomCouplingInto(const BakeData& b, const Tuning& t, const double* velw, double* out, double* dscr,
+                                  float* fscr) noexcept;
+    static void npzCouplingOf(const EdgeNpz& z, int n, const double* velw, const double* remapTable, double remapExp,
+                              double velocity, double* out) noexcept;
     // HI-HAT (docs/PORT_MAP.md, "Hi-hat").
     void setupHiHat();
     void strikeHiHat(int slot, double velocity, double position) noexcept;
@@ -561,6 +617,53 @@ private:
     double envWindowStretch_ = 1.0;
     double envRingKeepS_ = 0.06;
 
+    // SHARED BLOOM (docs/TUNING.md, "Shared bloom"; docs/PORT_MAP.md): one bloom state for the
+    // cymbal on the single-strike edge trajectories. bloomReady_: the bake has edge data (not the
+    // hi-hat); bloomOn_: the switch (strikes from the next one). The bloom: its start in engine
+    // time and its end (bloomEnd_ < 0: none yet), its window, the slot and grid velocity whose
+    // trajectory it follows, and the envelope settings of the edge strike that set it (onset
+    // shift, ring length, kept onset). A merge waits for bloomPendingT_ (< 0: none), asked for by
+    // an edge strike or not, with the largest rim drive of the strikes behind it.
+    static constexpr int kBloomCoarse = 3;          // the coarse pass takes every 3rd grid velocity
+    static constexpr double kBloomOnsetS = 0.06;    // each strike's own onset before a merge
+    static constexpr double kBloomStepS = 0.005;    // the search's resolution in bloom time
+    static constexpr double kBloomLoHz = 1000.0;    // the bloom acts on bands from here up
+    static constexpr double kBloomFloor = 0.03;     // floors of the shared and own references
+    bool bloomReady_ = false, bloomOn_ = false;
+    double bloomT0_ = 0.0, bloomEnd_ = -1.0, bloomWindow_ = 1.5;
+    int bloomSlot_ = -1, bloomVi_ = 0;
+    bool bloomShift_ = false, bloomRing_ = false;
+    std::array<float, kExcitationBands> bloomDelay_ {}, bloomSpeed_ {};
+    double bloomKeep_ = 0.06;
+    std::vector<double> bloomRingInv_;
+    double bloomPendingT_ = -1.0, bloomPendingR_ = 0.0;
+    bool bloomPendingEdge_ = false;
+    // Tables (constructor), per grid velocity: the velocity, its envelope rows and weight, the
+    // envelope's scale (1 / its peak) and each band's peak; per coarse velocity, fit band and
+    // frame: ln of the band envelope squared. bloomFit_: the bands the bloom acts on (middle mode
+    // at 1 kHz or more, with modes). The coupling part (bloomCouplingTable) for the tuning.
+    std::vector<double> bloomVel_, bloomVt_, bloomScale_, bloomPk_;
+    std::vector<int> bloomV0_, bloomFit_;
+    std::vector<uint8_t> bloomBandOn_;
+    std::vector<float> bloomLog_;
+    std::vector<double> bloomCoup_;
+    int bloomFrames_ = 0, bloomSteps_ = 0;
+    // Per band: the cymbal's band energy at a merge, the explained share, the shared envelope's
+    // value and the band's mean decay rate (1/s); the shared envelope at the current block's ends;
+    // per mode, scratch; per coarse frame, the search's errors.
+    std::vector<double> bloomM_, bloomW2_, bloomEsh_, bloomLam_, bloomEs0_, bloomEs1_, bloomLnM_;
+    std::vector<float> bloomErr_;
+    double bloomEsT0_ = -1.0, bloomEsT1_ = -1.0;
+    std::vector<float> bloomEm_, bloomEm2_;
+    std::vector<double> bloomCoupLin_;          // exp of bloomCoup_
+    std::vector<int> bloomIdx_;                 // the coarse pass's frame index per fit band and step,
+    std::vector<float> bloomFr_;                //   and the weight of the next frame (onset shift, ring)
+    std::vector<double> bloomScrD_;             // scratch of bloomCouplingInto (setTuning)
+    std::vector<float> bloomScrF_;
+    int bloomRebJ_ = 0;                         // the latest rebase's place in its block (as addEnvelopeShare)
+    float bloomRebFrac_ = 0.0f;
+    uint64_t bloomMerges_ = 0, bloomPairMerges_ = 0;
+
     // Contact force at the host rate (contactLen_ x numModes, DC-normalised per mode) and
     // its response H = sum_j f_j step^(len - j): the state a unit coupling leaves at the
     // end of a contact.
@@ -656,6 +759,10 @@ private:
     std::vector<float> rotR_, rotI_, sumR_, sumI_; // per-mode scratch of strikes (mode order)
     // components by how the control loop treats them (rebuilt every block)
     std::array<Component*, kMaxPool> settledList_ {}, onsetList_ {}, rampList_ {}, envList_ {};
+    // SHARED BLOOM: strikes joined to the bloom without an in-frame decay, summed on a path of
+    // their own (their own decay and in-frame decay need no stepping), and how many.
+    std::array<Component*, kMaxPool> joinList_ {};
+    int nJoin_ = 0;
 
     std::vector<KinkMode> kinks_;
     int nKinks_ = 0;

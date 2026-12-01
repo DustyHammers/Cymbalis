@@ -116,6 +116,10 @@ struct CymbalTuning
     // EDGE ONSET ENVELOPE: whether an edge strike's level follows the NPZ band envelope for
     // the window (presets with NPZ edge data; the bake's edge_npz.envelope_active).
     bool edgeEnvelope = false;
+    // SHARED BLOOM (docs/TUNING.md, "Shared bloom"; presets with NPZ edge data, with EDGE ONSET
+    // ENVELOPE on): the recorded edge band envelopes as one bloom state for the whole cymbal
+    // instead of a clock per edge strike. Off: as without it. From the next strike.
+    bool edgeSharedBloom = false;
     // EDGE VOICE FROM BOW, 0 .. 100 % (presets with NPZ edge data): within each envelope band
     // the edge's long-ringing modes take the bow's mode pattern (edgeVoiceVelw). 0: the bake's
     // velw.
@@ -197,6 +201,7 @@ struct CymbalKey
 const std::vector<CymbalKey>& cymbalKeys();
 constexpr const char* kFrameDecayRestartKey = "edge_frame_decay_restart";
 constexpr const char* kEdgeEnvelopeKey = "edge_band_envelope";
+constexpr const char* kSharedBloomKey = "edge_shared_bloom"; // SHARED BLOOM: on / off (absent: off)
 constexpr const char* kRingBandsKey = "ring_length_bands";
 constexpr const char* kPanBandsKey = "stereo_pan_bands";
 constexpr const char* kWidthBandsKey = "stereo_width_bands";

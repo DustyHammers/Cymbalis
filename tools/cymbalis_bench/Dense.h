@@ -6,6 +6,9 @@
 // cymbalis_bench --dense (Dense.cpp): FastEngine's block times in dense playing.
 int runDense(int argc, char** argv);
 
+// cymbalis_bench --bloom (Bloom.cpp): the cost of SHARED BLOOM, off against on.
+int runBloom(int argc, char** argv);
+
 // The CPU and its cores (macOS: also the performance and efficiency cores), for the reports.
 std::string machine();
 

@@ -49,6 +49,7 @@ void CymbalisProcessor::publishTuning (int preset, const cymbalis::Tuning& t)
     m.decayValid = false;
     m.gainsValid = false;
     m.velwValid = false;
+    m.bloomValid = false;
     if (const auto& bake = presets[(size_t) preset].bake)
     {
         const size_t n = (size_t) bake->numModes;
@@ -71,6 +72,9 @@ void CymbalisProcessor::publishTuning (int preset, const cymbalis::Tuning& t)
             m.velw.resize (bake->edgeNpz.velw.size());
             cymbalis::edgeVoiceVelw (*bake, t.cymbal.edgeVoiceFromBow, m.velw.data());
             m.velwValid = true;
+            // SHARED BLOOM: the coupling part of its trajectories for these values, here.
+            cymbalis::FastEngine::bloomCouplingTable (*bake, t, m.velw.data(), m.bloom);
+            m.bloomValid = ! m.bloom.empty();
         }
         // Per-band ring lengths: every decay coefficient at the prepared rate, here, for the
         // cymbal to take at its next control point (computed when they change, then sent
@@ -124,7 +128,7 @@ void CymbalisProcessor::takeTuning (bool newCymbal) noexcept
     if ((fresh || newCymbal) && current != nullptr && current->engine != nullptr && m.preset == current->preset)
         current->engine->setTuning (m.tuning, m.modeGains.data(), m.decayValid ? &m.decay : nullptr,
                                     m.gainsValid ? m.gainL.data() : nullptr, m.gainsValid ? m.gainR.data() : nullptr,
-                                    m.velwValid ? m.velw.data() : nullptr);
+                                    m.velwValid ? m.velw.data() : nullptr, m.bloomValid ? m.bloom.data() : nullptr);
 }
 
 // Loader thread or prepareToPlay: a new cymbal starts with the current values of its preset.

@@ -117,6 +117,7 @@ WEIGHTS_KEY = 'rehit_damp_weights'
 WEIGHT_MIN, WEIGHT_MAX = 0.0, 2.0
 RESTART_KEY = 'edge_frame_decay_restart'
 ENVELOPE_KEY = 'edge_band_envelope'   # EDGE ONSET ENVELOPE: the bake's edge_npz.envelope_active
+BLOOM_KEY = 'edge_shared_bloom'       # SHARED BLOOM on or off (the bake's own: off; a file without it: off)
 VOICE_KEY = 'edge_voice_from_bow'     # EDGE VOICE FROM BOW, %: 0 if a file has none
 HIGHPASS_KEY = 'right_highpass'       # the right channel's 120 Hz high-pass on (the bake's own) or off
 HITVAR_KEY = 'hit_variation'          # HIT VARIATION on or off (the bake's own: off)
@@ -188,6 +189,7 @@ def own_values(bake):
     own['edge_band_env_onset_s'] = float(npz['onset_s']) if npz else 1.5
     own[RESTART_KEY] = True
     own[ENVELOPE_KEY] = bool(npz['envelope_active']) if npz else False
+    own[BLOOM_KEY] = False
     own[HIGHPASS_KEY] = True
     own[HITVAR_KEY] = False
     own[FREE_RING_KEY] = False
@@ -365,16 +367,18 @@ def main():
     # FROM BOW has none (the Tuning window always writes it): 0 %, what it was tuned with.
     if bake.get('edge_npz') and VOICE_KEY not in (tun.get('cymbal') or {}):
         current[VOICE_KEY] = 0.0
+    # SHARED BLOOM: off unless the file has it on.
+    current[BLOOM_KEY] = False
     for key, v in (tun.get('cymbal') or {}).items():
         if key == VOICE_KEY and not bake.get('edge_npz'):
             fail(f'{VOICE_KEY}: the bake has no NPZ edge data')
         if key in HIHAT_KEYS and not bake.get('hihat'):
             fail(f'{key}: the bake is not the hi-hat')
-        if key in (RESTART_KEY, ENVELOPE_KEY, HIGHPASS_KEY, HITVAR_KEY, FREE_RING_KEY):
+        if key in (RESTART_KEY, ENVELOPE_KEY, BLOOM_KEY, HIGHPASS_KEY, HITVAR_KEY, FREE_RING_KEY):
             if not isinstance(v, bool):
                 fail(f'{key} must be true or false')
-            if key == ENVELOPE_KEY and not bake.get('edge_npz'):
-                fail(f'{ENVELOPE_KEY}: the bake has no NPZ edge data')
+            if key in (ENVELOPE_KEY, BLOOM_KEY) and not bake.get('edge_npz'):
+                fail(f'{key}: the bake has no NPZ edge data')
             current[key] = v
         elif key == WEIGHTS_KEY:
             if not isinstance(v, dict):
@@ -439,7 +443,7 @@ def main():
                 fail(f'unknown articulation value {aid}.{key}')
 
     # The new tuning block: what differs from the bake's own values.
-    new_cymbal = {k: current[k] for k in CYMBAL_KEYS + [RESTART_KEY, ENVELOPE_KEY, HIGHPASS_KEY, HITVAR_KEY, FREE_RING_KEY]
+    new_cymbal = {k: current[k] for k in CYMBAL_KEYS + [RESTART_KEY, ENVELOPE_KEY, BLOOM_KEY, HIGHPASS_KEY, HITVAR_KEY, FREE_RING_KEY]
                   + list(CYMBAL_BAND_KEYS)
                   + [WEIGHTS_KEY]
                   if k in current and current[k] != own.get(k)}
