@@ -317,8 +317,8 @@ Made in the project session (scripts in the project, `claude/Doublets_Build_Scri
 
 | File | Preset | Twins | MD5 |
 |---|---|---|---|
-| `presets/stine/data/stine_flat_ride_doublets.json` | STINE FLAT RIDE | 63 (18 measured, 45 fill) | `2d8dd322f9cb218da6367b23e3cba227` |
-| `presets/bettis/data/hammered_thin_ride_doublets.json` | HAMMERED THIN RIDE | 85 (35 measured, 50 fill) | `652bbf5b3ff21a4c4cbe59fab58dca08` |
+| `presets/stine/data/stine_flat_ride_doublets.json` | STINE FLAT RIDE | 63 (18 measured, 45 fill) | `f589060aca98c32b46b78192018fab37` |
+| `presets/bettis/data/hammered_thin_ride_doublets.json` | HAMMERED THIN RIDE | 85 (35 measured, 50 fill) | `3e9233158840f5c76c77d78543353811` |
 | `presets/paperthin/data/paperthin_doublets.json` | EXTRA PAPER THIN 24" | 100 (30 measured, 70 fill) | `f46f62fcc51b8f8b6454e38da732cf43` |
 
 ## Notes
@@ -326,7 +326,7 @@ Made in the project session (scripts in the project, `claude/Doublets_Build_Scri
 - **What a twin is.** A partner of an existing mode of the preset's bank: `parent_index` (the bake's mode order; `parent_hz` to check it), `split_hz` away from it (the beat rate; the sign says above or below), amplitude `ratio` to its parent. The pair keeps the parent's energy: parent × 1/√(1+r²), twin × r/√(1+r²). Everything else of the twin is its parent's (T60, drift, stereo picks, wander, every per-mode value).
 - **Why.** A real cymbal's modes come in near-degenerate pairs a few Hz apart that beat slowly; the preset builder merges any partials within ±0.25 % into one mode, so the banks have no pairs closer than 2 Hz and, above 2 kHz, none within 5 Hz. In the plugin, the bow and bell of these presets barely move above about 1.3 kHz (0.1–0.3 dB of band movement against 0.6–1.5 dB in the captures). NOVA's bank, which has close pairs, is the one preset whose bow and bell move there (see the project's `claude/Shimmer_Data_Check.md`).
 - **Measured twins.** The long-lived partials (2 s or more) of the bow captures that beat clearly (at least 1 dB RMS once the decay is removed, a spectral peak 10 dB over the mean, 0.4–7.9 Hz, from 283 Hz), mapped to their bank mode within ±0.25 %: split = the measured beat rate, ratio from the measured depth (two equal-decay partials).
-- **Fill twins.** Each band from 713 Hz to 7.2 kHz whose movement in a lone BOW 1.0 strike stayed under 90 % of the bow captures' median movement got twins on its strongest other bow modes (5, or 10 where 5 fell short), splits spread 0.8–1.2 × the band's measured rate, the ratio fitted to the recorded movement over calibration renders of the plugin engine (the bake as on `main`, MD5 in `fitted_on`).
+- **Fill twins.** Each band from 713 Hz to 7.2 kHz whose movement in a lone BOW 1.0 strike stayed under 90 % of the bow captures' median movement got twins on its strongest other bow modes (5, or 10 where 5 fell short), splits spread 0.8–1.2 × the band's measured rate, the ratio fitted to the recorded movement over calibration renders of the plugin engine (the bake as on `main`, MD5 in `fitted_on`). No twin lies within 0.05 Hz of another mode or twin: where a fill twin would have (STINE fill twin 31, HAMMERED THIN RIDE fill twin 36), it sits on the other side of its parent, at the same split and ratio; the band movement is unchanged.
 - **Band movement** (per one-third-octave band, 0.4–4 s after the strike, 10 ms RMS in dB, quadratic decay removed, 0.4–8 Hz, RMS): `bands` gives, per band, the captures' median (`recordings_db`), the plugin as on `main` (`now_db`) and with every twin at its ratio (`doublets_db`).
 - **Captures.** STINE: bow V1–V3. HAMMERED THIN RIDE: bow V1–V3 (these captures' bow and bell match its bank best; its edge captures less clearly). EXTRA PAPER THIN: bow V1–V3.
 - **Approval.** STINE and EXTRA PAPER THIN chosen by ear by the owner from the session's renders (2026-11-30, "measured with fill"); HAMMERED THIN made the same way the same day.

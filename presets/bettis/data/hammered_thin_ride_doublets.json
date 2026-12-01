@@ -3,7 +3,7 @@
  "preset": "HAMMERED THIN RIDE",
  "bake_id": "hammered_thin_ride",
  "description": "Doublet twins for the modal bank: each twin is a partner of an existing mode (parent_index in the bake's mode order, parent_hz to check it), split_hz away from it (the beat rate; the sign says above or below), with amplitude ratio 'ratio' to its parent (the pair keeps the parent's energy: parent 1/sqrt(1+r^2), twin r/sqrt(1+r^2)). Everything else of the twin is its parent's (T60, drift, stereo picks, wander, every per-mode value).",
- "method": "measured: long-lived partials (>= 2 s) of the bow captures that beat clearly (>= 1 dB RMS after the decay is removed, spectral peak 10 dB over the mean, 0.4-7.9 Hz, from 283 Hz), mapped to their bank mode within +-0.25 %, split = the measured beat rate, ratio from the measured depth; fill: each band from 713 Hz to 7.2 kHz whose movement in a lone BOW 1.0 strike stayed under 90 % of the bow captures' median movement got twins on its strongest other bow modes (5, or 10 where 5 fell short), splits around the band's measured rate (x0.8-1.2), ratio fitted to the recorded movement over calibration renders of the plugin engine (main cc28657, the bake as on main). Band movement: per one-third-octave band, 0.4-4 s, 10 ms RMS in dB, quadratic decay removed, 0.4-8 Hz, RMS.",
+ "method": "measured: long-lived partials (>= 2 s) of the bow captures that beat clearly (>= 1 dB RMS after the decay is removed, spectral peak 10 dB over the mean, 0.4-7.9 Hz, from 283 Hz), mapped to their bank mode within +-0.25 %, split = the measured beat rate, ratio from the measured depth; fill: each band from 713 Hz to 7.2 kHz whose movement in a lone BOW 1.0 strike stayed under 90 % of the bow captures' median movement got twins on its strongest other bow modes (5, or 10 where 5 fell short), splits around the band's measured rate (x0.8-1.2), ratio fitted to the recorded movement over calibration renders of the plugin engine (main cc28657, the bake as on main). Band movement: per one-third-octave band, 0.4-4 s, 10 ms RMS in dB, quadratic decay removed, 0.4-8 Hz, RMS. A twin that would land within 0.05 Hz of another mode or twin goes on the other side of its parent (2026-11-30: STINE fill twin 31, HAMMERED THIN RIDE fill twin 36); doublets_db measured again after.",
  "captures": "bow V1-V3",
  "fitted_on": {
   "engine": "main cc28657",
@@ -266,7 +266,7 @@
   {
    "parent_index": 268,
    "parent_hz": 1503.3797579191826,
-   "split_hz": -3.0761718750000657,
+   "split_hz": 3.0761718750000657,
    "ratio": 0.9,
    "source": "fill"
   },
@@ -613,70 +613,70 @@
    "recordings_db": 0.8508076260665856,
    "rate_hz": 6.994628906250149,
    "now_db": 1.5384416094353683,
-   "doublets_db": 1.5388091382810942
+   "doublets_db": 1.5388091951700849
   },
   "10": {
    "centre_hz": 1007.9807165814234,
    "recordings_db": 1.1195990402472735,
    "rate_hz": 3.2104492187500684,
    "now_db": 1.2257143891855375,
-   "doublets_db": 1.2242516267185872
+   "doublets_db": 1.224251680088763
   },
   "11": {
    "centre_hz": 1269.9761227090535,
    "recordings_db": 1.0805039479601537,
    "rate_hz": 3.3569335937500715,
    "now_db": 1.2046050985282637,
-   "doublets_db": 1.2991693235913226
+   "doublets_db": 1.2992097391454096
   },
   "12": {
    "centre_hz": 1600.0696498650111,
    "recordings_db": 0.975164595918892,
    "rate_hz": 3.417968750000073,
    "now_db": 0.5015736886824934,
-   "doublets_db": 0.8335624210963634
+   "doublets_db": 0.82915743421249
   },
   "13": {
    "centre_hz": 2015.9614331628468,
    "recordings_db": 1.0251929530914157,
    "rate_hz": 1.0131835937500215,
    "now_db": 0.22917699260067573,
-   "doublets_db": 0.6721540293936905
+   "doublets_db": 0.6721539389958069
   },
   "14": {
    "centre_hz": 2539.952245418107,
    "recordings_db": 0.8886740895642619,
    "rate_hz": 4.248046875000091,
    "now_db": 0.1544347644759481,
-   "doublets_db": 0.6619100231402172
+   "doublets_db": 0.6619100584336675
   },
   "15": {
    "centre_hz": 3200.1392997300222,
    "recordings_db": 0.8383878957632844,
    "rate_hz": 0.5371093750000114,
    "now_db": 0.18429328143468526,
-   "doublets_db": 1.0748717379917334
+   "doublets_db": 1.0748717999201494
   },
   "16": {
    "centre_hz": 4031.922866325694,
    "recordings_db": 0.8609814178712525,
    "rate_hz": 0.6469726562500138,
    "now_db": 0.08437973207991689,
-   "doublets_db": 0.9342742071043787
+   "doublets_db": 0.9342742341127654
   },
   "17": {
    "centre_hz": 5079.904490836215,
    "recordings_db": 1.2460747276887827,
    "rate_hz": 5.944824218750126,
    "now_db": 0.10823819882957553,
-   "doublets_db": 0.7330404283573717
+   "doublets_db": 0.7330415090756046
   },
   "18": {
    "centre_hz": 6400.2785994600445,
    "recordings_db": 0.41024491764640164,
    "rate_hz": 5.932617187500126,
    "now_db": 0.10151657470870863,
-   "doublets_db": 0.4083517089923577
+   "doublets_db": 0.4083498365783824
   }
  },
  "fill_bands": [
