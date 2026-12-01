@@ -128,6 +128,10 @@ struct CymbalTuning
     // where its output is zero (its polarity still from the strike's drawn phase), so a strike never makes the
     // output jump. Off: as before.
     bool zeroStart = false;
+    // MERGE FADE (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"): on, when the pool is full and two strikes
+    // that still follow their envelopes must be merged, their level moves to the merged level over one control block
+    // instead of at once. Off: as before.
+    bool mergeFade = false;
     double hitPositionSpread = 0.04;   // position units (0 edge, 0.5 bow, 1 bell), 0 .. 0.15
     double hitVelocitySpreadPct = 3.0; // %, 0 .. 15
     // HI-HAT (docs/TUNING.md; bakes with a hihat block), at a strike's openness o at its note-on:
@@ -211,6 +215,7 @@ constexpr const char* kEdgeVoiceKey = "edge_voice_from_bow"; // EDGE VOICE FROM 
 constexpr double kEdgeVoiceMax = 100.0;
 constexpr const char* kHitVariationKey = "hit_variation"; // on / off; its spreads below
 constexpr const char* kZeroStartKey = "zero_start"; // ZERO START on / off (a test); written only when on
+constexpr const char* kMergeFadeKey = "merge_fade"; // MERGE FADE on / off (a test); written only when on
 constexpr const char* kHitPositionSpreadKey = "hit_position_spread";
 constexpr const char* kHitVelocitySpreadKey = "hit_velocity_spread_pct";
 constexpr double kHitPositionSpreadMax = 0.15, kHitVelocitySpreadMax = 15.0;

@@ -605,6 +605,7 @@ void TuningPanel::rebuild()
     hitVariationRow.reset();
     freeRingRow.reset();
     zeroStartRow.reset();
+    mergeFadeRow.reset();
     bandEq.reset();
     cymbalBandRows.clear();
     list.removeAllChildren();
@@ -759,6 +760,12 @@ void TuningPanel::rebuild()
                                                             "Off = as before.)");
                 zeroStartRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.zeroStart = v; }); };
                 place (*zeroStartRow);
+                // MERGE FADE (a test, docs/TUNING.md): next to ZERO START.
+                mergeFadeRow = std::make_unique<ToggleRow> ("MERGE FADE (Test: when 24 strikes ring and two that still follow their "
+                                                            "envelopes must be merged, their level moves to the merged level over one "
+                                                            "control block instead of at once, so the ring doesn't jump. Off = as before.)");
+                mergeFadeRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.mergeFade = v; }); };
+                place (*mergeFadeRow);
             }
             // HIT VARIATION: whether each strike's position and velocity vary (its spreads below).
             if (group == Group::hitVariation)
@@ -874,6 +881,8 @@ void TuningPanel::showValues()
         freeRingRow->setValues (processor.tuning (preset).cymbal.hhFreeRing, bake->tuning.cymbal.hhFreeRing);
     if (zeroStartRow != nullptr && bake != nullptr)
         zeroStartRow->setValues (processor.tuning (preset).cymbal.zeroStart, bake->tuning.cymbal.zeroStart);
+    if (mergeFadeRow != nullptr && bake != nullptr)
+        mergeFadeRow->setValues (processor.tuning (preset).cymbal.mergeFade, bake->tuning.cymbal.mergeFade);
     modified = bake != nullptr && isModified (*bake, processor.tuning (preset));
     repaint (0, 0, getWidth(), kTopHeight);
 }
