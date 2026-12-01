@@ -88,6 +88,12 @@ struct ArticulationTuning
     // fraction x bell weight + edge fraction x edge weight) x velocity^1.7. The bake's values
     // are the articulation's stick_*_weight parameters (Python's default 1 where it has none).
     double stickBowWeight = 1.0, stickBellWeight = 1.0, stickEdgeWeight = 1.0;
+    // DOUBLETS (docs/TUNING.md; docs/PORT_MAP.md, live-engine decision 27), 0 .. 200 %: how much of each
+    // twin's ratio (the bake's doublets block) this articulation's strikes play: r_k = min(r x k / 100, 1),
+    // the parent taking 1 / sqrt(1 + r_k^2) of its energy and the twin r_k / sqrt(1 + r_k^2). 100 % = as
+    // measured. 0: none (and while every articulation is at 0 no twin lanes are built). Only on a bake with
+    // doublets (doubletsApply); elsewhere it stays 0.
+    double doubletsPct = 0.0;
 };
 
 constexpr int kMaxArticulations = 8;
@@ -260,6 +266,8 @@ constexpr double kStickLoMinHz = 100.0, kStickLoMaxHz = 16000.0;
 constexpr double kStickHiMinHz = 200.0, kStickHiMaxHz = 20000.0;
 constexpr double kStickLenMinMs = 1.0, kStickLenMaxMs = 50.0;
 constexpr double kStickDecayMinMs = 0.5, kStickDecayMaxMs = 50.0;
+constexpr const char* kDoubletsKey = "doublets_pct"; // DOUBLETS, %
+constexpr double kDoubletsMax = 200.0;
 
 // The articulation id of a bake entry without an "articulation" key: its overlay, or its
 // name in lower case (the loader's SlotData::id).

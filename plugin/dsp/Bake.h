@@ -219,6 +219,21 @@ struct SlotData
     int contactLen = 0;
 };
 
+// Doublets (docs/PORT_MAP.md, live-engine decision 27; the bake's optional "doublets" block, written
+// by tools/add_doublets_data.py): twin partners for modes of the bank. Twin t partners mode parent[t]
+// at its frequency + splitHz[t] (the beat rate; the sign says above or below) with amplitude ratio[t]
+// against it. The DOUBLETS tuning value (ArticulationTuning::doubletsPct) sets how much of each ratio
+// a strike plays. The block alone changes nothing: the twins are lanes of an engine built from
+// bakeWithTwins(), which the plugin builds only while an articulation's value is above 0.
+struct DoubletData
+{
+    bool present = false;
+    std::vector<int> parent;        // per twin: its parent mode (the bake's mode order)
+    std::vector<double> splitHz;    // per twin: its frequency minus its parent's
+    std::vector<double> ratio;      // per twin: its amplitude against its parent, in (0, 1]
+    std::string sourcePath, sourceMd5;
+};
+
 struct BakeData
 {
     int formatVersion = 0;
@@ -277,6 +292,17 @@ struct BakeData
 
     EdgeNpz edgeNpz;
     HiHatData hihat;
+    DoubletData doublets;
+    // Twins built (bakeWithTwins, FastEngine only): modes numBaseModes .. numModes - 1 are the twins,
+    // mode numBaseModes + t the twin of doublets.parent[t]. Every per-mode value of a twin is its
+    // parent's, its frequency included (so its bands, contact, brightness, stereo and decay are its
+    // parent's); only its oscillator runs at oscFreqHz. Without twins numBaseModes == numModes.
+    bool twinsBuilt = false;
+    int numBaseModes = 0;
+    double oscFreqHz(size_t i) const noexcept
+    {
+        return twinsBuilt && i >= size_t(numBaseModes) ? freqHz[i] + doublets.splitHz[i - size_t(numBaseModes)] : freqHz[i];
+    }
 
     EngineParams params;
 
@@ -305,5 +331,17 @@ std::shared_ptr<const BakeData> loadBakeFromText(const std::string& text, const 
 // The same from a bake's JSON already parsed, or decoded from the packed form the plugin
 // embeds (plugin/PackedBake.h): the same tree gives the same BakeData.
 std::shared_ptr<const BakeData> loadBakeFromJson(const json::Value& root, const std::string& name);
+
+// Whether the DOUBLETS tuning value applies to slot s of the bake: every articulation of a bake with
+// a doublets block (not the hi-hat).
+bool doubletsApply(const BakeData& b, size_t slot) noexcept;
+// Whether the cymbal plays its twins with tuning t: the bake has doublets and an articulation's DOUBLETS is
+// above 0. Then it is built from bakeWithTwins(); otherwise from the bake itself, as without doublets.
+bool doubletsOn(const BakeData& b, const Tuning& t) noexcept;
+// A copy of `b` with its twins built (twinsBuilt): every per-mode array grows by one entry per twin,
+// the parent's value (the twin's oscillator frequency is oscFreqHz). For FastEngine only (the slots'
+// contact force rows, which only Engine reads, are left out). Throws BakeError for a bake without a
+// doublets block, the hi-hat, or a bake with twins already. Allocates.
+std::shared_ptr<const BakeData> bakeWithTwins(const BakeData& b);
 
 } // namespace cymbalis
