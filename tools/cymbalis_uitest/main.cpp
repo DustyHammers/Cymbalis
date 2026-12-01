@@ -151,9 +151,11 @@
 //                24": 5 each)
 //   nodoublets   (on any other preset) the same                         -> none
 //   doubletset   click the first DOUBLETS slider halfway along          -> moved, and the session's
-//                tuning holds DOUBLETS on every articulation of the preset
+//                tuning holds DOUBLETS on that articulation only (written only above 0 or where it
+//                differs from the bake)
 //   doubletold   (after doubletset, savetuning, loadtuning) the saved file without DOUBLETS (a file
-//                from before it): RESET ALL, then LOAD... that file   -> every DOUBLETS 0 %
+//                from before it): RESET ALL, then LOAD... that file   -> every DOUBLETS 0 %, and the
+//                session's tuning has no doublets_pct anywhere (a build from before DOUBLETS loads it)
 //
 //   opensize  (first, on a new instance) the editor's size and the session's editorWidth and
 //             editorHeight: the opening size for the primary display's user area
@@ -2021,11 +2023,11 @@ private:
         else if (name == "doubletset")
         {
             // The first DOUBLETS row (the preset's first articulation) halfway along; the session's tuning then
-            // holds the value on every articulation of the preset (the TUNING page writes it wherever it applies,
-            // by the same rule as its rows), the first one moved from 0.
+            // holds the value on that articulation only, moved from 0 (the writer leaves DOUBLETS out at 0 % on a
+            // bake at 0 %, as the bakes have it).
             s.actions = { [this] { actionError = cymbalis::uitest::clickTuningSlider (*editor, "DOUBLETS", 0.5f); }, wait, wait };
             s.key = "DOUBLETS";
-            s.expected = "moved, on the preset's articulations";
+            s.expected = "moved, on the first articulation only";
             s.probe = [this] {
                 if (actionError.isNotEmpty())
                     return actionError;
@@ -2046,15 +2048,17 @@ private:
                         first = (double) v;
                 }
                 std::printf ("      %s: DOUBLETS on %s; the first %.1f %%\n", preset.toRawUTF8(), with.joinIntoString (", ").toRawUTF8(), first);
-                if (with.joinIntoString (", ") != doubletArticulations (preset))
+                const auto firstArticulation = juce::StringArray::fromTokens (doubletArticulations (preset), ",", "")[0].trim();
+                if (firstArticulation.isEmpty() || with.joinIntoString (", ") != firstArticulation)
                     return "on " + with.joinIntoString (", ");
-                return first > 20.0 && first < 180.0 ? juce::String ("moved, on the preset's articulations") : "the first at " + juce::String (first);
+                return first > 20.0 && first < 180.0 ? juce::String ("moved, on the first articulation only") : "the first at " + juce::String (first);
             };
         }
         else if (name == "doubletold")
         {
             // (after savetuning) the saved file without DOUBLETS, as a file from before it: RESET ALL, LOAD...,
-            // every DOUBLETS back at 0 %.
+            // every DOUBLETS back at 0 %, and none written in the session's tuning (as a build from before DOUBLETS
+            // reads it).
             auto waited = std::make_shared<int> (0);
             const auto old = tuningFile().getSiblingFile ("ui_test_old.tuning.json");
             s.actions = { [this, old] {
@@ -2095,7 +2099,9 @@ private:
                     for (const auto& p : arts->getProperties())
                         if (const auto& v = p.value["doublets_pct"]; ! v.isVoid() && (double) v != 0.0)
                             return p.name.toString() + " at " + v.toString() + " %";
-                std::printf ("      after %d tick(s): %s\n", *waited, t.isVoid() ? "the bake's tuning (nothing else in the file)" : "the file's tuning, every DOUBLETS 0 %");
+                if (juce::JSON::toString (t).contains ("doublets_pct"))
+                    return juce::String ("doublets_pct written at 0 %");
+                std::printf ("      after %d tick(s): %s\n", *waited, t.isVoid() ? "the bake's tuning (nothing else in the file)" : "the file's tuning, every DOUBLETS 0 %, no doublets_pct in it");
                 return juce::String ("0 %");
             };
         }

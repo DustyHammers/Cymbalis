@@ -289,8 +289,11 @@ juce::var articulationObject (const BakeData& b, const Tuning& t, bool onlyChang
             if (! articulationFieldApplies (f, b, s))
                 continue;
             const double v = t.articulations[s].*(f.member);
-            // DOUBLETS always where it applies: a file without it is older, and loads it as 0.
-            if (! onlyChanged || ! juce::exactlyEqual (v, b.tuning.articulations[s].*(f.member)) || f.doublets)
+            const bool differs = ! juce::exactlyEqual (v, b.tuning.articulations[s].*(f.member));
+            // DOUBLETS only above 0 or where it differs from the bake, in both blocks: a missing key loads as 0, and a
+            // file or session at 0 % keeps no doublets_pct anywhere, so a build from before DOUBLETS (which refuses
+            // the key) still loads it.
+            if (f.doublets ? (v > 0.0 || differs) : (! onlyChanged || differs))
             {
                 a->setProperty (f.key, v);
                 any = true;
@@ -439,7 +442,8 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
             if (! known)
                 return "Unknown value \"" + key + "\" in the tuning file.";
         }
-    // A file from before DOUBLETS has none: 0 %, what it was tuned with.
+    // A missing doublets_pct is 0 %: a file from before DOUBLETS (what it was tuned with), or one saved with the
+    // articulation at 0 % on a bake at 0 % (the writer leaves the key out there).
     for (size_t s = 0; s < b.slots.size(); ++s)
         t.articulations[s].doubletsPct = 0.0;
     if (auto* a = root["articulations"].getDynamicObject())
