@@ -90,7 +90,10 @@ struct ArticulationField
     double ArticulationTuning::*member;
     bool inBands = false;    // shown in the BANDS section (attack time), not with the others
     bool positional = false; // acts through the strike's position (stick click weights): not on the hi-hat
+    bool doublets = false;   // DOUBLETS: only on a bake with doublets (doubletsApply)
 };
+// Whether the articulation value f shows for (and may be set on) slot s of the bake.
+bool articulationFieldApplies (const ArticulationField& f, const BakeData& bake, size_t slot);
 const std::vector<ArticulationField>& articulationFields();
 
 // A per-band value: one value per one-third-octave band, saved as all 22 (lowest band

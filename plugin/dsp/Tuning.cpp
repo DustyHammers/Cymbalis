@@ -393,7 +393,7 @@ void applyTuning(BakeData& b, const Tuning& t)
         tunedT60(c, b.pythonT60S.data(), b.freqHz.data(), static_cast<int>(n), b.t60S.data());
         for (size_t i = 0; i < n; ++i)
         {
-            const double w = b.twoPi * b.freqHz[i] / b.sampleRate;
+            const double w = b.twoPi * b.oscFreqHz(i) / b.sampleRate; // a twin's own (doublets)
             const double e = std::exp(-b.log1000 / (b.t60S[i] * b.sampleRate));
             b.modeStepRe[i] = std::cos(w) * e;
             b.modeStepIm[i] = std::sin(w) * e;

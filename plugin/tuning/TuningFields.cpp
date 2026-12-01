@@ -142,6 +142,9 @@ const std::vector<ArticulationField>& articulationFields()
         { kVel03Key, "Offset at velocity 0.3", "dB", -24.0, 24.0, 1, &A::vel03Db },
         { kBrightnessKey, "Brightness vs velocity (tilt at 0.3, pivot 1 kHz)", "dB/oct", kBrightnessMin, kBrightnessMax, 2,
           &A::brightnessDbOct },
+        { kDoubletsKey, "DOUBLETS (twin partners a few Hz from the bank's modes, measured from the captures, so they beat "
+                        "slowly like a real cymbal's mode pairs; 100 % = as measured)", "%", 0.0, kDoubletsMax, 0,
+          &A::doubletsPct, false, false, true },
         { kAttackTimeKey, "ATTACK TIME", "ms", kAttackTimeMinMs, kAttackTimeMaxMs, 0, &A::attackMs, true },
         { kStickGainKey, "STICK CLICK gain (0 = none)", "", 0.0, kStickGainMax, 2, &A::stickGain },
         { kStickLoKey, "STICK CLICK band low", "Hz", kStickLoMinHz, kStickLoMaxHz, 0, &A::stickLoHz },
@@ -153,6 +156,15 @@ const std::vector<ArticulationField>& articulationFields()
         { kStickEdgeWeightKey, "STICK CLICK edge weight", "", 0.0, kStickWeightMax, 2, &A::stickEdgeWeight, false, true },
     };
     return fields;
+}
+
+bool articulationFieldApplies (const ArticulationField& f, const BakeData& b, size_t slot)
+{
+    if (f.positional && b.hihat.present) // the hi-hat's click weights stay 1
+        return false;
+    if (f.doublets && ! doubletsApply (b, slot))
+        return false;
+    return true;
 }
 
 const std::vector<BandField>& bandFields()
@@ -274,8 +286,11 @@ juce::var articulationObject (const BakeData& b, const Tuning& t, bool onlyChang
         bool any = false;
         for (const auto& f : articulationFields())
         {
+            if (! articulationFieldApplies (f, b, s))
+                continue;
             const double v = t.articulations[s].*(f.member);
-            if (! onlyChanged || ! juce::exactlyEqual (v, b.tuning.articulations[s].*(f.member)))
+            // DOUBLETS always where it applies: a file without it is older, and loads it as 0.
+            if (! onlyChanged || ! juce::exactlyEqual (v, b.tuning.articulations[s].*(f.member)) || f.doublets)
             {
                 a->setProperty (f.key, v);
                 any = true;
@@ -424,6 +439,9 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
             if (! known)
                 return "Unknown value \"" + key + "\" in the tuning file.";
         }
+    // A file from before DOUBLETS has none: 0 %, what it was tuned with.
+    for (size_t s = 0; s < b.slots.size(); ++s)
+        t.articulations[s].doubletsPct = 0.0;
     if (auto* a = root["articulations"].getDynamicObject())
         for (const auto& p : a->getProperties())
         {
@@ -467,6 +485,8 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
                     for (const auto& f : articulationFields())
                         if (q.name.toString() == f.key)
                         {
+                            if (f.doublets && ! articulationFieldApplies (f, b, (size_t) slot))
+                                return p.name.toString() + " has no doublets on this preset (" + f.key + ").";
                             t.articulations[(size_t) slot].*(f.member) = (double) q.value;
                             known = true;
                         }
@@ -501,6 +521,9 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
         for (double w : { t.articulations[s].stickBowWeight, t.articulations[s].stickBellWeight, t.articulations[s].stickEdgeWeight })
             if (! (w >= 0.0 && w <= kStickWeightMax))
                 return "The tuning file's stick click weights must lie in 0 to 1.";
+    for (size_t s = 0; s < b.slots.size(); ++s)
+        if (! (t.articulations[s].doubletsPct >= 0.0 && t.articulations[s].doubletsPct <= kDoubletsMax))
+            return juce::String ("The tuning file's ") + kDoubletsKey + " must lie in 0 to 200 %.";
     out = t;
     return {};
 }

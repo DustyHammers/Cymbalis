@@ -163,6 +163,9 @@ private:
     struct Preset
     {
         std::shared_ptr<const cymbalis::BakeData> bake; // null when it failed to load
+        // The bake with its twins built (doublets, cymbalis::bakeWithTwins): the cymbal is built from it while
+        // an articulation's DOUBLETS is above 0 (cymbalis::doubletsOn). Null for a bake without doublets.
+        std::shared_ptr<const cymbalis::BakeData> twinBake;
         // Bake entry of each slot for TIP [0] and SHOULDER [1]; -1 = the slot is silent.
         std::array<std::array<int, 2>, cymbalis::kNumSlots> entry {};
         juce::String error;
@@ -173,10 +176,13 @@ private:
     {
         int preset = 0;
         std::unique_ptr<cymbalis::FastEngine> engine; // null if the engine could not be built
+        bool twins = false; // built from the twin bake (doublets)
 #if CYMBALIS_TUNING
         double ring = 1.0; // ring length it was built with
 #endif
     };
+    // Whether the preset's cymbal plays its twins with tuning t (its twin bake, doubletsOn).
+    bool wantsTwins (int preset, const cymbalis::Tuning& t) const;
 
     class Loader;
 
@@ -241,12 +247,14 @@ private:
     mutable juce::CriticalSection tuningLock; // message and loader threads, never the audio thread
     std::array<cymbalis::Tuning, cymbalis::kNumPresets> tunings {};
     double scheduledRing = 1.0; // ring length of the newest cymbal (pending or current)
+    bool scheduledTwins = false; // whether the newest cymbal has its twins (doublets)
     // Values for the audio thread, through a triple buffer (no lock, no allocation): the
     // writer fills `tuningBack` and swaps it with the middle; the audio thread takes the
     // middle when it is new.
     struct TuningMessage
     {
         int preset = -1;
+        bool twins = false; // its per-mode tables are for the twin bake (doublets): only for a cymbal built from it
         cymbalis::Tuning tuning;
         std::vector<float> modeGains; // every slot's per-mode excitation gains, computed by the writer
         std::vector<double> velw;     // the NPZ velw table for EDGE VOICE FROM BOW (presets with NPZ edge data)
@@ -266,6 +274,7 @@ private:
     struct WriterDecay
     {
         bool valid = false;
+        bool twins = false; // computed for the twin bake (doublets)
         std::array<double, cymbalis::kExcitationBands> ringBand {};
         double ringLength = 0.0, rate = 0.0;
         cymbalis::FastEngine::DecaySet set;
