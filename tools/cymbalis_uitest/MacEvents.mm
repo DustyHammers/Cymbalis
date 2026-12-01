@@ -583,6 +583,39 @@ juce::String tuningShows (juce::Component& editor, const juce::String& text)
     return error.startsWith ("nothing shows") ? juce::String ("none") : error;
 }
 
+int tuningCount (juce::Component& editor, const juce::String& prefix, juce::String& error)
+{
+    const Page page = visibleTuningPage (editor, error);
+    if (page.window == nil)
+        return -1;
+    for (int i = 0; i < 80; ++i)
+        if ((error = scrollList (page, 10)).isNotEmpty())
+            return -1;
+    NSString* t = [NSString stringWithUTF8String: prefix.toRawUTF8()];
+    NSMutableSet* seen = [NSMutableSet set];
+    // Down the list until it stops moving (its elements' frames the same after three scrolls in a row).
+    double last = 0.0;
+    int still = 0;
+    for (int i = 0; i < 500 && still < 3; ++i)
+    {
+        NSMutableArray* all = [NSMutableArray array];
+        collectFromViews ([page.window contentView], all);
+        double sum = 0.0;
+        for (id e in all)
+        {
+            if (showsText (e, t, true))
+                [seen addObject: e];
+            if ([e respondsToSelector: @selector (accessibilityFrame)])
+                sum += NSMinY ([e accessibilityFrame]);
+        }
+        still = i > 0 && sum == last ? still + 1 : 0;
+        last = sum;
+        if ((error = scrollList (page, -4)).isNotEmpty())
+            return -1;
+    }
+    return (int) [seen count];
+}
+
 void answerFilePanels (const juce::File& file)
 {
     endFilePanels();
