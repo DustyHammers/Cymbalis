@@ -309,6 +309,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     ringBandNow_ = b.tuning.cymbal.ringBand;
     ringLengthBuilt_ = b.tuning.cymbal.ringLength;
     hitVar_ = b.tuning.cymbal.hitVariation;
+    zeroStart_ = b.tuning.cymbal.zeroStart;
     hitPosSpread_ = b.tuning.cymbal.hitPositionSpread;
     hitVelSpread_ = b.tuning.cymbal.hitVelocitySpreadPct * 0.01;
     hhTipOpenLevel_ = b.tuning.cymbal.hhTipOpenLevel * 0.01;
@@ -515,6 +516,8 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     scratchPkT_.resize(n);
     phaseCos_.resize(n);
     phaseSin_.resize(n);
+    zsCos_.resize(n);
+    zsSin_.resize(n);
     for (auto* v : {&vmArg_, &vmArg2_, &vmExp_, &vmSin_, &vmCos_, &vmSin2_, &vmCos2_})
         v->resize(n);
     rng_ = b.renderStream; // the strike-phase sequence starts from this preset's seed
@@ -3367,6 +3370,7 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
     frameRestart_ = c.frameDecayRestart;
     envOn_ = envBake_ && c.edgeEnvelope; // from the next strike
     hitVar_ = c.hitVariation;               // HIT VARIATION, from the next strike
+    zeroStart_ = c.zeroStart;               // ZERO START (a test), from the next strike
     hitPosSpread_ = c.hitPositionSpread;
     hitVelSpread_ = c.hitVelocitySpreadPct * 0.01;
     hhTipOpenLevel_ = c.hhTipOpenLevel * 0.01; // the hi-hat's tip and ring floor, from the next strike
@@ -3568,6 +3572,36 @@ void FastEngine::varyHit(double& position, double& velocity) noexcept
         velocity = std::min(velocity * (1.0 + dv * hitVelSpread_), 1.0);
 }
 
+// ZERO START (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"): this strike's phase of every mode, in
+// phaseCos_ and phaseSin_, moved to where the mode's output at the strike sample is zero, so the strike never makes
+// the output jump. A strike's coupling c reaches the output at its first sample as Re(c u) per mode: in the contact
+// phase u = gain x exp(i W) (renderContactRotated; 1 without the cymbal-wide factors, where W is 0), in a free start
+// at the strike the oscillator starts at exp(i W) and every factor on the components is real (ramp, onset gains,
+// band envelope, LF/MF gain, re-hit damping, output gains); W is the mode's wander phase there, which
+// cymbalWideAtStrike has just brought to the strike. Re(c exp(i W)) = 0 at phase s pi/2 - W: (cos, sin) = s (sin W,
+// cos W). The polarity s is the side the drawn phase's sine is on, so every stream draws as before and each mode's
+// sign still varies from strike to strike. Called after the strike's phases are drawn (the NPZ second set too) and
+// cymbalWideAtStrike, before its coupling.
+void FastEngine::zeroStartPhases() noexcept
+{
+    const size_t n = size_t(n_);
+    vecmath::sinCosArray(W_.data(), zsSin_.data(), zsCos_.data(), n_);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const double s = phaseSin_[i] < 0.0 ? -1.0 : 1.0;
+        if (W_[i] == 0.0)
+        {
+            phaseCos_[i] = 0.0; // exactly: the mode's real part, the whole of its output, starts at 0
+            phaseSin_[i] = s;
+        }
+        else
+        {
+            phaseCos_[i] = s * zsSin_[i];
+            phaseSin_[i] = s * zsCos_[i];
+        }
+    }
+}
+
 void FastEngine::strike(int slotIndex, double velocity, double position) noexcept
 {
     if (!isPrepared() || slotIndex < 0 || slotIndex >= numSlots()) return;
@@ -3731,6 +3765,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         vecmath::sinCosArray(scratchPhase_.data(), phaseSin_.data(), phaseCos_.data(), n_);
         CYM_PROF_END(strikeNpz);
     }
+    if (zeroStart_)
+        zeroStartPhases(); // ZERO START (a test): every path's phases, the NPZ second set too
     CYM_PROF_BEGIN(strikeCoupling);
     // This articulation's excitation band gains (docs/TUNING.md) scale the energy the strike
     // puts into each mode, whatever the coupling path.
@@ -5089,6 +5125,8 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     }
 
     // Coupling: weight x peak, with the band gains, brightness and bell gains, the phase and the level.
+    if (zeroStart_)
+        zeroStartPhases(); // ZERO START (a test): the hi-hat's strikes, FOOT and SPLASH included
     const float* excGain = excGainOn_[size_t(slotIndex)] != 0 ? excGain_.data() + size_t(slotIndex) * n : nullptr;
     const bool tilt = brightnessGainLn(slotCurve_[size_t(slotIndex)], velocity, logF1k_.data(), n_, vmArg_.data());
     if (tilt)

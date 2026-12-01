@@ -604,6 +604,7 @@ void TuningPanel::rebuild()
     highPassRow.reset();
     hitVariationRow.reset();
     freeRingRow.reset();
+    zeroStartRow.reset();
     bandEq.reset();
     cymbalBandRows.clear();
     list.removeAllChildren();
@@ -750,6 +751,15 @@ void TuningPanel::rebuild()
             if (! any)
                 continue;
             addHeader (groupName (group));
+            // ZERO START (a test, docs/TUNING.md): first in the cymbal values.
+            if (group == Group::cymbal)
+            {
+                zeroStartRow = std::make_unique<ToggleRow> ("ZERO START (Test: each new strike starts every mode where its output is "
+                                                            "zero (polarity random), so a strike never makes the output jump. "
+                                                            "Off = as before.)");
+                zeroStartRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.zeroStart = v; }); };
+                place (*zeroStartRow);
+            }
             // HIT VARIATION: whether each strike's position and velocity vary (its spreads below).
             if (group == Group::hitVariation)
             {
@@ -862,6 +872,8 @@ void TuningPanel::showValues()
         hitVariationRow->setValues (processor.tuning (preset).cymbal.hitVariation, bake->tuning.cymbal.hitVariation);
     if (freeRingRow != nullptr && bake != nullptr)
         freeRingRow->setValues (processor.tuning (preset).cymbal.hhFreeRing, bake->tuning.cymbal.hhFreeRing);
+    if (zeroStartRow != nullptr && bake != nullptr)
+        zeroStartRow->setValues (processor.tuning (preset).cymbal.zeroStart, bake->tuning.cymbal.zeroStart);
     modified = bake != nullptr && isModified (*bake, processor.tuning (preset));
     repaint (0, 0, getWidth(), kTopHeight);
 }

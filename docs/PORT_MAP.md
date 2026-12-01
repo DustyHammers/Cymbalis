@@ -652,6 +652,14 @@ These are plugin mechanisms; none is a port of Python. Kris tunes them by ear in
     - **Checked:** `tools/cymbalis_brightness` (CI, every build): brightness −6 to +6 in steps of 0.5, velocities 1e−4 to 1.0, the 22 band centres and 2000 frequencies from 16 Hz to 20 kHz; below 0.3 no mode is above its gain at the 0.3 tilt, nor rises as the velocity falls; at 0.3 and above the gain is the old law's, bit for bit. Every preset on `main` plays bit for bit (none has brightness), and so does every strike at 0.3 and above on any bake; a strike played at 0.3 with HIT VARIATION on can land just below 0.3 and then takes the rule.
     - **Real time:** t(0.3) is computed per strike, as t(v) is; one `min` per mode in the loop that fills the exponent array; nothing allocated.
 
+### ZERO START (a test, pending the owner's decision)
+
+Not a decision: a test switch (2026-12-01; `docs/TUNING.md`, "Zero start (test)"), off by default, for the owner to compare by ear in one instance. If it is adopted, zero start becomes how every strike works, the switch goes and this becomes a live-engine decision; otherwise the branch is closed.
+
+- **What it does:** every strike draws its phases as before (`rng_`, `addRng_`, the NPZ second set), then `zeroStartPhases()` moves each mode's phase to where its output at the strike's sample is zero, on the side of the drawn phase's sine. A strike's coupling c reaches the output at its first sample as Re(c u) per mode, u = exp(i W) times real factors (W the mode's wander phase there, 0 without wander; in the contact phase also the LF/MF gain and the picks; in a free start the ramp, onset gains, band envelope, LF/MF gain, re-hit damping and picks). So c = m s (sin W, cos W), m the coupling's magnitude as now and s = ±1 from the drawn sine. With W = 0 (every preset but NOVA RIDE) c is purely imaginary and the mode's output at the strike sample is exactly 0.
+- **Where:** `strike()` after the phases are drawn and `cymbalWideAtStrike()` has brought W to the strike, before the coupling (the bow and bell strike, the NPZ edge, a slot's own envelope data, the contact phase that spreads the coupling), and `strikeHiHat()` (FOOT and SPLASH too). Modes already ringing are untouched, and so is the energy cascade: it adds energy at a random phase only into a mode it has not fed yet, and that energy enters a control block's end amplitude, ramping in from zero across the block, so it never jumps.
+- **Off** is the engine as before, bit for bit (`tools/cymbalis_identity`: every preset, 44.1 and 96 kHz, 128- and 64-sample blocks, cascade and dampings on). The cost is a sin and cos per mode per strike when on (see the PR for the bench).
+
 ### Implementation notes for these decisions
 
 - **Calibration is applied when the strike is injected.** Python multiplies the whole output by one scalar at the end. With NL off, every remaining mechanism is linear in amplitude, so the two give the same result to within rounding.

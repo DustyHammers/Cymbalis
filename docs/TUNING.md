@@ -230,7 +230,8 @@ In the panel, the **BANDS** section below the articulations works like a graphic
 
 | Group | Value | Key | Range | Presets | Notes |
 |---|---|---|---|---|---|
-| Cymbal | Output gain | `output_gain_db` | −24 to +12 dB | all | Whole preset, for headroom; before the Volume knob |
+| Cymbal | ZERO START (test) | `zero_start` | on/off | all | **A test, pending the owner's decision.** Each new strike starts every mode where its output is zero (its polarity still random), so a strike never makes the output jump. Off: exactly as before. Default off. From the next strike. See "Zero start (test)" below |
+| | Output gain | `output_gain_db` | −24 to +12 dB | all | Whole preset, for headroom; before the Volume knob |
 | | Edge capture curve | `edge_velocity_remap_exponent` | 0.25–2.0 | Nova, Stine, Bettis, Swish, Raven, Paper Thin, Dark Crash 18, Crash 16 | Exponent of the NPZ velocity remap (0.5 = sqrt). Each capture still maps to itself; this shapes how the velocities between captures are reached |
 | | Bow brightness vs velocity | `tau_ref_ms` | 0.05–8 ms | Stine, Bettis, Swish, Raven, Paper Thin, Dark Crash 18, Crash 16 (no velocity tables) | `hertz_vel_scale` contact time at velocity 1 |
 | | Ring length | `ring_length` | 0.5–2.0 × | all | Multiplier of the baked T60 of every mode (t60_scale), and of the length of an edge strike's band envelope after the kept onset (on HI-HAT every strike's); see "Ring length" below. Rebuilds the engine |
@@ -365,6 +366,14 @@ Two consequences of the rules, measured in memory (2026-10-31; trims unchanged):
 - **The stick click can come in.** Where an articulation's click weight is 0 at its position, a varied strike can get a quiet click: on SWISH, BOW2 at BLEND POSITION 2 = 100 % strikes the bow articulation (bow weight 1, edge weight 0) at 0.0, and moved inward to at most 0.04 it clicks with a weight of at most 0.08. That click's noise comes from the engine's random sequence, so every later strike's phases are drawn further along it than without the variation.
 
 With HIT VARIATION off, every preset plays bit for bit as it did before it existed.
+
+#### Zero start (test)
+
+**A test build's switch, pending the owner's decision** (2026-12-01; `docs/PORT_MAP.md`, "ZERO START"). Either zero start becomes how every strike works and the switch goes, or this branch is closed. **Note on the TUNING page:** "Test: each new strike starts every mode where its output is zero (polarity random), so a strike never makes the output jump. Off = as before." It is the first row of the CYMBAL values.
+
+- **Why:** every strike starts each mode at a random point in its cycle (its strike phase), so the output jumps on the strike's sample. The attack's top end normally hides the jump. With BRIGHTNESS turned down, the tilt cuts that top end and its boost below 1 kHz enlarges the jump (STINE's modes around 30 Hz get +11 to +28 dB), and the jump becomes a click, far left or far right as a few boosted low modes with random stereo picks dominate it.
+- **On:** each strike gives every mode the coupling it gives now (the same magnitude: excitation, velocity tables, position weights, band gains, brightness, level, NPZ coupling and level), at the phase where the mode's output at the strike's sample is exactly zero. Of the two such phases, the one on the side of the phase the strike draws today (the sign of its sine), so every random stream draws as before and each mode's polarity still changes from hit to hit. Every strike path: the bow and bell strike, an edge strike's NPZ coupling, a slot's own envelope data (NOVA's BOW2), the contact phase (NOVA RIDE, SWISH), and the hi-hat's strikes (FOOT and SPLASH included). Modes already ringing are untouched. The energy cascade is untouched too: what it adds ramps in from zero over a control block, so it never jumps.
+- **Off:** every preset plays bit for bit as before (the default). A file or session at off has no `zero_start`.
 
 #### Stereo
 
@@ -504,6 +513,7 @@ With amount 0 nothing is computed and every preset plays exactly as before (a da
 - `edge_voice_from_bow` is always written for the presets with NPZ edge data, even when it is the bake's. So a file without it is from before EDGE VOICE FROM BOW and was tuned without it: it loads as 0 %, on the TUNING page, from a session and in `tools/apply_tuning.py`.
 - `hit_variation` (true or false), `hit_position_spread` and `hit_velocity_spread_pct` are written when they differ from the bake. A file without them, such as one from before HIT VARIATION, keeps the bake's values, on the TUNING page, from a session and in `tools/apply_tuning.py`.
 - `hh_tip_open_level`, `hh_tip_open_tick_db`, `hh_ring_floor`, `hh_free_ring` (true or false), `hh_tip_modes_db`, `hh_max_open`, `hh_splash_window_ms` and `hh_splash_reopen` (HI-HAT only) are written when they differ from the bake. A file without them, such as one from before them, keeps the bake's values (60 %, +4 dB, 100 %, off, 0 dB, 100 %, 150 ms, 25 %), on the TUNING page, from a session and in `tools/apply_tuning.py`, which refuses them for any other preset.
+- `zero_start` (ZERO START, a test) is written only when on, in `cymbal` and in `effective`. A file without it loads it off, on the TUNING page, from a session and in `tools/apply_tuning.py`, so a file or session at off stays loadable by a build without it.
 - `effective` is a full copy of every value for reference; nothing reads it.
 - `entry` names the bake entry (slot) of an articulation.
 - `preset` is the preset id (`nova_ride`, `stine_flat_ride`, `hammered_thin_ride`, `swish`, `raven`, `konstan`); `bake_format_version` is the bake's `format_version`.

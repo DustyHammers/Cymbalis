@@ -391,6 +391,7 @@ private:
     double ringTime(const Component& c, int band, double te) const noexcept;
     void computeEnvRing() noexcept;
     void varyHit(double& position, double& velocity) noexcept;
+    void zeroStartPhases() noexcept;
     void restartFrames(Component& c, double elapsed) noexcept;
     // HI-HAT (docs/PORT_MAP.md, "Hi-hat").
     void setupHiHat();
@@ -538,6 +539,10 @@ private:
     // fixed per preset: a copy of the bake's render stream mixed with constants.
     bool hitVar_ = false;
     double hitPosSpread_ = 0.04, hitVelSpread_ = 0.03; // position units; a fraction
+    // ZERO START (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"), from the next strike: each strike's
+    // phase of every mode where the mode's output at the strike sample is zero (zeroStartPhases).
+    bool zeroStart_ = false;
+    std::vector<double> zsCos_, zsSin_; // cos and sin of each mode's wander phase at the strike
     // The hi-hat's tuning (docs/TUNING.md), from the next strike: TIP OPEN LEVEL and RING FLOOR
     // as fractions, TIP OPEN TICK in dB.
     double hhTipOpenLevel_ = 0.0, hhTipOpenTickDb_ = 0.0, hhRingFloor_ = 1.0;
