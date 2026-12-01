@@ -364,7 +364,7 @@ jobs:
       # all with EXTRA PAPER THIN 24"); 68 with the editor's sizes took under 8 minutes; 72 with STINE FLAT RIDE's took
       # 6 minutes in all; 76 with the TUNING page's, within 10; 77 with the splash's; 83 with CRASH 18"'s; 87 with
       # HI-HAT's five rows (its rows, MIDI learn on BELL2 and BOW2, an old session, NOVA SHOULDER PROFILE); 95 with
-      # DOUBLETS's (its rows on EXTRA PAPER THIN 24", HAMMERED THIN RIDE and STINE FLAT RIDE and none on DARK CRASH 18",
+      # DOUBLETS's (its rows on EXTRA PAPER THIN 24", HAMMERED THIN RIDE and STINE FLAT RIDE and none on CRASH 18",
       # NOVA RIDE and HI-HAT, a value set, saved and loaded, a file from before it, none written at 0 %).
       # On request only (full_tests) or on a v* tag.
       - name: Editor mouse test (AU and VST3)
