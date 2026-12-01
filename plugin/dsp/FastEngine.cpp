@@ -561,11 +561,31 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
             twinOf_[size_t(twinParent_[t])] = static_cast<int>(t);
         for (auto* v : {&twinC_, &twinS_, &twinM_})
             v->assign(nt, 0.0);
+        // The twins draw in order of rising frequency, from a stream seeded as the added modes' stream
+        // (addRng_) would be: the approved test bakes built each twin as an added mode, inserted at its
+        // frequency, so they drew these phases. It is a stream of its own (the bake's modes keep every draw
+        // of rng_ and addRng_); a bake that also has added modes takes other constants for it.
+        twinDrawOrder_.resize(nt);
+        for (size_t t = 0; t < nt; ++t)
+            twinDrawOrder_[t] = static_cast<int>(t);
+        std::stable_sort(twinDrawOrder_.begin(), twinDrawOrder_.end(), [&](int x, int y) {
+            return b.oscFreqHz(size_t(nBase_ + x)) < b.oscFreqHz(size_t(nBase_ + y));
+        });
         Pcg64 g = b.renderStream;
-        for (int k = 0; k < 4; ++k)
+        g.nextU64();
+        g.nextU64();
+        if (b.addedModes.empty())
+        {
+            const uint64_t hi = g.nextU64() ^ 0x4144444544204D4FULL, lo = g.nextU64() ^ 0xC2B2AE3D27D4EB4FULL;
+            twinRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x9E6C63D0676A9A99ULL, 0x2545F4914F6CDD1DULL | 1u));
+        }
+        else
+        {
             g.nextU64();
-        const uint64_t hi = g.nextU64() ^ 0x444F55424C455453ULL, lo = g.nextU64() ^ 0x165667B19E3779F9ULL;
-        twinRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x14057B7EF767814FULL, 0x5851F42D4C957F2DULL | 1u));
+            g.nextU64();
+            const uint64_t hi = g.nextU64() ^ 0x444F55424C455453ULL, lo = g.nextU64() ^ 0x165667B19E3779F9ULL;
+            twinRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x14057B7EF767814FULL, 0x5851F42D4C957F2DULL | 1u));
+        }
         // The cascade's weights at k = 0: the bake's modes' own, none for the twins.
         cascWEff_ = cascW_;
         for (size_t t = 0; t < nt; ++t)
@@ -3697,13 +3717,15 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     const double twinK = slotCurve_[size_t(slotIndex)].doubletsPct;
     const bool twins = twinFactors(twinK);
     const size_t nb = size_t(nBase_);
+    // Every strike draws the twins' phases (by rising frequency, as the test bakes' added modes drew them),
+    // so their sequence does not depend on which strikes play them; at 0 % they carry nothing.
     auto drawTwinPhases = [&] {
         const size_t nt = twinParent_.size();
-        for (size_t t = 0; t < nt; ++t)
-            scratchPhase_[nb + t] = twinRng_.uniform(b.phaseLow, range);
+        for (size_t d = 0; d < nt; ++d)
+            scratchPhase_[nb + size_t(twinDrawOrder_[d])] = twinRng_.uniform(b.phaseLow, range);
         vecmath::sinCosArray(scratchPhase_.data() + nb, phaseSin_.data() + nb, phaseCos_.data() + nb, static_cast<int>(nt));
     };
-    if (twins)
+    if (! twinParent_.empty())
         drawTwinPhases();
     if (! twinParent_.empty())
         setCascadeTwins(twinK);
@@ -3833,7 +3855,7 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
             for (int d = 0; d < nBase_; ++d)
                 scratchPhase_[size_t(drawIdx_[size_t(d)])] = drawPhase(d);
         vecmath::sinCosArray(scratchPhase_.data(), phaseSin_.data(), phaseCos_.data(), nBase_);
-        if (twins) // the twins' second set, from their own stream
+        if (! twinParent_.empty()) // the twins' second set, from their own stream
             drawTwinPhases();
         CYM_PROF_END(strikeNpz);
     }

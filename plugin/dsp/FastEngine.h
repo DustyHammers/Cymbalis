@@ -783,7 +783,7 @@ private:
     // bake's modes exactly as without twins. cascWEff_: the cascade's weight per mode (cascW_ split
     // between parent and twin at the latest strike's k, cascWK_).
     int nBase_ = 0;
-    std::vector<int> twinParent_, twinOf_;
+    std::vector<int> twinParent_, twinOf_, twinDrawOrder_; // twinDrawOrder_: the twins by rising frequency
     std::vector<double> twinRatio_, twinC_, twinS_, twinM_;
     Pcg64 twinRng_;
     std::vector<float> cascWEff_;
