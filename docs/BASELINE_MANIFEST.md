@@ -318,6 +318,7 @@ Made in the project session (package version 3.1; not in this repo) from the own
 | File | Preset | Modes | Edge rows | MD5 |
 |---|---|---|---|---|
 | `presets/stine/data/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `c0b7536aa68954eae7dd6229a7ae039e` |
+| `presets/paperthin/data/paperthin_refit.json` | EXTRA PAPER THIN 24" | 900 | 0.536 / 0.649 / 1 | `37f28ec02b09ce8d6529c4a79c7bfccb` |
 
 # Doublet data (2026-11-30)
 
