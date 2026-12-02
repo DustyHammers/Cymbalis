@@ -330,3 +330,27 @@ Made in the project session (scripts in the project, `claude/Doublets_Build_Scri
 - **Band movement** (per one-third-octave band, 0.4–4 s after the strike, 10 ms RMS in dB, quadratic decay removed, 0.4–8 Hz, RMS): `bands` gives, per band, the captures' median (`recordings_db`), the plugin as on `main` (`now_db`) and with every twin at its ratio (`doublets_db`).
 - **Captures.** STINE: bow V1–V3. HAMMERED THIN RIDE: bow V1–V3 (these captures' bow and bell match its bank best; its edge captures less clearly). EXTRA PAPER THIN: bow V1–V3.
 - **Approval.** STINE and EXTRA PAPER THIN chosen by ear by the owner from the session's renders (2026-11-30, "measured with fill"); HAMMERED THIN made the same way the same day.
+
+# Stine refit data (2026-12-01)
+
+Made in the project session (notes in the project, `claude/Stine_Edge_Refinement.md` and `claude/Stine_Bow_Center_Study.md`; scripts not in this repo) from the owner's SPEAR captures of STINE FLAT RIDE (Bow V1-V3, Edge V1-V3) and the plugin engine on `main` (`cc28657`). Format `cymbalis-stine-refit-1`. Added only: no existing file changes. SPEAR files excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+
+| File | Preset | MD5 |
+|---|---|---|
+| `presets/stine/data/stine_flat_ride_refit.json` | STINE FLAT RIDE | `fd5fa10be0682072052213cf54bc0bc6` |
+
+## Notes
+
+- **What it is.** New data for STINE FLAT RIDE, per mode in the bake's mode order (900 modes; `freq_hz` is the bake's, to check the order):
+  - `bow`: `exc_norm` (0-3.45) and `t60_s` (0.14-40 s), fitted to the bow captures tone by tone;
+  - `centre`: `bell_weight` (0.004-2.37) from a flat-ride model (no bell);
+  - `edge`: `velw` per capture velocity (0.142, 0.325, 1.0; rows peak at 1.55, 1.61 and 1.0, not peak-normalised), `velw_normalize` false, `rms_correction` all 1 (the band correction is in the weights);
+  - `wander`: `drift_hz` (0.08-10.6 Hz) and the tuning values `wander_depth` 0.5, `wander_rate_hz` 7.0, `edge_wander_depth` 3.0;
+  - `edge_tail`: a per-mode gain over time inside each envelope band of an edge strike, `ln_gain` (3 velocity rows x 5 snapshots at 0.5, 1.1, 2.5, 4.5 and 6.5 s x 900 modes; natural log of an amplitude gain, -5.85 to +4.14) from `start_s` 0.15 s. The rule is in the file.
+- **Why.**
+  - **Bow:** a few long modes carried the tail, and the low mids rang 5-13 dB over the captures.
+  - **Centre:** CENTER was a copy of BOW (`bell_weight` 1 everywhere).
+  - **Edge:** one band correction served every velocity, and every mode of a band followed the band's one envelope, so tones in the tail rang 7-29 dB off the captures.
+  - **Wander:** Stine's modes were steady tones (`wander_depth` 0).
+- **Fitted on** the bake as on `main` `cc28657` (MD5 `41fab80faed2f4bbaf42bda23c6bc9b9`). The bake on `main` since DOUBLETS (#94) differs from it only by its `doublets` block; mode order, frequencies and edge velocities are the same.
+- **Approval.** Chosen by ear by the owner from the project session's test renders (2026-12-01).
