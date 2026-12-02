@@ -475,6 +475,16 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
                 t.cymbal.hitVariation = kv.second.boolean();
                 continue;
             }
+            if (kv.first == kZeroStartKey)
+            {
+                t.cymbal.zeroStart = kv.second.boolean();
+                continue;
+            }
+            if (kv.first == kMergeFadeKey)
+            {
+                t.cymbal.mergeFade = kv.second.boolean();
+                continue;
+            }
             if (kv.first == kHhFreeRingKey)
             {
                 t.cymbal.hhFreeRing = kv.second.boolean();

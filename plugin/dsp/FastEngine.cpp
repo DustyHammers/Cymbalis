@@ -313,6 +313,8 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     ringBandNow_ = b.tuning.cymbal.ringBand;
     ringLengthBuilt_ = b.tuning.cymbal.ringLength;
     hitVar_ = b.tuning.cymbal.hitVariation;
+    zeroStart_ = b.tuning.cymbal.zeroStart;
+    mergeFade_ = b.tuning.cymbal.mergeFade;
     hitPosSpread_ = b.tuning.cymbal.hitPositionSpread;
     hitVelSpread_ = b.tuning.cymbal.hitVelocitySpreadPct * 0.01;
     hhTipOpenLevel_ = b.tuning.cymbal.hhTipOpenLevel * 0.01;
@@ -461,7 +463,9 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
             c.ci.assign(n, 0.0);
         }
     }
-    components_.resize(hihat_ ? kMaxPool : kMaxComponents);
+    // The pool's own slots, then (not the hi-hat's) MERGE FADE's spares, which the pool never chooses.
+    poolSlots_ = hihat_ ? kMaxPool : kMaxComponents;
+    components_.resize(hihat_ ? kMaxPool : kMaxComponents + kFadeSpares);
     for (auto& c : components_)
     {
         for (auto* v : {&c.Br, &c.Bi, &c.D, &c.dmul, &c.invDmul, &c.gm1, &c.rsl})
@@ -519,6 +523,8 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     scratchPkT_.resize(n);
     phaseCos_.resize(n);
     phaseSin_.resize(n);
+    zsCos_.resize(n);
+    zsSin_.resize(n);
     for (auto* v : {&vmArg_, &vmArg2_, &vmExp_, &vmSin_, &vmCos_, &vmSin2_, &vmCos2_})
         v->resize(n);
     rng_ = b.renderStream; // the strike-phase sequence starts from this preset's seed
@@ -783,7 +789,11 @@ void FastEngine::prepare(double sampleRate)
     std::fill(zr_.begin(), zr_.end(), 0.0);
     std::fill(zi_.begin(), zi_.end(), 0.0);
     for (auto& c : components_)
+    {
         c.used = false;
+        c.fadeOut = c.fadeIn = false;
+    }
+    fadeAt_ = -1;
     activeContacts_ = 0;
     hpZ0_ = hpZ1_ = 0.0;
     splashUntil_ = -1.0; // the hi-hat's foot splash: nothing rings to splash after
@@ -1357,7 +1367,7 @@ void FastEngine::dropQuietModes() noexcept
     const float* __restrict W = dropW_.data();
     for (auto& c : components_)
     {
-        if (!c.used || c.pending)
+        if (!c.used || c.pending || c.fadeOut) // MERGE FADE's spares: the merged component counts for them
             continue;
         ++nUsed;
         const float* __restrict D = c.D.data();
@@ -1876,10 +1886,39 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
     }
     rhoAny_ = rho;
     nKinks_ = 0;
-    if (rhoAny_)
-        sumBlock<true>(t0, t1, nS, nO, nR, nE);
+    if (fadeAt_ >= 0)
+    {
+        // MERGE FADE (a test): over fadeBlocks_ blocks from the first after the merge, the pair as it was (the
+        // spares) fades out and the merged component in, linearly, the kernel's own interpolation within each block.
+        if (fadeAt_ == 0)
+        {
+            fadeStartSample_ = sampleNow_;
+            ++fadesStarted_;
+        }
+        const double n = static_cast<double>(fadeBlocks_);
+        fadeIn0_ = static_cast<float>(static_cast<double>(fadeAt_) / n);
+        fadeIn1_ = static_cast<float>(static_cast<double>(fadeAt_ + 1) / n);
+        fadeOut0_ = 1.0f - fadeIn0_;
+        fadeOut1_ = 1.0f - fadeIn1_;
+        if (rhoAny_)
+            sumBlock<true, true>(t0, t1, nS, nO, nR, nE);
+        else
+            sumBlock<false, true>(t0, t1, nS, nO, nR, nE);
+        if (++fadeAt_ >= fadeBlocks_)
+        {
+            for (auto& c : components_)
+            {
+                if (c.fadeOut)
+                    c.used = false;
+                c.fadeOut = c.fadeIn = false;
+            }
+            fadeAt_ = -1;
+        }
+    }
+    else if (rhoAny_)
+        sumBlock<true, false>(t0, t1, nS, nO, nR, nE);
     else
-        sumBlock<false>(t0, t1, nS, nO, nR, nE);
+        sumBlock<false, false>(t0, t1, nS, nO, nR, nE);
     for (int q = 0; q < nE; ++q)
         --envList_[size_t(q)]->frameBlocksLeft;
 
@@ -1899,7 +1938,23 @@ double FastEngine::rhoAt(const Component& c, double t) const noexcept
 // order), four modes per vector over every mode (silent modes hold zero). Rho: some
 // component has a re-hit damping ramp; each component's contribution is then scaled by its
 // gain at the block's ends (1 without a ramp).
-template <bool Rho>
+// MERGE FADE (a test): an unfinished fade ends at once, as a merge does without it: the spares go and the merged
+// component plays alone.
+void FastEngine::cancelFade() noexcept
+{
+    for (auto& c : components_)
+    {
+        if (c.fadeOut)
+            c.used = false;
+        c.fadeOut = c.fadeIn = false;
+    }
+    fadeAt_ = -1;
+    ++fadesCancelled_;
+}
+
+// Fade (MERGE FADE's blocks): a spare's contribution (fadeOut) is weighted by fadeOut0_ and fadeOut1_ at the block's
+// ends, the merged component's (fadeIn) by fadeIn0_ and fadeIn1_; a spare's ramp corner is not rendered per sample.
+template <bool Rho, bool Fade>
 void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) noexcept
 {
     float* __restrict a0rP = A0r_.data();
@@ -1915,6 +1970,20 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
         {
             Component& c = *settledList_[size_t(q)];
             [[maybe_unused]] const v4f q0 = splat(c.rho0), q1 = splat(c.rho1);
+            [[maybe_unused]] v4f w0 = one, w1 = one;
+            if constexpr (Fade)
+            {
+                if (c.fadeOut)
+                {
+                    w0 = splat(fadeOut0_);
+                    w1 = splat(fadeOut1_);
+                }
+                else if (c.fadeIn)
+                {
+                    w0 = splat(fadeIn0_);
+                    w1 = splat(fadeIn1_);
+                }
+            }
             float* D = c.D.data() + o;
             const float* dm = c.dmul.data() + o;
             const float* br = c.Br.data() + o;
@@ -1929,6 +1998,11 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
                     x0 *= q0;
                     x1 *= q1;
                 }
+                if constexpr (Fade)
+                {
+                    x0 *= w0;
+                    x1 *= w1;
+                }
                 const v4f r = ld(br + 4 * h), m = ld(bi + 4 * h);
                 a0r[h] += r * x0;
                 a0i[h] += m * x0;
@@ -1940,6 +2014,20 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
         {
             Component& c = *onsetList_[size_t(q)];
             [[maybe_unused]] const v4f q0 = splat(c.rho0), q1 = splat(c.rho1);
+            [[maybe_unused]] v4f w0 = one, w1 = one;
+            if constexpr (Fade)
+            {
+                if (c.fadeOut)
+                {
+                    w0 = splat(fadeOut0_);
+                    w1 = splat(fadeOut1_);
+                }
+                else if (c.fadeIn)
+                {
+                    w0 = splat(fadeIn0_);
+                    w1 = splat(fadeIn1_);
+                }
+            }
             const v4f e0 = splat(static_cast<float>(c.env0)), e1 = splat(static_cast<float>(c.env1));
             float* D = c.D.data() + o;
             const float* dm = c.dmul.data() + o;
@@ -1957,6 +2045,11 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
                     x0 *= q0;
                     x1 *= q1;
                 }
+                if constexpr (Fade)
+                {
+                    x0 *= w0;
+                    x1 *= w1;
+                }
                 const v4f r = ld(br + 4 * h), m = ld(bi + 4 * h);
                 a0r[h] += r * x0;
                 a0i[h] += m * x0;
@@ -1968,6 +2061,20 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
         {
             Component& c = *rampList_[size_t(q)];
             [[maybe_unused]] const v4f q0 = splat(c.rho0), q1 = splat(c.rho1);
+            [[maybe_unused]] v4f w0 = one, w1 = one;
+            if constexpr (Fade)
+            {
+                if (c.fadeOut)
+                {
+                    w0 = splat(fadeOut0_);
+                    w1 = splat(fadeOut1_);
+                }
+                else if (c.fadeIn)
+                {
+                    w0 = splat(fadeIn0_);
+                    w1 = splat(fadeIn1_);
+                }
+            }
             // env0/env1 are 0 without onset gains, so the gain factor is then 1.
             const v4f e0 = splat(static_cast<float>(c.env0)), e1 = splat(static_cast<float>(c.env1));
             const v4f te0 = splat(static_cast<float>(t0 - c.tStrike));
@@ -1996,7 +2103,12 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
                     x0 *= q0;
                     x1 *= q1;
                 }
-                if (kink[0] | kink[1] | kink[2] | kink[3])
+                if constexpr (Fade)
+                {
+                    x0 *= w0;
+                    x1 *= w1;
+                }
+                if ((kink[0] | kink[1] | kink[2] | kink[3]) && ! (Fade && c.fadeOut))
                 {
                     for (int l = 0; l < 4; ++l)
                         if (kink[l])
@@ -2017,6 +2129,20 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
             // D keeps stepping for the ring after the window.
             Component& c = *envList_[size_t(q)];
             [[maybe_unused]] const v4f q0 = splat(c.rho0), q1 = splat(c.rho1);
+            [[maybe_unused]] v4f w0 = one, w1 = one;
+            if constexpr (Fade)
+            {
+                if (c.fadeOut)
+                {
+                    w0 = splat(fadeOut0_);
+                    w1 = splat(fadeOut1_);
+                }
+                else if (c.fadeIn)
+                {
+                    w0 = splat(fadeIn0_);
+                    w1 = splat(fadeIn1_);
+                }
+            }
             const v4f e0 = splat(static_cast<float>(c.env0)), e1 = splat(static_cast<float>(c.env1));
             float* D = c.D.data() + o;
             float* F = c.fd.data() + o;
@@ -2041,6 +2167,11 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
                 {
                     x0 *= q0;
                     x1 *= q1;
+                }
+                if constexpr (Fade)
+                {
+                    x0 *= w0;
+                    x1 *= w1;
                 }
                 const v4f r = ld(er + 4 * h), m = ld(ei + 4 * h);
                 a0r[h] += r * x0;
@@ -2317,27 +2448,35 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
 {
     if (hihat_)
         return allocateHiHat();
-    for (auto& c : components_)
-        if (!c.used)
-            return c;
+    // The pool's own slots only (MERGE FADE's spares follow them and are never chosen).
+    Component* const pool = components_.data();
+    const int slots = poolSlots_;
+    for (int i = 0; i < slots; ++i)
+        if (!pool[i].used)
+            return pool[i];
     CYM_PROF_COUNT(poolFull);
     Component* a = nullptr;
     Component* b = nullptr;
     double best = 1e300;
-    for (auto& x : components_)
-        for (auto& y : components_)
-            if (&x < &y && x.settled && y.settled && !x.pending && !y.pending && std::fabs(x.eps - y.eps) < best)
+    for (int i = 0; i < slots; ++i)
+        for (int j = i + 1; j < slots; ++j)
+        {
+            Component& x = pool[i];
+            Component& y = pool[j];
+            if (x.settled && y.settled && !x.pending && !y.pending && std::fabs(x.eps - y.eps) < best)
             {
                 best = std::fabs(x.eps - y.eps);
                 a = &x;
                 b = &y;
             }
+        }
     bool dropEnvelopes = false;
     if (a == nullptr)
     {
         dropEnvelopes = true;
-        for (auto& x : components_)
+        for (int i = 0; i < slots; ++i)
         {
+            Component& x = pool[i];
             if (x.pending)
                 continue;
             if (a == nullptr || x.order < a->order)
@@ -2353,20 +2492,38 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
     {
         // Every slot holds a contact that is still running (kMaxComponents strikes within
         // one contact length): reuse the oldest; its strike joins the new one.
-        Component* oldest = &components_[0];
-        for (auto& x : components_)
-            if (x.order < oldest->order)
-                oldest = &x;
+        Component* oldest = &pool[0];
+        for (int i = 0; i < slots; ++i)
+            if (pool[i].order < oldest->order)
+                oldest = &pool[i];
         oldest->used = false;
         CYM_PROF_COUNT(reuseOldest);
+        ++reusedOldest_;
         return *oldest;
     }
     if (dropEnvelopes)
         CYM_PROF_COUNT(mergeOldest);
     else
         CYM_PROF_COUNT(mergeSettled);
+    // MERGE FADE (a test): the pair as it was goes into the spares, which play it into the start of the next
+    // control block while the merged component plays into its end (sumBlock<, true>); the merge is today's.
+    const bool fade = dropEnvelopes && mergeFade_ && fadeAt_ < 0;
+    if (fade)
+    {
+        Component& s0 = components_[size_t(slots)];
+        Component& s1 = components_[size_t(slots + 1)];
+        s0 = *a; // equal sizes: the vectors are copied in place, nothing is allocated
+        s1 = *b;
+        s0.fadeOut = s1.fadeOut = true;
+        s0.fadeIn = s1.fadeIn = false;
+    }
     // Keep the newer one's identity in `into` so the freed slot is the other.
     mergeComponents(*a, *b, dropEnvelopes);
+    if (fade)
+    {
+        a->fadeIn = true;
+        fadeAt_ = 0;
+    }
     return *b;
 }
 
@@ -3205,11 +3362,14 @@ FastEngine::Component* FastEngine::cascadeComponent() noexcept
             return &c;
         cascComp_ = -1;
     }
+    // The pool's own slots only (MERGE FADE's spares are never chosen), and never a fading pair's merge.
+    Component* const pool = components_.data();
+    const int slots = poolSlots_;
     Component* slot = nullptr;
-    for (auto& c : components_)
-        if (! c.used)
+    for (int i = 0; i < slots; ++i)
+        if (! pool[i].used)
         {
-            slot = &c;
+            slot = &pool[i];
             break;
         }
     if (slot == nullptr)
@@ -3217,15 +3377,19 @@ FastEngine::Component* FastEngine::cascadeComponent() noexcept
         Component* a = nullptr;
         Component* b = nullptr;
         double best = 1e300;
-        for (auto& x : components_)
-            for (auto& y : components_)
-                if (&x < &y && x.settled && y.settled && ! x.pending && ! y.pending && ! x.rhoOn && ! y.rhoOn &&
+        for (int i = 0; i < slots; ++i)
+            for (int j = i + 1; j < slots; ++j)
+            {
+                Component& x = pool[i];
+                Component& y = pool[j];
+                if (x.settled && y.settled && ! x.pending && ! y.pending && ! x.rhoOn && ! y.rhoOn && ! x.fadeIn && ! y.fadeIn &&
                     std::fabs(x.eps - y.eps) < best)
                 {
                     best = std::fabs(x.eps - y.eps);
                     a = &x;
                     b = &y;
                 }
+            }
         if (a == nullptr)
             return nullptr;
         for (Component* x : {a, b})
@@ -3439,6 +3603,8 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
     frameRestart_ = c.frameDecayRestart;
     envOn_ = envBake_ && c.edgeEnvelope; // from the next strike
     hitVar_ = c.hitVariation;               // HIT VARIATION, from the next strike
+    zeroStart_ = c.zeroStart;               // ZERO START (a test), from the next strike
+    mergeFade_ = c.mergeFade;               // MERGE FADE (a test), from the next merge
     hitPosSpread_ = c.hitPositionSpread;
     hitVelSpread_ = c.hitVelocitySpreadPct * 0.01;
     hhTipOpenLevel_ = c.hhTipOpenLevel * 0.01; // the hi-hat's tip and ring floor, from the next strike
@@ -3677,6 +3843,36 @@ void FastEngine::varyHit(double& position, double& velocity) noexcept
         velocity = std::min(velocity * (1.0 + dv * hitVelSpread_), 1.0);
 }
 
+// ZERO START (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"): this strike's phase of every mode, in
+// phaseCos_ and phaseSin_, moved to where the mode's output at the strike sample is zero, so the strike never makes
+// the output jump. A strike's coupling c reaches the output at its first sample as Re(c u) per mode: in the contact
+// phase u = gain x exp(i W) (renderContactRotated; 1 without the cymbal-wide factors, where W is 0), in a free start
+// at the strike the oscillator starts at exp(i W) and every factor on the components is real (ramp, onset gains,
+// band envelope, LF/MF gain, re-hit damping, output gains); W is the mode's wander phase there, which
+// cymbalWideAtStrike has just brought to the strike. Re(c exp(i W)) = 0 at phase s pi/2 - W: (cos, sin) = s (sin W,
+// cos W). The polarity s is the side the drawn phase's sine is on, so every stream draws as before and each mode's
+// sign still varies from strike to strike. Called after the strike's phases are drawn (the NPZ second set too) and
+// cymbalWideAtStrike, before its coupling.
+void FastEngine::zeroStartPhases() noexcept
+{
+    const size_t n = size_t(n_);
+    vecmath::sinCosArray(W_.data(), zsSin_.data(), zsCos_.data(), n_);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const double s = phaseSin_[i] < 0.0 ? -1.0 : 1.0;
+        if (W_[i] == 0.0)
+        {
+            phaseCos_[i] = 0.0; // exactly: the mode's real part, the whole of its output, starts at 0
+            phaseSin_[i] = s;
+        }
+        else
+        {
+            phaseCos_[i] = s * zsSin_[i];
+            phaseSin_[i] = s * zsCos_[i];
+        }
+    }
+}
+
 void FastEngine::strike(int slotIndex, double velocity, double position) noexcept
 {
     if (!isPrepared() || slotIndex < 0 || slotIndex >= numSlots()) return;
@@ -3685,6 +3881,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         strikeHiHat(slotIndex, velocity, position);
         return;
     }
+    if (fadeAt_ >= 0)
+        cancelFade(); // MERGE FADE: a strike before the fade has run its course ends it (as without it)
     CYM_PROF_BEGIN(strike);
     if (hitVar_)
         varyHit(position, velocity); // every use of the strike's position and velocity below takes these
@@ -3782,6 +3980,7 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     comp.cascade = false;
     comp.rhoOn = false;
     comp.rho0 = comp.rho1 = 1.0f;
+    comp.fadeIn = comp.fadeOut = false;
     CYM_PROF_END(strikeAlloc);
     CYM_PROF_BEGIN(strikeRehit);
     startRehit(comp, slotIndex, velocity);
@@ -3859,6 +4058,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
             drawTwinPhases();
         CYM_PROF_END(strikeNpz);
     }
+    if (zeroStart_)
+        zeroStartPhases(); // ZERO START (a test): every path's phases, the NPZ second set too
     CYM_PROF_BEGIN(strikeCoupling);
     // This articulation's excitation band gains (docs/TUNING.md) scale the energy the strike
     // puts into each mode, whatever the coupling path.
@@ -4341,7 +4542,7 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
     int nEnvOld = 0;
     if (! hihat_)
         for (const auto& c : components_)
-            if (c.used && !c.pending && c.envOn && c.order <= freeOrder_)
+            if (c.used && !c.pending && c.envOn && c.order <= freeOrder_ && !c.fadeOut)
                 envOld[size_t(nEnvOld++)] = &c;
 
     // Older components step (undamped, as the contact phase did) to this sample; new ones
@@ -5244,6 +5445,8 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     }
 
     // Coupling: weight x peak, with the band gains, brightness and bell gains, the phase and the level.
+    if (zeroStart_)
+        zeroStartPhases(); // ZERO START (a test): the hi-hat's strikes, FOOT and SPLASH included
     const float* excGain = excGainOn_[size_t(slotIndex)] != 0 ? excGain_.data() + size_t(slotIndex) * n : nullptr;
     const bool tilt = brightnessGainLn(slotCurve_[size_t(slotIndex)], velocity, logF1k_.data(), n_, vmArg_.data());
     if (tilt)

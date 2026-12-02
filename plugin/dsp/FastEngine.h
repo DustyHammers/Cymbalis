@@ -98,6 +98,9 @@ public:
     static constexpr int kMaxContacts = 64;   // overlapping contacts before the oldest is flushed
     static constexpr int kMaxComponents = 24; // strikes kept apart before merging
     static constexpr int kMaxPool = 48;       // the hi-hat's strikes (never merged)
+    // MERGE FADE (a test, docs/TUNING.md): two slots beyond the pool that hold a merged pair as it was,
+    // for the blocks its level fades over. Never part of the pool's choices (free slot, merges, oldest).
+    static constexpr int kFadeSpares = 2;
     static constexpr int kMaxEnvBandsTwins = 32; // envelope bands a bake with doublets may have (contactAtEnvelope)
 
     // Per-mode decay coefficients at one sample rate and control block: the decay rate
@@ -263,6 +266,9 @@ private:
         bool rhoOn = false;
         double rhoA = 1.0, rhoB = 1.0, rhoT0 = 0.0, rhoT = 0.01;
         float rho0 = 1.0f, rho1 = 1.0f;
+        // MERGE FADE (a test): fadeOut, a spare holding one of a merged pair as it was; fadeIn, the merged
+        // component. Over the fade their contributions are weighted at the block's ends (sumBlock<, true>).
+        bool fadeOut = false, fadeIn = false;
         // Envelope strikes only (allocated when the bake has an NPZ band envelope):
         std::vector<float> Er, Ei;      // |coupling| with this strike's phase
         std::vector<float> fd;          // in-frame decay at the next control point
@@ -318,8 +324,9 @@ private:
     void renderFree(float* left, float* right, int n) noexcept;
     void beginControlBlock() noexcept;
     void sumComponents(double t0, double t1) noexcept;
-    template <bool Rho>
+    template <bool Rho, bool Fade>
     void sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) noexcept;
+    void cancelFade() noexcept;
     double rhoAt(const Component& c, double t) const noexcept;
     void dropQuietModes() noexcept;
     void renderKinks(float* left, float* right, int j0, int m) noexcept;
@@ -392,6 +399,7 @@ private:
     double ringTime(const Component& c, int band, double te) const noexcept;
     void computeEnvRing() noexcept;
     void varyHit(double& position, double& velocity) noexcept;
+    void zeroStartPhases() noexcept;
     void restartFrames(Component& c, double elapsed) noexcept;
     // HI-HAT (docs/PORT_MAP.md, "Hi-hat").
     void setupHiHat();
@@ -539,6 +547,19 @@ private:
     // fixed per preset: a copy of the bake's render stream mixed with constants.
     bool hitVar_ = false;
     double hitPosSpread_ = 0.04, hitVelSpread_ = 0.03; // position units; a fraction
+    // ZERO START (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"), from the next strike: each strike's
+    // phase of every mode where the mode's output at the strike sample is zero (zeroStartPhases).
+    bool zeroStart_ = false;
+    // MERGE FADE (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"), from the next strike: a merge that drops
+    // envelopes fades the pair's level to the merged one over fadeBlocks_ control blocks (1) instead of at once.
+    bool mergeFade_ = false;
+    int fadeBlocks_ = 1;     // blocks the fade takes (1; the checks also measure 2 and 4)
+    int fadeAt_ = -1;        // the fade's block now (0 .. fadeBlocks_ - 1); -1: none armed
+    int poolSlots_ = kMaxComponents; // the pool's own slots (the hi-hat's: kMaxPool); spares after them
+    uint64_t fadesStarted_ = 0, fadesCancelled_ = 0, reusedOldest_ = 0; // counts, for the checks
+    int64_t fadeStartSample_ = -1; // engine sample where the latest fade's first block began
+    float fadeOut0_ = 1.0f, fadeOut1_ = 1.0f, fadeIn0_ = 1.0f, fadeIn1_ = 1.0f; // this block's weights at its ends
+    std::vector<double> zsCos_, zsSin_; // cos and sin of each mode's wander phase at the strike
     // The hi-hat's tuning (docs/TUNING.md), from the next strike: TIP OPEN LEVEL and RING FLOOR
     // as fractions, TIP OPEN TICK in dB.
     double hhTipOpenLevel_ = 0.0, hhTipOpenTickDb_ = 0.0, hhRingFloor_ = 1.0;
