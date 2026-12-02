@@ -1,0 +1,691 @@
+{
+ "format": "cymbalis-doublets-1",
+ "preset": "HAMMERED THIN RIDE",
+ "bake_id": "hammered_thin_ride",
+ "description": "Doublet twins for the modal bank: each twin is a partner of an existing mode (parent_index in the bake's mode order, parent_hz to check it), split_hz away from it (the beat rate; the sign says above or below), with amplitude ratio 'ratio' to its parent (the pair keeps the parent's energy: parent 1/sqrt(1+r^2), twin r/sqrt(1+r^2)). Everything else of the twin is its parent's (T60, drift, stereo picks, wander, every per-mode value).",
+ "method": "measured: long-lived partials (>= 2 s) of the bow captures that beat clearly (>= 1 dB RMS after the decay is removed, spectral peak 10 dB over the mean, 0.4-7.9 Hz, from 283 Hz), mapped to their bank mode within +-0.25 %, split = the measured beat rate, ratio from the measured depth; fill: each band from 713 Hz to 7.2 kHz whose movement in a lone BOW 1.0 strike stayed under 90 % of the bow captures' median movement got twins on its strongest other bow modes (5, or 10 where 5 fell short), splits around the band's measured rate (x0.8-1.2), ratio fitted to the recorded movement over calibration renders of the plugin engine (main cc28657, the bake as on main). Band movement: per one-third-octave band, 0.4-4 s, 10 ms RMS in dB, quadratic decay removed, 0.4-8 Hz, RMS. A twin that would land within 0.05 Hz of another mode or twin goes on the other side of its parent (2026-11-30: STINE fill twin 31, HAMMERED THIN RIDE fill twin 36); doublets_db measured again after.",
+ "captures": "bow V1-V3",
+ "fitted_on": {
+  "engine": "main cc28657",
+  "bake": "resources/presets/hammered_thin_ride.bake.json",
+  "bake_md5": "82446ddd5133602921fefa0dbd4d3973"
+ },
+ "twins": [
+  {
+   "parent_index": 38,
+   "parent_hz": 332.9575196044472,
+   "split_hz": 0.9521484375000203,
+   "ratio": 0.5009034917769881,
+   "source": "measured"
+  },
+  {
+   "parent_index": 53,
+   "parent_hz": 401.790496926831,
+   "split_hz": -3.6499023437500777,
+   "ratio": 0.429114627643885,
+   "source": "measured"
+  },
+  {
+   "parent_index": 92,
+   "parent_hz": 566.5952888440036,
+   "split_hz": 1.684570312500036,
+   "ratio": 0.3338554026816418,
+   "source": "measured"
+  },
+  {
+   "parent_index": 116,
+   "parent_hz": 665.8133788577649,
+   "split_hz": -0.48828125000001044,
+   "ratio": 0.3527616895068434,
+   "source": "measured"
+  },
+  {
+   "parent_index": 117,
+   "parent_hz": 669.556322814754,
+   "split_hz": 3.0639648437500653,
+   "ratio": 0.38673893601711806,
+   "source": "measured"
+  },
+  {
+   "parent_index": 130,
+   "parent_hz": 724.291637807964,
+   "split_hz": -7.006835937500149,
+   "ratio": 0.22047836490300055,
+   "source": "measured"
+  },
+  {
+   "parent_index": 138,
+   "parent_hz": 758.9883973201302,
+   "split_hz": 2.246093750000048,
+   "ratio": 0.5116629372464091,
+   "source": "measured"
+  },
+  {
+   "parent_index": 151,
+   "parent_hz": 816.7065696981927,
+   "split_hz": -3.601074218750077,
+   "ratio": 0.21157747864125578,
+   "source": "measured"
+  },
+  {
+   "parent_index": 208,
+   "parent_hz": 1103.407538788649,
+   "split_hz": 5.7739257812501235,
+   "ratio": 0.2131796189516201,
+   "source": "measured"
+  },
+  {
+   "parent_index": 220,
+   "parent_hz": 1172.919668865656,
+   "split_hz": -4.431152343750094,
+   "ratio": 0.3891591147218891,
+   "source": "measured"
+  },
+  {
+   "parent_index": 242,
+   "parent_hz": 1316.054100705383,
+   "split_hz": 3.3508300781250715,
+   "ratio": 0.4240929146705105,
+   "source": "measured"
+  },
+  {
+   "parent_index": 250,
+   "parent_hz": 1368.9588062369185,
+   "split_hz": -0.93994140625002,
+   "ratio": 0.3445356677198313,
+   "source": "measured"
+  },
+  {
+   "parent_index": 251,
+   "parent_hz": 1376.8282952919353,
+   "split_hz": 5.822753906250124,
+   "ratio": 0.4293338883106079,
+   "source": "measured"
+  },
+  {
+   "parent_index": 264,
+   "parent_hz": 1472.8270842699237,
+   "split_hz": -3.4912109375000746,
+   "ratio": 0.27414965985047335,
+   "source": "measured"
+  },
+  {
+   "parent_index": 265,
+   "parent_hz": 1479.2550169877775,
+   "split_hz": 3.4057617187500724,
+   "ratio": 0.3242153810731002,
+   "source": "measured"
+  },
+  {
+   "parent_index": 271,
+   "parent_hz": 1530.0273055553623,
+   "split_hz": -3.3203125000000706,
+   "ratio": 0.3729239570448351,
+   "source": "measured"
+  },
+  {
+   "parent_index": 272,
+   "parent_hz": 1534.5209704872655,
+   "split_hz": 1.086425781250023,
+   "ratio": 0.334340527011264,
+   "source": "measured"
+  },
+  {
+   "parent_index": 279,
+   "parent_hz": 1592.1917904122777,
+   "split_hz": -7.287597656250155,
+   "ratio": 0.31693881893327347,
+   "source": "measured"
+  },
+  {
+   "parent_index": 285,
+   "parent_hz": 1641.7114584631008,
+   "split_hz": 7.421875000000158,
+   "ratio": 0.4746223782473446,
+   "source": "measured"
+  },
+  {
+   "parent_index": 286,
+   "parent_hz": 1651.228527673481,
+   "split_hz": -7.385253906250157,
+   "ratio": 0.5210792304515491,
+   "source": "measured"
+  },
+  {
+   "parent_index": 293,
+   "parent_hz": 1711.793111087189,
+   "split_hz": 4.235839843750091,
+   "ratio": 0.39941952615472837,
+   "source": "measured"
+  },
+  {
+   "parent_index": 294,
+   "parent_hz": 1720.543897415201,
+   "split_hz": -4.150390625000089,
+   "ratio": 0.37764836686727654,
+   "source": "measured"
+  },
+  {
+   "parent_index": 307,
+   "parent_hz": 1843.4936692802066,
+   "split_hz": 3.930664062500084,
+   "ratio": 0.5827741424324535,
+   "source": "measured"
+  },
+  {
+   "parent_index": 308,
+   "parent_hz": 1851.4361649581695,
+   "split_hz": -3.942871093750084,
+   "ratio": 0.4535145766463703,
+   "source": "measured"
+  },
+  {
+   "parent_index": 330,
+   "parent_hz": 2075.583914419329,
+   "split_hz": 0.9887695312500211,
+   "ratio": 0.26656937936999064,
+   "source": "measured"
+  },
+  {
+   "parent_index": 340,
+   "parent_hz": 2183.924423525941,
+   "split_hz": -4.504394531250096,
+   "ratio": 0.3716547866754086,
+   "source": "measured"
+  },
+  {
+   "parent_index": 343,
+   "parent_hz": 2220.075057563815,
+   "split_hz": 5.969238281250128,
+   "ratio": 0.3748554106620273,
+   "source": "measured"
+  },
+  {
+   "parent_index": 348,
+   "parent_hz": 2276.987351527894,
+   "split_hz": -4.870605468750104,
+   "ratio": 0.29929758957189107,
+   "source": "measured"
+  },
+  {
+   "parent_index": 360,
+   "parent_hz": 2423.844309700058,
+   "split_hz": 4.589843750000098,
+   "ratio": 0.19852653132275863,
+   "source": "measured"
+  },
+  {
+   "parent_index": 367,
+   "parent_hz": 2510.982991928303,
+   "split_hz": -4.248046875000091,
+   "ratio": 0.4004121579987829,
+   "source": "measured"
+  },
+  {
+   "parent_index": 372,
+   "parent_hz": 2571.916127306536,
+   "split_hz": 1.367187500000029,
+   "ratio": 0.3069816304343739,
+   "source": "measured"
+  },
+  {
+   "parent_index": 403,
+   "parent_hz": 3020.259388005948,
+   "split_hz": -0.4394531250000094,
+   "ratio": 0.4076543844447912,
+   "source": "measured"
+  },
+  {
+   "parent_index": 422,
+   "parent_hz": 3325.259951960052,
+   "split_hz": 0.47607421875001016,
+   "ratio": 0.32799134572985883,
+   "source": "measured"
+  },
+  {
+   "parent_index": 431,
+   "parent_hz": 3478.2521349018793,
+   "split_hz": -7.165527343750153,
+   "ratio": 0.2862104851762656,
+   "source": "measured"
+  },
+  {
+   "parent_index": 551,
+   "parent_hz": 6444.55673695427,
+   "split_hz": 0.4150390625000088,
+   "ratio": 0.2837959408929413,
+   "source": "measured"
+  },
+  {
+   "parent_index": 267,
+   "parent_hz": 1497.5285032259826,
+   "split_hz": 2.7343750000000586,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 268,
+   "parent_hz": 1503.3797579191826,
+   "split_hz": 3.0761718750000657,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 284,
+   "parent_hz": 1633.7074059217784,
+   "split_hz": 3.417968750000073,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 280,
+   "parent_hz": 1599.6669604567373,
+   "split_hz": -3.7597656250000804,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 273,
+   "parent_hz": 1544.1614099290089,
+   "split_hz": 4.101562500000087,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 324,
+   "parent_hz": 2014.9374618741003,
+   "split_hz": -0.8105468750000173,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 322,
+   "parent_hz": 1991.591707560569,
+   "split_hz": 0.8555772569444626,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 326,
+   "parent_hz": 2033.4196076494334,
+   "split_hz": -0.900607638888908,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 327,
+   "parent_hz": 2043.5084421706301,
+   "split_hz": 0.9456380208333535,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 321,
+   "parent_hz": 1983.9009583732363,
+   "split_hz": -0.9906684027777988,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 320,
+   "parent_hz": 1971.5046574433557,
+   "split_hz": 1.035698784722244,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 331,
+   "parent_hz": 2084.824477557676,
+   "split_hz": -1.0807291666666896,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 325,
+   "parent_hz": 2023.8340216676015,
+   "split_hz": 1.1257595486111351,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 316,
+   "parent_hz": 1932.7268187796778,
+   "split_hz": -1.1707899305555802,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 334,
+   "parent_hz": 2118.3972448038107,
+   "split_hz": 1.2158203125000258,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 389,
+   "parent_hz": 2810.2892983460424,
+   "split_hz": -3.398437500000073,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 349,
+   "parent_hz": 2288.0537356237937,
+   "split_hz": 3.58723958333341,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 364,
+   "parent_hz": 2471.29436493838,
+   "split_hz": -3.7760416666667473,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 390,
+   "parent_hz": 2829.6331829163464,
+   "split_hz": 3.964843750000085,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 358,
+   "parent_hz": 2398.5922232062326,
+   "split_hz": -4.153645833333422,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 362,
+   "parent_hz": 2447.8047434551318,
+   "split_hz": 4.342447916666759,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 371,
+   "parent_hz": 2562.4674632922433,
+   "split_hz": -4.531250000000097,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 387,
+   "parent_hz": 2784.7195829651855,
+   "split_hz": 4.720052083333434,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 378,
+   "parent_hz": 2654.217939747968,
+   "split_hz": -4.908854166666771,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 382,
+   "parent_hz": 2709.6583983946034,
+   "split_hz": 5.097656250000108,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 398,
+   "parent_hz": 2943.1253298127303,
+   "split_hz": -0.42968750000000916,
+   "ratio": 0.546262751321865,
+   "source": "fill"
+  },
+  {
+   "parent_index": 420,
+   "parent_hz": 3291.608577151911,
+   "split_hz": 0.4833984375000103,
+   "ratio": 0.546262751321865,
+   "source": "fill"
+  },
+  {
+   "parent_index": 402,
+   "parent_hz": 3004.491537988233,
+   "split_hz": -0.5371093750000114,
+   "ratio": 0.546262751321865,
+   "source": "fill"
+  },
+  {
+   "parent_index": 404,
+   "parent_hz": 3034.778189543788,
+   "split_hz": 0.5908203125000127,
+   "ratio": 0.546262751321865,
+   "source": "fill"
+  },
+  {
+   "parent_index": 394,
+   "parent_hz": 2885.213386220538,
+   "split_hz": -0.6445312500000137,
+   "ratio": 0.546262751321865,
+   "source": "fill"
+  },
+  {
+   "parent_index": 455,
+   "parent_hz": 3940.4768318279184,
+   "split_hz": 0.517578125000011,
+   "ratio": 0.3130567604258892,
+   "source": "fill"
+  },
+  {
+   "parent_index": 457,
+   "parent_hz": 3981.334410373288,
+   "split_hz": -0.5822753906250124,
+   "ratio": 0.3130567604258892,
+   "source": "fill"
+  },
+  {
+   "parent_index": 459,
+   "parent_hz": 4019.0948932413407,
+   "split_hz": 0.6469726562500138,
+   "ratio": 0.3130567604258892,
+   "source": "fill"
+  },
+  {
+   "parent_index": 449,
+   "parent_hz": 3823.0362758413057,
+   "split_hz": -0.7116699218750152,
+   "ratio": 0.3130567604258892,
+   "source": "fill"
+  },
+  {
+   "parent_index": 461,
+   "parent_hz": 4062.7592544095564,
+   "split_hz": 0.7763671875000165,
+   "ratio": 0.3130567604258892,
+   "source": "fill"
+  },
+  {
+   "parent_index": 497,
+   "parent_hz": 4884.561787333943,
+   "split_hz": -4.755859375000101,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 488,
+   "parent_hz": 4661.59699970252,
+   "split_hz": 5.020073784722329,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 489,
+   "parent_hz": 4683.886428316097,
+   "split_hz": -5.2842881944445566,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 498,
+   "parent_hz": 4908.766058471886,
+   "split_hz": 5.548502604166784,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 513,
+   "parent_hz": 5297.9097273891575,
+   "split_hz": -5.812717013889012,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 512,
+   "parent_hz": 5269.104678847305,
+   "split_hz": 6.0769314236112395,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 487,
+   "parent_hz": 4639.990151820889,
+   "split_hz": -6.341145833333468,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 499,
+   "parent_hz": 4930.5209800886305,
+   "split_hz": 6.605360243055696,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 510,
+   "parent_hz": 5216.604672575981,
+   "split_hz": -6.8695746527779225,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 486,
+   "parent_hz": 4613.987645044547,
+   "split_hz": 7.133789062500151,
+   "ratio": 0.9,
+   "source": "fill"
+  },
+  {
+   "parent_index": 562,
+   "parent_hz": 6828.335393510656,
+   "split_hz": -4.746093750000101,
+   "ratio": 0.404601544432482,
+   "source": "fill"
+  },
+  {
+   "parent_index": 548,
+   "parent_hz": 6341.685992643292,
+   "split_hz": 5.339355468750114,
+   "ratio": 0.404601544432482,
+   "source": "fill"
+  },
+  {
+   "parent_index": 558,
+   "parent_hz": 6679.695472498588,
+   "split_hz": -5.932617187500126,
+   "ratio": 0.404601544432482,
+   "source": "fill"
+  },
+  {
+   "parent_index": 564,
+   "parent_hz": 6882.756590029811,
+   "split_hz": 6.525878906250139,
+   "ratio": 0.404601544432482,
+   "source": "fill"
+  },
+  {
+   "parent_index": 559,
+   "parent_hz": 6720.26105541367,
+   "split_hz": -7.119140625000151,
+   "ratio": 0.404601544432482,
+   "source": "fill"
+  }
+ ],
+ "bands": {
+  "9": {
+   "centre_hz": 800.0348249325056,
+   "recordings_db": 0.8508076260665856,
+   "rate_hz": 6.994628906250149,
+   "now_db": 1.5384416094353683,
+   "doublets_db": 1.5388091951700849
+  },
+  "10": {
+   "centre_hz": 1007.9807165814234,
+   "recordings_db": 1.1195990402472735,
+   "rate_hz": 3.2104492187500684,
+   "now_db": 1.2257143891855375,
+   "doublets_db": 1.224251680088763
+  },
+  "11": {
+   "centre_hz": 1269.9761227090535,
+   "recordings_db": 1.0805039479601537,
+   "rate_hz": 3.3569335937500715,
+   "now_db": 1.2046050985282637,
+   "doublets_db": 1.2992097391454096
+  },
+  "12": {
+   "centre_hz": 1600.0696498650111,
+   "recordings_db": 0.975164595918892,
+   "rate_hz": 3.417968750000073,
+   "now_db": 0.5015736886824934,
+   "doublets_db": 0.82915743421249
+  },
+  "13": {
+   "centre_hz": 2015.9614331628468,
+   "recordings_db": 1.0251929530914157,
+   "rate_hz": 1.0131835937500215,
+   "now_db": 0.22917699260067573,
+   "doublets_db": 0.6721539389958069
+  },
+  "14": {
+   "centre_hz": 2539.952245418107,
+   "recordings_db": 0.8886740895642619,
+   "rate_hz": 4.248046875000091,
+   "now_db": 0.1544347644759481,
+   "doublets_db": 0.6619100584336675
+  },
+  "15": {
+   "centre_hz": 3200.1392997300222,
+   "recordings_db": 0.8383878957632844,
+   "rate_hz": 0.5371093750000114,
+   "now_db": 0.18429328143468526,
+   "doublets_db": 1.0748717999201494
+  },
+  "16": {
+   "centre_hz": 4031.922866325694,
+   "recordings_db": 0.8609814178712525,
+   "rate_hz": 0.6469726562500138,
+   "now_db": 0.08437973207991689,
+   "doublets_db": 0.9342742341127654
+  },
+  "17": {
+   "centre_hz": 5079.904490836215,
+   "recordings_db": 1.2460747276887827,
+   "rate_hz": 5.944824218750126,
+   "now_db": 0.10823819882957553,
+   "doublets_db": 0.7330415090756046
+  },
+  "18": {
+   "centre_hz": 6400.2785994600445,
+   "recordings_db": 0.41024491764640164,
+   "rate_hz": 5.932617187500126,
+   "now_db": 0.10151657470870863,
+   "doublets_db": 0.4083498365783824
+  }
+ },
+ "fill_bands": [
+  12,
+  13,
+  14,
+  15,
+  16,
+  17,
+  18
+ ]
+}

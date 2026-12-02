@@ -204,6 +204,9 @@ void CymbalisProcessor::parsePresets()
                 preset.entry[s][0] = entryFor (info.slots[s].tipEntry);
                 preset.entry[s][1] = entryFor (info.slots[s].shoulderEntry);
             }
+            // Doublets: the bake with its twins built, for a cymbal with DOUBLETS above 0 (built once, here).
+            if (bake->doublets.present)
+                preset.twinBake = cymbalis::bakeWithTwins (*bake);
             preset.bake = std::move (bake);
         }
         catch (const std::exception& e)
@@ -230,7 +233,8 @@ std::unique_ptr<CymbalisProcessor::Cymbal> CymbalisProcessor::buildCymbal (int p
 #if CYMBALIS_TUNING
         applyTuningToNewCymbal (*c); // with the preset's current tuning values
 #else
-        c->engine = std::make_unique<cymbalis::FastEngine> (bake);
+        c->twins = presets[(size_t) preset].twinBake != nullptr && cymbalis::doubletsOn (*bake, bake->tuning);
+        c->engine = std::make_unique<cymbalis::FastEngine> (c->twins ? presets[(size_t) preset].twinBake : bake);
 #endif
         if (sampleRate > 0.0)
             c->engine->prepare (sampleRate);
@@ -256,8 +260,12 @@ void CymbalisProcessor::loaderTick()
     const double rate = preparedRate.load();
     const int target = presetTarget.load();
 #if CYMBALIS_TUNING
-    // A new ring length rebuilds the cymbal, like a preset switch.
-    const bool ringChanged = target == scheduledPreset.load() && ! juce::exactlyEqual (tuning (target).cymbal.ringLength, scheduledRing);
+    // A new ring length rebuilds the cymbal, like a preset switch; so does DOUBLETS leaving or reaching 0
+    // everywhere (the cymbal is built with its twin lanes, or without them).
+    const auto targetTuning = tuning (target);
+    const bool ringChanged = target == scheduledPreset.load()
+                             && (! juce::exactlyEqual (targetTuning.cymbal.ringLength, scheduledRing)
+                                 || wantsTwins (target, targetTuning) != scheduledTwins);
 #else
     const bool ringChanged = false;
 #endif
@@ -267,6 +275,7 @@ void CymbalisProcessor::loaderTick()
     scheduledPreset.store (target);
 #if CYMBALIS_TUNING
     scheduledRing = c->ring;
+    scheduledTwins = c->twins;
 #endif
     // A cymbal still pending was never taken by the audio thread: it is ours to free.
     delete pending.exchange (c.release());
@@ -293,7 +302,10 @@ void CymbalisProcessor::prepareToPlay (double sampleRate, int)
     fading = nullptr;
     const int target = presetTarget.load();
 #if CYMBALIS_TUNING
-    const bool ringChanged = current != nullptr && ! juce::exactlyEqual (current->ring, tuning (target).cymbal.ringLength);
+    const auto targetTuning = tuning (target);
+    const bool ringChanged = current != nullptr
+                             && (! juce::exactlyEqual (current->ring, targetTuning.cymbal.ringLength)
+                                 || current->twins != wantsTwins (target, targetTuning));
 #else
     const bool ringChanged = false;
 #endif
@@ -312,6 +324,7 @@ void CymbalisProcessor::prepareToPlay (double sampleRate, int)
     scheduledPreset.store (target);
 #if CYMBALIS_TUNING
     scheduledRing = current->ring;
+    scheduledTwins = current->twins;
 #endif
     preparedRate.store (sampleRate);
 

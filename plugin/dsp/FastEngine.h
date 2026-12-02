@@ -98,6 +98,7 @@ public:
     static constexpr int kMaxContacts = 64;   // overlapping contacts before the oldest is flushed
     static constexpr int kMaxComponents = 24; // strikes kept apart before merging
     static constexpr int kMaxPool = 48;       // the hi-hat's strikes (never merged)
+    static constexpr int kMaxEnvBandsTwins = 32; // envelope bands a bake with doublets may have (contactAtEnvelope)
 
     // Per-mode decay coefficients at one sample rate and control block: the decay rate
     // -ln(1000) / T60, the undamped per-sample step (contact phase), the shared oscillator's
@@ -771,6 +772,32 @@ private:
     Pcg64 addRng_, aheadAddFrom_, aheadAddRng_;
     std::vector<double> drawPhase_, drawSin_, drawCos_;
     double drawPhase (int draw) noexcept; // the next phase for draw position `draw` (rng_ or addRng_)
+
+    // Doublets (docs/PORT_MAP.md, live-engine decision 27): an engine built from bakeWithTwins() has its
+    // twins as lanes nBase_ .. n_ - 1, after every mode of the bake (nBase_ == n_ without them), twin t
+    // the partner of mode twinParent_[t] (twinOf_: per mode of the bake, its twin or -1). A strike of an
+    // articulation at DOUBLETS k gives a parent with a twin 1 / sqrt(1 + r_k^2) of what it gives it now
+    // and the twin r_k / sqrt(1 + r_k^2) of it, r_k = min(r k / 100, 1) (twinC_, twinS_ for this
+    // strike; twinM_: the parents' magnitudes); at k = 0 the parent exactly what it gets now and the
+    // twin nothing. Twin phases come from twinRng_, a stream of their own: rng_ and addRng_ draw for the
+    // bake's modes exactly as without twins. cascWEff_: the cascade's weight per mode (cascW_ split
+    // between parent and twin at the latest strike's k, cascWK_).
+    int nBase_ = 0;
+    std::vector<int> twinParent_, twinOf_, twinDrawOrder_; // twinDrawOrder_: the twins by rising frequency
+    std::vector<double> twinRatio_, twinC_, twinS_, twinM_;
+    Pcg64 twinRng_;
+    std::vector<float> cascWEff_;
+    double cascWK_ = 0.0;
+    // The strike's twin factors at DOUBLETS k (twinC_, twinS_); false (nothing set) at k = 0 or without twins.
+    bool twinFactors(double k) noexcept;
+    void setCascadeTwins(double k) noexcept;
+    // Twin lanes copy their parent's value in a per-mode array.
+    template <typename T>
+    void copyToTwins(T* a) const noexcept
+    {
+        for (size_t t = 0; t < twinParent_.size(); ++t)
+            a[size_t(nBase_) + t] = a[size_t(twinParent_[t])];
+    }
 
     // Per-mode arguments and results of exp, sin and cos, evaluated two at a time
     // (VecMath.h) in the strike's per-mode loops (preallocated, n each).
