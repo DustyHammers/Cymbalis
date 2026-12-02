@@ -385,6 +385,7 @@ With HIT VARIATION off, every preset plays bit for bit as it did before it exist
 
 - **Why:** every strike starts each mode at a random point in its cycle (its strike phase), so the output jumps on the strike's sample. The attack's top end normally hides the jump. With BRIGHTNESS turned down, the tilt cuts that top end and its boost below 1 kHz enlarges the jump (STINE's modes around 30 Hz get +11 to +28 dB), and the jump becomes a click, far left or far right as a few boosted low modes with random stereo picks dominate it.
 - **On:** each strike gives every mode the coupling it gives now (the same magnitude: excitation, velocity tables, position weights, band gains, brightness, level, NPZ coupling and level), at the phase where the mode's output at the strike's sample is exactly zero. Of the two such phases, the one on the side of the phase the strike draws today (the sign of its sine), so every random stream draws as before and each mode's polarity still changes from hit to hit. Every strike path: the bow and bell strike, an edge strike's NPZ coupling, a slot's own envelope data (NOVA's BOW2), the contact phase (NOVA RIDE, SWISH), and the hi-hat's strikes (FOOT and SPLASH included). Modes already ringing are untouched. The energy cascade is untouched too: what it adds ramps in from zero over a control block, so it never jumps.
+- **With DOUBLETS** (STINE FLAT RIDE, HAMMERED THIN RIDE, EXTRA PAPER THIN 24"): a strike's twins start at zero too, each on the side of its own drawn phase.
 - **Off:** every preset plays bit for bit as before (the default). A file or session at off has no `zero_start`.
 
 #### Merge fade (test)
@@ -394,6 +395,7 @@ With HIT VARIATION off, every preset plays bit for bit as it did before it exist
 - **Why:** the engine keeps 24 strikes apart. A strike that follows a band envelope (every preset's EDGE, NOVA RIDE's BOW2) never settles, so in steady edge playing the pool fills with them, and each new strike then merges the two oldest and drops what is left of their envelopes. Their level switched at once, at the new strike's sample: a click on the hit every so often, far left or far right, worst with brightness turned down.
 - **On:** that merge happens as before, but over the control block that starts there (126 samples at 44.1 kHz, 240 at 96 kHz, on presets with edge data; at the end of the contact on presets with one) the two strikes' level moves linearly from what they had to the merged level. From the end of that block everything is as without the switch. The new strike is untouched. Merges of two settled strikes, the rare "reuse the oldest" path and the hi-hat's pool (never merged) are as before.
 - **The two switches are independent:** either one on its own, or both.
+- **With DOUBLETS:** the twin lanes fade with their strike, over the same block.
 - **Off:** every preset plays bit for bit as before (the default). A file or session at off has no `merge_fade`.
 
 #### Stereo
