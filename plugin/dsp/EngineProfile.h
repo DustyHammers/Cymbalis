@@ -58,6 +58,9 @@ enum Part : int
     kinks,             // onset ramps ending inside a block (renderKinks)
     stickRender,       // stick clicks (renderStick)
     highPass,          // right-channel high-pass and output gain
+    bloomStrike,       // SHARED BLOOM: a strike scheduling the merge (bloomStrike, inside strike())
+    bloomMerge,        // SHARED BLOOM: the merge (bloomMergeNow, inside blockSum)
+    bloomPair,         // SHARED BLOOM: two joined components merged (bloomMergePair, inside strikeAlloc)
     kParts
 };
 

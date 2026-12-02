@@ -1980,6 +1980,48 @@ private:
                 return moved ? juce::String ("moved") : values;
             };
         }
+        else if (name == "bloom")
+        {
+            // SHARED BLOOM (docs/TUNING.md): its row below EDGE ONSET ENVELOPE; on writes
+            // edge_shared_bloom true into the session's tuning, off takes it out again.
+            static const char* row = "SHARED BLOOM (off: each edge strike plays its own envelope; needs EDGE ONSET ENVELOPE on)";
+            auto state = [this] {
+                const auto t = currentTuning (sessionNow());
+                const auto& v = t["effective"]["cymbal"]["edge_shared_bloom"];
+                return v.isVoid() ? juce::String ("off") : v.isBool() && (bool) v ? juce::String ("on") : "written " + v.toString();
+            };
+            s.actions = { [this, state] {
+                             bloomTrace = state();
+                             actionError = cymbalis::uitest::clickTuningButton (*editor, row, true);
+                         },
+                          wait, wait,
+                          [this, state] {
+                              bloomTrace += " -> " + state();
+                              if (actionError.isEmpty())
+                                  actionError = cymbalis::uitest::clickTuningButton (*editor, row, true);
+                          },
+                          wait, wait };
+            s.key = "edge_shared_bloom";
+            s.expected = "off -> on -> off";
+            s.probe = [this, state] {
+                if (actionError.isNotEmpty())
+                    return actionError;
+                bloomTrace += " -> " + state();
+                std::printf ("      edge_shared_bloom (absent: off): %s\n", bloomTrace.toRawUTF8());
+                return bloomTrace;
+            };
+        }
+        else if (name == "nobloom")
+        {
+            s.actions = { [this] {
+                             actionError = cymbalis::uitest::tuningShows (
+                                 *editor, "SHARED BLOOM (off: each edge strike plays its own envelope; needs EDGE ONSET ENVELOPE on)");
+                         },
+                          wait };
+            s.key = "SHARED BLOOM row";
+            s.expected = "none";
+            s.probe = [this] { return actionError; };
+        }
         else if (name == "nohihatvalues")
         {
             s.actions = { [this] {
@@ -2212,6 +2254,7 @@ private:
     juce::String sizeBeforeText, sizeSavedText;
     bool hostIsAU = false; // the plugin is hosted as an AU (savedsize checks VST3 only)
     juce::var hitBefore;             // hitvariation: the switch before the click
+    juce::String bloomTrace;         // bloom: SHARED BLOOM in the session's tuning before, between and after the clicks
     juce::StringArray failures;      // the failed steps, listed again at the end
 };
 

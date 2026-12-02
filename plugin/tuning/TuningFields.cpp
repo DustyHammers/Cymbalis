@@ -251,6 +251,9 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
         o->setProperty (kFrameDecayRestartKey, t.cymbal.frameDecayRestart);
     if (applies (Needs::envelope, b) && (! onlyChanged || t.cymbal.edgeEnvelope != b.tuning.cymbal.edgeEnvelope))
         o->setProperty (kEdgeEnvelopeKey, t.cymbal.edgeEnvelope);
+    // SHARED BLOOM only when on: a file or session without it loads it off (older builds too).
+    if (applies (Needs::envelope, b) && t.cymbal.edgeSharedBloom)
+        o->setProperty (kSharedBloomKey, true);
     if (! onlyChanged || t.cymbal.highPassOn != b.tuning.cymbal.highPassOn)
         o->setProperty (kHighPassKey, t.cymbal.highPassOn);
     if (! onlyChanged || t.cymbal.hitVariation != b.tuning.cymbal.hitVariation)
@@ -379,6 +382,7 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
         t.cymbal.edgeVoiceFromBow = 0.0;
     t.cymbal.zeroStart = false; // ZERO START is written only when on: a file without it has it off
     t.cymbal.mergeFade = false; // so is MERGE FADE
+    t.cymbal.edgeSharedBloom = false; // SHARED BLOOM: off unless the file has it on
     if (auto* c = root["cymbal"].getDynamicObject())
         for (const auto& p : c->getProperties())
         {
@@ -393,6 +397,13 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
                 if (! applies (Needs::envelope, b))
                     return juce::String (kEdgeEnvelopeKey) + ": this preset has no NPZ edge envelope.";
                 t.cymbal.edgeEnvelope = (bool) p.value;
+                continue;
+            }
+            if (key == kSharedBloomKey)
+            {
+                if (! applies (Needs::envelope, b))
+                    return juce::String (kSharedBloomKey) + ": this preset has no NPZ edge envelope.";
+                t.cymbal.edgeSharedBloom = (bool) p.value;
                 continue;
             }
             if (key == kHighPassKey)
@@ -556,7 +567,7 @@ bool isModified (const BakeData& b, const Tuning& t)
         if (! juce::exactlyEqual (t.cymbal.*(f.member), b.tuning.cymbal.*(f.member)))
             return true;
     if (t.cymbal.frameDecayRestart != b.tuning.cymbal.frameDecayRestart || t.cymbal.edgeEnvelope != b.tuning.cymbal.edgeEnvelope
-        || t.cymbal.highPassOn != b.tuning.cymbal.highPassOn || t.cymbal.hitVariation != b.tuning.cymbal.hitVariation
+        || t.cymbal.edgeSharedBloom != b.tuning.cymbal.edgeSharedBloom || t.cymbal.highPassOn != b.tuning.cymbal.highPassOn || t.cymbal.hitVariation != b.tuning.cymbal.hitVariation
         || t.cymbal.hhFreeRing != b.tuning.cymbal.hhFreeRing || t.cymbal.zeroStart != b.tuning.cymbal.zeroStart
         || t.cymbal.mergeFade != b.tuning.cymbal.mergeFade)
         return true;

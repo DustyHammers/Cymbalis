@@ -55,6 +55,7 @@ Since 2026-11-26 CI is lean while the presets are being developed (Kris: "we are
   - the edge attack check (`tools/cymbalis_edgeclick`, about 15 seconds; `docs/PORT_MAP.md`, "An envelope strike's contact plays at its envelope level"), on EDGE and on any slot with envelope data of its own (NOVA RIDE's BOW2);
   - the brightness unit test (`tools/cymbalis_brightness`, well under a second; `docs/PORT_MAP.md`, live-engine decision 26): below velocity 0.3 brightness never raises a mode above its gain at the 0.3 tilt, and at 0.3 and above it is the old law, bit for bit;
   - the CPU benchmark (about 2 minutes; the 3× real-time check in `CLAUDE.md`);
+  - the SHARED BLOOM CPU check (`cymbalis_bench --bloom`, about a minute; `docs/PORT_MAP.md`, live-engine decision 28): STINE FLAT RIDE, CRASH 18" and NOVA RIDE, four edge patterns (`ride40`, `roll32`, `ride60`, an edge accent then a bow ride) at 44.1 and 96 kHz with 64-sample blocks, the switch off and on: real-time factors, merges and the worst blocks; with full tests also the merges' own times (`cymbalis_bench_profile --bloom`). It fails only if a sample is not finite or `ride40` never merges;
   - the bundle checks: both architectures, minimum macOS 11.0, no AVX in the Intel slice, the JUCE splash screen off;
   - ad-hoc code signing;
   - pluginval and auval (native and Rosetta);

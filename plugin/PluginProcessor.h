@@ -259,6 +259,8 @@ private:
         std::vector<float> modeGains; // every slot's per-mode excitation gains, computed by the writer
         std::vector<double> velw;     // the NPZ velw table for EDGE VOICE FROM BOW (presets with NPZ edge data)
         bool velwValid = false;
+        std::vector<double> bloom;    // SHARED BLOOM's coupling table for its values (FastEngine::bloomCouplingTable)
+        bool bloomValid = false;
         // The decay coefficients for its per-band ring lengths at the prepared rate, computed by
         // the writer when they changed (decayValid).
         cymbalis::FastEngine::DecaySet decay;
