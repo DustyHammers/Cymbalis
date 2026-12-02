@@ -347,7 +347,7 @@ Both take effect from the next FOOT (a splash already armed keeps the values it 
 - **When.** Each strike takes the factors and the kept onset when it is struck, like the onset shift. A change applies from the next strike.
 - **At ×1** in every band nothing changes, whatever the kept onset: every preset plays exactly as before.
 
-Where a band's envelope data end before the window, its last frame is held until the window ends, as before. The data end at k + (data length − k) × x after the strike. At ring length ×0.5 that is about halfway: RAVEN's 8.7 s of data end at 4.4 s and hold to 9.2 s. At ×2 they end at 17.3 s and hold to 18.4 s. Most last frames are 0 (`docs/PORT_MAP.md`, live-engine decision 20).
+Where a band's envelope data end before the window, its last frame is held until the window ends, as before. The data end at k + (data length − k) × x after the strike. At ring length ×0.5 that is about halfway: RAVEN's 8.7 s of data end at 4.4 s and hold to 9.2 s. At ×2 they end at 17.3 s and hold to 18.4 s. Most last frames are 0 (`docs/PORT_MAP.md`, live-engine decision 20). At the window's end the strike's ring continues from what each mode plays there and decays at its T60 from that level (live-engine decision 30), so a band at 0 stays silent and nothing steps.
 
 On every other strike the ring length acts through the T60 alone.
 
