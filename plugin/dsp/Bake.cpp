@@ -530,6 +530,42 @@ void readDoublets(const json::Value& d, const BakeData& b, DoubletData& out, std
     rep.push_back("doublets     " + std::to_string(t) + " twins on " + std::to_string(n) + " modes (" + out.sourcePath + ")");
 }
 
+// The bake's edge tail block (tools/apply_refit.py; Bake.h, EdgeTailData), checked: its shape against the
+// edge data's velocity rows and the mode count (before twins), snapshot times rising and after the start,
+// gains finite and within ln 20 (26 dB) either way.
+void readEdgeTail(const json::Value& d, const BakeData& b, EdgeTailData& out, std::vector<std::string>& rep)
+{
+    if (! b.edgeNpz.present)
+        throw BakeError("edge_tail: the bake has no edge envelope data");
+    const size_t n = static_cast<size_t>(b.numModes), nv = b.edgeNpz.velocities.size();
+    out.startS = d.at("start_s").number();
+    if (!(std::isfinite(out.startS) && out.startS >= 0.0))
+        throw BakeError("edge_tail.start_s: " + fmt("%.17g", out.startS) + " is not a time");
+    out.timesS = readArray(d.at("times_s"), "edge_tail.times_s", {0}, rep);
+    const size_t ns = out.timesS.size();
+    if (ns == 0)
+        throw BakeError("edge_tail.times_s: no snapshots");
+    for (size_t s = 0; s < ns; ++s)
+        if (!(std::isfinite(out.timesS[s]) && out.timesS[s] > (s == 0 ? out.startS : out.timesS[s - 1])))
+            throw BakeError("edge_tail.times_s: snapshot " + std::to_string(s) + " is not after the one before (or the start)");
+    out.lnGain = readArray(d.at("ln_gain"), "edge_tail.ln_gain", {nv, ns, n}, rep);
+    const double bound = std::log(20.0);
+    for (size_t i = 0; i < out.lnGain.size(); ++i)
+        if (!(std::isfinite(out.lnGain[i]) && std::fabs(out.lnGain[i]) <= bound))
+            throw BakeError("edge_tail.ln_gain: value " + std::to_string(i) + " is not finite or beyond 26 dB");
+    out.numRows = static_cast<int>(nv);
+    out.numSnaps = static_cast<int>(ns);
+    if (const json::Value* src = d.find("source"); src != nullptr && src->isObject())
+    {
+        if (const json::Value* p = src->find("path"); p != nullptr && p->isString())
+            out.sourcePath = p->string();
+        if (const json::Value* m = src->find("md5"); m != nullptr && m->isString())
+            out.sourceMd5 = m->string();
+    }
+    out.present = true;
+    rep.push_back("edge tail    " + std::to_string(nv) + " rows x " + std::to_string(ns) + " snapshots x " + std::to_string(n) + " modes (" + out.sourcePath + ")");
+}
+
 } // namespace
 
 bool doubletsApply(const BakeData& b, size_t slot) noexcept
@@ -619,6 +655,7 @@ std::shared_ptr<const BakeData> bakeWithTwins(const BakeData& src)
     growModes(b.bowOnsetModeBand, par, n);
     growRows(b.pkTEdgeByVel, par, n);
     growNpz(b.edgeNpz, par, n);
+    growRows(b.edgeTail.lnGain, par, n); // each twin takes its parent's tail gains
     for (auto& s : b.slots)
     {
         growModeRows(s.bowVp.curves, par, n);
@@ -1377,6 +1414,13 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
             if (b.hihat.present)
                 throw BakeError("doublets: the hi-hat takes no doublets");
             readDoublets(*d, b, b.doublets, rep);
+        }
+        // The edge tail (Bake.h, EdgeTailData): the edge envelope data's, never the hi-hat's.
+        if (const json::Value* d = root.find("edge_tail"); d != nullptr && ! d->isNull())
+        {
+            if (b.hihat.present)
+                throw BakeError("edge_tail: the hi-hat takes no edge tail");
+            readEdgeTail(*d, b, b.edgeTail, rep);
         }
         try
         {

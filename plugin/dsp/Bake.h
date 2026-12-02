@@ -234,6 +234,23 @@ struct DoubletData
     std::string sourcePath, sourceMd5;
 };
 
+// The edge tail (docs/PORT_MAP.md, live-engine decision 29; the bake's optional "edge_tail" block, written
+// by tools/apply_refit.py from a preset's refit data): a gain per mode over time inside each envelope band
+// of a strike that plays the edge's envelope data (edge_npz). lnGain holds the natural log of an amplitude
+// gain per edge velocity row, snapshot and mode (numRows x numSnaps x numModes, row-major; numRows is the
+// edge data's velocity rows). A row's value is 0 up to startS, linear from 0 to its first snapshot, linear
+// between snapshots and held after the last. A strike mixes two rows by their share of its coupling
+// (FastEngine). Without the block the engine plays as before.
+struct EdgeTailData
+{
+    bool present = false;
+    double startS = 0.0;
+    std::vector<double> timesS;  // the snapshot times, rising, each after startS
+    int numRows = 0, numSnaps = 0;
+    std::vector<double> lnGain;  // numRows x numSnaps x numModes
+    std::string sourcePath, sourceMd5;
+};
+
 struct BakeData
 {
     int formatVersion = 0;
@@ -293,6 +310,7 @@ struct BakeData
     EdgeNpz edgeNpz;
     HiHatData hihat;
     DoubletData doublets;
+    EdgeTailData edgeTail;
     // Twins built (bakeWithTwins, FastEngine only): modes numBaseModes .. numModes - 1 are the twins,
     // mode numBaseModes + t the twin of doublets.parent[t]. Every per-mode value of a twin is its
     // parent's, its frequency included (so its bands, contact, brightness, stereo and decay are its
