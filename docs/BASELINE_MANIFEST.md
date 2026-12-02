@@ -321,6 +321,7 @@ Made in the project session (package version 3.1; not in this repo) from the own
 | `presets/paperthin/data/paperthin_refit.json` | EXTRA PAPER THIN 24" | 900 | 0.536 / 0.649 / 1 | `37f28ec02b09ce8d6529c4a79c7bfccb` |
 | `presets/azcrash/data/azcrash_refit.json` | CRASH 16" | 900 | 0.27 / 0.522 / 1 | `6aa733680129cdcb56e1ac2fe11f457b` |
 | `presets/crash18/data/crash18_refit.json` | CRASH 18" | 900 | 0.09 / 0.308 / 1 | `180953db145cc3cc4f3664de4a9d4ae6` |
+| `presets/swish/data/swish_refit.json` | SWISH | 900 | 0.2 / 0.35 / 0.5 / 0.65 / 0.8 / 1 | `a80b09456160da9831799f3c8eb9e60d` |
 
 # Doublet data (2026-11-30)
 
