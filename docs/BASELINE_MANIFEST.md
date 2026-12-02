@@ -322,6 +322,7 @@ Made in the project session (package version 3.1; not in this repo) from the own
 | `presets/azcrash/data/azcrash_refit.json` | CRASH 16" | 900 | 0.27 / 0.522 / 1 | `6aa733680129cdcb56e1ac2fe11f457b` |
 | `presets/crash18/data/crash18_refit.json` | CRASH 18" | 900 | 0.09 / 0.308 / 1 | `180953db145cc3cc4f3664de4a9d4ae6` |
 | `presets/swish/data/swish_refit.json` | SWISH | 900 | 0.2 / 0.35 / 0.5 / 0.65 / 0.8 / 1 | `a80b09456160da9831799f3c8eb9e60d` |
+| `presets/bettis/data/hammered_thin_ride_refit.json` | HAMMERED THIN RIDE | 780 | 0.273 / 0.355 / 0.545 / 0.67 / 1 | `f13b14eb32c6e99896db667c1f056bfc` |
 
 # Doublet data (2026-11-30)
 
