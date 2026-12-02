@@ -27,6 +27,9 @@ tuning block it already has). Then:
     (bow_onset_band_gains in 22 bands, onset_tau_s) in both layers remove it;
   * a file from before the velocity layers (a layered value without its _soft key) gives
     both layers the same values;
+  * each articulation's DOUBLETS (doublets_pct, 0 to 200 %), only on a bake with a doublets block
+    (tools/add_doublets_data.py), goes into the tuning block where it is not 0; a file without it (from
+    before it) gives 0 %;
   * each articulation's stick click (stick_gain, stick_bp_lo, stick_bp_hi, stick_len_ms,
     stick_decay_ms, and its position weights stick_bow_weight, stick_bell_weight,
     stick_edge_weight) goes into the tuning block where it differs from the slot's own value
@@ -51,7 +54,7 @@ tuning block it already has). Then:
     without it, from before it, gives 0 % on a bake with NPZ edge data). A value equal to the bake's own drops out of the block, so applying the
     same file twice gives the same bake.
 
-Nothing else in the bake changes. Running it on resources/presets is a separate task, done
+Nothing else in the bake changes: its doublets block stays as it is. Running it on resources/presets is a separate task, done
 only when Kris asks.
 """
 import argparse
@@ -138,6 +141,11 @@ CYMBAL_BAND_KEYS = {
 STEREO_KEY = 'stereo'                 # the bake's per-mode stereo gains (gain_l, gain_r)
 LEVEL_KEY, VEL06_KEY, VEL03_KEY = 'level_db', 'vel_0.6_db', 'vel_0.3_db'
 BRIGHT_KEY = 'brightness_db_per_oct'   # with the velocity curve, in the tuning block
+# DOUBLETS (%, docs/TUNING.md; docs/PORT_MAP.md, live-engine decision 27): on every articulation of a bake
+# with a doublets block (not the hi-hat), in the tuning block; 0 % unless a file sets it, and a file without
+# it (from before it) gives 0 %.
+DOUBLETS_KEY = 'doublets_pct'
+DOUBLETS_MAX = 200.0
 # Excitation band gains (plugin/dsp/Tuning.h): 22 one-third-octave bands, edge j at
 # 11404 x 2^((j - 21) / 3) Hz, 89.1 Hz up to 14368 Hz.
 BANDS_KEY, SLOT_BANDS_KEY = 'band_gains_db', 'excitation_band_gains_db'
@@ -411,6 +419,12 @@ def main():
         if not current[key] > 0.0:
             fail(f'{key} must be above 0')
     levels = {}
+    # DOUBLETS: a file without it for an articulation (from before it) gives 0 %.
+    has_doublets = bool(bake.get('doublets')) and not bake.get('hihat')
+    if has_doublets:
+        for aid in ids:
+            if DOUBLETS_KEY not in ((tun.get('articulations') or {}).get(aid) or {}):
+                curves[aid][DOUBLETS_KEY] = 0.0
     for aid, vals in (tun.get('articulations') or {}).items():
         if aid not in ids:
             fail(f'the bake has no articulation {aid!r} (it has {sorted(ids)})')
@@ -426,6 +440,12 @@ def main():
                 levels[aid] = finite(f'{aid}.{key}', v)
             elif key in (VEL06_KEY, VEL03_KEY, BRIGHT_KEY):
                 curves[aid][key] = finite(f'{aid}.{key}', v)
+            elif key == DOUBLETS_KEY:
+                if not has_doublets:
+                    fail(f'{aid}.{key}: the bake has no doublets block')
+                curves[aid][key] = finite(f'{aid}.{key}', v)
+                if not 0.0 <= curves[aid][key] <= DOUBLETS_MAX:
+                    fail(f'{aid}.{key} must lie in 0 to {DOUBLETS_MAX:g} %')
             elif key in STICK_KEYS:
                 lo, hi = STICK_KEYS[key][1]
                 curves[aid][key] = finite(f'{aid}.{key}', v)

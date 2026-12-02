@@ -24,6 +24,12 @@ void stereoGainsFor (const cymbalis::BakeData& b, const cymbalis::Tuning& t, std
 }
 } // namespace
 
+bool CymbalisProcessor::wantsTwins (int preset, const cymbalis::Tuning& t) const
+{
+    const auto& p = presets[(size_t) preset];
+    return p.bake != nullptr && p.twinBake != nullptr && cymbalis::doubletsOn (*p.bake, t);
+}
+
 cymbalis::Tuning CymbalisProcessor::tuning (int preset) const
 {
     const juce::ScopedLock sl (tuningLock);
@@ -49,7 +55,9 @@ void CymbalisProcessor::publishTuning (int preset, const cymbalis::Tuning& t)
     m.decayValid = false;
     m.gainsValid = false;
     m.velwValid = false;
-    if (const auto& bake = presets[(size_t) preset].bake)
+    // Doublets: with DOUBLETS above 0 the cymbal is built from the twin bake, so its per-mode tables are.
+    m.twins = wantsTwins (preset, t);
+    if (const auto& bake = m.twins ? presets[(size_t) preset].twinBake : presets[(size_t) preset].bake)
     {
         const size_t n = (size_t) bake->numModes;
         m.modeGains.resize (bake->slots.size() * n);
@@ -79,10 +87,10 @@ void CymbalisProcessor::publishTuning (int preset, const cymbalis::Tuning& t)
         auto& w = writerDecay[(size_t) preset];
         if (rate > 0.0 && (w.valid || t.cymbal.ringBand != bake->tuning.cymbal.ringBand))
         {
-            if (! w.valid || w.ringBand != t.cymbal.ringBand || ! juce::exactlyEqual (w.ringLength, t.cymbal.ringLength)
+            if (! w.valid || w.twins != m.twins || w.ringBand != t.cymbal.ringBand || ! juce::exactlyEqual (w.ringLength, t.cymbal.ringLength)
                 || ! juce::exactlyEqual (w.rate, rate))
             {
-                if (! juce::exactlyEqual (w.forceRate, rate))
+                if (! juce::exactlyEqual (w.forceRate, rate) || w.twins != m.twins)
                 {
                     w.force.clear();
                     w.forceLen = 0;
@@ -98,6 +106,7 @@ void CymbalisProcessor::publishTuning (int preset, const cymbalis::Tuning& t)
                                                     cymbalis::FastEngine::oscillatorWash (*bake, bake->params), rates.data(),
                                                     w.force, w.forceLen, w.set);
                 w.valid = true;
+                w.twins = m.twins;
                 w.ringBand = t.cymbal.ringBand;
                 w.ringLength = t.cymbal.ringLength;
                 w.rate = rate;
@@ -121,7 +130,8 @@ void CymbalisProcessor::takeTuning (bool newCymbal) noexcept
         fresh = true;
     }
     const auto& m = tuningBuffers[(size_t) tuningFront];
-    if ((fresh || newCymbal) && current != nullptr && current->engine != nullptr && m.preset == current->preset)
+    if ((fresh || newCymbal) && current != nullptr && current->engine != nullptr && m.preset == current->preset
+        && m.twins == current->twins) // doublets: tables for the bake the cymbal was built from
         current->engine->setTuning (m.tuning, m.modeGains.data(), m.decayValid ? &m.decay : nullptr,
                                     m.gainsValid ? m.gainL.data() : nullptr, m.gainsValid ? m.gainR.data() : nullptr,
                                     m.velwValid ? m.velw.data() : nullptr);
@@ -137,14 +147,17 @@ void CymbalisProcessor::applyTuningToNewCymbal (Cymbal& c)
         return;
     const auto t = tuning (c.preset);
     c.ring = t.cymbal.ringLength;
+    // Doublets: with an articulation's DOUBLETS above 0, the bake with its twin lanes; else the bake itself.
+    c.twins = wantsTwins (c.preset, t);
+    const auto& src = c.twins ? presets[(size_t) c.preset].twinBake : bake;
     if (! juce::exactlyEqual (t.cymbal.ringLength, bake->tuning.cymbal.ringLength) || t.cymbal.ringBand != bake->tuning.cymbal.ringBand)
     {
-        auto copy = std::make_shared<cymbalis::BakeData> (*bake);
+        auto copy = std::make_shared<cymbalis::BakeData> (*src);
         cymbalis::applyTuning (*copy, t);
         c.engine = std::make_unique<cymbalis::FastEngine> (std::move (copy));
     }
     else
-        c.engine = std::make_unique<cymbalis::FastEngine> (bake);
+        c.engine = std::make_unique<cymbalis::FastEngine> (src);
     // Stereo values other than its bake's: their gains (a tuned copy has them already).
     std::vector<double> left, right;
     if (! sameStereo (t.cymbal, c.engine->bake().tuning.cymbal))
@@ -153,8 +166,8 @@ void CymbalisProcessor::applyTuningToNewCymbal (Cymbal& c)
     std::vector<double> velw;
     if (bake->edgeNpz.present && ! juce::exactlyEqual (t.cymbal.edgeVoiceFromBow, bake->tuning.cymbal.edgeVoiceFromBow))
     {
-        velw.resize (bake->edgeNpz.velw.size());
-        cymbalis::edgeVoiceVelw (*bake, t.cymbal.edgeVoiceFromBow, velw.data());
+        velw.resize (src->edgeNpz.velw.size());
+        cymbalis::edgeVoiceVelw (*src, t.cymbal.edgeVoiceFromBow, velw.data());
     }
     c.engine->setTuning (t, nullptr, nullptr, left.empty() ? nullptr : left.data(), right.empty() ? nullptr : right.data(),
                          velw.empty() ? nullptr : velw.data());

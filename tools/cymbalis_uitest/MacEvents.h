@@ -82,6 +82,10 @@ juce::String clickTuningButtonBeside (juce::Component& editor, const juce::Strin
 // nothing does, otherwise what failed.
 juce::String tuningShows (juce::Component& editor, const juce::String& text);
 
+// How many different elements down the whole list show text starting with `prefix` (the list
+// scrolled from its top to its end, as tuningShows scrolls it); -1 and what failed in `error`.
+int tuningCount (juce::Component& editor, const juce::String& prefix, juce::String& error);
+
 // From now on the next save or open panel (NSSavePanel, NSOpenPanel) is not shown: it answers
 // at once, OK, with `file`. endFilePanels() puts the panels back.
 void answerFilePanels (const juce::File& file);

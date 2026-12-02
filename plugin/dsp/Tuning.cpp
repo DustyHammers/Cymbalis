@@ -297,8 +297,12 @@ void edgeVoiceVelw(const BakeData& b, double percent, double* out)
     const EdgeNpz& z = b.edgeNpz;
     std::copy(z.velw.begin(), z.velw.end(), out);
     const double a = std::min(std::max(percent, 0.0), kEdgeVoiceMax) / kEdgeVoiceMax;
-    const size_t n = z.bandIndex.size(), nv = z.velocities.size(), nb = size_t(z.numBands);
-    if (! (a > 0.0) || z.voiceAlpha.size() != n)
+    // With twins built (bakeWithTwins) every row holds the bake's modes, then the twins: the bands' sums
+    // and each mode's mix run over the bake's modes, as without them, and each twin takes its parent's
+    // value (so the bake's modes get exactly what they get without twins).
+    const size_t w = z.bandIndex.size(), nv = z.velocities.size(), nb = size_t(z.numBands);
+    const size_t n = b.twinsBuilt ? size_t(b.numBaseModes) : w;
+    if (! (a > 0.0) || z.voiceAlpha.size() != w)
         return;
     std::vector<double> ns(nb, 0.0), ne(nb), nn(nb);
     for (size_t i = 0; i < n; ++i)
@@ -307,7 +311,7 @@ void edgeVoiceVelw(const BakeData& b, double percent, double* out)
         x = std::sqrt(x);
     for (size_t v = 0; v < nv; ++v)
     {
-        const double* row = z.velw.data() + v * n;
+        const double* row = z.velw.data() + v * w;
         std::fill(ne.begin(), ne.end(), 0.0);
         for (size_t i = 0; i < n; ++i)
             ne[size_t(z.bandIndex[i])] += row[i] * row[i];
@@ -315,8 +319,8 @@ void edgeVoiceVelw(const BakeData& b, double percent, double* out)
             x = std::sqrt(x);
         auto mixed = [&](size_t i) {
             const size_t k = size_t(z.bandIndex[i]);
-            const double w = a * z.voiceAlpha[i];
-            return (1.0 - w) * row[i] / ne[k] + w * b.excNorm[i] / ns[k];
+            const double wt = a * z.voiceAlpha[i];
+            return (1.0 - wt) * row[i] / ne[k] + wt * b.excNorm[i] / ns[k];
         };
         std::fill(nn.begin(), nn.end(), 0.0);
         for (size_t i = 0; i < n; ++i)
@@ -329,8 +333,10 @@ void edgeVoiceVelw(const BakeData& b, double percent, double* out)
         {
             const size_t k = size_t(z.bandIndex[i]);
             if (ne[k] > 0.0 && ns[k] > 0.0 && nn[k] > 0.0)
-                out[v * n + i] = ne[k] * mixed(i) / std::sqrt(nn[k]);
+                out[v * w + i] = ne[k] * mixed(i) / std::sqrt(nn[k]);
         }
+        for (size_t i = n; i < w; ++i)
+            out[v * w + i] = out[v * w + size_t(b.doublets.parent[i - n])];
     }
 }
 
@@ -387,7 +393,7 @@ void applyTuning(BakeData& b, const Tuning& t)
         tunedT60(c, b.pythonT60S.data(), b.freqHz.data(), static_cast<int>(n), b.t60S.data());
         for (size_t i = 0; i < n; ++i)
         {
-            const double w = b.twoPi * b.freqHz[i] / b.sampleRate;
+            const double w = b.twoPi * b.oscFreqHz(i) / b.sampleRate; // a twin's own (doublets)
             const double e = std::exp(-b.log1000 / (b.t60S[i] * b.sampleRate));
             b.modeStepRe[i] = std::cos(w) * e;
             b.modeStepIm[i] = std::sin(w) * e;
@@ -570,6 +576,14 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
                 else if (v.first == kStickBowWeightKey) t.articulations[size_t(slot)].stickBowWeight = x;
                 else if (v.first == kStickBellWeightKey) t.articulations[size_t(slot)].stickBellWeight = x;
                 else if (v.first == kStickEdgeWeightKey) t.articulations[size_t(slot)].stickEdgeWeight = x;
+                else if (v.first == kDoubletsKey)
+                {
+                    if (! doubletsApply(b, size_t(slot)))
+                        throw std::runtime_error("tuning: " + kv.first + " has no doublets (" + kDoubletsKey + ")");
+                    if (! (x >= 0.0 && x <= kDoubletsMax))
+                        throw std::runtime_error("tuning: " + kv.first + "." + kDoubletsKey + " must lie in 0 to 200");
+                    t.articulations[size_t(slot)].doubletsPct = x;
+                }
                 else
                     throw std::runtime_error("tuning: unknown articulation value \"" + v.first + "\" (the level is "
                                              "slots[].level_trim.gain_db)");

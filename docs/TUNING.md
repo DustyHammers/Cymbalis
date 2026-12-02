@@ -46,6 +46,7 @@ Changes apply live:
 - **Ring length per band** applies at the next control point. Every ringing strike decays at the new rates from there, without a step in level. An edge strike's band envelope keeps the factors it was struck with; the change reaches the envelope from the next strike ("Ring length" below).
 - **Energy cascade** and **loud-band damping** values apply from the next control point; **re-hit damping** values from the next strike.
 - **Ring length is the exception:** it rebuilds the engine through the preset-switch path. The cymbal stops (30 ms fade) and restarts, and the change applies when the slider is released.
+- **DOUBLETS** applies from the next strike, but moving the first of a preset's DOUBLETS values above 0, or the last one back to 0, rebuilds the engine through the same path (the cymbal is built with its twin lanes, or without them): the cymbal stops (30 ms fade) and restarts. See "DOUBLETS" below.
 
 The values travel to the audio thread without locks or allocation.
 
@@ -141,6 +142,7 @@ Attack time: bow 80 ms, bell 300 ms.
 | Attack band gains | `attack_band_gains_db`, `attack_band_gains_db_soft` | −12 to +12 dB per band | yes | 22 values per layer, see "Attack band gains". Default: the articulation's onset gains (0 dB without), in both layers |
 | Attack time | `attack_time_ms` | 10–1000 ms | yes | How fast the attack gains fade back to 0 dB. Default: the articulation's onset time (80 ms without onset gains) |
 | Brightness vs velocity | `brightness_db_per_oct` | −6 to +6 dB per octave | yes | Tilt of a velocity-0.3 strike relative to velocity 1.0; below 0.3 what it adds only cuts, see below. Default 0 |
+| DOUBLETS | `doublets_pct` | 0–200 % | yes | Twin partners a few Hz from the bank's modes, measured from the captures, so they beat slowly like a real cymbal's mode pairs; 100 % = as measured. Only on the presets with doublet data, see "DOUBLETS" below. Default 0 % (off) |
 | STICK CLICK gain | `stick_gain` | 0–24 | yes | Level of the stick click, see below. Default: the articulation's `stick_gain` (6.0 for SWISH `bow_tip` and, since 2026-10-29, SWISH `edge`; 0 everywhere else: no click) |
 | STICK CLICK band low, band high | `stick_bp_lo`, `stick_bp_hi` | 100–16000 Hz, 200–20000 Hz | yes | Edges of the click's band-pass. Default: the preset's values (2000 and 6000 Hz for NOVA RIDE and SWISH; Python's defaults 2500 and 9000 Hz for Stine, Bettis, Raven, Paper Thin and Crash 16) |
 | STICK CLICK length | `stick_len_ms` | 1–50 ms | yes | Length of the noise burst. Default: the preset's (NOVA RIDE 20, SWISH 8; Python's default 8) |
@@ -163,6 +165,15 @@ The **stick click** is the sound of the stick itself: a burst of noise at the st
 |---|---|---|---|---|---|---|
 | Before | −10.9 dB, 598 Hz | −7.7 dB, 93 Hz | −2.2 dB, 30 Hz | +4.4 dB, 22 Hz | +11.1 dB, 21 Hz | +19.9 dB, 21 Hz |
 | Since 2026-11-29 | −10.9 dB, 598 Hz | −17.4 dB, 369 Hz | −23.0 dB, 303 Hz | −29.2 dB, 275 Hz | −35.4 dB, 260 Hz | −43.6 dB, 245 Hz |
+
+#### DOUBLETS
+
+Since 2026-12-01 (`docs/PORT_MAP.md`, live-engine decision 27). **Twin partners a few Hz from the bank's modes, measured from the captures, so they beat slowly like a real cymbal's mode pairs. 100 % = as measured.** A real cymbal's modes come in pairs a few Hz apart that beat slowly; the bake builder merges partials closer than ±0.25 % into one mode, so the banks have none of these pairs, and the bows and bells of these presets barely move above about 1.3 kHz. The preset's doublet data (`docs/BASELINE_MANIFEST.md`, "Doublet data") gives some of its modes a twin: its split from the parent (0.4–9.5 Hz, the beat rate) and its amplitude against the parent (its ratio, at most 1). A twin rings exactly like its parent (decay, drift, stereo, wander, bands, brightness, contact), only at its own frequency.
+
+- **Range:** 0–200 %. At k %, a twin's ratio r plays as min(r · k / 100, 1); the pair keeps the parent's energy (parent 1/√(1+r²), twin r/√(1+r²) of what the parent alone gets), so the level stays where it was and only the movement grows: 100 % gives the measured beating, 200 % deeper, with no twin louder than its parent. **0 % is off:** while every DOUBLETS of the preset is at 0 % the cymbal has no twin lanes and plays exactly as without doublets, at the same cost.
+- **What it follows:** each articulation's value applies to its own strikes: their bow and bell excitation, their edge envelope or own envelope data, their contact, and the energy cascade's routing while they are the latest strike. Everything that acts on the parent acts on its twin.
+- **Where it shows:** every articulation of STINE FLAT RIDE (63 twins), HAMMERED THIN RIDE (85) and EXTRA PAPER THIN 24" (100); the other presets have no doublet data, and the row does not show there. On the TUNING page it is one row in the articulation values, after Brightness.
+- **Changes:** from the next strike; a strike sounding keeps the twin levels it started with. The first value above 0 builds the cymbal with its twin lanes, and the last back at 0 builds it without them: the cymbal stops (30 ms fade) and restarts, as for ring length. With the lanes there, the engine runs 7–11 % more modes, about 8–16 % more CPU (`docs/PORT_MAP.md`, decision 27).
 
 #### Excitation band gains
 
@@ -492,7 +503,7 @@ With amount 0 nothing is computed and every preset plays exactly as before (a da
 
 ## Tuning files
 
-**SAVE...** writes the current preset's tuning to a file (default name `<preset>.tuning.json`). **LOAD...** reads one. A file for another preset is refused with a message. So is a file for another bake format, an unknown value, band gains that are not 22 numbers from −24 to +12 dB, or a ring length, edge capture curve, wander rate or `tau_ref_ms` that is not above 0, an `edge_voice_from_bow` outside 0–100 %, a stick click weight outside 0–1, a `hit_position_spread` outside 0–0.15, a `hit_velocity_spread_pct` outside 0–15 %, or a `hh_tip_open_level` outside 0–100 %, `hh_tip_open_tick_db` outside 0–12 dB, `hh_ring_floor` outside 0–200 %, `hh_tip_modes_db` outside 0–20 dB, `hh_max_open` outside 75–100 %, `hh_splash_window_ms` outside 50–400 ms or `hh_splash_reopen` outside 5–80 %. Cymbalis also saves each preset's tuning (if it differs from the bake) in its session state, and restores it with the session. A session without tuning, such as one saved by Cymbalis before it had the Tuning window, loads with every preset at its bake's values.
+**SAVE...** writes the current preset's tuning to a file (default name `<preset>.tuning.json`). **LOAD...** reads one. A file for another preset is refused with a message. So is a file for another bake format, an unknown value, band gains that are not 22 numbers from −24 to +12 dB, or a ring length, edge capture curve, wander rate or `tau_ref_ms` that is not above 0, an `edge_voice_from_bow` outside 0–100 %, a stick click weight outside 0–1, a `hit_position_spread` outside 0–0.15, a `hit_velocity_spread_pct` outside 0–15 %, or a `hh_tip_open_level` outside 0–100 %, `hh_tip_open_tick_db` outside 0–12 dB, `hh_ring_floor` outside 0–200 %, `hh_tip_modes_db` outside 0–20 dB, `hh_max_open` outside 75–100 %, `hh_splash_window_ms` outside 50–400 ms or `hh_splash_reopen` outside 5–80 %, or a `doublets_pct` outside 0–200 % or on a preset without doublet data. Cymbalis also saves each preset's tuning (if it differs from the bake) in its session state, and restores it with the session. A session without tuning, such as one saved by Cymbalis before it had the Tuning window, loads with every preset at its bake's values.
 
 ```json
 {
@@ -523,8 +534,9 @@ With amount 0 nothing is computed and every preset plays exactly as before (a da
 - `edge_voice_from_bow` is always written for the presets with NPZ edge data, even when it is the bake's. So a file without it is from before EDGE VOICE FROM BOW and was tuned without it: it loads as 0 %, on the TUNING page, from a session and in `tools/apply_tuning.py`.
 - `hit_variation` (true or false), `hit_position_spread` and `hit_velocity_spread_pct` are written when they differ from the bake. A file without them, such as one from before HIT VARIATION, keeps the bake's values, on the TUNING page, from a session and in `tools/apply_tuning.py`.
 - `hh_tip_open_level`, `hh_tip_open_tick_db`, `hh_ring_floor`, `hh_free_ring` (true or false), `hh_tip_modes_db`, `hh_max_open`, `hh_splash_window_ms` and `hh_splash_reopen` (HI-HAT only) are written when they differ from the bake. A file without them, such as one from before them, keeps the bake's values (60 %, +4 dB, 100 %, off, 0 dB, 100 %, 150 ms, 25 %), on the TUNING page, from a session and in `tools/apply_tuning.py`, which refuses them for any other preset.
+- `doublets_pct` (DOUBLETS) is written, in `articulations` and in `effective`, only for an articulation whose value is above 0 or differs from the bake's (the bakes have 0 %). A missing key loads as 0 %, on the TUNING page, from a session and in `tools/apply_tuning.py`: a file from before DOUBLETS, or one saved with every DOUBLETS at 0 %. So a file or session saved at 0 % has no `doublets_pct` and still loads in a build from before DOUBLETS; one that uses DOUBLETS above 0 needs this build (an older one refuses the key). A file with it on a preset without doublet data is refused, as is a value outside 0–200 %.
 - `zero_start` and `merge_fade` (ZERO START, MERGE FADE: tests) are each written only when on, in `cymbal` and in `effective`. A file without one loads it off, on the TUNING page, from a session and in `tools/apply_tuning.py`, so a file or session at off stays loadable by a build without it.
-- `effective` is a full copy of every value for reference; nothing reads it.
+- `effective` is a full copy of every value for reference (DOUBLETS only where it is written, above); nothing reads it.
 - `entry` names the bake entry (slot) of an articulation.
 - `preset` is the preset id (`nova_ride`, `stine_flat_ride`, `hammered_thin_ride`, `swish`, `raven`, `konstan`); `bake_format_version` is the bake's `format_version`.
 
