@@ -320,6 +320,7 @@ Made in the project session (package version 3.1; not in this repo) from the own
 | `presets/stine/data/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `c0b7536aa68954eae7dd6229a7ae039e` |
 | `presets/paperthin/data/paperthin_refit.json` | EXTRA PAPER THIN 24" | 900 | 0.536 / 0.649 / 1 | `37f28ec02b09ce8d6529c4a79c7bfccb` |
 | `presets/azcrash/data/azcrash_refit.json` | CRASH 16" | 900 | 0.27 / 0.522 / 1 | `6aa733680129cdcb56e1ac2fe11f457b` |
+| `presets/crash18/data/crash18_refit.json` | CRASH 18" | 900 | 0.09 / 0.308 / 1 | `180953db145cc3cc4f3664de4a9d4ae6` |
 
 # Doublet data (2026-11-30)
 
