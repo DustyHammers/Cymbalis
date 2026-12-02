@@ -11,6 +11,10 @@
 // It also reports the output's peak and fails if any sample is not finite. Nothing is
 // written to disk. On the hi-hat the pedal moves as well (pedalOpenness, Dense.h): a CC every
 // 10 ms, opening and closing every 1.5 s, so the choke runs and FOOT fires at every close.
+// --doublets PCT sets DOUBLETS (docs/TUNING.md; live-engine decision 27) to PCT % on every slot of a bake
+// with a doublets block and plays the bake with its twin lanes built (bakeWithTwins), as the plugin
+// does once a value is above 0, so the twins' cost shows; without it every DOUBLETS stays at 0 %, as
+// the bakes have it, and no twin lanes are built.
 //
 //   cymbalis_bench --dense --bake BAKE.json [--bake ...] [options]
 //
@@ -37,6 +41,7 @@
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -97,7 +102,7 @@ int main(int argc, char** argv)
     }
     std::string bakePath;
     std::vector<double> rates;
-    double seconds = 60.0;
+    double seconds = 60.0, doubletsPct = -1.0;
     int block = 256;
     for (int i = 1; i < argc; ++i)
     {
@@ -110,9 +115,11 @@ int main(int argc, char** argv)
         else if (a == "--sample-rate") rates.push_back(std::stod(next()));
         else if (a == "--seconds") seconds = std::stod(next());
         else if (a == "--block") block = std::stoi(next());
+        else if (a == "--doublets") doubletsPct = std::stod(next());
         else
         {
-            std::fprintf(stderr, "usage: cymbalis_bench --bake BAKE.json [--sample-rate SR ...] [--seconds S] [--block N]\n");
+            std::fprintf(stderr, "usage: cymbalis_bench --bake BAKE.json [--sample-rate SR ...] [--seconds S] [--block N] "
+                                 "[--doublets PCT]\n");
             return 2;
         }
     }
@@ -121,7 +128,24 @@ int main(int argc, char** argv)
 
     try
     {
-        auto bake = cymbalis::loadBake(bakePath);
+        std::shared_ptr<const cymbalis::BakeData> bake = cymbalis::loadBake(bakePath);
+        if (doubletsPct >= 0.0)
+        {
+            if (! (doubletsPct <= 200.0))
+                throw std::runtime_error("--doublets: PCT is 0 .. 200");
+            auto b = std::make_shared<cymbalis::BakeData>(*bake);
+            if (! cymbalis::doubletsApply(*b, 0))
+                throw std::runtime_error("--doublets: the bake has no doublets block");
+            for (size_t s = 0; s < b->slots.size(); ++s)
+            {
+                b->slots[s].articulation.doubletsPct = doubletsPct;
+                if (s < b->tuning.articulations.size())
+                    b->tuning.articulations[s].doubletsPct = doubletsPct;
+            }
+            bake = cymbalis::doubletsOn(*b, b->tuning) ? cymbalis::bakeWithTwins(*b) : std::shared_ptr<const cymbalis::BakeData>(b);
+            std::printf("DOUBLETS %.0f %% on every slot: %d modes (%d twin lanes)\n\n", doubletsPct, bake->numModes,
+                        bake->numModes - bake->numBaseModes);
+        }
         const int slots = static_cast<int>(bake->slots.size());
         std::printf("| Sample rate | Control block | Host block | Strikes | CPU (%% of one core) | Mean strike (us) | "
                     "Block p99 (us) | Worst block (us) | Block budget (us) | Peak |\n");

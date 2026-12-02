@@ -1,7 +1,7 @@
 // cymbalis_bench --bloom: the cost of SHARED BLOOM (the tuning switch edge_shared_bloom;
-// docs/TUNING.md, "Shared bloom"; docs/PORT_MAP.md, live-engine decision 27).
+// docs/TUNING.md, "Shared bloom"; docs/PORT_MAP.md, live-engine decision 28).
 //
-//   cymbalis_bench --bloom --bake BAKE.json [--bake ...] [--sample-rate SR ...] [--block N]
+//   cymbalis_bench --bloom --bake BAKE.json [--bake ...] [--sample-rate SR ...] [--block N] [--doublets PCT]
 //
 // Each cymbal with edge envelope data (not the hi-hat) plays four edge patterns, each followed by
 // 8 s of ring, with the switch off and on (the bake's tuning block with edge_shared_bloom set):
@@ -13,7 +13,9 @@
 // (audio time / engine time) off and on, the merges and the forced merges of two joined strikes
 // (rule 9), the worst host block off and on, and the worst block with a merge in it. The profile
 // build (cymbalis_bench_profile) also times the merges themselves (EngineProfile.h). It fails if
-// a sample is not finite or if ride40 never merges with the switch on; never on timing.
+// a sample is not finite or if ride40 never merges with the switch on; never on timing. With
+// --doublets PCT, a bake with a doublets block plays with DOUBLETS at PCT % on every slot and its
+// twin lanes built (bakeWithTwins), as the plugin builds it; bakes without one as they are.
 #include "Bake.h"
 #include "FastEngine.h"
 #if CYMBALIS_ENGINE_PROFILE
@@ -131,6 +133,7 @@ int runBloom(int argc, char** argv)
     std::vector<std::string> bakes;
     std::vector<double> rates;
     int block = 64;
+    double doubletsPct = -1.0;
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
@@ -142,9 +145,10 @@ int runBloom(int argc, char** argv)
         if (a == "--bake") bakes.push_back(next());
         else if (a == "--sample-rate") rates.push_back(std::stod(next()));
         else if (a == "--block") block = std::stoi(next());
+        else if (a == "--doublets") doubletsPct = std::stod(next());
         else
         {
-            std::fprintf(stderr, "usage: cymbalis_bench --bloom --bake BAKE.json [--bake ...] [--sample-rate SR ...] [--block N]\n");
+            std::fprintf(stderr, "usage: cymbalis_bench --bloom --bake BAKE.json [--bake ...] [--sample-rate SR ...] [--block N] [--doublets PCT]\n");
             return 2;
         }
     }
@@ -153,13 +157,27 @@ int runBloom(int argc, char** argv)
     bool ok = true;
     for (const auto& path : bakes)
     {
-        const auto off = cymbalis::loadBake(path);
+        std::shared_ptr<const cymbalis::BakeData> off = cymbalis::loadBake(path);
+        bool twins = false;
+        if (doubletsPct > 0.0 && cymbalis::doubletsApply(*off, 0))
+        {
+            auto d = std::make_shared<cymbalis::BakeData>(*off);
+            for (size_t s = 0; s < d->slots.size(); ++s)
+            {
+                d->slots[s].articulation.doubletsPct = doubletsPct;
+                if (s < d->tuning.articulations.size())
+                    d->tuning.articulations[s].doubletsPct = doubletsPct;
+            }
+            off = cymbalis::bakeWithTwins(*d);
+            twins = true;
+        }
         std::string name = path.substr(path.find_last_of('/') + 1);
         name = name.substr(0, name.find('.'));
         auto onData = std::make_shared<cymbalis::BakeData>(*off);
         onData->tuning.cymbal.edgeSharedBloom = true;
         const std::shared_ptr<const cymbalis::BakeData> on = onData;
-        std::printf("#### %s, SHARED BLOOM off and on\n\n", name.c_str());
+        std::printf("#### %s, SHARED BLOOM off and on%s\n\n", name.c_str(),
+                    twins ? (", DOUBLETS " + std::to_string(int(doubletsPct)) + " % (" + std::to_string(off->numModes - off->numBaseModes) + " twin lanes)").c_str() : "");
         if (! cymbalis::FastEngine(off).hasSharedBloom())
         {
             std::printf("No edge envelope data (or the hi-hat): no shared bloom.\n\n");

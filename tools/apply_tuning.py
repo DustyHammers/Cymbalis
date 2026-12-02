@@ -27,6 +27,9 @@ tuning block it already has). Then:
     (bow_onset_band_gains in 22 bands, onset_tau_s) in both layers remove it;
   * a file from before the velocity layers (a layered value without its _soft key) gives
     both layers the same values;
+  * each articulation's DOUBLETS (doublets_pct, 0 to 200 %), only on a bake with a doublets block
+    (tools/add_doublets_data.py), goes into the tuning block where it is not 0; a file without it (from
+    before it) gives 0 %;
   * each articulation's stick click (stick_gain, stick_bp_lo, stick_bp_hi, stick_len_ms,
     stick_decay_ms, and its position weights stick_bow_weight, stick_bell_weight,
     stick_edge_weight) goes into the tuning block where it differs from the slot's own value
@@ -39,6 +42,8 @@ tuning block it already has). Then:
     tuning block;
   * HIT VARIATION (hit_variation on / off, hit_position_spread, hit_velocity_spread_pct) goes
     into the tuning block where it differs from off, 0.04 and 3 %;
+  * ZERO START and MERGE FADE (zero_start, merge_fade: tests; docs/TUNING.md) go into the tuning block
+    only when on; a file without one has it off;
   * every other value that differs from the bake's own value goes into the bake's
     "tuning" block, which the plugin's bake loader applies; per-band cymbal values
     (ring_length_bands, stereo_pan_bands, stereo_width_bands) as 22 values. The plugin's own mechanisms (energy cascade
@@ -49,7 +54,7 @@ tuning block it already has). Then:
     without it, from before it, gives 0 % on a bake with NPZ edge data). A value equal to the bake's own drops out of the block, so applying the
     same file twice gives the same bake.
 
-Nothing else in the bake changes. Running it on resources/presets is a separate task, done
+Nothing else in the bake changes: its doublets block stays as it is. Running it on resources/presets is a separate task, done
 only when Kris asks.
 """
 import argparse
@@ -121,6 +126,8 @@ BLOOM_KEY = 'edge_shared_bloom'       # SHARED BLOOM on or off (the bake's own: 
 VOICE_KEY = 'edge_voice_from_bow'     # EDGE VOICE FROM BOW, %: 0 if a file has none
 HIGHPASS_KEY = 'right_highpass'       # the right channel's 120 Hz high-pass on (the bake's own) or off
 HITVAR_KEY = 'hit_variation'          # HIT VARIATION on or off (the bake's own: off)
+ZERO_START_KEY = 'zero_start'         # ZERO START on or off (a test; the bake's own: off; written only when on)
+MERGE_FADE_KEY = 'merge_fade'         # MERGE FADE on or off (a test; the same)
 # The hi-hat's own values (bakes with a hihat block only): TIP OPEN LEVEL, TIP OPEN TICK, RING FLOOR,
 # FREE RING (on / off; the bake's own: off), TIP MODES, MAX OPEN, SPLASH WINDOW (ms), SPLASH REOPEN (%).
 FREE_RING_KEY = 'hh_free_ring'
@@ -135,6 +142,11 @@ CYMBAL_BAND_KEYS = {
 STEREO_KEY = 'stereo'                 # the bake's per-mode stereo gains (gain_l, gain_r)
 LEVEL_KEY, VEL06_KEY, VEL03_KEY = 'level_db', 'vel_0.6_db', 'vel_0.3_db'
 BRIGHT_KEY = 'brightness_db_per_oct'   # with the velocity curve, in the tuning block
+# DOUBLETS (%, docs/TUNING.md; docs/PORT_MAP.md, live-engine decision 27): on every articulation of a bake
+# with a doublets block (not the hi-hat), in the tuning block; 0 % unless a file sets it, and a file without
+# it (from before it) gives 0 %.
+DOUBLETS_KEY = 'doublets_pct'
+DOUBLETS_MAX = 200.0
 # Excitation band gains (plugin/dsp/Tuning.h): 22 one-third-octave bands, edge j at
 # 11404 x 2^((j - 21) / 3) Hz, 89.1 Hz up to 14368 Hz.
 BANDS_KEY, SLOT_BANDS_KEY = 'band_gains_db', 'excitation_band_gains_db'
@@ -192,6 +204,8 @@ def own_values(bake):
     own[BLOOM_KEY] = False
     own[HIGHPASS_KEY] = True
     own[HITVAR_KEY] = False
+    own[ZERO_START_KEY] = False
+    own[MERGE_FADE_KEY] = False
     own[FREE_RING_KEY] = False
     for key, (neutral, _) in PLUGIN_KEYS.items():
         own[key] = neutral
@@ -367,6 +381,9 @@ def main():
     # FROM BOW has none (the Tuning window always writes it): 0 %, what it was tuned with.
     if bake.get('edge_npz') and VOICE_KEY not in (tun.get('cymbal') or {}):
         current[VOICE_KEY] = 0.0
+    # ZERO START and MERGE FADE are written only when on: a file without one has it off.
+    current[ZERO_START_KEY] = False
+    current[MERGE_FADE_KEY] = False
     # SHARED BLOOM: off unless the file has it on.
     current[BLOOM_KEY] = False
     for key, v in (tun.get('cymbal') or {}).items():
@@ -374,7 +391,7 @@ def main():
             fail(f'{VOICE_KEY}: the bake has no NPZ edge data')
         if key in HIHAT_KEYS and not bake.get('hihat'):
             fail(f'{key}: the bake is not the hi-hat')
-        if key in (RESTART_KEY, ENVELOPE_KEY, BLOOM_KEY, HIGHPASS_KEY, HITVAR_KEY, FREE_RING_KEY):
+        if key in (RESTART_KEY, ENVELOPE_KEY, BLOOM_KEY, HIGHPASS_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FREE_RING_KEY):
             if not isinstance(v, bool):
                 fail(f'{key} must be true or false')
             if key in (ENVELOPE_KEY, BLOOM_KEY) and not bake.get('edge_npz'):
@@ -406,6 +423,12 @@ def main():
         if not current[key] > 0.0:
             fail(f'{key} must be above 0')
     levels = {}
+    # DOUBLETS: a file without it for an articulation (from before it) gives 0 %.
+    has_doublets = bool(bake.get('doublets')) and not bake.get('hihat')
+    if has_doublets:
+        for aid in ids:
+            if DOUBLETS_KEY not in ((tun.get('articulations') or {}).get(aid) or {}):
+                curves[aid][DOUBLETS_KEY] = 0.0
     for aid, vals in (tun.get('articulations') or {}).items():
         if aid not in ids:
             fail(f'the bake has no articulation {aid!r} (it has {sorted(ids)})')
@@ -421,6 +444,12 @@ def main():
                 levels[aid] = finite(f'{aid}.{key}', v)
             elif key in (VEL06_KEY, VEL03_KEY, BRIGHT_KEY):
                 curves[aid][key] = finite(f'{aid}.{key}', v)
+            elif key == DOUBLETS_KEY:
+                if not has_doublets:
+                    fail(f'{aid}.{key}: the bake has no doublets block')
+                curves[aid][key] = finite(f'{aid}.{key}', v)
+                if not 0.0 <= curves[aid][key] <= DOUBLETS_MAX:
+                    fail(f'{aid}.{key} must lie in 0 to {DOUBLETS_MAX:g} %')
             elif key in STICK_KEYS:
                 lo, hi = STICK_KEYS[key][1]
                 curves[aid][key] = finite(f'{aid}.{key}', v)
@@ -443,7 +472,7 @@ def main():
                 fail(f'unknown articulation value {aid}.{key}')
 
     # The new tuning block: what differs from the bake's own values.
-    new_cymbal = {k: current[k] for k in CYMBAL_KEYS + [RESTART_KEY, ENVELOPE_KEY, BLOOM_KEY, HIGHPASS_KEY, HITVAR_KEY, FREE_RING_KEY]
+    new_cymbal = {k: current[k] for k in CYMBAL_KEYS + [RESTART_KEY, ENVELOPE_KEY, BLOOM_KEY, HIGHPASS_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FREE_RING_KEY]
                   + list(CYMBAL_BAND_KEYS)
                   + [WEIGHTS_KEY]
                   if k in current and current[k] != own.get(k)}

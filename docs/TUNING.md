@@ -46,6 +46,7 @@ Changes apply live:
 - **Ring length per band** applies at the next control point. Every ringing strike decays at the new rates from there, without a step in level. An edge strike's band envelope keeps the factors it was struck with; the change reaches the envelope from the next strike ("Ring length" below).
 - **Energy cascade** and **loud-band damping** values apply from the next control point; **re-hit damping** values from the next strike.
 - **Ring length is the exception:** it rebuilds the engine through the preset-switch path. The cymbal stops (30 ms fade) and restarts, and the change applies when the slider is released.
+- **DOUBLETS** applies from the next strike, but moving the first of a preset's DOUBLETS values above 0, or the last one back to 0, rebuilds the engine through the same path (the cymbal is built with its twin lanes, or without them): the cymbal stops (30 ms fade) and restarts. See "DOUBLETS" below.
 
 The values travel to the audio thread without locks or allocation.
 
@@ -141,6 +142,7 @@ Attack time: bow 80 ms, bell 300 ms.
 | Attack band gains | `attack_band_gains_db`, `attack_band_gains_db_soft` | −12 to +12 dB per band | yes | 22 values per layer, see "Attack band gains". Default: the articulation's onset gains (0 dB without), in both layers |
 | Attack time | `attack_time_ms` | 10–1000 ms | yes | How fast the attack gains fade back to 0 dB. Default: the articulation's onset time (80 ms without onset gains) |
 | Brightness vs velocity | `brightness_db_per_oct` | −6 to +6 dB per octave | yes | Tilt of a velocity-0.3 strike relative to velocity 1.0; below 0.3 what it adds only cuts, see below. Default 0 |
+| DOUBLETS | `doublets_pct` | 0–200 % | yes | Twin partners a few Hz from the bank's modes, measured from the captures, so they beat slowly like a real cymbal's mode pairs; 100 % = as measured. Only on the presets with doublet data, see "DOUBLETS" below. Default 0 % (off) |
 | STICK CLICK gain | `stick_gain` | 0–24 | yes | Level of the stick click, see below. Default: the articulation's `stick_gain` (6.0 for SWISH `bow_tip` and, since 2026-10-29, SWISH `edge`; 0 everywhere else: no click) |
 | STICK CLICK band low, band high | `stick_bp_lo`, `stick_bp_hi` | 100–16000 Hz, 200–20000 Hz | yes | Edges of the click's band-pass. Default: the preset's values (2000 and 6000 Hz for NOVA RIDE and SWISH; Python's defaults 2500 and 9000 Hz for Stine, Bettis, Raven, Paper Thin and Crash 16) |
 | STICK CLICK length | `stick_len_ms` | 1–50 ms | yes | Length of the noise burst. Default: the preset's (NOVA RIDE 20, SWISH 8; Python's default 8) |
@@ -163,6 +165,15 @@ The **stick click** is the sound of the stick itself: a burst of noise at the st
 |---|---|---|---|---|---|---|
 | Before | −10.9 dB, 598 Hz | −7.7 dB, 93 Hz | −2.2 dB, 30 Hz | +4.4 dB, 22 Hz | +11.1 dB, 21 Hz | +19.9 dB, 21 Hz |
 | Since 2026-11-29 | −10.9 dB, 598 Hz | −17.4 dB, 369 Hz | −23.0 dB, 303 Hz | −29.2 dB, 275 Hz | −35.4 dB, 260 Hz | −43.6 dB, 245 Hz |
+
+#### DOUBLETS
+
+Since 2026-12-01 (`docs/PORT_MAP.md`, live-engine decision 27). **Twin partners a few Hz from the bank's modes, measured from the captures, so they beat slowly like a real cymbal's mode pairs. 100 % = as measured.** A real cymbal's modes come in pairs a few Hz apart that beat slowly; the bake builder merges partials closer than ±0.25 % into one mode, so the banks have none of these pairs, and the bows and bells of these presets barely move above about 1.3 kHz. The preset's doublet data (`docs/BASELINE_MANIFEST.md`, "Doublet data") gives some of its modes a twin: its split from the parent (0.4–9.5 Hz, the beat rate) and its amplitude against the parent (its ratio, at most 1). A twin rings exactly like its parent (decay, drift, stereo, wander, bands, brightness, contact), only at its own frequency.
+
+- **Range:** 0–200 %. At k %, a twin's ratio r plays as min(r · k / 100, 1); the pair keeps the parent's energy (parent 1/√(1+r²), twin r/√(1+r²) of what the parent alone gets), so the level stays where it was and only the movement grows: 100 % gives the measured beating, 200 % deeper, with no twin louder than its parent. **0 % is off:** while every DOUBLETS of the preset is at 0 % the cymbal has no twin lanes and plays exactly as without doublets, at the same cost.
+- **What it follows:** each articulation's value applies to its own strikes: their bow and bell excitation, their edge envelope or own envelope data, their contact, and the energy cascade's routing while they are the latest strike. Everything that acts on the parent acts on its twin.
+- **Where it shows:** every articulation of STINE FLAT RIDE (63 twins), HAMMERED THIN RIDE (85) and EXTRA PAPER THIN 24" (100); the other presets have no doublet data, and the row does not show there. On the TUNING page it is one row in the articulation values, after Brightness.
+- **Changes:** from the next strike; a strike sounding keeps the twin levels it started with. The first value above 0 builds the cymbal with its twin lanes, and the last back at 0 builds it without them: the cymbal stops (30 ms fade) and restarts, as for ring length. With the lanes there, the engine runs 7–11 % more modes, about 8–16 % more CPU (`docs/PORT_MAP.md`, decision 27).
 
 #### Excitation band gains
 
@@ -230,7 +241,9 @@ In the panel, the **BANDS** section below the articulations works like a graphic
 
 | Group | Value | Key | Range | Presets | Notes |
 |---|---|---|---|---|---|
-| Cymbal | Output gain | `output_gain_db` | −24 to +12 dB | all | Whole preset, for headroom; before the Volume knob |
+| Cymbal | ZERO START (test) | `zero_start` | on/off | all | **A test, pending the owner's decision.** Each new strike starts every mode where its output is zero (its polarity still random), so a strike never makes the output jump. Off: exactly as before. Default off. From the next strike. See "Zero start (test)" below |
+| | MERGE FADE (test) | `merge_fade` | on/off | all but HI-HAT | **A test, pending the owner's decision.** When 24 strikes ring and two that still follow their envelopes must be merged, their level moves to the merged level over one control block instead of at once, so the ring doesn't jump. Off: exactly as before. Default off. See "Merge fade (test)" below |
+| | Output gain | `output_gain_db` | −24 to +12 dB | all | Whole preset, for headroom; before the Volume knob |
 | | Edge capture curve | `edge_velocity_remap_exponent` | 0.25–2.0 | Nova, Stine, Bettis, Swish, Raven, Paper Thin, Dark Crash 18, Crash 16 | Exponent of the NPZ velocity remap (0.5 = sqrt). Each capture still maps to itself; this shapes how the velocities between captures are reached |
 | | Bow brightness vs velocity | `tau_ref_ms` | 0.05–8 ms | Stine, Bettis, Swish, Raven, Paper Thin, Dark Crash 18, Crash 16 (no velocity tables) | `hertz_vel_scale` contact time at velocity 1 |
 | | Ring length | `ring_length` | 0.5–2.0 × | all | Multiplier of the baked T60 of every mode (t60_scale), and of the length of an edge strike's band envelope after the kept onset (on HI-HAT every strike's); see "Ring length" below. Rebuilds the engine |
@@ -367,6 +380,25 @@ Two consequences of the rules, measured in memory (2026-10-31; trims unchanged):
 
 With HIT VARIATION off, every preset plays bit for bit as it did before it existed.
 
+#### Zero start (test)
+
+**A test build's switch, pending the owner's decision** (2026-12-01; `docs/PORT_MAP.md`, "ZERO START"). Either zero start becomes how every strike works and the switch goes, or this branch is closed. **Note on the TUNING page:** "Test: each new strike starts every mode where its output is zero (polarity random), so a strike never makes the output jump. Off = as before." It is the first row of the CYMBAL values.
+
+- **Why:** every strike starts each mode at a random point in its cycle (its strike phase), so the output jumps on the strike's sample. The attack's top end normally hides the jump. With BRIGHTNESS turned down, the tilt cuts that top end and its boost below 1 kHz enlarges the jump (STINE's modes around 30 Hz get +11 to +28 dB), and the jump becomes a click, far left or far right as a few boosted low modes with random stereo picks dominate it.
+- **On:** each strike gives every mode the coupling it gives now (the same magnitude: excitation, velocity tables, position weights, band gains, brightness, level, NPZ coupling and level), at the phase where the mode's output at the strike's sample is exactly zero. Of the two such phases, the one on the side of the phase the strike draws today (the sign of its sine), so every random stream draws as before and each mode's polarity still changes from hit to hit. Every strike path: the bow and bell strike, an edge strike's NPZ coupling, a slot's own envelope data (NOVA's BOW2), the contact phase (NOVA RIDE, SWISH), and the hi-hat's strikes (FOOT and SPLASH included). Modes already ringing are untouched. The energy cascade is untouched too: what it adds ramps in from zero over a control block, so it never jumps.
+- **With DOUBLETS** (STINE FLAT RIDE, HAMMERED THIN RIDE, EXTRA PAPER THIN 24"): a strike's twins start at zero too, each on the side of its own drawn phase.
+- **Off:** every preset plays bit for bit as before (the default). A file or session at off has no `zero_start`.
+
+#### Merge fade (test)
+
+**A second test switch, pending the owner's decision** (2026-12-01; `docs/PORT_MAP.md`, "ZERO START and MERGE FADE"), the row after ZERO START. Either it becomes how the engine works and the switch goes, or it is dropped. **Note:** "Test: when 24 strikes ring and two that still follow their envelopes must be merged, their level moves to the merged level over one control block instead of at once, so the ring doesn't jump. Off = as before."
+
+- **Why:** the engine keeps 24 strikes apart. A strike that follows a band envelope (every preset's EDGE, NOVA RIDE's BOW2) never settles, so in steady edge playing the pool fills with them, and each new strike then merges the two oldest and drops what is left of their envelopes. Their level switched at once, at the new strike's sample: a click on the hit every so often, far left or far right, worst with brightness turned down.
+- **On:** that merge happens as before, but over the control block that starts there (126 samples at 44.1 kHz, 240 at 96 kHz, on presets with edge data; at the end of the contact on presets with one) the two strikes' level moves linearly from what they had to the merged level. From the end of that block everything is as without the switch. The new strike is untouched. Merges of two settled strikes, the rare "reuse the oldest" path and the hi-hat's pool (never merged) are as before.
+- **The two switches are independent:** either one on its own, or both.
+- **With DOUBLETS:** the twin lanes fade with their strike, over the same block.
+- **Off:** every preset plays bit for bit as before (the default). A file or session at off has no `merge_fade`.
+
 #### Stereo
 
 How stereo works: every mode has a fixed left and right gain from the bake (the pick vectors `pick_l`, `pick_r`, random from the preset's seed, signed; on NOVA RIDE, 575 of them are baked instead, so that its edge sits in the cymbal's stereo field: `docs/PORT_MAP.md`, "NOVA RIDE edge v2"), and the right channel has a 120 Hz high-pass. The STEREO values change both.
@@ -414,7 +446,7 @@ No band has α = 1 for most of its modes: the most is 42 % (SWISH's 898–1131 H
 
 #### Shared bloom
 
-**SHARED BLOOM** (`edge_shared_bloom`, on/off, in the EDGE ENVELOPE group below EDGE ONSET ENVELOPE; not a host parameter; default off, and every bake starts off) makes the recorded edge band envelopes one bloom state for the whole cymbal. Off, each edge strike follows its own band envelope for its whole window (11.4 s on CRASH 18", 15.5 s on NOVA RIDE, 30 s on STINE FLAT RIDE), so overlapping hits superpose as independent washes. On, a strike on a ringing cymbal keeps its own onset; 60 ms later the cymbal is located on the edge's single-strike trajectories, and from there every ringing strike follows that one bloom with its level continuous. A single strike on a silent cymbal plays exactly as with the switch off. It is shown for the presets with edge envelope data, not for HI-HAT, and needs EDGE ONSET ENVELOPE on: with it off there is no envelope to share, and no merge is scheduled. The rules (`docs/PORT_MAP.md`, live-engine decision 27):
+**SHARED BLOOM** (`edge_shared_bloom`, on/off, in the EDGE ENVELOPE group below EDGE ONSET ENVELOPE; not a host parameter; default off, and every bake starts off) makes the recorded edge band envelopes one bloom state for the whole cymbal. Off, each edge strike follows its own band envelope for its whole window (11.4 s on CRASH 18", 15.5 s on NOVA RIDE, 30 s on STINE FLAT RIDE), so overlapping hits superpose as independent washes. On, a strike on a ringing cymbal keeps its own onset; 60 ms later the cymbal is located on the edge's single-strike trajectories, and from there every ringing strike follows that one bloom with its level continuous. A single strike on a silent cymbal plays exactly as with the switch off. It is shown for the presets with edge envelope data, not for HI-HAT, and needs EDGE ONSET ENVELOPE on: with it off there is no envelope to share, and no merge is scheduled. The rules (`docs/PORT_MAP.md`, live-engine decision 28):
 
 1. **A strike on a silent cymbal is untouched.** If the ringing state's energy over the envelope bands (the engine's summed state, before the strike) is under 10⁻³ of the new strike's own (30 dB), the strike plays as with the switch off and a merge already waiting is dropped. If it is an edge strike (one that follows the edge envelope), the cymbal starts a fresh bloom with that strike's time, window, onset shift and ring length, and strikes still in an earlier bloom leave it (rule 8).
 2. **Every strike keeps its own onset.** On a ringing cymbal the merge is at the first control point at least 60 ms after the latest strike (fixed; it does not follow `edge_ring_keep_ms`). A strike before it pushes it on, so a roll faster than 60 ms merges once, after its last hit. No control point runs during a contact, so a merge never falls inside one. A bow or bell strike with no bloom running and no merge waiting changes nothing.
@@ -435,6 +467,8 @@ No band has α = 1 for most of its modes: the most is 42 % (SWISH's 898–1131 H
 7. **Who joins.** Every ringing strike except the cascade component, a slot with its own envelope data (NOVA RIDE's BOW2) and a strike still in its onset ramp (it joins at a later merge). A strike without an envelope (a bow or bell strike, an edge strike past its window) joins from what it plays at the merge (its decay and ramp there, per mode): its own part rings on at its own per-mode decay, with no in-frame decay, and its onset gains keep fading.
 8. **When the shared window ends,** each joined strike leaves the bloom at that control point and rings on from what it plays there, at its own per-mode decay, so its level doesn't step.
 9. **When the pool is full** (24 strikes ringing) and the two oldest are both in the running bloom, they merge without leaving it: per band, the merged strike's shared part is the two shared parts power-weighted by the two strikes' played levels at the new strike, and its own part rings on plainly. Otherwise the forced merge is as with the switch off (envelopes dropped), and a joined strike leaves the bloom first.
+
+**With DOUBLETS** (STINE FLAT RIDE, HAMMERED THIN RIDE, EXTRA PAPER THIN 24"), each twin counts in its parent's band. **With MERGE FADE**, rule 9 stays as it is, and every other forced merge fades as MERGE FADE fades it. **ZERO START** is independent.
 
 **Changes** apply from the next strike. Turning SHARED BLOOM off drops a merge that is waiting; strikes already in a bloom finish it, so the output is bit for bit as with the switch off again once that bloom's window has ended. Turning EDGE ONSET ENVELOPE off likewise stops new merges and leaves joined strikes to finish.
 
@@ -502,7 +536,7 @@ With amount 0 nothing is computed and every preset plays exactly as before (a da
 
 ## Tuning files
 
-**SAVE...** writes the current preset's tuning to a file (default name `<preset>.tuning.json`). **LOAD...** reads one. A file for another preset is refused with a message. So is a file for another bake format, an unknown value, band gains that are not 22 numbers from −24 to +12 dB, or a ring length, edge capture curve, wander rate or `tau_ref_ms` that is not above 0, an `edge_voice_from_bow` outside 0–100 %, a stick click weight outside 0–1, a `hit_position_spread` outside 0–0.15, a `hit_velocity_spread_pct` outside 0–15 %, or a `hh_tip_open_level` outside 0–100 %, `hh_tip_open_tick_db` outside 0–12 dB, `hh_ring_floor` outside 0–200 %, `hh_tip_modes_db` outside 0–20 dB, `hh_max_open` outside 75–100 %, `hh_splash_window_ms` outside 50–400 ms or `hh_splash_reopen` outside 5–80 %, or an `edge_shared_bloom` for a preset without edge envelope data. Cymbalis also saves each preset's tuning (if it differs from the bake) in its session state, and restores it with the session. A session without tuning, such as one saved by Cymbalis before it had the Tuning window, loads with every preset at its bake's values.
+**SAVE...** writes the current preset's tuning to a file (default name `<preset>.tuning.json`). **LOAD...** reads one. A file for another preset is refused with a message. So is a file for another bake format, an unknown value, band gains that are not 22 numbers from −24 to +12 dB, or a ring length, edge capture curve, wander rate or `tau_ref_ms` that is not above 0, an `edge_voice_from_bow` outside 0–100 %, a stick click weight outside 0–1, a `hit_position_spread` outside 0–0.15, a `hit_velocity_spread_pct` outside 0–15 %, or a `hh_tip_open_level` outside 0–100 %, `hh_tip_open_tick_db` outside 0–12 dB, `hh_ring_floor` outside 0–200 %, `hh_tip_modes_db` outside 0–20 dB, `hh_max_open` outside 75–100 %, `hh_splash_window_ms` outside 50–400 ms or `hh_splash_reopen` outside 5–80 %, a `doublets_pct` outside 0–200 % or on a preset without doublet data, or an `edge_shared_bloom` for a preset without edge envelope data. Cymbalis also saves each preset's tuning (if it differs from the bake) in its session state, and restores it with the session. A session without tuning, such as one saved by Cymbalis before it had the Tuning window, loads with every preset at its bake's values.
 
 ```json
 {
@@ -533,8 +567,10 @@ With amount 0 nothing is computed and every preset plays exactly as before (a da
 - `edge_voice_from_bow` is always written for the presets with NPZ edge data, even when it is the bake's. So a file without it is from before EDGE VOICE FROM BOW and was tuned without it: it loads as 0 %, on the TUNING page, from a session and in `tools/apply_tuning.py`.
 - `hit_variation` (true or false), `hit_position_spread` and `hit_velocity_spread_pct` are written when they differ from the bake. A file without them, such as one from before HIT VARIATION, keeps the bake's values, on the TUNING page, from a session and in `tools/apply_tuning.py`.
 - `hh_tip_open_level`, `hh_tip_open_tick_db`, `hh_ring_floor`, `hh_free_ring` (true or false), `hh_tip_modes_db`, `hh_max_open`, `hh_splash_window_ms` and `hh_splash_reopen` (HI-HAT only) are written when they differ from the bake. A file without them, such as one from before them, keeps the bake's values (60 %, +4 dB, 100 %, off, 0 dB, 100 %, 150 ms, 25 %), on the TUNING page, from a session and in `tools/apply_tuning.py`, which refuses them for any other preset.
+- `doublets_pct` (DOUBLETS) is written, in `articulations` and in `effective`, only for an articulation whose value is above 0 or differs from the bake's (the bakes have 0 %). A missing key loads as 0 %, on the TUNING page, from a session and in `tools/apply_tuning.py`: a file from before DOUBLETS, or one saved with every DOUBLETS at 0 %. So a file or session saved at 0 % has no `doublets_pct` and still loads in a build from before DOUBLETS; one that uses DOUBLETS above 0 needs this build (an older one refuses the key). A file with it on a preset without doublet data is refused, as is a value outside 0–200 %.
+- `zero_start` and `merge_fade` (ZERO START, MERGE FADE: tests) are each written only when on, in `cymbal` and in `effective`. A file without one loads it off, on the TUNING page, from a session and in `tools/apply_tuning.py`, so a file or session at off stays loadable by a build without it.
 - `edge_shared_bloom` (true) is written only when SHARED BLOOM is on. A file without it loads with it off, on the TUNING page, from a session and in `tools/apply_tuning.py` (which writes the key into a bake's tuning block when on, and removes it when off).
-- `effective` is a full copy of every value for reference; nothing reads it.
+- `effective` is a full copy of every value for reference (DOUBLETS only where it is written, above); nothing reads it.
 - `entry` names the bake entry (slot) of an articulation.
 - `preset` is the preset id (`nova_ride`, `stine_flat_ride`, `hammered_thin_ride`, `swish`, `raven`, `konstan`); `bake_format_version` is the bake's `format_version`.
 

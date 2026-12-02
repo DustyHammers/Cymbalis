@@ -489,7 +489,163 @@ UniformForm verifyAgainstNumpy(const std::vector<double>& baked, const char* nam
                             fmt("%.17g", mine[i]) + " vs numpy " + fmt("%.17g", baked[i]));
     throw BakeError(std::string("PCG64/numpy mismatch in ") + name + " (length)");
 }
+
+// The bake's doublets block (tools/add_doublets_data.py; Bake.h, DoubletData): its arrays, checked as the
+// tool checks them (a parent index per twin, each mode at most once, a split that is not 0, a ratio in
+// (0, 1]).
+void readDoublets(const json::Value& d, const BakeData& b, DoubletData& out, std::vector<std::string>& rep)
+{
+    const size_t n = static_cast<size_t>(b.numModes);
+    const auto parents = readArray(d.at("parent_index"), "doublets.parent_index", {0}, rep);
+    const size_t t = parents.size();
+    if (t == 0)
+        throw BakeError("doublets: no twins");
+    out.splitHz = readArray(d.at("split_hz"), "doublets.split_hz", {t}, rep);
+    out.ratio = readArray(d.at("ratio"), "doublets.ratio", {t}, rep);
+    std::vector<uint8_t> seen(n, 0);
+    out.parent.resize(t);
+    for (size_t k = 0; k < t; ++k)
+    {
+        const double x = parents[k];
+        if (!(x >= 0.0 && x < double(n)) || x != std::floor(x))
+            throw BakeError("doublets.parent_index: " + fmt("%.17g", x) + " is not a mode index");
+        const size_t p = static_cast<size_t>(x);
+        if (seen[p] != 0)
+            throw BakeError("doublets.parent_index: mode " + std::to_string(p) + " has two twins");
+        seen[p] = 1;
+        out.parent[k] = static_cast<int>(p);
+        if (!(std::isfinite(out.splitHz[k]) && out.splitHz[k] != 0.0))
+            throw BakeError("doublets.split_hz: twin " + std::to_string(k) + " has no split");
+        if (!(out.ratio[k] > 0.0 && out.ratio[k] <= 1.0))
+            throw BakeError("doublets.ratio: twin " + std::to_string(k) + " is not in (0, 1]");
+    }
+    if (const json::Value* src = d.find("source"); src != nullptr && src->isObject())
+    {
+        if (const json::Value* p = src->find("path"); p != nullptr && p->isString())
+            out.sourcePath = p->string();
+        if (const json::Value* m = src->find("md5"); m != nullptr && m->isString())
+            out.sourceMd5 = m->string();
+    }
+    out.present = true;
+    rep.push_back("doublets     " + std::to_string(t) + " twins on " + std::to_string(n) + " modes (" + out.sourcePath + ")");
+}
+
 } // namespace
+
+bool doubletsApply(const BakeData& b, size_t slot) noexcept
+{
+    return b.doublets.present && ! b.hihat.present && slot < b.slots.size();
+}
+
+bool doubletsOn(const BakeData& b, const Tuning& t) noexcept
+{
+    if (! b.doublets.present || b.hihat.present)
+        return false;
+    for (size_t s = 0; s < b.slots.size() && s < t.articulations.size(); ++s)
+        if (t.articulations[s].doubletsPct > 0.0)
+            return true;
+    return false;
+}
+
+namespace
+{
+// A per-mode array (n entries; empty: absent) grows by each twin's parent's value.
+template <typename T>
+void growModes(std::vector<T>& v, const std::vector<int>& parent, size_t n)
+{
+    if (v.size() != n)
+        return;
+    v.reserve(n + parent.size());
+    for (int p : parent)
+        v.push_back(v[size_t(p)]);
+}
+// Rows of n modes (row-major, e.g. velocities x modes): every row grows by its parents' values.
+void growRows(std::vector<double>& v, const std::vector<int>& parent, size_t n)
+{
+    if (v.empty())
+        return;
+    if (v.size() % n != 0)
+        throw BakeError("bakeWithTwins: a table is not rows of the bake's modes");
+    const size_t rows = v.size() / n, t = parent.size(), w = n + t;
+    std::vector<double> out(rows * w);
+    for (size_t r = 0; r < rows; ++r)
+    {
+        std::copy(v.begin() + std::ptrdiff_t(r * n), v.begin() + std::ptrdiff_t((r + 1) * n), out.begin() + std::ptrdiff_t(r * w));
+        for (size_t k = 0; k < t; ++k)
+            out[r * w + n + k] = v[r * n + size_t(parent[k])];
+    }
+    v.swap(out);
+}
+// One row per mode (modes x cols, row-major, e.g. a velocity participation table): each twin's row is its parent's.
+void growModeRows(std::vector<double>& v, const std::vector<int>& parent, size_t n)
+{
+    if (v.empty())
+        return;
+    if (v.size() % n != 0)
+        throw BakeError("bakeWithTwins: a table is not one row per mode");
+    const size_t cols = v.size() / n;
+    v.reserve(v.size() + parent.size() * cols);
+    for (int p : parent)
+        for (size_t c = 0; c < cols; ++c)
+            v.push_back(v[size_t(p) * cols + c]);
+}
+void growNpz(EdgeNpz& z, const std::vector<int>& parent, size_t n)
+{
+    if (! z.present)
+        return;
+    growRows(z.velw, parent, n);
+    growModes(z.bandIndex, parent, n);
+    growModes(z.voiceAlpha, parent, n);
+}
+} // namespace
+
+std::shared_ptr<const BakeData> bakeWithTwins(const BakeData& src)
+{
+    if (! src.doublets.present)
+        throw BakeError("bakeWithTwins: the bake has no doublets block");
+    if (src.hihat.present)
+        throw BakeError("bakeWithTwins: the hi-hat takes no doublets");
+    if (src.twinsBuilt)
+        throw BakeError("bakeWithTwins: the twins are built already");
+    auto out = std::make_shared<BakeData>(src);
+    BakeData& b = *out;
+    const size_t n = size_t(src.numModes), t = src.doublets.parent.size();
+    const auto& par = src.doublets.parent;
+    for (auto* v : {&b.freqHz, &b.t60S, &b.driftHz, &b.excNorm, &b.edgeWeight, &b.bellWeight, &b.pickL, &b.pickR,
+                    &b.lfoRateHz, &b.lfoPhase, &b.gainL, &b.gainR, &b.mfBandpass, &b.lfSigmoid, &b.pkTBow, &b.pkTEdge,
+                    &b.pythonT60S, &b.pythonLfoRateHz})
+        growModes(*v, par, n);
+    growModes(b.velTiltModeBand, par, n);
+    growModes(b.bowOnsetModeBand, par, n);
+    growRows(b.pkTEdgeByVel, par, n);
+    growNpz(b.edgeNpz, par, n);
+    for (auto& s : b.slots)
+    {
+        growModeRows(s.bowVp.curves, par, n);
+        growModeRows(s.bellVp.curves, par, n);
+        growNpz(s.envelopeNpz, par, n);
+        s.contactForce.clear(); // Engine's only (FastEngine computes its contact force from the frequencies)
+        s.contactForce.shrink_to_fit();
+    }
+    b.numBaseModes = int(n);
+    b.numModes = int(n + t);
+    b.twinsBuilt = true;
+    // The contact-phase step at the bake's rate, from each twin's own frequency and its parent's T60.
+    b.modeStepRe.resize(n + t);
+    b.modeStepIm.resize(n + t);
+    for (size_t i = n; i < n + t; ++i)
+    {
+        const double w = b.twoPi * b.oscFreqHz(i) / b.sampleRate;
+        const double e = std::exp(-b.log1000 / (b.t60S[i] * b.sampleRate));
+        b.modeStepRe[i] = std::cos(w) * e;
+        b.modeStepIm[i] = std::sin(w) * e;
+    }
+    for (auto* v : {&b.freqHz, &b.t60S, &b.excNorm, &b.pickL, &b.gainL, &b.pythonT60S, &b.modeStepRe})
+        if (v->size() != n + t)
+            throw BakeError("bakeWithTwins: a per-mode array did not grow");
+    b.report.push_back("twins        " + std::to_string(t) + " twin lanes built after the " + std::to_string(n) + " modes");
+    return out;
+}
 
 int BakeData::slotIndex(const std::string& name) const
 {
@@ -1214,6 +1370,14 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
         b.gainL = b.pickL;
         b.gainR = b.pickR;
         b.tuning = u;
+        // Doublets (Bake.h, DoubletData): before the tuning block, which may set their value.
+        b.numBaseModes = b.numModes;
+        if (const json::Value* d = root.find("doublets"); d != nullptr && ! d->isNull())
+        {
+            if (b.hihat.present)
+                throw BakeError("doublets: the hi-hat takes no doublets");
+            readDoublets(*d, b, b.doublets, rep);
+        }
         try
         {
             if (const json::Value* block = root.find("tuning"); block != nullptr && ! block->isNull())

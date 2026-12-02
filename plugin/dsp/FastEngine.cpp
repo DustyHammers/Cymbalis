@@ -249,6 +249,10 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     const size_t n = size_t(n_);
     nPad_ = roundUp(n_, kGroup);
     const size_t np = size_t(nPad_);
+    // Doublets: twin lanes after the bake's modes (bakeWithTwins); none without them.
+    nBase_ = b.twinsBuilt ? b.numBaseModes : n_;
+    if (b.twinsBuilt && b.hihat.present)
+        throw BakeError("FastEngine: the hi-hat takes no doublets");
     zr_.assign(n, 0.0);
     zi_.assign(n, 0.0);
     omega_.resize(n);
@@ -256,7 +260,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     negLambda_.resize(n);
     for (size_t i = 0; i < n; ++i)
     {
-        omega_[i] = b.twoPi * b.freqHz[i];
+        omega_[i] = b.twoPi * b.oscFreqHz(i); // a twin's oscillator at its parent's frequency + its split
         cosLp_[i] = std::cos(b.lfoPhase[i]);
         negLambda_[i] = -b.log1000 / b.t60S[i];
     }
@@ -310,6 +314,8 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     ringBandNow_ = b.tuning.cymbal.ringBand;
     ringLengthBuilt_ = b.tuning.cymbal.ringLength;
     hitVar_ = b.tuning.cymbal.hitVariation;
+    zeroStart_ = b.tuning.cymbal.zeroStart;
+    mergeFade_ = b.tuning.cymbal.mergeFade;
     hitPosSpread_ = b.tuning.cymbal.hitPositionSpread;
     hitVelSpread_ = b.tuning.cymbal.hitVelocitySpreadPct * 0.01;
     hhTipOpenLevel_ = b.tuning.cymbal.hhTipOpenLevel * 0.01;
@@ -398,7 +404,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         // whole decay.
         bandStart_.assign(size_t(z.numBands), 0);
         bandEnd_.assign(size_t(z.numBands), 0);
-        for (int k = 0; k < n_; ++k)
+        for (int k = 0; k < nBase_; ++k) // the bake's modes (twins take their parent's band: copyToTwins)
         {
             const int band = z.bandIndex[size_t(k)];
             if (k > 0 && band < z.bandIndex[size_t(k - 1)])
@@ -458,7 +464,9 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
             c.ci.assign(n, 0.0);
         }
     }
-    components_.resize(hihat_ ? kMaxPool : kMaxComponents);
+    // The pool's own slots, then (not the hi-hat's) MERGE FADE's spares, which the pool never chooses.
+    poolSlots_ = hihat_ ? kMaxPool : kMaxComponents;
+    components_.resize(hihat_ ? kMaxPool : kMaxComponents + kFadeSpares);
     for (auto& c : components_)
     {
         for (auto* v : {&c.Br, &c.Bi, &c.D, &c.dmul, &c.invDmul, &c.gm1, &c.rsl})
@@ -528,6 +536,8 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     scratchPkT_.resize(n);
     phaseCos_.resize(n);
     phaseSin_.resize(n);
+    zsCos_.resize(n);
+    zsSin_.resize(n);
     for (auto* v : {&vmArg_, &vmArg2_, &vmExp_, &vmSin_, &vmCos_, &vmSin2_, &vmCos2_})
         v->resize(n);
     rng_ = b.renderStream; // the strike-phase sequence starts from this preset's seed
@@ -542,7 +552,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         for (int k : b.addedModes)
             isAdded_[size_t(k)] = 1;
         drawIdx_.clear();
-        for (int k = 0; k < n_; ++k)
+        for (int k = 0; k < nBase_; ++k) // twins draw from twinRng_
             if (isAdded_[size_t(k)] == 0)
                 drawIdx_.push_back(k);
         for (int k : b.addedModes)
@@ -554,6 +564,52 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         addRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x9E6C63D0676A9A99ULL, 0x2545F4914F6CDD1DULL | 1u));
         for (auto* v : {&drawPhase_, &drawSin_, &drawCos_})
             v->resize(n);
+    }
+    if (b.twinsBuilt)
+    {
+        // Doublets (FastEngine.h): each twin's parent and ratio, the parents' twins, and the twins' phase
+        // stream: two outputs of a copy of the render stream after hitRng_'s and addRng_'s takes, mixed
+        // with constants of its own (rng_ and addRng_ are not touched).
+        const size_t nt = size_t(n_ - nBase_);
+        if (envBake_ && envBands_ > kMaxEnvBandsTwins)
+            throw BakeError("FastEngine: too many envelope bands for doublets");
+        twinParent_ = b.doublets.parent;
+        twinRatio_ = b.doublets.ratio;
+        twinOf_.assign(size_t(nBase_), -1);
+        for (size_t t = 0; t < nt; ++t)
+            twinOf_[size_t(twinParent_[t])] = static_cast<int>(t);
+        for (auto* v : {&twinC_, &twinS_, &twinM_})
+            v->assign(nt, 0.0);
+        // The twins draw in order of rising frequency, from a stream seeded as the added modes' stream
+        // (addRng_) would be: the approved test bakes built each twin as an added mode, inserted at its
+        // frequency, so they drew these phases. It is a stream of its own (the bake's modes keep every draw
+        // of rng_ and addRng_); a bake that also has added modes takes other constants for it.
+        twinDrawOrder_.resize(nt);
+        for (size_t t = 0; t < nt; ++t)
+            twinDrawOrder_[t] = static_cast<int>(t);
+        std::stable_sort(twinDrawOrder_.begin(), twinDrawOrder_.end(), [&](int x, int y) {
+            return b.oscFreqHz(size_t(nBase_ + x)) < b.oscFreqHz(size_t(nBase_ + y));
+        });
+        Pcg64 g = b.renderStream;
+        g.nextU64();
+        g.nextU64();
+        if (b.addedModes.empty())
+        {
+            const uint64_t hi = g.nextU64() ^ 0x4144444544204D4FULL, lo = g.nextU64() ^ 0xC2B2AE3D27D4EB4FULL;
+            twinRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x9E6C63D0676A9A99ULL, 0x2545F4914F6CDD1DULL | 1u));
+        }
+        else
+        {
+            g.nextU64();
+            g.nextU64();
+            const uint64_t hi = g.nextU64() ^ 0x444F55424C455453ULL, lo = g.nextU64() ^ 0x165667B19E3779F9ULL;
+            twinRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x14057B7EF767814FULL, 0x5851F42D4C957F2DULL | 1u));
+        }
+        // The cascade's weights at k = 0: the bake's modes' own, none for the twins.
+        cascWEff_ = cascW_;
+        for (size_t t = 0; t < nt; ++t)
+            cascWEff_[size_t(nBase_) + t] = 0.0f;
+        cascWK_ = 0.0;
     }
 }
 
@@ -646,7 +702,7 @@ void FastEngine::computeDecay(const BakeData& b, double sampleRate, int K, doubl
     out.controlBlock = K;
     for (size_t i = 0; i < n; ++i)
     {
-        const double omega = b.twoPi * b.freqHz[i];
+        const double omega = b.twoPi * b.oscFreqHz(i);
         const double c1 = std::cos(omega / sampleRate), s1 = std::sin(omega / sampleRate);
         const double e = std::exp(negLambda[i] / sampleRate);
         out.negLambda[i] = negLambda[i];
@@ -749,7 +805,9 @@ void FastEngine::prepare(double sampleRate)
     {
         c.used = false;
         c.bloomJoined = c.bPlain = false;
+        c.fadeOut = c.fadeIn = false;
     }
+    fadeAt_ = -1;
     bloomEnd_ = -1.0; // SHARED BLOOM: none running, none asked for
     bloomPendingT_ = -1.0;
     bloomSlot_ = -1;
@@ -1016,7 +1074,7 @@ void FastEngine::renderContactSample(float* left, float* right) noexcept
     const double* __restrict mi = stepI_.data();
     v2d al0 = {0.0, 0.0}, al1 = {0.0, 0.0}, ar0 = {0.0, 0.0}, ar1 = {0.0, 0.0};
     int i = 0;
-    for (; i + 4 <= n; i += 4)
+    for (; i + 4 <= nBase_; i += 4) // the bake's modes; the scalar loop takes the rest, then the twins
     {
         const v2d r0 = ld2(zr + i), r1 = ld2(zr + i + 2);
         const v2d m0 = ld2(zi + i), m1 = ld2(zi + i + 2);
@@ -1060,7 +1118,7 @@ void FastEngine::renderContactRotated(float* left, float* right) noexcept
     const double* __restrict mi = stepI_.data();
     v2d al0 = {0.0, 0.0}, al1 = {0.0, 0.0}, ar0 = {0.0, 0.0}, ar1 = {0.0, 0.0};
     int i = 0;
-    for (; i + 4 <= n; i += 4)
+    for (; i + 4 <= nBase_; i += 4) // the bake's modes; the scalar loop takes the rest, then the twins
     {
         const v2d r0 = ld2(zr + i), r1 = ld2(zr + i + 2);
         const v2d m0 = ld2(zi + i), m1 = ld2(zi + i + 2);
@@ -1327,7 +1385,7 @@ void FastEngine::dropQuietModes() noexcept
     const float* __restrict W = dropW_.data();
     for (auto& c : components_)
     {
-        if (!c.used || c.pending)
+        if (!c.used || c.pending || c.fadeOut) // MERGE FADE's spares: the merged component counts for them
             continue;
         ++nUsed;
         const float* __restrict D = c.D.data();
@@ -1867,10 +1925,39 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
     nJoin_ = nJ;
     rhoAny_ = rho;
     nKinks_ = 0;
-    if (rhoAny_)
-        sumBlock<true>(t0, t1, nS, nO, nR, nE);
+    if (fadeAt_ >= 0)
+    {
+        // MERGE FADE (a test): over fadeBlocks_ blocks from the first after the merge, the pair as it was (the
+        // spares) fades out and the merged component in, linearly, the kernel's own interpolation within each block.
+        if (fadeAt_ == 0)
+        {
+            fadeStartSample_ = sampleNow_;
+            ++fadesStarted_;
+        }
+        const double n = static_cast<double>(fadeBlocks_);
+        fadeIn0_ = static_cast<float>(static_cast<double>(fadeAt_) / n);
+        fadeIn1_ = static_cast<float>(static_cast<double>(fadeAt_ + 1) / n);
+        fadeOut0_ = 1.0f - fadeIn0_;
+        fadeOut1_ = 1.0f - fadeIn1_;
+        if (rhoAny_)
+            sumBlock<true, true>(t0, t1, nS, nO, nR, nE);
+        else
+            sumBlock<false, true>(t0, t1, nS, nO, nR, nE);
+        if (++fadeAt_ >= fadeBlocks_)
+        {
+            for (auto& c : components_)
+            {
+                if (c.fadeOut)
+                    c.used = false;
+                c.fadeOut = c.fadeIn = false;
+            }
+            fadeAt_ = -1;
+        }
+    }
+    else if (rhoAny_)
+        sumBlock<true, false>(t0, t1, nS, nO, nR, nE);
     else
-        sumBlock<false>(t0, t1, nS, nO, nR, nE);
+        sumBlock<false, false>(t0, t1, nS, nO, nR, nE);
     for (int q = 0; q < nE; ++q)
         --envList_[size_t(q)]->frameBlocksLeft;
 
@@ -1890,7 +1977,23 @@ double FastEngine::rhoAt(const Component& c, double t) const noexcept
 // order), four modes per vector over every mode (silent modes hold zero). Rho: some
 // component has a re-hit damping ramp; each component's contribution is then scaled by its
 // gain at the block's ends (1 without a ramp).
-template <bool Rho>
+// MERGE FADE (a test): an unfinished fade ends at once, as a merge does without it: the spares go and the merged
+// component plays alone.
+void FastEngine::cancelFade() noexcept
+{
+    for (auto& c : components_)
+    {
+        if (c.fadeOut)
+            c.used = false;
+        c.fadeOut = c.fadeIn = false;
+    }
+    fadeAt_ = -1;
+    ++fadesCancelled_;
+}
+
+// Fade (MERGE FADE's blocks): a spare's contribution (fadeOut) is weighted by fadeOut0_ and fadeOut1_ at the block's
+// ends, the merged component's (fadeIn) by fadeIn0_ and fadeIn1_; a spare's ramp corner is not rendered per sample.
+template <bool Rho, bool Fade>
 void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) noexcept
 {
     float* __restrict a0rP = A0r_.data();
@@ -1906,6 +2009,20 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
         {
             Component& c = *settledList_[size_t(q)];
             [[maybe_unused]] const v4f q0 = splat(c.rho0), q1 = splat(c.rho1);
+            [[maybe_unused]] v4f w0 = one, w1 = one;
+            if constexpr (Fade)
+            {
+                if (c.fadeOut)
+                {
+                    w0 = splat(fadeOut0_);
+                    w1 = splat(fadeOut1_);
+                }
+                else if (c.fadeIn)
+                {
+                    w0 = splat(fadeIn0_);
+                    w1 = splat(fadeIn1_);
+                }
+            }
             float* D = c.D.data() + o;
             const float* dm = c.dmul.data() + o;
             const float* br = c.Br.data() + o;
@@ -1920,6 +2037,11 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
                     x0 *= q0;
                     x1 *= q1;
                 }
+                if constexpr (Fade)
+                {
+                    x0 *= w0;
+                    x1 *= w1;
+                }
                 const v4f r = ld(br + 4 * h), m = ld(bi + 4 * h);
                 a0r[h] += r * x0;
                 a0i[h] += m * x0;
@@ -1931,6 +2053,20 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
         {
             Component& c = *onsetList_[size_t(q)];
             [[maybe_unused]] const v4f q0 = splat(c.rho0), q1 = splat(c.rho1);
+            [[maybe_unused]] v4f w0 = one, w1 = one;
+            if constexpr (Fade)
+            {
+                if (c.fadeOut)
+                {
+                    w0 = splat(fadeOut0_);
+                    w1 = splat(fadeOut1_);
+                }
+                else if (c.fadeIn)
+                {
+                    w0 = splat(fadeIn0_);
+                    w1 = splat(fadeIn1_);
+                }
+            }
             const v4f e0 = splat(static_cast<float>(c.env0)), e1 = splat(static_cast<float>(c.env1));
             float* D = c.D.data() + o;
             const float* dm = c.dmul.data() + o;
@@ -1948,6 +2084,11 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
                     x0 *= q0;
                     x1 *= q1;
                 }
+                if constexpr (Fade)
+                {
+                    x0 *= w0;
+                    x1 *= w1;
+                }
                 const v4f r = ld(br + 4 * h), m = ld(bi + 4 * h);
                 a0r[h] += r * x0;
                 a0i[h] += m * x0;
@@ -1959,6 +2100,20 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
         {
             Component& c = *rampList_[size_t(q)];
             [[maybe_unused]] const v4f q0 = splat(c.rho0), q1 = splat(c.rho1);
+            [[maybe_unused]] v4f w0 = one, w1 = one;
+            if constexpr (Fade)
+            {
+                if (c.fadeOut)
+                {
+                    w0 = splat(fadeOut0_);
+                    w1 = splat(fadeOut1_);
+                }
+                else if (c.fadeIn)
+                {
+                    w0 = splat(fadeIn0_);
+                    w1 = splat(fadeIn1_);
+                }
+            }
             // env0/env1 are 0 without onset gains, so the gain factor is then 1.
             const v4f e0 = splat(static_cast<float>(c.env0)), e1 = splat(static_cast<float>(c.env1));
             const v4f te0 = splat(static_cast<float>(t0 - c.tStrike));
@@ -1987,7 +2142,12 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
                     x0 *= q0;
                     x1 *= q1;
                 }
-                if (kink[0] | kink[1] | kink[2] | kink[3])
+                if constexpr (Fade)
+                {
+                    x0 *= w0;
+                    x1 *= w1;
+                }
+                if ((kink[0] | kink[1] | kink[2] | kink[3]) && ! (Fade && c.fadeOut))
                 {
                     for (int l = 0; l < 4; ++l)
                         if (kink[l])
@@ -2008,6 +2168,20 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
             // D keeps stepping for the ring after the window.
             Component& c = *envList_[size_t(q)];
             [[maybe_unused]] const v4f q0 = splat(c.rho0), q1 = splat(c.rho1);
+            [[maybe_unused]] v4f w0 = one, w1 = one;
+            if constexpr (Fade)
+            {
+                if (c.fadeOut)
+                {
+                    w0 = splat(fadeOut0_);
+                    w1 = splat(fadeOut1_);
+                }
+                else if (c.fadeIn)
+                {
+                    w0 = splat(fadeIn0_);
+                    w1 = splat(fadeIn1_);
+                }
+            }
             const v4f e0 = splat(static_cast<float>(c.env0)), e1 = splat(static_cast<float>(c.env1));
             float* D = c.D.data() + o;
             float* F = c.fd.data() + o;
@@ -2032,6 +2206,11 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
                 {
                     x0 *= q0;
                     x1 *= q1;
+                }
+                if constexpr (Fade)
+                {
+                    x0 *= w0;
+                    x1 *= w1;
                 }
                 const v4f r = ld(er + 4 * h), m = ld(ei + 4 * h);
                 a0r[h] += r * x0;
@@ -2340,27 +2519,35 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
 {
     if (hihat_)
         return allocateHiHat();
-    for (auto& c : components_)
-        if (!c.used)
-            return c;
+    // The pool's own slots only (MERGE FADE's spares follow them and are never chosen).
+    Component* const pool = components_.data();
+    const int slots = poolSlots_;
+    for (int i = 0; i < slots; ++i)
+        if (!pool[i].used)
+            return pool[i];
     CYM_PROF_COUNT(poolFull);
     Component* a = nullptr;
     Component* b = nullptr;
     double best = 1e300;
-    for (auto& x : components_)
-        for (auto& y : components_)
-            if (&x < &y && x.settled && y.settled && !x.pending && !y.pending && std::fabs(x.eps - y.eps) < best)
+    for (int i = 0; i < slots; ++i)
+        for (int j = i + 1; j < slots; ++j)
+        {
+            Component& x = pool[i];
+            Component& y = pool[j];
+            if (x.settled && y.settled && !x.pending && !y.pending && std::fabs(x.eps - y.eps) < best)
             {
                 best = std::fabs(x.eps - y.eps);
                 a = &x;
                 b = &y;
             }
+        }
     bool dropEnvelopes = false;
     if (a == nullptr)
     {
         dropEnvelopes = true;
-        for (auto& x : components_)
+        for (int i = 0; i < slots; ++i)
         {
+            Component& x = pool[i];
             if (x.pending)
                 continue;
             if (a == nullptr || x.order < a->order)
@@ -2376,12 +2563,13 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
     {
         // Every slot holds a contact that is still running (kMaxComponents strikes within
         // one contact length): reuse the oldest; its strike joins the new one.
-        Component* oldest = &components_[0];
-        for (auto& x : components_)
-            if (x.order < oldest->order)
-                oldest = &x;
+        Component* oldest = &pool[0];
+        for (int i = 0; i < slots; ++i)
+            if (pool[i].order < oldest->order)
+                oldest = &pool[i];
         oldest->used = false;
         CYM_PROF_COUNT(reuseOldest);
+        ++reusedOldest_;
         return *oldest;
     }
     // SHARED BLOOM (rule 9): two strikes joined to the running bloom merge without leaving it.
@@ -2404,8 +2592,25 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
         CYM_PROF_COUNT(mergeOldest);
     else
         CYM_PROF_COUNT(mergeSettled);
+    // MERGE FADE (a test): the pair as it was goes into the spares, which play it into the start of the next
+    // control block while the merged component plays into its end (sumBlock<, true>); the merge is today's.
+    const bool fade = dropEnvelopes && mergeFade_ && fadeAt_ < 0;
+    if (fade)
+    {
+        Component& s0 = components_[size_t(slots)];
+        Component& s1 = components_[size_t(slots + 1)];
+        s0 = *a; // equal sizes: the vectors are copied in place, nothing is allocated
+        s1 = *b;
+        s0.fadeOut = s1.fadeOut = true;
+        s0.fadeIn = s1.fadeIn = false;
+    }
     // Keep the newer one's identity in `into` so the freed slot is the other.
     mergeComponents(*a, *b, dropEnvelopes);
+    if (fade)
+    {
+        a->fadeIn = true;
+        fadeAt_ = 0;
+    }
     return *b;
 }
 
@@ -2520,6 +2725,8 @@ void FastEngine::startEnvelope(Component& c, double velocity) noexcept
         std::fill(c.emax.begin() + bandStart_[size_t(band)], c.emax.begin() + bandEnd_[size_t(band)],
                   static_cast<float>(m));
     }
+    if (! twinParent_.empty()) // twins: their parent's band
+        copyToTwins(c.emax.data());
     std::copy(c.Br.begin(), c.Br.end(), c.Er.begin());
     std::copy(c.Bi.begin(), c.Bi.end(), c.Ei.begin());
     std::fill(c.fd.begin(), c.fd.end(), 1.0f);
@@ -2533,6 +2740,7 @@ void FastEngine::startEnvelope(Component& c, double velocity) noexcept
 // envelope's first frame, 8-26 dB lower on NOVA: a step at the hand-over.
 void FastEngine::contactAtEnvelope(const Component& c, Contact& ct) noexcept
 {
+    std::array<double, kMaxEnvBandsTwins> bandE {}; // each band's envelope here, for the twins
     const double te = static_cast<double>(contactLen_) / sr_;
     const double onset = c.onsetOn ? std::exp(-te / c.onsetTau) : 0.0;
     if (c.frameRestart)
@@ -2556,6 +2764,8 @@ void FastEngine::contactAtEnvelope(const Component& c, Contact& ct) noexcept
         if (c.envRing)
             t = ringTime(c, band, t);
         const double e = envelopeAt(c, band, t);
+        if (! twinParent_.empty())
+            bandE[bs] = e;
         for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
         {
             const size_t i = size_t(k);
@@ -2565,6 +2775,19 @@ void FastEngine::contactAtEnvelope(const Component& c, Contact& ct) noexcept
             ct.cr[i] *= g;
             ct.ci[i] *= g;
         }
+    }
+    // Twins (doublets): as their parent, in their parent's band.
+    for (size_t t = 0; t < twinParent_.size(); ++t)
+    {
+        const size_t i = size_t(nBase_) + t;
+        const int band = c.npz->bandIndex[i];
+        if (bandEnd_[size_t(band)] <= bandStart_[size_t(band)])
+            continue;
+        double g = bandE[size_t(band)] * (1.0 + static_cast<double>(c.gm1[i]) * onset);
+        if (c.frameRestart)
+            g *= vmExp_[i];
+        ct.cr[i] *= g;
+        ct.ci[i] *= g;
     }
 }
 
@@ -2618,6 +2841,8 @@ void FastEngine::envelopeModes(const Component& c, double t, float* em) const no
             te = ringTime(c, band, te);
         std::fill(em + bandStart_[bs], em + bandEnd_[bs], static_cast<float>(envelopeAt(c, band, te)));
     }
+    if (! twinParent_.empty()) // twins: their parent's band
+        copyToTwins(em);
 }
 
 // The ring length on a band envelope (docs/TUNING.md, "Ring length"): the envelope time te
@@ -2987,7 +3212,7 @@ void FastEngine::computeBandRef() noexcept
     const float* exc = excGainOn_[slot] != 0 ? excGain_.data() + slot * n : nullptr;
     const bool contact = params_.contactPermode && Hr_.size() == n;
     bandRef_.fill(0.0);
-    for (size_t i = 0; i < n; ++i)
+    for (size_t i = 0; i < size_t(nBase_); ++i) // the bake's modes (the twins keep their parents' energy)
     {
         double m = b.excNorm[i] * numpyScalarPower(scratchVel_[i], s.velGainPower) * scratchPosW_[i] * calib;
         if (exc != nullptr)
@@ -3057,6 +3282,7 @@ void FastEngine::bandBlock() noexcept
     const int na = nAct_;
     const int* idx = actIdx_.data();
     const double dt = static_cast<double>(K_) / sr_;
+    const float* cascW = twinParent_.empty() ? cascW_.data() : cascWEff_.data(); // doublets: split with the twins
     std::array<double, kExcitationBands> energy {}, weight {}, out {}, in {};
     for (int a = 0; a < na; ++a)
     {
@@ -3064,7 +3290,7 @@ void FastEngine::bandBlock() noexcept
         const double ar = A1r_[k], ai = A1i_[k];
         modeE_[s] = (Yr_[s] * Yr_[s] + Yi_[s] * Yi_[s]) * (ar * ar + ai * ai);
         energy[modeBand_[k]] += modeE_[s];
-        weight[modeBand_[k]] += static_cast<double>(cascW_[k]);
+        weight[modeBand_[k]] += static_cast<double>(cascW[k]);
     }
     // A ringing mode's gain over this block: the oscillator's anchor at the block's end,
     // this block's end amplitude, and the gain the next control point commits.
@@ -3169,13 +3395,13 @@ void FastEngine::bandBlock() noexcept
     {
         const size_t s = size_t(a), k = size_t(idx[a]);
         const size_t band = modeBand_[k];
-        if (! (in[band] > 0.0) || cascW_[k] <= 0.0f)
+        if (! (in[band] > 0.0) || cascW[k] <= 0.0f)
             continue;
         const double y2 = Yr_[s] * Yr_[s] + Yi_[s] * Yi_[s];
         const double d = casc->D[k];
         if (! (y2 > 0.0) || ! (d > 0.0))
             continue;
-        const double add = in[band] * static_cast<double>(cascW_[k]) / weight[band] / y2; // relative to the oscillator
+        const double add = in[band] * static_cast<double>(cascW[k]) / weight[band] / y2; // relative to the oscillator
         const double br = casc->Br[k], bi = casc->Bi[k];
         const double m2 = (br * br + bi * bi) * d * d;
         double dr, di;
@@ -3187,7 +3413,8 @@ void FastEngine::bandBlock() noexcept
         }
         else
         {
-            const double phi = isAdded_.empty() || isAdded_[k] == 0 ? rng_.uniform(0.0, twoPi) : addRng_.uniform(0.0, twoPi);
+            const double phi = int(k) >= nBase_ ? twinRng_.uniform(0.0, twoPi) // a twin (doublets)
+                               : isAdded_.empty() || isAdded_[k] == 0 ? rng_.uniform(0.0, twoPi) : addRng_.uniform(0.0, twoPi);
             const double m = std::sqrt(add) / d;
             dr = m * std::cos(phi);
             di = m * std::sin(phi);
@@ -3214,11 +3441,14 @@ FastEngine::Component* FastEngine::cascadeComponent() noexcept
             return &c;
         cascComp_ = -1;
     }
+    // The pool's own slots only (MERGE FADE's spares are never chosen), and never a fading pair's merge.
+    Component* const pool = components_.data();
+    const int slots = poolSlots_;
     Component* slot = nullptr;
-    for (auto& c : components_)
-        if (! c.used)
+    for (int i = 0; i < slots; ++i)
+        if (! pool[i].used)
         {
-            slot = &c;
+            slot = &pool[i];
             break;
         }
     if (slot == nullptr)
@@ -3226,15 +3456,19 @@ FastEngine::Component* FastEngine::cascadeComponent() noexcept
         Component* a = nullptr;
         Component* b = nullptr;
         double best = 1e300;
-        for (auto& x : components_)
-            for (auto& y : components_)
-                if (&x < &y && x.settled && y.settled && ! x.pending && ! y.pending && ! x.rhoOn && ! y.rhoOn &&
+        for (int i = 0; i < slots; ++i)
+            for (int j = i + 1; j < slots; ++j)
+            {
+                Component& x = pool[i];
+                Component& y = pool[j];
+                if (x.settled && y.settled && ! x.pending && ! y.pending && ! x.rhoOn && ! y.rhoOn && ! x.fadeIn && ! y.fadeIn &&
                     std::fabs(x.eps - y.eps) < best)
                 {
                     best = std::fabs(x.eps - y.eps);
                     a = &x;
                     b = &y;
                 }
+            }
         if (a == nullptr)
             return nullptr;
         for (Component* x : {a, b})
@@ -3448,6 +3682,8 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
     frameRestart_ = c.frameDecayRestart;
     envOn_ = envBake_ && c.edgeEnvelope; // from the next strike
     hitVar_ = c.hitVariation;               // HIT VARIATION, from the next strike
+    zeroStart_ = c.zeroStart;               // ZERO START (a test), from the next strike
+    mergeFade_ = c.mergeFade;               // MERGE FADE (a test), from the next merge
     hitPosSpread_ = c.hitPositionSpread;
     hitVelSpread_ = c.hitVelocitySpreadPct * 0.01;
     hhTipOpenLevel_ = c.hhTipOpenLevel * 0.01; // the hi-hat's tip and ring floor, from the next strike
@@ -3593,6 +3829,43 @@ bool FastEngine::isSilent() const noexcept
 
 // Draws up to `count` more of the next strike's phases (from where rng_ is now, starting over
 // if rng_ has moved since) and evaluates their cos and sin, as strike() would.
+bool FastEngine::twinFactors(double k) noexcept
+{
+    if (twinParent_.empty() || ! (k > 0.0))
+        return false;
+    for (size_t t = 0; t < twinRatio_.size(); ++t)
+    {
+        const double r = std::min(twinRatio_[t] * k / 100.0, 1.0);
+        const double norm = 1.0 / std::sqrt(1.0 + r * r);
+        twinC_[t] = norm;
+        twinS_[t] = r * norm;
+    }
+    return true;
+}
+
+// The cascade's weights (cascWEff_) at DOUBLETS k: each parent keeps 1 / (1 + r_k^2) of its weight and its
+// twin takes r_k^2 / (1 + r_k^2) (energy shares); at k = 0 the bake's modes' own and none for the twins.
+void FastEngine::setCascadeTwins(double k) noexcept
+{
+    if (twinParent_.empty() || k == cascWK_)
+        return;
+    cascWK_ = k;
+    std::copy(cascW_.begin(), cascW_.begin() + nBase_, cascWEff_.begin());
+    for (size_t t = 0; t < twinParent_.size(); ++t)
+    {
+        const size_t p = size_t(twinParent_[t]), i = size_t(nBase_) + t;
+        if (k > 0.0)
+        {
+            const double r = std::min(twinRatio_[t] * k / 100.0, 1.0);
+            const double c2 = 1.0 / (1.0 + r * r);
+            cascWEff_[p] = static_cast<float>(static_cast<double>(cascW_[p]) * c2);
+            cascWEff_[i] = static_cast<float>(static_cast<double>(cascW_[p]) * r * r * c2);
+        }
+        else
+            cascWEff_[i] = 0.0f;
+    }
+}
+
 void FastEngine::drawPhasesAhead(int count) noexcept
 {
     if (! drawIdx_.empty())
@@ -3609,7 +3882,7 @@ void FastEngine::drawPhasesAhead(int count) noexcept
         }
         const BakeData& b = *bake_;
         const double range = b.phaseHigh - b.phaseLow;
-        const int end = std::min(n_, aheadDone_ + count);
+        const int end = std::min(nBase_, aheadDone_ + count); // the bake's modes (twins: twinRng_ at the strike)
         for (int i = aheadDone_; i < end; ++i)
             drawPhase_[size_t(i)] = (i < ownModes_ ? aheadRng_ : aheadAddRng_).uniform(b.phaseLow, range);
         vecmath::sinCosArray(drawPhase_.data() + aheadDone_, drawSin_.data() + aheadDone_, drawCos_.data() + aheadDone_,
@@ -3632,7 +3905,7 @@ void FastEngine::drawPhasesAhead(int count) noexcept
     }
     const BakeData& b = *bake_;
     const double range = b.phaseHigh - b.phaseLow;
-    const int end = std::min(n_, aheadDone_ + count);
+    const int end = std::min(nBase_, aheadDone_ + count); // the bake's modes (twins: twinRng_ at the strike)
     for (int i = aheadDone_; i < end; ++i)
         scratchPhase_[size_t(i)] = aheadRng_.uniform(b.phaseLow, range);
     vecmath::sinCosArray(scratchPhase_.data() + aheadDone_, phaseSin_.data() + aheadDone_,
@@ -3664,6 +3937,36 @@ void FastEngine::varyHit(double& position, double& velocity) noexcept
         velocity = std::min(velocity * (1.0 + dv * hitVelSpread_), 1.0);
 }
 
+// ZERO START (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"): this strike's phase of every mode, in
+// phaseCos_ and phaseSin_, moved to where the mode's output at the strike sample is zero, so the strike never makes
+// the output jump. A strike's coupling c reaches the output at its first sample as Re(c u) per mode: in the contact
+// phase u = gain x exp(i W) (renderContactRotated; 1 without the cymbal-wide factors, where W is 0), in a free start
+// at the strike the oscillator starts at exp(i W) and every factor on the components is real (ramp, onset gains,
+// band envelope, LF/MF gain, re-hit damping, output gains); W is the mode's wander phase there, which
+// cymbalWideAtStrike has just brought to the strike. Re(c exp(i W)) = 0 at phase s pi/2 - W: (cos, sin) = s (sin W,
+// cos W). The polarity s is the side the drawn phase's sine is on, so every stream draws as before and each mode's
+// sign still varies from strike to strike. Called after the strike's phases are drawn (the NPZ second set too) and
+// cymbalWideAtStrike, before its coupling.
+void FastEngine::zeroStartPhases() noexcept
+{
+    const size_t n = size_t(n_);
+    vecmath::sinCosArray(W_.data(), zsSin_.data(), zsCos_.data(), n_);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const double s = phaseSin_[i] < 0.0 ? -1.0 : 1.0;
+        if (W_[i] == 0.0)
+        {
+            phaseCos_[i] = 0.0; // exactly: the mode's real part, the whole of its output, starts at 0
+            phaseSin_[i] = s;
+        }
+        else
+        {
+            phaseCos_[i] = s * zsSin_[i];
+            phaseSin_[i] = s * zsCos_[i];
+        }
+    }
+}
+
 void FastEngine::strike(int slotIndex, double velocity, double position) noexcept
 {
     if (!isPrepared() || slotIndex < 0 || slotIndex >= numSlots()) return;
@@ -3672,6 +3975,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         strikeHiHat(slotIndex, velocity, position);
         return;
     }
+    if (fadeAt_ >= 0)
+        cancelFade(); // MERGE FADE: a strike before the fade has run its course ends it (as without it)
     CYM_PROF_BEGIN(strike);
     if (hitVar_)
         varyHit(position, velocity); // every use of the strike's position and velocity below takes these
@@ -3706,6 +4011,23 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     if (! drawIdx_.empty())
         addRng_ = aheadAddRng_;
     aheadDone_ = 0;
+    // Doublets: this articulation's twin factors (none at 0 %), the twins' phases from their own stream,
+    // and the cascade's weights at its value.
+    const double twinK = slotCurve_[size_t(slotIndex)].doubletsPct;
+    const bool twins = twinFactors(twinK);
+    const size_t nb = size_t(nBase_);
+    // Every strike draws the twins' phases (by rising frequency, as the test bakes' added modes drew them),
+    // so their sequence does not depend on which strikes play them; at 0 % they carry nothing.
+    auto drawTwinPhases = [&] {
+        const size_t nt = twinParent_.size();
+        for (size_t d = 0; d < nt; ++d)
+            scratchPhase_[nb + size_t(twinDrawOrder_[d])] = twinRng_.uniform(b.phaseLow, range);
+        vecmath::sinCosArray(scratchPhase_.data() + nb, phaseSin_.data() + nb, phaseCos_.data() + nb, static_cast<int>(nt));
+    };
+    if (! twinParent_.empty())
+        drawTwinPhases();
+    if (! twinParent_.empty())
+        setCascadeTwins(twinK);
     CYM_PROF_END(strikePhases);
 
     CYM_PROF_BEGIN(strikeVelocity);
@@ -3759,6 +4081,7 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     comp.cascade = false;
     comp.rhoOn = false;
     comp.rho0 = comp.rho1 = 1.0f;
+    comp.fadeIn = comp.fadeOut = false;
     CYM_PROF_END(strikeAlloc);
     CYM_PROF_BEGIN(strikeRehit);
     startRehit(comp, slotIndex, velocity);
@@ -3826,14 +4149,18 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
             npzLevel *= std::pow(10.0, db / 20.0);
         }
         if (drawIdx_.empty())
-            for (size_t i = 0; i < n; ++i)
+            for (size_t i = 0; i < nb; ++i)
                 scratchPhase_[i] = rng_.uniform(b.phaseLow, range);
         else // the own modes from rng_, then the added ones from addRng_ (drawPhasesAhead)
-            for (int d = 0; d < n_; ++d)
+            for (int d = 0; d < nBase_; ++d)
                 scratchPhase_[size_t(drawIdx_[size_t(d)])] = drawPhase(d);
-        vecmath::sinCosArray(scratchPhase_.data(), phaseSin_.data(), phaseCos_.data(), n_);
+        vecmath::sinCosArray(scratchPhase_.data(), phaseSin_.data(), phaseCos_.data(), nBase_);
+        if (! twinParent_.empty()) // the twins' second set, from their own stream
+            drawTwinPhases();
         CYM_PROF_END(strikeNpz);
     }
+    if (zeroStart_)
+        zeroStartPhases(); // ZERO START (a test): every path's phases, the NPZ second set too
     CYM_PROF_BEGIN(strikeCoupling);
     // This articulation's excitation band gains (docs/TUNING.md) scale the energy the strike
     // puts into each mode, whatever the coupling path.
@@ -3844,7 +4171,7 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     const bool tilt = brightnessGainLn(slotCurve_[size_t(slotIndex)], velocity, logF1k_.data(), n_, vmArg_.data());
     if (tilt)
         vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
-    for (size_t i = 0; i < n; ++i)
+    for (size_t i = 0; i < nb; ++i) // the bake's modes
     {
         double m = npzEdge || npzSlot ? scratchBellVel_[i] * npzLevel
                                       : (b.excNorm[i] * numpyScalarPower(scratchVel_[i], s.velGainPower)) * scratchPosW_[i];
@@ -3852,6 +4179,12 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
             m *= static_cast<double>(excGain[i]);
         if (tilt)
             m *= vmExp_[i];
+        if (twins) // a parent keeps 1 / sqrt(1 + r_k^2) of it; its twin takes r_k / sqrt(1 + r_k^2) of it (below)
+            if (const int tw = twinOf_[i]; tw >= 0)
+            {
+                twinM_[size_t(tw)] = m;
+                m *= twinC_[size_t(tw)];
+            }
         const double cr = (m * phaseCos_[i]) * calib;
         const double ci = (m * phaseSin_[i]) * calib;
         comp.Br[i] = static_cast<float>(cr); // the coupling until its contact ends (startFreePhase)
@@ -3864,6 +4197,27 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         else
         {
             zr_[i] += cr; // line 1065: instantaneous injection
+            zi_[i] += ci;
+        }
+    }
+    // The twins (doublets): their parent's magnitude times r_k / sqrt(1 + r_k^2), with phases of their own;
+    // nothing at 0 %.
+    for (size_t t = 0; t < twinParent_.size(); ++t)
+    {
+        const size_t i = nb + t;
+        const double m = twins ? twinM_[t] * twinS_[t] : 0.0;
+        const double cr = (m * phaseCos_[i]) * calib;
+        const double ci = (m * phaseSin_[i]) * calib;
+        comp.Br[i] = static_cast<float>(cr);
+        comp.Bi[i] = static_cast<float>(ci);
+        if (contact != nullptr)
+        {
+            contact->cr[i] = cr;
+            contact->ci[i] = ci;
+        }
+        else
+        {
+            zr_[i] += cr;
             zi_[i] += ci;
         }
     }
@@ -4296,7 +4650,7 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
     int nEnvOld = 0;
     if (! hihat_)
         for (const auto& c : components_)
-            if (c.used && !c.pending && c.envOn && c.order <= freeOrder_)
+            if (c.used && !c.pending && c.envOn && c.order <= freeOrder_ && !c.fadeOut)
                 envOld[size_t(nEnvOld++)] = &c;
 
     // Older components step (undamped, as the contact phase did) to this sample; new ones
@@ -5199,6 +5553,8 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     }
 
     // Coupling: weight x peak, with the band gains, brightness and bell gains, the phase and the level.
+    if (zeroStart_)
+        zeroStartPhases(); // ZERO START (a test): the hi-hat's strikes, FOOT and SPLASH included
     const float* excGain = excGainOn_[size_t(slotIndex)] != 0 ? excGain_.data() + size_t(slotIndex) * n : nullptr;
     const bool tilt = brightnessGainLn(slotCurve_[size_t(slotIndex)], velocity, logF1k_.data(), n_, vmArg_.data());
     if (tilt)
@@ -5354,7 +5710,7 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
 }
 
 // ===================================================================================
-// SHARED BLOOM (docs/TUNING.md, "Shared bloom"; docs/PORT_MAP.md, live-engine decision 27). The
+// SHARED BLOOM (docs/TUNING.md, "Shared bloom"; docs/PORT_MAP.md, live-engine decision 28). The
 // recorded edge band envelopes as one bloom state for the whole cymbal: a strike on a silent
 // cymbal plays as without it (an edge strike records a fresh bloom); a strike on a ringing one
 // keeps its own onset, and at the first control point 60 ms after the latest strike the cymbal is
@@ -5425,7 +5781,11 @@ void FastEngine::bloomCouplingInto(const BakeData& b, const Tuning& t, const dou
             if (tilt)
                 vecmath::expArray(arg, ex, n);
             double* row = out + (size_t(s) * size_t(kBloomVel) + size_t(iv)) * size_t(nb);
-            for (int i = 0; i < n; ++i)
+            // The bake's own modes: with DOUBLETS a strike splits each parent's coupling between it
+            // and its twin with the pair's energy kept, so a twin lane (a copy of its parent's
+            // values in a twin bake) adds nothing to the band's sum.
+            const int nOwn = b.twinsBuilt ? b.numBaseModes : n;
+            for (int i = 0; i < nOwn; ++i)
             {
                 double m = cpl[i] * lvl;
                 if (exc)
@@ -5526,6 +5886,27 @@ void FastEngine::bloomTables()
         {
             bloomBandOn_[bs] = 1;
             bloomFit_.push_back(band);
+        }
+    }
+    // DOUBLETS' twin lanes by their parent's band (the twin bake's band index; none without twins).
+    bloomTwinOff_.assign(size_t(nb) + 1, 0);
+    bloomTwinIdx_.clear();
+    for (int i = nBase_; i < n_; ++i)
+    {
+        const int band = z.bandIndex[size_t(i)];
+        if (band >= 0 && band < nb && bandEnd_[size_t(band)] > bandStart_[size_t(band)])
+            ++bloomTwinOff_[size_t(band) + 1];
+    }
+    for (int band = 0; band < nb; ++band)
+        bloomTwinOff_[size_t(band) + 1] += bloomTwinOff_[size_t(band)];
+    bloomTwinIdx_.assign(size_t(bloomTwinOff_[size_t(nb)]), 0);
+    {
+        std::vector<int> fill(bloomTwinOff_.begin(), bloomTwinOff_.end() - 1);
+        for (int i = nBase_; i < n_; ++i)
+        {
+            const int band = z.bandIndex[size_t(i)];
+            if (band >= 0 && band < nb && bandEnd_[size_t(band)] > bandStart_[size_t(band)])
+                bloomTwinIdx_[size_t(fill[size_t(band)]++)] = i;
         }
     }
     const int nc = (kBloomVel - 1) / kBloomCoarse + 1;
@@ -5669,6 +6050,30 @@ void FastEngine::bloomModesAt(const Component& c, double t, float* em) const noe
             em[k] = static_cast<float>(std::sqrt(a * a + p * p));
         }
     }
+    if (bloomTwinIdx_.empty())
+        return;
+    // DOUBLETS' twins, in their parent's band: its level (shared part and own envelope); a plain
+    // ring's own part per twin, at its own decay.
+    if (! c.bPlain)
+    {
+        copyToTwins(em);
+        return;
+    }
+    for (int band = 0; band < envBands_; ++band)
+    {
+        const size_t bs = size_t(band);
+        if (bloomTwinOff_[bs] == bloomTwinOff_[bs + 1])
+            continue;
+        const double a = static_cast<double>(c.bA[bs]) * bloomShared(band, t);
+        const double P = static_cast<double>(c.bP[bs]);
+        for (int o = bloomTwinOff_[bs]; o < bloomTwinOff_[bs + 1]; ++o)
+        {
+            const size_t i = size_t(bloomTwinIdx_[size_t(o)]);
+            const double own = c.bOT == t ? static_cast<double>(c.bO[i]) : std::exp(negLambda_[i] * c.epsK[i] * (t - c.bTm));
+            const double p = P * own;
+            em[i] = static_cast<float>(std::sqrt(a * a + p * p));
+        }
+    }
 }
 
 // The shared envelope of every band at a block's ends, once per block.
@@ -5710,6 +6115,11 @@ void FastEngine::bloomBlock(Component& c, double t0, double t1) noexcept
             std::fill(c.em0.begin() + bandStart_[bs], c.em0.begin() + bandEnd_[bs], static_cast<float>(std::sqrt(a0 * a0 + p0 * p0)));
             std::fill(c.em1.begin() + bandStart_[bs], c.em1.begin() + bandEnd_[bs], static_cast<float>(std::sqrt(a1 * a1 + p1 * p1)));
         }
+        if (! bloomTwinIdx_.empty()) // twins: their parent's band
+        {
+            copyToTwins(c.em0.data());
+            copyToTwins(c.em1.data());
+        }
         c.bOT = t1;
         return;
     }
@@ -5734,14 +6144,17 @@ void FastEngine::bloomBlock(Component& c, double t0, double t1) noexcept
         float* __restrict m0 = c.em0.data();
         float* __restrict m1 = c.em1.data();
         const float* __restrict dm = c.dmul.data();
-        for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
-        {
+        auto lane = [&](int k) {
             const float o0 = bo[k], o1 = o0 * dm[k];
             const float p0 = P * o0, p1 = P * o1;
             m0[k] = std::sqrt(a02 + p0 * p0);
             m1[k] = std::sqrt(a12 + p1 * p1);
             bo[k] = o1;
-        }
+        };
+        for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
+            lane(k);
+        for (int o = bloomTwinOff_[bs]; o < bloomTwinOff_[bs + 1]; ++o) // DOUBLETS' twins
+            lane(bloomTwinIdx_[size_t(o)]);
     }
     c.bOT = t1;
 }
@@ -5791,13 +6204,15 @@ void FastEngine::bloomStrike(const Component& comp, int slot, double t, double p
     if (edge)
         envelopeModes(comp, t, bloomEm_.data());
     double eNew = 0.0;
+    auto addNew = [&](size_t i) {
+        const double g = edge ? static_cast<double>(bloomEm_[i]) : 1.0;
+        eNew += (static_cast<double>(comp.Br[i]) * comp.Br[i] + static_cast<double>(comp.Bi[i]) * comp.Bi[i]) * g * g;
+    };
     for (int band = 0; band < envBands_; ++band)
         for (int k = bandStart_[size_t(band)]; k < bandEnd_[size_t(band)]; ++k)
-        {
-            const size_t i = size_t(k);
-            const double g = edge ? static_cast<double>(bloomEm_[i]) : 1.0;
-            eNew += (static_cast<double>(comp.Br[i]) * comp.Br[i] + static_cast<double>(comp.Bi[i]) * comp.Bi[i]) * g * g;
-        }
+            addNew(size_t(k));
+    for (const int i : bloomTwinIdx_) // DOUBLETS' twins (their parent's band)
+        addNew(size_t(i));
     const bool active = t < bloomEnd_, pending = bloomPendingT_ >= 0.0;
     auto take = [&] {
         bloomWindow_ = comp.envWindow;
@@ -5885,7 +6300,7 @@ void FastEngine::bloomMergeNow(double t) noexcept
     std::fill(bloomM_.begin(), bloomM_.end(), 0.0);
     for (auto& c : components_)
     {
-        if (! c.used || c.pending || c.cascade)
+        if (! c.used || c.pending || c.cascade || c.fadeOut) // MERGE FADE's spares: the merged strike stands for them
             continue;
         const double te = t - c.tStrike;
         const float onset = c.onsetOn ? static_cast<float>(std::exp(-std::max(te, 0.0) / c.onsetTau)) : 0.0f;
@@ -5906,6 +6321,12 @@ void FastEngine::bloomMergeNow(double t) noexcept
                     const float g = em[k] * fd[k] * (1.0f + gm[k] * onset);
                     e += (er[k] * er[k] + ei[k] * ei[k]) * (g * g);
                 }
+                for (int o = bloomTwinOff_[size_t(band)]; o < bloomTwinOff_[size_t(band) + 1]; ++o) // twins
+                {
+                    const int k = bloomTwinIdx_[size_t(o)];
+                    const float g = em[k] * fd[k] * (1.0f + gm[k] * onset);
+                    e += (er[k] * er[k] + ei[k] * ei[k]) * (g * g);
+                }
                 bloomM_[size_t(band)] += static_cast<double>(e) * rho * rho;
             }
         }
@@ -5921,8 +6342,7 @@ void FastEngine::bloomMergeNow(double t) noexcept
             for (int band = 0; band < nb; ++band)
             {
                 float e = 0.0f;
-                for (int k = bandStart_[size_t(band)]; k < bandEnd_[size_t(band)]; ++k)
-                {
+                auto add = [&](int k) {
                     float g = D[k] * (1.0f + gm[k] * onset);
                     if (ramp)
                     {
@@ -5930,7 +6350,11 @@ void FastEngine::bloomMergeNow(double t) noexcept
                         g *= r < 0.0f ? 0.0f : (r > 1.0f ? 1.0f : r);
                     }
                     e += (br[k] * br[k] + bi[k] * bi[k]) * (g * g);
-                }
+                };
+                for (int k = bandStart_[size_t(band)]; k < bandEnd_[size_t(band)]; ++k)
+                    add(k);
+                for (int o = bloomTwinOff_[size_t(band)]; o < bloomTwinOff_[size_t(band) + 1]; ++o) // twins
+                    add(bloomTwinIdx_[size_t(o)]);
                 bloomM_[size_t(band)] += static_cast<double>(e) * rho * rho;
             }
         }
@@ -6112,7 +6536,7 @@ void FastEngine::bloomMergeNow(double t) noexcept
     // envelope (decision 25) and a strike still in its onset ramp (it joins at a later merge).
     for (auto& c : components_)
     {
-        if (! c.used || c.pending || c.cascade)
+        if (! c.used || c.pending || c.cascade || c.fadeOut) // MERGE FADE's spares: the merged strike stands for them
             continue;
         if (c.envOn && c.npz != &z)
             continue;
@@ -6235,6 +6659,8 @@ void FastEngine::bloomMergeNow(double t) noexcept
             const double ownMax = plain || ! (c.bOwn0[bs] > 0.0f) ? 1.0 : static_cast<double>(c.bOwnPk[bs]) / c.bOwn0[bs];
             std::fill(c.emax.begin() + bandStart_[bs], c.emax.begin() + bandEnd_[bs], static_cast<float>(A * pk[bs] + P * ownMax));
         }
+        if (! twinParent_.empty()) // twins: their parent's band
+            copyToTwins(c.emax.data());
         c.bloomJoined = true;
         c.bTm = t;
         c.settled = false;
@@ -6272,8 +6698,7 @@ void FastEngine::bloomMergePair(Component& into, Component& from) noexcept
             if (bandEnd_[bs] <= bandStart_[bs])
                 continue;
             const double a = static_cast<double>(c.bA[bs]) * bloomShared(band, tRef);
-            for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
-            {
+            auto lane = [&](int k) {
                 const size_t i = size_t(k);
                 double x;
                 if (freeStarted_)
@@ -6295,7 +6720,11 @@ void FastEngine::bloomMergePair(Component& into, Component& from) noexcept
                 u[i] = static_cast<float>(x);
                 const double em = bloomEm2_[i];
                 share[i] = em > 1e-30 ? static_cast<float>(std::min(1.0, (a * a) / (em * em))) : 0.0f;
-            }
+            };
+            for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
+                lane(k);
+            for (int o = bloomTwinOff_[bs]; o < bloomTwinOff_[bs + 1]; ++o) // DOUBLETS' twins
+                lane(bloomTwinIdx_[size_t(o)]);
         }
     };
     float* ui = bloomEm_.data();
@@ -6314,21 +6743,26 @@ void FastEngine::bloomMergePair(Component& into, Component& from) noexcept
         from.Er[i] *= ui[i];
         from.Ei[i] *= ui[i];
     }
+    auto sum = [&](int band, int k) {
+        const size_t i = size_t(k);
+        const double ea = static_cast<double>(into.Er[i]) * into.Er[i] + static_cast<double>(into.Ei[i]) * into.Ei[i];
+        const double eb = static_cast<double>(from.Er[i]) * from.Er[i] + static_cast<double>(from.Ei[i]) * from.Ei[i];
+        bloomM_[size_t(band)] += ea + eb;
+        bloomW2_[size_t(band)] += ea * into.Br[i] + eb * from.Br[i];
+        if (ea + eb > 0.0)
+            into.epsK[i] = (ea * into.epsK[i] + eb * from.epsK[i]) / (ea + eb);
+        eInto += ea;
+        eFrom += eb;
+        into.Er[i] += from.Er[i];
+        into.Ei[i] += from.Ei[i];
+    };
     for (int band = 0; band < nb; ++band)
+    {
         for (int k = bandStart_[size_t(band)]; k < bandEnd_[size_t(band)]; ++k)
-        {
-            const size_t i = size_t(k);
-            const double ea = static_cast<double>(into.Er[i]) * into.Er[i] + static_cast<double>(into.Ei[i]) * into.Ei[i];
-            const double eb = static_cast<double>(from.Er[i]) * from.Er[i] + static_cast<double>(from.Ei[i]) * from.Ei[i];
-            bloomM_[size_t(band)] += ea + eb;
-            bloomW2_[size_t(band)] += ea * into.Br[i] + eb * from.Br[i];
-            if (ea + eb > 0.0)
-                into.epsK[i] = (ea * into.epsK[i] + eb * from.epsK[i]) / (ea + eb);
-            eInto += ea;
-            eFrom += eb;
-            into.Er[i] += from.Er[i];
-            into.Ei[i] += from.Ei[i];
-        }
+            sum(band, k);
+        for (int o = bloomTwinOff_[size_t(band)]; o < bloomTwinOff_[size_t(band) + 1]; ++o) // DOUBLETS' twins
+            sum(band, bloomTwinIdx_[size_t(o)]);
+    }
     setDecayAll(into);
     if (eInto + eFrom > 0.0)
         into.eps = (eInto * into.eps + eFrom * from.eps) / (eInto + eFrom);
@@ -6364,6 +6798,8 @@ void FastEngine::bloomMergePair(Component& into, Component& from) noexcept
         into.bOwnPk[bs] = 1.0f;
         std::fill(into.emax.begin() + bandStart_[bs], into.emax.begin() + bandEnd_[bs], static_cast<float>(A * pk[bs] + P));
     }
+    if (! twinParent_.empty()) // twins: their parent's band
+        copyToTwins(into.emax.data());
     std::fill(into.Br.begin(), into.Br.end(), 0.0f);
     std::fill(into.Bi.begin(), into.Bi.end(), 0.0f);
     std::fill(into.D.begin(), into.D.end(), 1.0f);

@@ -88,6 +88,12 @@ struct ArticulationTuning
     // fraction x bell weight + edge fraction x edge weight) x velocity^1.7. The bake's values
     // are the articulation's stick_*_weight parameters (Python's default 1 where it has none).
     double stickBowWeight = 1.0, stickBellWeight = 1.0, stickEdgeWeight = 1.0;
+    // DOUBLETS (docs/TUNING.md; docs/PORT_MAP.md, live-engine decision 27), 0 .. 200 %: how much of each
+    // twin's ratio (the bake's doublets block) this articulation's strikes play: r_k = min(r x k / 100, 1),
+    // the parent taking 1 / sqrt(1 + r_k^2) of its energy and the twin r_k / sqrt(1 + r_k^2). 100 % = as
+    // measured. 0: none (and while every articulation is at 0 no twin lanes are built). Only on a bake with
+    // doublets (doubletsApply); elsewhere it stays 0.
+    double doubletsPct = 0.0;
 };
 
 constexpr int kMaxArticulations = 8;
@@ -128,6 +134,14 @@ struct CymbalTuning
     // (mirrored at 0 and 1, never across 0.45) and its velocity is multiplied by
     // 1 + U(-spread, spread), from the engine's own random stream for it. Off: as without it.
     bool hitVariation = false;
+    // ZERO START (docs/TUNING.md; a test, docs/PORT_MAP.md, "ZERO START"): on, each new strike starts every mode
+    // where its output is zero (its polarity still from the strike's drawn phase), so a strike never makes the
+    // output jump. Off: as before.
+    bool zeroStart = false;
+    // MERGE FADE (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"): on, when the pool is full and two strikes
+    // that still follow their envelopes must be merged, their level moves to the merged level over one control block
+    // instead of at once. Off: as before.
+    bool mergeFade = false;
     double hitPositionSpread = 0.04;   // position units (0 edge, 0.5 bow, 1 bell), 0 .. 0.15
     double hitVelocitySpreadPct = 3.0; // %, 0 .. 15
     // HI-HAT (docs/TUNING.md; bakes with a hihat block), at a strike's openness o at its note-on:
@@ -211,6 +225,8 @@ constexpr double kHighPassMinHz = 20.0, kHighPassMaxHz = 300.0;
 constexpr const char* kEdgeVoiceKey = "edge_voice_from_bow"; // EDGE VOICE FROM BOW, %
 constexpr double kEdgeVoiceMax = 100.0;
 constexpr const char* kHitVariationKey = "hit_variation"; // on / off; its spreads below
+constexpr const char* kZeroStartKey = "zero_start"; // ZERO START on / off (a test); written only when on
+constexpr const char* kMergeFadeKey = "merge_fade"; // MERGE FADE on / off (a test); written only when on
 constexpr const char* kHitPositionSpreadKey = "hit_position_spread";
 constexpr const char* kHitVelocitySpreadKey = "hit_velocity_spread_pct";
 constexpr double kHitPositionSpreadMax = 0.15, kHitVelocitySpreadMax = 15.0;
@@ -265,6 +281,8 @@ constexpr double kStickLoMinHz = 100.0, kStickLoMaxHz = 16000.0;
 constexpr double kStickHiMinHz = 200.0, kStickHiMaxHz = 20000.0;
 constexpr double kStickLenMinMs = 1.0, kStickLenMaxMs = 50.0;
 constexpr double kStickDecayMinMs = 0.5, kStickDecayMaxMs = 50.0;
+constexpr const char* kDoubletsKey = "doublets_pct"; // DOUBLETS, %
+constexpr double kDoubletsMax = 200.0;
 
 // The articulation id of a bake entry without an "articulation" key: its overlay, or its
 // name in lower case (the loader's SlotData::id).

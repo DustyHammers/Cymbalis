@@ -98,6 +98,10 @@ public:
     static constexpr int kMaxContacts = 64;   // overlapping contacts before the oldest is flushed
     static constexpr int kMaxComponents = 24; // strikes kept apart before merging
     static constexpr int kMaxPool = 48;       // the hi-hat's strikes (never merged)
+    // MERGE FADE (a test, docs/TUNING.md): two slots beyond the pool that hold a merged pair as it was,
+    // for the blocks its level fades over. Never part of the pool's choices (free slot, merges, oldest).
+    static constexpr int kFadeSpares = 2;
+    static constexpr int kMaxEnvBandsTwins = 32; // envelope bands a bake with doublets may have (contactAtEnvelope)
 
     // Per-mode decay coefficients at one sample rate and control block: the decay rate
     // -ln(1000) / T60, the undamped per-sample step (contact phase), the shared oscillator's
@@ -284,6 +288,9 @@ private:
         bool rhoOn = false;
         double rhoA = 1.0, rhoB = 1.0, rhoT0 = 0.0, rhoT = 0.01;
         float rho0 = 1.0f, rho1 = 1.0f;
+        // MERGE FADE (a test): fadeOut, a spare holding one of a merged pair as it was; fadeIn, the merged
+        // component. Over the fade their contributions are weighted at the block's ends (sumBlock<, true>).
+        bool fadeOut = false, fadeIn = false;
         // Envelope strikes only (allocated when the bake has an NPZ band envelope):
         std::vector<float> Er, Ei;      // |coupling| with this strike's phase
         std::vector<float> fd;          // in-frame decay at the next control point
@@ -351,8 +358,9 @@ private:
     void renderFree(float* left, float* right, int n) noexcept;
     void beginControlBlock() noexcept;
     void sumComponents(double t0, double t1) noexcept;
-    template <bool Rho>
+    template <bool Rho, bool Fade>
     void sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) noexcept;
+    void cancelFade() noexcept;
     double rhoAt(const Component& c, double t) const noexcept;
     void dropQuietModes() noexcept;
     void renderKinks(float* left, float* right, int j0, int m) noexcept;
@@ -425,6 +433,7 @@ private:
     double ringTime(const Component& c, int band, double te) const noexcept;
     void computeEnvRing() noexcept;
     void varyHit(double& position, double& velocity) noexcept;
+    void zeroStartPhases() noexcept;
     void restartFrames(Component& c, double elapsed) noexcept;
     // SHARED BLOOM (docs/TUNING.md, "Shared bloom").
     void bloomTables();                                        // constructor: the envelope part
@@ -594,6 +603,19 @@ private:
     // fixed per preset: a copy of the bake's render stream mixed with constants.
     bool hitVar_ = false;
     double hitPosSpread_ = 0.04, hitVelSpread_ = 0.03; // position units; a fraction
+    // ZERO START (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"), from the next strike: each strike's
+    // phase of every mode where the mode's output at the strike sample is zero (zeroStartPhases).
+    bool zeroStart_ = false;
+    // MERGE FADE (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"), from the next strike: a merge that drops
+    // envelopes fades the pair's level to the merged one over fadeBlocks_ control blocks (1) instead of at once.
+    bool mergeFade_ = false;
+    int fadeBlocks_ = 1;     // blocks the fade takes (1; the checks also measure 2 and 4)
+    int fadeAt_ = -1;        // the fade's block now (0 .. fadeBlocks_ - 1); -1: none armed
+    int poolSlots_ = kMaxComponents; // the pool's own slots (the hi-hat's: kMaxPool); spares after them
+    uint64_t fadesStarted_ = 0, fadesCancelled_ = 0, reusedOldest_ = 0; // counts, for the checks
+    int64_t fadeStartSample_ = -1; // engine sample where the latest fade's first block began
+    float fadeOut0_ = 1.0f, fadeOut1_ = 1.0f, fadeIn0_ = 1.0f, fadeIn1_ = 1.0f; // this block's weights at its ends
+    std::vector<double> zsCos_, zsSin_; // cos and sin of each mode's wander phase at the strike
     // The hi-hat's tuning (docs/TUNING.md), from the next strike: TIP OPEN LEVEL and RING FLOOR
     // as fractions, TIP OPEN TICK in dB.
     double hhTipOpenLevel_ = 0.0, hhTipOpenTickDb_ = 0.0, hhRingFloor_ = 1.0;
@@ -644,6 +666,9 @@ private:
     // at 1 kHz or more, with modes). The coupling part (bloomCouplingTable) for the tuning.
     std::vector<double> bloomVel_, bloomVt_, bloomScale_, bloomPk_;
     std::vector<int> bloomV0_, bloomFit_;
+    // DOUBLETS' twin lanes (nBase_ .. n_ - 1, after the envelope bands' ranges) by their parent's band:
+    // band b's twins are bloomTwinIdx_[bloomTwinOff_[b] .. bloomTwinOff_[b + 1]) (none without twins).
+    std::vector<int> bloomTwinIdx_, bloomTwinOff_;
     std::vector<uint8_t> bloomBandOn_;
     std::vector<float> bloomLog_;
     std::vector<double> bloomCoup_;
@@ -878,6 +903,32 @@ private:
     Pcg64 addRng_, aheadAddFrom_, aheadAddRng_;
     std::vector<double> drawPhase_, drawSin_, drawCos_;
     double drawPhase (int draw) noexcept; // the next phase for draw position `draw` (rng_ or addRng_)
+
+    // Doublets (docs/PORT_MAP.md, live-engine decision 27): an engine built from bakeWithTwins() has its
+    // twins as lanes nBase_ .. n_ - 1, after every mode of the bake (nBase_ == n_ without them), twin t
+    // the partner of mode twinParent_[t] (twinOf_: per mode of the bake, its twin or -1). A strike of an
+    // articulation at DOUBLETS k gives a parent with a twin 1 / sqrt(1 + r_k^2) of what it gives it now
+    // and the twin r_k / sqrt(1 + r_k^2) of it, r_k = min(r k / 100, 1) (twinC_, twinS_ for this
+    // strike; twinM_: the parents' magnitudes); at k = 0 the parent exactly what it gets now and the
+    // twin nothing. Twin phases come from twinRng_, a stream of their own: rng_ and addRng_ draw for the
+    // bake's modes exactly as without twins. cascWEff_: the cascade's weight per mode (cascW_ split
+    // between parent and twin at the latest strike's k, cascWK_).
+    int nBase_ = 0;
+    std::vector<int> twinParent_, twinOf_, twinDrawOrder_; // twinDrawOrder_: the twins by rising frequency
+    std::vector<double> twinRatio_, twinC_, twinS_, twinM_;
+    Pcg64 twinRng_;
+    std::vector<float> cascWEff_;
+    double cascWK_ = 0.0;
+    // The strike's twin factors at DOUBLETS k (twinC_, twinS_); false (nothing set) at k = 0 or without twins.
+    bool twinFactors(double k) noexcept;
+    void setCascadeTwins(double k) noexcept;
+    // Twin lanes copy their parent's value in a per-mode array.
+    template <typename T>
+    void copyToTwins(T* a) const noexcept
+    {
+        for (size_t t = 0; t < twinParent_.size(); ++t)
+            a[size_t(nBase_) + t] = a[size_t(twinParent_[t])];
+    }
 
     // Per-mode arguments and results of exp, sin and cos, evaluated two at a time
     // (VecMath.h) in the strike's per-mode loops (preallocated, n each).

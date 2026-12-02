@@ -142,6 +142,9 @@ const std::vector<ArticulationField>& articulationFields()
         { kVel03Key, "Offset at velocity 0.3", "dB", -24.0, 24.0, 1, &A::vel03Db },
         { kBrightnessKey, "Brightness vs velocity (tilt at 0.3, pivot 1 kHz)", "dB/oct", kBrightnessMin, kBrightnessMax, 2,
           &A::brightnessDbOct },
+        { kDoubletsKey, "DOUBLETS (twin partners a few Hz from the bank's modes, measured from the captures, so they beat "
+                        "slowly like a real cymbal's mode pairs; 100 % = as measured)", "%", 0.0, kDoubletsMax, 0,
+          &A::doubletsPct, false, false, true },
         { kAttackTimeKey, "ATTACK TIME", "ms", kAttackTimeMinMs, kAttackTimeMaxMs, 0, &A::attackMs, true },
         { kStickGainKey, "STICK CLICK gain (0 = none)", "", 0.0, kStickGainMax, 2, &A::stickGain },
         { kStickLoKey, "STICK CLICK band low", "Hz", kStickLoMinHz, kStickLoMaxHz, 0, &A::stickLoHz },
@@ -153,6 +156,15 @@ const std::vector<ArticulationField>& articulationFields()
         { kStickEdgeWeightKey, "STICK CLICK edge weight", "", 0.0, kStickWeightMax, 2, &A::stickEdgeWeight, false, true },
     };
     return fields;
+}
+
+bool articulationFieldApplies (const ArticulationField& f, const BakeData& b, size_t slot)
+{
+    if (f.positional && b.hihat.present) // the hi-hat's click weights stay 1
+        return false;
+    if (f.doublets && ! doubletsApply (b, slot))
+        return false;
+    return true;
 }
 
 const std::vector<BandField>& bandFields()
@@ -246,6 +258,12 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
         o->setProperty (kHighPassKey, t.cymbal.highPassOn);
     if (! onlyChanged || t.cymbal.hitVariation != b.tuning.cymbal.hitVariation)
         o->setProperty (kHitVariationKey, t.cymbal.hitVariation);
+    // ZERO START (a test) only when on, in both blocks: a missing key loads as off, and a file or session at off
+    // stays as a build without it reads it.
+    if (t.cymbal.zeroStart)
+        o->setProperty (kZeroStartKey, true);
+    if (t.cymbal.mergeFade) // MERGE FADE (a test): the same rule
+        o->setProperty (kMergeFadeKey, true);
     if (applies (Needs::hihat, b) && (! onlyChanged || t.cymbal.hhFreeRing != b.tuning.cymbal.hhFreeRing))
         o->setProperty (kHhFreeRingKey, t.cymbal.hhFreeRing);
     // The per-band values: all 22 when any differs.
@@ -277,8 +295,14 @@ juce::var articulationObject (const BakeData& b, const Tuning& t, bool onlyChang
         bool any = false;
         for (const auto& f : articulationFields())
         {
+            if (! articulationFieldApplies (f, b, s))
+                continue;
             const double v = t.articulations[s].*(f.member);
-            if (! onlyChanged || ! juce::exactlyEqual (v, b.tuning.articulations[s].*(f.member)))
+            const bool differs = ! juce::exactlyEqual (v, b.tuning.articulations[s].*(f.member));
+            // DOUBLETS only above 0 or where it differs from the bake, in both blocks: a missing key loads as 0, and a
+            // file or session at 0 % keeps no doublets_pct anywhere, so a build from before DOUBLETS (which refuses
+            // the key) still loads it.
+            if (f.doublets ? (v > 0.0 || differs) : (! onlyChanged || differs))
             {
                 a->setProperty (f.key, v);
                 any = true;
@@ -356,6 +380,8 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
     // A file from before EDGE VOICE FROM BOW has none: 0 %, what it was tuned with.
     if (auto* c = root["cymbal"].getDynamicObject(); applies (Needs::envelope, b) && (c == nullptr || ! c->hasProperty (kEdgeVoiceKey)))
         t.cymbal.edgeVoiceFromBow = 0.0;
+    t.cymbal.zeroStart = false; // ZERO START is written only when on: a file without it has it off
+    t.cymbal.mergeFade = false; // so is MERGE FADE
     t.cymbal.edgeSharedBloom = false; // SHARED BLOOM: off unless the file has it on
     if (auto* c = root["cymbal"].getDynamicObject())
         for (const auto& p : c->getProperties())
@@ -388,6 +414,16 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
             if (key == kHitVariationKey)
             {
                 t.cymbal.hitVariation = (bool) p.value;
+                continue;
+            }
+            if (key == kZeroStartKey)
+            {
+                t.cymbal.zeroStart = (bool) p.value;
+                continue;
+            }
+            if (key == kMergeFadeKey)
+            {
+                t.cymbal.mergeFade = (bool) p.value;
                 continue;
             }
             if (key == kHhFreeRingKey)
@@ -435,6 +471,10 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
             if (! known)
                 return "Unknown value \"" + key + "\" in the tuning file.";
         }
+    // A missing doublets_pct is 0 %: a file from before DOUBLETS (what it was tuned with), or one saved with the
+    // articulation at 0 % on a bake at 0 % (the writer leaves the key out there).
+    for (size_t s = 0; s < b.slots.size(); ++s)
+        t.articulations[s].doubletsPct = 0.0;
     if (auto* a = root["articulations"].getDynamicObject())
         for (const auto& p : a->getProperties())
         {
@@ -478,6 +518,8 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
                     for (const auto& f : articulationFields())
                         if (q.name.toString() == f.key)
                         {
+                            if (f.doublets && ! articulationFieldApplies (f, b, (size_t) slot))
+                                return p.name.toString() + " has no doublets on this preset (" + f.key + ").";
                             t.articulations[(size_t) slot].*(f.member) = (double) q.value;
                             known = true;
                         }
@@ -512,6 +554,9 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
         for (double w : { t.articulations[s].stickBowWeight, t.articulations[s].stickBellWeight, t.articulations[s].stickEdgeWeight })
             if (! (w >= 0.0 && w <= kStickWeightMax))
                 return "The tuning file's stick click weights must lie in 0 to 1.";
+    for (size_t s = 0; s < b.slots.size(); ++s)
+        if (! (t.articulations[s].doubletsPct >= 0.0 && t.articulations[s].doubletsPct <= kDoubletsMax))
+            return juce::String ("The tuning file's ") + kDoubletsKey + " must lie in 0 to 200 %.";
     out = t;
     return {};
 }
@@ -523,7 +568,8 @@ bool isModified (const BakeData& b, const Tuning& t)
             return true;
     if (t.cymbal.frameDecayRestart != b.tuning.cymbal.frameDecayRestart || t.cymbal.edgeEnvelope != b.tuning.cymbal.edgeEnvelope
         || t.cymbal.edgeSharedBloom != b.tuning.cymbal.edgeSharedBloom || t.cymbal.highPassOn != b.tuning.cymbal.highPassOn || t.cymbal.hitVariation != b.tuning.cymbal.hitVariation
-        || t.cymbal.hhFreeRing != b.tuning.cymbal.hhFreeRing)
+        || t.cymbal.hhFreeRing != b.tuning.cymbal.hhFreeRing || t.cymbal.zeroStart != b.tuning.cymbal.zeroStart
+        || t.cymbal.mergeFade != b.tuning.cymbal.mergeFade)
         return true;
     if (! sameRehitWeights (b, t.cymbal, b.tuning.cymbal))
         return true;
