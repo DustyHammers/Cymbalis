@@ -11,6 +11,13 @@
 // over the 4 ms after it. It fails if a band falls by more than 1 dB or the difference is above
 // -30 dB re the edge alone. Bakes without NPZ edge data (the hi-hat) are named and skipped.
 // Exit status 1 if a case fails.
+//
+// The check is about the envelope ring (the decision above), so it holds the cymbal-wide wander
+// scale: every strike sets it to 1 + velocity x edge fraction x edge_wander_depth (and the rate
+// scale likewise; FastEngine::strike, Python lines 1114-1125), so on a preset with an edge wander
+// depth the near-silent second strike would take the edge's extra wander away at once, by design
+// of that rule, not of the ring. Each bake is played with edge_wander_depth and edge_wander_rate 0
+// (docs/PORT_MAP.md, live-engine decision 29, "With the edge wander depth").
 
 #include "Bake.h"
 #include "EdgeRing.h"
@@ -18,6 +25,7 @@
 
 #include <cstdio>
 #include <exception>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -61,6 +69,13 @@ int main(int argc, char** argv)
         {
             std::fprintf(stderr, "cymbalis_edgering: %s: %s\n", argv[i], e.what());
             return 2;
+        }
+        // The cymbal-wide wander scale held at 1 (above).
+        {
+            auto held = std::make_shared<cymbalis::BakeData>(*bake);
+            held->params.edgeWanderDepth = held->params.edgeWanderRate = 0.0;
+            held->tuning.cymbal.edgeWanderDepth = held->tuning.cymbal.edgeWanderRate = 0.0;
+            bake = held;
         }
         const int edge = bake->slotIndex("EDGE");
         if (! bake->edgeNpz.present || edge < 0)

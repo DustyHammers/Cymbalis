@@ -338,6 +338,38 @@ private:
         double bTm = 0.0, bOwnWin = 0.0, bOT = -1.0;
         std::vector<float> bA, bP, bOwn0, bOwnPk; // per envelope band
         std::vector<float> bO;                    // per mode
+        // The edge tail (docs/PORT_MAP.md, live-engine decision 29): a strike on edge_npz of a bake with
+        // the edge_tail block. tailJ, tailW: the velw rows its coupling mixes (tailJ, tailJ + 1) and the
+        // weight of the second (its remapped velocity, as npzCoupling). Per mode (the bake's modes; twins
+        // take their parent's level): tailP, the second row's share of the mix, w velw[j+1] / ((1 - w)
+        // velw[j] + w velw[j+1]) (-1: the mix is 0, gain 1); tailHold, the gain held after the last
+        // snapshot. tcOwn: its two rows' gains running at its own envelope time, tcShared (joined to the
+        // shared bloom) at the bloom's (TailRun, tailAt). Joined (not bPlain): tailR, each mode's level at the
+        // latest merge over what its two parts' gains give there; it keeps the mode continuous and glides
+        // to 1 over kTailGlideS.
+        // A run: per mode the two rows' terms of the gain at the run's time, (1 - p) e^L_j and p e^L_j+1 (L
+        // linear in envelope time between two snapshots, so each changes by the same ratio every control
+        // block, ra and rb), and the gain g there; per band the envelope time, its rate (envelope seconds per
+        // engine second), the snapshot interval (-1: before start_s, -2: held after the last snapshot), and
+        // the interval and step the ratios are for. Seeded with exp where the time does not advance by a
+        // block. any: some band is past start_s at t (else g is all 1). bound: an own run's interval moved
+        // (the strike's level bound can come down, tailBound).
+        struct TailRun
+        {
+            std::vector<double> a, b, ra, rb;
+            std::vector<float> g;
+            std::vector<double> te, rate, d;
+            std::vector<int> seg, dseg;
+            double t = -1.0;
+            uint64_t gen = 0;
+            bool any = false, bound = false;
+        };
+        bool tailOn = false;
+        int tailJ = 0;
+        double tailW = 0.0;
+        std::vector<float> tailP, tailHold, tailR;
+        std::vector<float> tailPeak; // per envelope band: its envelope's peak, the level bound before the tail
+        mutable TailRun tcOwn, tcShared;
     };
 
     // A component of one mode whose onset ramp reaches 1 inside the current block.
@@ -429,7 +461,23 @@ private:
 #endif
     void renderStick(float* left, float* right, int n) noexcept;
     double envelopeAt(const Component& c, int band, double te) const noexcept;
-    void envelopeModes(const Component& c, double t, float* em) const noexcept;
+    // tail false: without the edge tail (each band's envelope only).
+    void envelopeModes(const Component& c, double t, float* em, bool tail = true) const noexcept;
+    // The edge tail (decision 29): a strike's row mix, per-mode shares, held gains and level bound
+    // (startEnvelope); its gains per mode (the bake's modes) at engine time t, moved on in a run (own: its
+    // envelope times; shared: the bloom's, gen its time base; nullptr while every band is still at 1); the
+    // largest gain of each of its modes; the envelope times per band and their rates.
+    void tailStrike(Component& c, double velocity) noexcept;
+    const float* tailAt(const Component& c, Component::TailRun& r, double t, bool shared, uint64_t gen) const noexcept;
+    template <bool WithEm> // one band of a run moved to its envelope time (tailAt; envelopeModes with its level)
+    bool tailBand(const Component& c, Component::TailRun& r, int band, double x, double rate, bool known, bool step,
+                  float level, float* em) const noexcept;
+    void tailBound(Component& c) noexcept; // the level bound from what the strike's gains can still reach
+    void tailMax(const Component& c, double* out) const noexcept;
+    void tailOwnTimes(const Component& c, double t, double* te, double* rate) const noexcept; // as envelopeModes reads them
+    void tailSharedTimes(double t, double* te, double* rate) const noexcept;                  // the bloom's (bloomShared)
+    double tailLnF(int vi, int band, double te) const noexcept;                    // SHARED BLOOM's tail part
+    void bloomTailFold() noexcept;                                                 // ... into the coarse pass
     double ringTime(const Component& c, int band, double te) const noexcept;
     void computeEnvRing() noexcept;
     void varyHit(double& position, double& velocity) noexcept;
@@ -444,12 +492,13 @@ private:
     bool bloomInBloom(const Component& c) const noexcept;           // joined, its bloom still running
     void bloomMergePair(Component& into, Component& from) noexcept; // a forced merge of two joined strikes
     void bloomLeave(Component& c, double t) noexcept;               // it rings on from what it plays at t
+    void envelopeHandOver(Component& c, double t) noexcept;         // any other envelope strike at its window's end
     double bloomEnvGrid(int vi, int band, double te) const noexcept; // a grid velocity's band envelope at te
     double bloomTau(int band, double tau) const noexcept;       // bloom time to envelope time (onset shift, ring)
     double bloomShared(int band, double t) const noexcept;      // the shared envelope at engine time t
     double bloomOwn(const Component& c, int band, double t) const noexcept; // a joined strike's own part
     double bloomErr(int vi, double tau, double lnFloor) const noexcept;     // the search's distance at a point
-    void bloomModesAt(const Component& c, double t, float* em) const noexcept; // a joined strike's levels at t
+    void bloomModesAt(const Component& c, double t, float* em, bool tail = true) const noexcept; // a joined strike's levels at t
     void bloomBlock(Component& c, double t0, double t1) noexcept;   // ... at a block's ends (em0, em1)
     void bloomEsCache(double t0, double t1) noexcept;
     static double bloomRimDrive(double position) noexcept;
@@ -457,6 +506,16 @@ private:
                                   float* fscr) noexcept;
     static void npzCouplingOf(const EdgeNpz& z, int n, const double* velw, const double* remapTable, double remapExp,
                               double velocity, double* out) noexcept;
+    // The edge tail's grid for the bloom's tables (decision 29): start_s, then each snapshot interval in
+    // equal steps of at most kTailGridS. Its size; the cell of envelope time te (start_s < te < the last
+    // snapshot) and the weight of its second point.
+    static constexpr double kTailGridS = 0.1;
+    static int tailGridSize(const EdgeTailData& d) noexcept;
+    static int tailGridCell(const EdgeTailData& d, double te, double& frac) noexcept;
+    static double tailGridTime(const EdgeTailData& d, int i) noexcept;
+    // The velw rows (j, j + 1) a strike at this velocity mixes and the weight of the second, as npzCouplingOf.
+    static void tailRows(const EdgeNpz& z, const double* remapTable, double remapExp, double velocity, int& j,
+                         double& w) noexcept;
     // HI-HAT (docs/PORT_MAP.md, "Hi-hat").
     void setupHiHat();
     void strikeHiHat(int slot, double velocity, double position) noexcept;
@@ -594,6 +653,19 @@ private:
     // FROM BOW 0 %, else edgeVoiceVelw at voicePercent_.
     std::vector<double> velw_;
     double voicePercent_ = 0.0;
+    // The edge tail (docs/PORT_MAP.md, live-engine decision 29; Bake.h, EdgeTailData): tailOn_, the bake
+    // has its block (never the hi-hat); its start, snapshot times and ln gains (rows x snapshots x n_,
+    // the twins' their parents'), a control block in seconds (tailStep_), the largest ln gain from each
+    // snapshot on (tailSufMax_, tailBound), and scratch: the shared and own part's gains at a joined
+    // strike's block start (tailOut_, bloomBlock), tailMax's and tailBound's.
+    bool tailOn_ = false;
+    int tailNV_ = 0, tailNS_ = 0;
+    double tailStart_ = 0.0, tailStep_ = 0.0;
+    std::vector<double> tailT_;
+    std::vector<float> tailLn_;
+    mutable std::array<std::vector<float>, 2> tailOut_;
+    std::vector<float> tailSufMax_; // per row, snapshot i and mode: the largest ln gain from snapshot i on
+    mutable std::vector<double> tailA_, tailB_;
     // Each slot's own envelope data (decision 25; nullptr: none) and its velocities remapped by
     // its own exponent. A strike on such a slot with an edge fraction of 0.1 or less follows it.
     std::vector<const EdgeNpz*> slotNpz_;
@@ -648,6 +720,7 @@ private:
     // an edge strike or not, with the largest rim drive of the strikes behind it.
     static constexpr int kBloomCoarse = 3;          // the coarse pass takes every 3rd grid velocity
     static constexpr double kBloomOnsetS = 0.06;    // each strike's own onset before a merge
+    static constexpr double kTailGlideS = 0.06;     // the edge tail: a joined mode's glide to its parts' gains
     static constexpr double kBloomStepS = 0.005;    // the search's resolution in bloom time
     static constexpr double kBloomLoHz = 1000.0;    // the bloom acts on bands from here up
     static constexpr double kBloomFloor = 0.03;     // floors of the shared and own references
@@ -685,6 +758,15 @@ private:
     std::vector<float> bloomFr_;                //   and the weight of the next frame (onset shift, ring)
     std::vector<double> bloomScrD_;             // scratch of bloomCouplingInto (setTuning)
     std::vector<float> bloomScrF_;
+    // The edge tail in the bloom (decision 29): the coupling table's tail part follows its coupling part
+    // (bloomCoupN_ values): per grid velocity, envelope band and tail grid time (tailGridSize), ln of the
+    // band's |coupling|^2-weighted mean squared tail gain. bloomLogEnv_: the coarse pass's table without
+    // it (bloomLog_ = it + the tail part, bloomTailFold). bloomGen_: the bloom's time base changes
+    // (the shared tail gains' caches).
+    size_t bloomCoupN_ = 0;
+    int bloomTailG_ = 0;
+    std::vector<float> bloomLogEnv_;
+    uint64_t bloomGen_ = 1;
     int bloomRebJ_ = 0;                         // the latest rebase's place in its block (as addEnvelopeShare)
     float bloomRebFrac_ = 0.0f;
     uint64_t bloomMerges_ = 0, bloomPairMerges_ = 0;
