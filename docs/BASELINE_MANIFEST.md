@@ -317,6 +317,7 @@ Made in the project session (package version 3.1; not in this repo) from the own
 
 | File | Preset | Modes | Edge rows | MD5 |
 |---|---|---|---|---|
+| `presets/stine/data/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `c0b7536aa68954eae7dd6229a7ae039e` |
 
 # Doublet data (2026-11-30)
 
