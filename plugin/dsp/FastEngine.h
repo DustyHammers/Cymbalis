@@ -473,6 +473,7 @@ private:
     bool tailBand(const Component& c, Component::TailRun& r, int band, double x, double rate, bool known, bool step,
                   float level, float* em) const noexcept;
     void tailBound(Component& c) noexcept; // the level bound from what the strike's gains can still reach
+    void tailIntoRing(Component& c, double t) noexcept; // at the window's end: the gains into the ring (B)
     void tailMax(const Component& c, double* out) const noexcept;
     void tailOwnTimes(const Component& c, double t, double* te, double* rate) const noexcept; // as envelopeModes reads them
     void tailSharedTimes(double t, double* te, double* rate) const noexcept;                  // the bloom's (bloomShared)

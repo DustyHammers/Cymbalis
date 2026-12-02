@@ -1841,6 +1841,8 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
             // SHARED BLOOM (rule 8): a joined strike rings on from what it plays here.
             if (c.bloomJoined)
                 bloomLeave(c, t0);
+            else if (c.tailOn) // the edge tail: its ring keeps each mode's gain there
+                tailIntoRing(c, t0);
             c.envOn = false;
         }
         if (!c.settled)
@@ -3199,6 +3201,29 @@ void FastEngine::tailBound(Component& c) noexcept
     if (! twinParent_.empty()) // twins: their parent's band
         copyToTwins(c.emax.data());
     c.tcOwn.bound = false;
+}
+
+// The edge tail at the envelope window's end (review of #97): the ring a strike is handed to there (B, with
+// the decay D it has run since the strike) plays at the strike's own level, without the gains the tail gave its
+// envelope; so each mode's B takes the gain the mode played at t, the held gain past the last snapshot. Once per
+// strike, one multiply per mode (twins: their parent's gain). The envelope's own level is handed over as before.
+void FastEngine::tailIntoRing(Component& c, double t) noexcept
+{
+    const float* g = tailAt(c, c.tcOwn, t, false, 0); // the run is at t (the last block's end)
+    if (g == nullptr)
+        return; // every band still before start_s: gain 1
+    for (int k = 0; k < nBase_; ++k)
+    {
+        c.Br[size_t(k)] *= g[k];
+        c.Bi[size_t(k)] *= g[k];
+    }
+    for (size_t tw = 0; tw < twinParent_.size(); ++tw)
+    {
+        const size_t i = size_t(nBase_) + tw;
+        const float gk = g[twinParent_[tw]];
+        c.Br[i] *= gk;
+        c.Bi[i] *= gk;
+    }
 }
 
 // A tail strike's own envelope time per band at engine time t, as envelopeModes (and, joined, bloomOwn up
