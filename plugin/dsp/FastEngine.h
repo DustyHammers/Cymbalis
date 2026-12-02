@@ -343,21 +343,33 @@ private:
         // weight of the second (its remapped velocity, as npzCoupling). Per mode (the bake's modes; twins
         // take their parent's level): tailP, the second row's share of the mix, w velw[j+1] / ((1 - w)
         // velw[j] + w velw[j+1]) (-1: the mix is 0, gain 1); tailHold, the gain held after the last
-        // snapshot. tcOwn: its gains at its own envelope time, tcShared (joined to the shared bloom): at
-        // the bloom's (TailCache). Joined (not bPlain): tailR, each mode's level at the latest merge over what
-        // its two parts' gains give there; it keeps the mode continuous and glides to 1 over kTailGlideS.
-        struct TailCache
+        // snapshot. tcOwn: its two rows' gains running at its own envelope time, tcShared (joined to the
+        // shared bloom) at the bloom's (TailRun, tailAt). Joined (not bPlain): tailR, each mode's level at the
+        // latest merge over what its two parts' gains give there; it keeps the mode continuous and glides
+        // to 1 over kTailGlideS.
+        // A run: per mode the two rows' terms of the gain at the run's time, (1 - p) e^L_j and p e^L_j+1 (L
+        // linear in envelope time between two snapshots, so each changes by the same ratio every control
+        // block, ra and rb), and the gain g there; per band the envelope time, its rate (envelope seconds per
+        // engine second), the snapshot interval (-1: before start_s, -2: held after the last snapshot), and
+        // the interval and step the ratios are for. Seeded with exp where the time does not advance by a
+        // block. any: some band is past start_s at t (else g is all 1). bound: an own run's interval moved
+        // (the strike's level bound can come down, tailBound).
+        struct TailRun
         {
-            std::array<std::vector<float>, 2> g; // two times: a block's start and end
-            std::array<double, 2> t {-1.0, -1.0};
-            std::array<uint64_t, 2> gen {0, 0};
-            int last = 0;
+            std::vector<double> a, b, ra, rb;
+            std::vector<float> g;
+            std::vector<double> te, rate, d;
+            std::vector<int> seg, dseg;
+            double t = -1.0;
+            uint64_t gen = 0;
+            bool any = false, bound = false;
         };
         bool tailOn = false;
         int tailJ = 0;
         double tailW = 0.0;
         std::vector<float> tailP, tailHold, tailR;
-        mutable TailCache tcOwn, tcShared;
+        std::vector<float> tailPeak; // per envelope band: its envelope's peak, the level bound before the tail
+        mutable TailRun tcOwn, tcShared;
     };
 
     // A component of one mode whose onset ramp reaches 1 inside the current block.
@@ -452,15 +464,18 @@ private:
     // tail false: without the edge tail (each band's envelope only).
     void envelopeModes(const Component& c, double t, float* em, bool tail = true) const noexcept;
     // The edge tail (decision 29): a strike's row mix, per-mode shares, held gains and level bound
-    // (startEnvelope); its gains per mode at per-band envelope times (1 up to start_s); the same through
-    // a cache (nullptr: every band is still at 1); the largest gain of each of its modes.
+    // (startEnvelope); its gains per mode (the bake's modes) at engine time t, moved on in a run (own: its
+    // envelope times; shared: the bloom's, gen its time base; nullptr while every band is still at 1); the
+    // largest gain of each of its modes; the envelope times per band and their rates.
     void tailStrike(Component& c, double velocity) noexcept;
-    void tailGains(const Component& c, const double* bandTe, float* g) const noexcept;
-    const float* tailCached(const Component& c, Component::TailCache& tc, double t, uint64_t gen,
-                            const double* bandTe) const noexcept;
+    const float* tailAt(const Component& c, Component::TailRun& r, double t, bool shared, uint64_t gen) const noexcept;
+    template <bool WithEm> // one band of a run moved to its envelope time (tailAt; envelopeModes with its level)
+    bool tailBand(const Component& c, Component::TailRun& r, int band, double x, double rate, bool known, bool step,
+                  float level, float* em) const noexcept;
+    void tailBound(Component& c) noexcept; // the level bound from what the strike's gains can still reach
     void tailMax(const Component& c, double* out) const noexcept;
-    void tailOwnTimes(const Component& c, double t, double* te) const noexcept;    // as envelopeModes reads them
-    void tailSharedTimes(double t, double* te) const noexcept;                     // the bloom's (bloomShared)
+    void tailOwnTimes(const Component& c, double t, double* te, double* rate) const noexcept; // as envelopeModes reads them
+    void tailSharedTimes(double t, double* te, double* rate) const noexcept;                  // the bloom's (bloomShared)
     double tailLnF(int vi, int band, double te) const noexcept;                    // SHARED BLOOM's tail part
     void bloomTailFold() noexcept;                                                 // ... into the coarse pass
     double ringTime(const Component& c, int band, double te) const noexcept;
@@ -639,12 +654,16 @@ private:
     double voicePercent_ = 0.0;
     // The edge tail (docs/PORT_MAP.md, live-engine decision 29; Bake.h, EdgeTailData): tailOn_, the bake
     // has its block (never the hi-hat); its start, snapshot times and ln gains (rows x snapshots x n_,
-    // the twins' their parents'), and scratch for tailGains (the bake's modes).
+    // the twins' their parents'), a control block in seconds (tailStep_), the largest ln gain from each
+    // snapshot on (tailSufMax_, tailBound), and scratch: the shared and own part's gains at a joined
+    // strike's block start (tailOut_, bloomBlock), tailMax's and tailBound's.
     bool tailOn_ = false;
     int tailNV_ = 0, tailNS_ = 0;
-    double tailStart_ = 0.0;
+    double tailStart_ = 0.0, tailStep_ = 0.0;
     std::vector<double> tailT_;
     std::vector<float> tailLn_;
+    mutable std::array<std::vector<float>, 2> tailOut_;
+    std::vector<float> tailSufMax_; // per row, snapshot i and mode: the largest ln gain from snapshot i on
     mutable std::vector<double> tailA_, tailB_;
     // Each slot's own envelope data (decision 25; nullptr: none) and its velocities remapped by
     // its own exponent. A strike on such a slot with an edge fraction of 0.1 or less follows it.
