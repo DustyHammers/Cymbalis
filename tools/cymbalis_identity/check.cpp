@@ -1592,8 +1592,9 @@ int novaEdgeV2(const std::string& refPath, const std::string& path)
 }
 // --nova-bow-shoulder-v2 ------------------------------------------------------------------------
 // NOVA RIDE bow shoulder v2 (docs/PORT_MAP.md, "NOVA RIDE bow shoulder v2"; live-engine decision
-// 25): BOW2 plays its own envelope data. REF's engine (before decision 25) against the working
-// tree's: what must stay bit for bit (part 6), then the shoulder's figures (part 5).
+// 25): BOW2 plays its own envelope data. What must stay bit for bit (part 6: the working tree's
+// engine with BOW2's block and without it since live-engine decision 34, REF's engine before
+// decision 25 against the working tree's reported), then the shoulder's figures (part 5).
 
 // Interleaved L R of `hits` through engine E from a fresh start.
 template <class E>
@@ -1758,6 +1759,13 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
         s.articulation = refBake->slots[size_t(bow2)].articulation;
         undone->tuning.articulations[size_t(bow2)] = refBake->tuning.articulations[size_t(bow2)];
     }
+    // Live-engine decision 34 (every strike's modes start where their output is zero) changes every
+    // strike against REF, whose modes start at their drawn phases. So what must stay bit for bit (the
+    // block plays only on BOW2's strikes at the bow) is checked within the working tree: the built
+    // bake against the same bake with only BOW2's block removed. The comparisons with REF (part 6
+    // before decision 34) are reported.
+    auto noBlock = std::make_shared<BakeData>(*bake);
+    noBlock->slots[size_t(bow2)].envelopeNpz = cymbalis::EdgeNpz {};
     const char* rows5[] = {"BOW", "BELL", "BELL2", "BOW2", "EDGE"};
     const char* rows4[] = {"BOW", "BELL", "BELL2", "EDGE"};
     auto sequence = [](const BakeData& b, const char* const* rows, int nr, double sr) {
@@ -1782,9 +1790,15 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
     for (const auto& [sr, block] : std::vector<std::pair<double, int>> {{44100.0, 128}, {96000.0, 64}})
         for (bool hv : {false, true})
         {
-            const auto r = withHv(refBake, hv), u = withHv(undone, hv), f = withHv(bake, hv);
-            // (1) The block removed (the bake as REF's): every row, lone and in sequences.
-            Cmp undoneLone, undoneSeq, otherLone, otherSeq, edgeFrac, seqShift;
+            const auto r = withHv(refBake, hv), u = withHv(undone, hv), f = withHv(bake, hv), n = withHv(noBlock, hv);
+            // Bit for bit, the working tree's engine with the block and without it: BOW, BELL, BELL2
+            // and EDGE, lone and in turn; BOW2 with an edge fraction above 0.1 (the edge's data); the
+            // five rows in turn up to the first BOW2 strike.
+            Cmp otherLone, otherSeq, edgeFrac, before, seqShift;
+            // Reported (decision 34), REF's engine against the working tree's: (1) the block removed
+            // and BOW2's trim, velocity curve and skip threshold as REF's (the bake as REF's), every
+            // row, lone and in turn; (2) with the block, the cases above and the five rows in turn.
+            Cmp undoneLone, undoneSeq, refOtherLone, refOtherSeq, refEdgeFrac, refSeq;
             for (const char* row : rows5)
                 for (double v : {0.3, 0.6, 0.9, 1.0})
                 {
@@ -1795,25 +1809,34 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
             for (const auto* rows : {rows5, rows4})
                 undoneSeq.add(renderSt<FastEngineRef>(r, sequence(*r, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block),
                               renderSt<FastEngine>(u, sequence(*u, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block));
-            // (2) With the block: BOW, BELL, BELL2 and EDGE (REF's engine on the same bake),
-            // and BOW2 with an edge fraction above 0.1 (the edge's data).
             for (const char* row : rows4)
                 for (double v : {0.3, 0.6, 0.9, 1.0})
                 {
                     const int slot = f->slotIndex(row);
                     const double pos = f->slots[size_t(slot)].position;
-                    otherLone.add(lone<FastEngineRef>(f, slot, v, pos, sr, 6.0, block), lone<FastEngine>(f, slot, v, pos, sr, 6.0, block));
+                    const auto mine = lone<FastEngine>(f, slot, v, pos, sr, 6.0, block);
+                    otherLone.add(lone<FastEngine>(n, slot, v, pos, sr, 6.0, block), mine);
+                    refOtherLone.add(lone<FastEngineRef>(f, slot, v, pos, sr, 6.0, block), mine);
                 }
-            otherSeq.add(renderSt<FastEngineRef>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block),
-                         renderSt<FastEngine>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block));
+            {
+                const auto hits = sequence(*f, rows4, 4, sr);
+                const auto mine = renderSt<FastEngine>(f, hits, 11.0, sr, block);
+                otherSeq.add(renderSt<FastEngine>(n, hits, 11.0, sr, block), mine);
+                refOtherSeq.add(renderSt<FastEngineRef>(f, hits, 11.0, sr, block), mine);
+            }
             for (double pos : {0.0, 0.2, 0.44})
                 for (double v : {0.3, 0.9})
-                    edgeFrac.add(lone<FastEngineRef>(f, bow2, v, pos, sr, 4.0, block), lone<FastEngine>(f, bow2, v, pos, sr, 4.0, block));
-            // (3) Phases: the five rows in turn with BOW2 at the bow, REF's engine against the
-            // working tree's: identical up to the first BOW2 strike, then reported.
+                {
+                    const auto mine = lone<FastEngine>(f, bow2, v, pos, sr, 4.0, block);
+                    edgeFrac.add(lone<FastEngine>(n, bow2, v, pos, sr, 4.0, block), mine);
+                    refEdgeFrac.add(lone<FastEngineRef>(f, bow2, v, pos, sr, 4.0, block), mine);
+                }
+            // Phases: the five rows in turn with BOW2 at the bow, with the block and without it:
+            // identical up to the first BOW2 strike, then reported (as REF's engine against the
+            // working tree's before decision 34).
             {
                 const auto hits = sequence(*f, rows5, 5, sr);
-                const auto a = renderSt<FastEngineRef>(f, hits, 11.0, sr, block), b = renderSt<FastEngine>(f, hits, 11.0, sr, block);
+                const auto mine = renderSt<FastEngine>(f, hits, 11.0, sr, block), without = renderSt<FastEngine>(n, hits, 11.0, sr, block);
                 size_t first = 0;
                 for (const auto& h : hits)
                     if (h.slot == bow2)
@@ -1821,26 +1844,36 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
                         first = size_t(h.sample) * 2;
                         break;
                     }
-                Cmp before;
-                before.add(std::vector<float>(a.begin(), a.begin() + long(first)), std::vector<float>(b.begin(), b.begin() + long(first)));
-                seqShift.add(a, b, first);
+                before.add(std::vector<float>(without.begin(), without.begin() + long(first)), std::vector<float>(mine.begin(), mine.begin() + long(first)));
+                seqShift.add(without, mine, first);
+                refSeq.add(renderSt<FastEngineRef>(f, hits, 11.0, sr, block), mine);
                 if (before.differing != 0)
-                    fail("the five rows in turn differ from REF before the first BOW2 strike");
+                    fail("the five rows in turn differ with the block and without it before the first BOW2 strike");
                 if (seqShift.differing != 0)
                     phaseShiftDb = std::max(phaseShiftDb, 20.0 * std::log10(seqShift.diff / seqShift.peak));
             }
             const char* hvs = hv ? "on" : "off";
-            std::printf("| block removed: every row, lone at 0.3, 0.6, 0.9, 1.0 | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, undoneLone.text().c_str());
-            std::printf("| block removed: the five rows and the four rows in turn, 11 s | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, undoneSeq.text().c_str());
-            std::printf("| with the block: BOW, BELL, BELL2, EDGE, lone | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, otherLone.text().c_str());
-            std::printf("| with the block: those four rows in turn, 11 s | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, otherSeq.text().c_str());
-            std::printf("| with the block: BOW2 at 0.0, 0.2, 0.44 (edge fraction above 0.1) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, edgeFrac.text().c_str());
-            std::printf("| with the block: the five rows in turn, from the first BOW2 strike (reported) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, seqShift.text().c_str());
-            if (undoneLone.differing || undoneSeq.differing || otherLone.differing || otherSeq.differing || edgeFrac.differing)
-                fail("a case that must be bit for bit as REF differs");
+            const double khz = sr / 1000.0;
+            const int blk = block;
+            auto printRow = [&](const char* what, const Cmp& c) {
+                std::printf("| %s | %.1f kHz / %d | %s | %s |\n", what, khz, blk, hvs, c.text().c_str());
+            };
+            printRow("with the block and without it: BOW, BELL, BELL2, EDGE, lone at 0.3, 0.6, 0.9, 1.0", otherLone);
+            printRow("with the block and without it: those four rows in turn, 11 s", otherSeq);
+            printRow("with the block and without it: BOW2 at 0.0, 0.2, 0.44 (edge fraction above 0.1)", edgeFrac);
+            printRow("with the block and without it: the five rows in turn, before the first BOW2 strike", before);
+            printRow("with the block and without it: the five rows in turn, from the first BOW2 strike (reported)", seqShift);
+            printRow("REF, block removed: every row, lone at 0.3, 0.6, 0.9, 1.0 (reported; decision 34)", undoneLone);
+            printRow("REF, block removed: the five rows and the four rows in turn, 11 s (reported; decision 34)", undoneSeq);
+            printRow("REF, with the block: BOW, BELL, BELL2, EDGE, lone (reported; decision 34)", refOtherLone);
+            printRow("REF, with the block: those four rows in turn, 11 s (reported; decision 34)", refOtherSeq);
+            printRow("REF, with the block: BOW2 at 0.0, 0.2, 0.44 (reported; decision 34)", refEdgeFrac);
+            printRow("REF, with the block: the five rows in turn, 11 s (reported; decision 34)", refSeq);
+            if (otherLone.differing || otherSeq.differing || edgeFrac.differing)
+                fail("a case that must be bit for bit with the block and without it differs");
         }
     std::printf("\nAfter a BOW2 envelope strike the later strikes' phases shift (it draws a second set, as an EDGE strike does): "
-                "largest difference from REF from the first BOW2 strike on %.1f dB re the peak\n", phaseShiftDb);
+                "largest difference from the bake without the block from the first BOW2 strike on %.1f dB re the peak\n", phaseShiftDb);
 
     // j. The added modes take their phases from their own stream on BOW2 strikes as on EDGE strikes:
     // a near-silent first strike (velocity 1e-6), then BOW at 0.9 0.5 s later; the BOW strike draws

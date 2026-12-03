@@ -14,8 +14,9 @@
 # --nova-edge-v2: NOVA RIDE edge v2 (check.cpp's --nova-edge-v2): REF's engine on REF's NOVA bake
 # against the working tree's on its own (docs/PORT_MAP.md, "NOVA RIDE edge v2").
 # --nova-bow-shoulder-v2: NOVA RIDE bow shoulder v2 (check.cpp's --nova-bow-shoulder-v2; docs/PORT_MAP.md,
-# "NOVA RIDE bow shoulder v2"): REF's engine against the working tree's on NOVA's bake (what must stay bit
-# for bit, BOW2's figures); first BOW2's envelope data against the approved test bake
+# "NOVA RIDE bow shoulder v2"): on NOVA's bake, what must stay bit for bit (the working tree's engine with
+# BOW2's block and without it since live-engine decision 34; REF's engine against the working tree's
+# reported) and BOW2's figures; first BOW2's envelope data against the approved test bake
 # (presets/nova/bow_shoulder_v2/assemble_reference.py on REF's NOVA bake), array for array (needs numpy).
 # --edge-ring: an envelope strike keeps its ring when another strike follows (check.cpp's
 # --edge-ring): the edge ring figures of both engines, and what must stay bit for bit.
