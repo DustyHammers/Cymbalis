@@ -173,9 +173,14 @@ struct Hit
 };
 
 // Renders `total` samples in blocks, split at each strike as the plugin does.
+// poolFull (optional): the sample of the first strike that finds every component of the pool in use
+// (-1: none), where the engine must merge or reuse a component for it.
 template <class E>
-void render(E& e, const std::vector<Hit>& hits, int64_t total, int block, std::vector<float>& L, std::vector<float>& R)
+void render(E& e, const std::vector<Hit>& hits, int64_t total, int block, std::vector<float>& L, std::vector<float>& R,
+            int64_t* poolFull = nullptr)
 {
+    if (poolFull != nullptr)
+        *poolFull = -1;
     L.assign(size_t(total), 0.0f);
     R.assign(size_t(total), 0.0f);
     size_t h = 0;
@@ -191,6 +196,8 @@ void render(E& e, const std::vector<Hit>& hits, int64_t total, int block, std::v
                 e.process(L.data() + start + pos, R.data() + start + pos, at - pos);
                 pos = at;
             }
+            if (poolFull != nullptr && *poolFull < 0 && e.activeComponents() >= E::kMaxComponents)
+                *poolFull = hits[h].sample;
             e.strike(hits[h].slot, hits[h].velocity, hits[h].position);
         }
         if (pos < n)
@@ -1598,12 +1605,12 @@ int novaEdgeV2(const std::string& refPath, const std::string& path)
 // Interleaved L R of `hits` through engine E from a fresh start.
 template <class E>
 std::vector<float> renderSt(const std::shared_ptr<const cymbalis::BakeData>& b, const std::vector<Hit>& hits, double seconds,
-                            double sr, int block)
+                            double sr, int block, int64_t* poolFull = nullptr)
 {
     E e(b);
     e.prepare(sr);
     std::vector<float> L, R;
-    render(e, hits, int64_t(seconds * sr), block, L, R);
+    render(e, hits, int64_t(seconds * sr), block, L, R, poolFull);
     std::vector<float> out(2 * L.size());
     for (size_t i = 0; i < L.size(); ++i)
     {
@@ -1784,7 +1791,18 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
         {
             const auto r = withHv(refBake, hv), u = withHv(undone, hv), f = withHv(bake, hv);
             // (1) The block removed (the bake as REF's): every row, lone and in sequences.
-            Cmp undoneLone, undoneSeq, otherLone, otherSeq, edgeFrac, seqShift;
+            Cmp undoneLone, undoneSeq, otherLone, otherSeq, edgeFrac, seqShift, undoneFull, otherFull;
+            // The sequences' strikes every 24 ms fill the pool (24 strikes kept apart). From the first strike that
+            // finds it full the working tree's engine hands the envelope strikes of a forced merge over first and
+            // REF's drops their envelopes (live-engine decision 31): bit for bit up to that strike, reported from it.
+            double fullFrom = 1e9;
+            auto seqCmp = [&](Cmp& before, Cmp& after, const std::vector<float>& a, const std::vector<float>& b, int64_t full) {
+                const size_t at = full < 0 ? a.size() : std::min(a.size(), size_t(full) * 2);
+                before.add(std::vector<float>(a.begin(), a.begin() + long(at)), std::vector<float>(b.begin(), b.begin() + long(at)));
+                after.add(a, b, at);
+                if (full >= 0)
+                    fullFrom = std::min(fullFrom, double(full) / sr);
+            };
             for (const char* row : rows5)
                 for (double v : {0.3, 0.6, 0.9, 1.0})
                 {
@@ -1793,8 +1811,11 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
                     undoneLone.add(lone<FastEngineRef>(r, slot, v, pos, sr, 6.0, block), lone<FastEngine>(u, slot, v, pos, sr, 6.0, block));
                 }
             for (const auto* rows : {rows5, rows4})
-                undoneSeq.add(renderSt<FastEngineRef>(r, sequence(*r, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block),
-                              renderSt<FastEngine>(u, sequence(*u, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block));
+            {
+                int64_t full = -1;
+                const auto b = renderSt<FastEngine>(u, sequence(*u, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block, &full);
+                seqCmp(undoneSeq, undoneFull, renderSt<FastEngineRef>(r, sequence(*r, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block), b, full);
+            }
             // (2) With the block: BOW, BELL, BELL2 and EDGE (REF's engine on the same bake),
             // and BOW2 with an edge fraction above 0.1 (the edge's data).
             for (const char* row : rows4)
@@ -1804,8 +1825,11 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
                     const double pos = f->slots[size_t(slot)].position;
                     otherLone.add(lone<FastEngineRef>(f, slot, v, pos, sr, 6.0, block), lone<FastEngine>(f, slot, v, pos, sr, 6.0, block));
                 }
-            otherSeq.add(renderSt<FastEngineRef>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block),
-                         renderSt<FastEngine>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block));
+            {
+                int64_t full = -1;
+                const auto b = renderSt<FastEngine>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block, &full);
+                seqCmp(otherSeq, otherFull, renderSt<FastEngineRef>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block), b, full);
+            }
             for (double pos : {0.0, 0.2, 0.44})
                 for (double v : {0.3, 0.9})
                     edgeFrac.add(lone<FastEngineRef>(f, bow2, v, pos, sr, 4.0, block), lone<FastEngine>(f, bow2, v, pos, sr, 4.0, block));
@@ -1831,9 +1855,11 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
             }
             const char* hvs = hv ? "on" : "off";
             std::printf("| block removed: every row, lone at 0.3, 0.6, 0.9, 1.0 | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, undoneLone.text().c_str());
-            std::printf("| block removed: the five rows and the four rows in turn, 11 s | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, undoneSeq.text().c_str());
+            std::printf("| block removed: the five rows and the four rows in turn, 11 s, up to the pool's first fill (%.3f s) | %.1f kHz / %d | %s | %s |\n", fullFrom, sr / 1000.0, block, hvs, undoneSeq.text().c_str());
+            std::printf("| those two sequences from the pool's first fill (reported; decision 31) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, undoneFull.text().c_str());
             std::printf("| with the block: BOW, BELL, BELL2, EDGE, lone | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, otherLone.text().c_str());
-            std::printf("| with the block: those four rows in turn, 11 s | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, otherSeq.text().c_str());
+            std::printf("| with the block: those four rows in turn, 11 s, up to the pool's first fill | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, otherSeq.text().c_str());
+            std::printf("| that sequence from the pool's first fill (reported; decision 31) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, otherFull.text().c_str());
             std::printf("| with the block: BOW2 at 0.0, 0.2, 0.44 (edge fraction above 0.1) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, edgeFrac.text().c_str());
             std::printf("| with the block: the five rows in turn, from the first BOW2 strike (reported) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, seqShift.text().c_str());
             if (undoneLone.differing || undoneSeq.differing || otherLone.differing || otherSeq.differing || edgeFrac.differing)
