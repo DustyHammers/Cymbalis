@@ -5353,6 +5353,8 @@ void FastEngine::setupHiHat()
     hhWTip_.assign(size_t(n_), 0.0);
     hhWEdge_.assign(size_t(n_), 0.0);
     hhWMod_.assign(size_t(n_), 0.0);
+    hhWLo_.assign(size_t(n_), 0.0);
+    hhWHi_.assign(size_t(n_), 0.0);
     hhLnRate_.resize(h.rates.size());
     for (size_t i = 0; i < h.rates.size(); ++i)
         hhLnRate_[i] = std::log(h.rates[i]);
@@ -5392,9 +5394,11 @@ void FastEngine::hiHatClosedLevel(int articulation, double v, double* out) const
 // HiHat.envelope: a strike's band envelopes (into c.hhEnv, divided by their peak, the end
 // fade's zero after the last frame) and mode weights (into scratchVel_), for articulation 0
 // TIP, 1 EDGE, 2 FOOT at openness o and velocity v. Every knot's envelope is padded to the
-// longest of those taken with 1e-9, and they are interpolated in log; the mode weights are the
-// nearer knot's alone (the knots share few modes: blended, two sets of partials ring at once).
-// Returns the peak. Does not allocate.
+// longest of those taken with 1e-9, and they are interpolated in log; each mode's weight is the
+// two knots' blended in energy with the envelope's share a of the upper one,
+// sqrt((1 - a) w_lo^2 + a w_hi^2): each band's weight energy goes linearly from one knot's to the
+// other's (the nearer knot's weights alone changed the spectrum in one step halfway, heard as a
+// jump in pitch). Returns the peak. Does not allocate.
 double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noexcept
 {
     const HiHatData& h = bake_->hihat;
@@ -5475,7 +5479,8 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                 constant[b] += share * (lc[b] - l[b]) * (kLn10 / 20.0);
         }
     };
-    hhWeightOpen_ = 0; // the closed side's mode weights, unless an open knot's are taken below
+    hhWeightLo_ = hhWeightHi_ = 0; // the closed side's mode weights, unless open knots' are taken below
+    hhWeightShare_ = 0.0;
     if (art == 3)
     {
         // SPLASH: the splash knot nearest v, its own envelope (SPEAR's rise kept) and weights,
@@ -5508,10 +5513,10 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
         j = std::min(j, nOpen - 1);
         const double a = (o - xAt(j)) / (xAt(j + 1) - xAt(j));
         bool haveEdgeLevel = false;
-        // An open knot with weight `share` in the envelope and `wshare` in the mode weights. FREE
-        // RING: the knot that has a free version (the fully open one) plays it, its smoothed
-        // envelope and free weights.
-        auto openKnot = [&](int i, double share, double wshare) {
+        // An open knot with weight `share` in the envelope; its mode weights copied into `dst`
+        // unless that is null. FREE RING: the knot that has a free version (the fully open one)
+        // plays it, its smoothed envelope and free weights.
+        auto openKnot = [&](int i, double share, double* dst) {
             if (share == 0.0)
                 return;
             const int k = h.open[size_t(i - 1)];
@@ -5560,7 +5565,7 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                 // TIP MODES: the knot's weights lean towards the modes a tip strike favours, per mode
                 // r = (w_tip + 0.001) / (w_edge + 0.001) of the closed TIP's and EDGE's weights at v,
                 // clamped to +-value dB; each band back to the knot's own norm in it.
-                if (hhTipModesDb_ > 0.0 && wshare != 0.0)
+                if (hhTipModesDb_ > 0.0 && dst != nullptr)
                 {
                     closedWeights(0, hhWTip_.data());
                     closedWeights(1, hhWEdge_.data());
@@ -5582,22 +5587,43 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                                 hhWMod_[size_t(m)] *= g;
                         }
                     }
-                    addWeights(hhWMod_, wshare);
+                    std::copy(hhWMod_.begin(), hhWMod_.end(), dst);
                     return;
                 }
             }
-            addWeights(knotWeights, wshare);
+            if (dst != nullptr)
+                std::copy(knotWeights.begin(), knotWeights.end(), dst);
         };
-        // The envelope between the two knots; the mode weights of the nearer one (the upper from
-        // halfway). Between closed and the first open knot the closed side's are the closed
-        // knots' at v.
-        const double upper = a >= 0.5 ? 1.0 : 0.0;
-        if (j == 0)
-            closed(art, 1.0 - a, 1.0 - upper, false);
+        // The envelope between the two knots, and the mode weights blended in energy with the
+        // same share. Between closed and the first open knot the closed side's are the closed
+        // knots' at v. At a knot (a = 1) its own weights alone, as they are.
+        const double aw = std::min(std::max(a, 0.0), 1.0);
+        if (aw >= 1.0)
+        {
+            if (j == 0)
+                closed(art, 1.0 - a, 0.0, false);
+            else
+                openKnot(j, 1.0 - a, nullptr);
+            openKnot(j + 1, a, w);
+        }
         else
-            openKnot(j, 1.0 - a, 1.0 - upper);
-        openKnot(j + 1, a, upper);
-        hhWeightOpen_ = upper != 0.0 ? j + 1 : j; // 0 when the closed side's weights are taken
+        {
+            double* lo = hhWLo_.data();
+            double* hi = hhWHi_.data();
+            if (j == 0)
+            {
+                closed(art, 1.0 - a, 0.0, false);
+                closedWeights(art, lo);
+            }
+            else
+                openKnot(j, 1.0 - a, lo);
+            openKnot(j + 1, a, hi);
+            for (size_t m = 0; m < n; ++m)
+                w[m] = std::sqrt((1.0 - aw) * lo[m] * lo[m] + aw * hi[m] * hi[m]);
+        }
+        hhWeightLo_ = j;
+        hhWeightHi_ = j + 1;
+        hhWeightShare_ = aw;
     }
 
     // The log envelope, bands x frames, then its exp.
@@ -5961,15 +5987,14 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     comp.pending = false;
     const double peak = hiHatEnvelope(comp, art, art == 2 ? 0.0 : open, v);
 
-    // BELL and BELL_SHOULDER: each mode's gain from the inferred bell's row of the knot whose mode
-    // weights the strike took (docs/PORT_MAP.md, "Hi-hat"). On the closed side, the closed rows
-    // linear in v between 0.3, 0.6 and 1.0 (clamped outside), as the closed weights are; open, the
-    // nearest open knot's row (the upper from halfway).
+    // BELL and BELL_SHOULDER: each mode's gain from the inferred bell's rows of the two knots whose
+    // mode weights the strike blended (docs/PORT_MAP.md, "Hi-hat"), linear with the same share. On
+    // the closed side, the closed rows linear in v between 0.3, 0.6 and 1.0 (clamped outside), as
+    // the closed weights are; open, the open knot's row.
     const double* bellGain = nullptr;
     if (hhBell_[size_t(slotIndex)] != 0)
     {
-        if (hhWeightOpen_ == 0)
-        {
+        auto closedRow = [&]() {
             const double* vs = h.closedVelocity;
             int i0 = 0, i1 = 0;
             double t = 0.0;
@@ -5987,10 +6012,24 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
             const double* g1 = h.bellGains.data() + size_t(h.bellClosedRow[i1]) * n;
             for (size_t i = 0; i < n; ++i)
                 hhBellRow_[i] = (1.0 - t) * g0[i] + t * g1[i];
+            return hhBellRow_.data();
+        };
+        auto row = [&](int side) {
+            return side == 0 ? closedRow() : h.bellGains.data() + size_t(h.bellOpenRow[size_t(side - 1)]) * n;
+        };
+        const double sh = hhWeightShare_;
+        if (sh <= 0.0)
+            bellGain = row(hhWeightLo_);
+        else if (sh >= 1.0)
+            bellGain = row(hhWeightHi_);
+        else
+        {
+            const double* g0 = row(hhWeightLo_); // may be hhBellRow_ itself: blended in place
+            const double* g1 = row(hhWeightHi_);
+            for (size_t i = 0; i < n; ++i)
+                hhBellRow_[i] = (1.0 - sh) * g0[i] + sh * g1[i];
             bellGain = hhBellRow_.data();
         }
-        else
-            bellGain = h.bellGains.data() + size_t(h.bellOpenRow[size_t(hhWeightOpen_ - 1)]) * n;
     }
 
     // Coupling: weight x peak, with the band gains, brightness and bell gains, the phase and the level.
