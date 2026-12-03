@@ -438,6 +438,7 @@ private:
     // mode, and from the first strike on every mode with wander.
     bool wanderSteps(size_t k) const noexcept;
     void stepWander(double qScale, double gW, bool newRate) noexcept;
+    void updateWanderSmall() noexcept;
     void updateGainBounds() noexcept;
     // The largest output gain of a mode: of the gains in use and, during a ramp, its target.
     double outputBound(size_t mode) const noexcept;
@@ -856,7 +857,9 @@ private:
     // Segment state.
     double segThreshold_ = 0.0;
     double segGm1Max_ = 0.0; // largest onset gain - 1 of the segment's components
-    bool wanderSmall_ = true; // the wander phase moves < 0.05 rad per block for every mode
+    // Per mode (mode order): its wander phase moves < 0.05 rad per block in this segment, so its
+    // oscillator step takes the series instead of std::cos and std::sin (decision 31).
+    std::vector<uint8_t> wanderSmall_;
 
     // Ringing modes of the free phase, compacted (nAct_ used, nPad_ allocated).
     int nAct_ = 0;

@@ -557,6 +557,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
 
     actIdx_.assign(np, 0);
     actPos_.assign(n, -1);
+    wanderSmall_.assign(np, 1);
     for (auto* v : {&yr_, &yi_, &sr32_, &si32_, &ar_, &ai_, &dar_, &dai_, &pl32_, &pr32_, &dpl32_, &dpr32_})
         v->assign(np, 0.0f);
     for (auto* v : {&Yr_, &Yi_, &cr_, &ci_, &qr_, &qi_, &phiW0_, &phiW_, &dW_, &gBound_})
@@ -1595,7 +1596,7 @@ void FastEngine::beginControlBlock() noexcept
             const size_t k = size_t(idx[a]);
             const double d = wanderOn_ ? dW[k] : 0.0;
             double c1, s1, cK, sK;
-            if (wanderSmall_)
+            if (wanderSmall_[k])
             {
                 // exp(i d / K) for the per-sample step (|d/K| < 0.002), exp(i d) for the anchor.
                 const double x = d * invK, x2 = x * x;
@@ -1743,6 +1744,22 @@ void FastEngine::stepWander(double qScale, double gW, bool newRate) noexcept
         phiW0[k] = phiW[k];
         phiW[k] += d;
         dW[k] = d;
+    }
+}
+
+// Per mode, for the segment's depth scale: |d W / dt| <= 2 pi |drift x depth| x depth scale, so
+// this bounds its wander phase step per block; under kSmallAngle its oscillator step takes the
+// series (decision 31: decided per mode; it was one decision for the whole cymbal, by its
+// largest drift, and the refits' depths sent every mode to std::cos and std::sin).
+void FastEngine::updateWanderSmall() noexcept
+{
+    const BakeData& b = *bake_;
+    const double scale = std::fabs(wanderScale_) * static_cast<double>(K_) / sr_;
+    for (int i = 0; i < n_; ++i)
+    {
+        const size_t k = size_t(i);
+        const double driftDepth = wC_[k] != 0.0 ? std::fabs(b.driftHz[k] * params_.wanderDepth) : 0.0;
+        wanderSmall_[k] = b.twoPi * driftDepth * scale < kSmallAngle;
     }
 }
 
@@ -3486,7 +3503,7 @@ void FastEngine::applyPendingWander(double t) noexcept
     contactRot_ = contactRot_ || wanderOn_;
     if (! freeStarted_)
         return;
-    wanderSmall_ = b.twoPi * maxDriftDepth_ * std::fabs(wanderScale_) * static_cast<double>(K_) / sr_ < kSmallAngle;
+    updateWanderSmall();
     if (wanderOn_ && ! wasOn)
         for (int i = 0; i < n_; ++i) // the stepping modes' LFO phasors start here
         {
@@ -5243,7 +5260,6 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
     const double tBase = timeBase_ + static_cast<double>(sampleNow_) / sr_;
     segTBase_ = tBase;
     applyPendingWander(tBase);
-    const double K = static_cast<double>(K_);
     double gm1Max = 0.0;
     for (const auto& c : components_)
         if (c.used && c.onsetOn)
@@ -5347,8 +5363,7 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
     nAct_ = a;
     nKinks_ = 0;
     freeOrder_ = componentOrder_;
-    // |d W / dt| <= 2 pi |drift x depth| x depth scale, so this bounds the phase step per block.
-    wanderSmall_ = b.twoPi * maxDriftDepth_ * std::fabs(wanderScale_) * K / sr_ < kSmallAngle;
+    updateWanderSmall();
     freeStarted_ = true;
     freePos_ = 0;
     freeStartSample_ = sampleNow_;
