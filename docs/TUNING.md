@@ -439,7 +439,7 @@ The build checks these values at 100 % (`tools/pack_bake`), from the shipped bak
 
 | Preset | Modes with α = 1 | Modes with 0 < α < 1 | Of the 20 longest-ringing edge modes, shared with the bow |
 |---|---|---|---|
-| STINE FLAT RIDE | 32 | 617 | 2 (0 at 0 %; 3 before its refit data version 3, 2026-12-03; 52, 590 and 8 before its refit, 2026-12-02) |
+| STINE FLAT RIDE | 32 | 617 | 3 (0 at 0 %; 52, 590 and 8 before its refit, 2026-12-02) |
 | SWISH | 42 | 817 | 1 (1 at 0 %; 226, 378, 7 and 2 with its refit data version 2, 2026-12-03; 6 and 0 before its refit, 2026-12-02) |
 | DARK CRASH 18" | 42 | 592 | 10 (2 at 0 %) |
 

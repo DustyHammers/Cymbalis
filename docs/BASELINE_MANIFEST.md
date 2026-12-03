@@ -317,7 +317,7 @@ Made in the project session (package version 3.1; not in this repo) from the own
 
 | File | Preset | Modes | Edge rows | MD5 |
 |---|---|---|---|---|
-| `presets/stine/data/stine_flat_ride_refit.json` | STINE FLAT RIDE (superseded by version 3, below) | 900 | 0.142 / 0.325 / 1 | `c0b7536aa68954eae7dd6229a7ae039e` |
+| `presets/stine/data/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `c0b7536aa68954eae7dd6229a7ae039e` |
 | `presets/paperthin/data/paperthin_refit.json` | EXTRA PAPER THIN 24" | 900 | 0.536 / 0.649 / 1 | `37f28ec02b09ce8d6529c4a79c7bfccb` |
 | `presets/azcrash/data/azcrash_refit.json` | CRASH 16" (superseded by version 2, below) | 900 | 0.27 / 0.522 / 1 | `6aa733680129cdcb56e1ac2fe11f457b` |
 | `presets/crash18/data/crash18_refit.json` | CRASH 18" (superseded by version 2, below) | 900 | 0.09 / 0.308 / 1 | `180953db145cc3cc4f3664de4a9d4ae6` |
@@ -344,10 +344,8 @@ Made in the project session (package version 5.1; not in this repo) after the ow
 | File | Preset | Modes | Edge rows | MD5 | Replaces |
 |---|---|---|---|---|---|
 | `presets/swish/data/v3/swish_refit.json` | SWISH | 900 | 0.2 / 0.35 / 0.5 / 0.65 / 0.8 / 1 | `cba0bf5c9dca2e23d882231087b6b954` | `6bc6bb21a85fd9b0e342d342b9935927` (version 2) |
-| `presets/stine/data/v3/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `01e050462dc3bd40c997247967f8e935` | `c0b7536aa68954eae7dd6229a7ae039e` ("Refit data" above; the file's own `data_version` is 2) |
 
 - **SWISH:** the bow rang 5–13 dB shorter than its captures from 3 s on, while the refit edge matched its own, so bow and edge were out of balance. The bow ring times (`t60_s`, which the bell shares) now follow one ring time per one-third-octave band from 283 Hz up (within ±15 % of it), about two thirds of the way from version 2's ring to the captures (the owner's choice by ear, "version C"); 759 modes from 285 Hz change, by 0.6 to 400 times (median 2.8), 0.05–20 s overall. Each band keeps its level at the hit: one factor per band on `exc_norm` (−13.3 to +1.0 dB per mode, largest value 0.93). The edge stays where it was: one factor per band on `edge.velw` (0 to −1.4 dB, the same for every row). The envelopes and their level factors, `bell_weight`, `drift_hz`, the edge tail, the wander, the stick click and the attack gains are as in version 2.
-- **STINE FLAT RIDE:** the edge's bands below 283 Hz were off against the edge captures (89–225 Hz 5–13 dB short, 225–283 Hz 7 dB over at the two soft rows). Their edge weights (`edge.velw`) are now set to the captures per velocity row: one factor per row and band, on 15 modes from 104 to 258 Hz, −7.3 to +18.0 dB; the rows now peak at 1.14 / 1.26 / 1.15. The bow, the centre, the wander and the edge tail are as in the file it replaces; the bow's ring stays as it is (the owner heard a refit of it and kept it).
 
 # Doublet data (2026-11-30)
 
