@@ -492,7 +492,8 @@ private:
     bool bloomInBloom(const Component& c) const noexcept;           // joined, its bloom still running
     void bloomMergePair(Component& into, Component& from) noexcept; // a forced merge of two joined strikes
     void bloomLeave(Component& c, double t) noexcept;               // it rings on from what it plays at t
-    void envelopeHandOver(Component& c, double t) noexcept;         // any other envelope strike at its window's end
+    void envelopeHandOver(Component& c, double t) noexcept;         // any other envelope strike at its window's end,
+                                                                    // or in a forced merge (decision 31)
     double bloomEnvGrid(int vi, int band, double te) const noexcept; // a grid velocity's band envelope at te
     double bloomTau(int band, double tau) const noexcept;       // bloom time to envelope time (onset shift, ring)
     double bloomShared(int band, double t) const noexcept;      // the shared envelope at engine time t

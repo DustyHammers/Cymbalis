@@ -2658,6 +2658,19 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
         s0.fadeOut = s1.fadeOut = true;
         s0.fadeIn = s1.fadeIn = false;
     }
+    // A forced merge drops the pair's envelopes (live-engine decision 31): an envelope strike of the pair that
+    // is not joined to the bloom is first handed over at what it plays here, as at its window's end, so the
+    // merge adds the rings it plays rather than its own free ring (the tones its envelope had silenced).
+    if (dropEnvelopes && ((a->envOn && ! a->bloomJoined) || (b->envOn && ! b->bloomJoined)))
+    {
+        const double tRef = timeBase_ + static_cast<double>(baseSample_) / sr_;
+        for (Component* x : {a, b})
+            if (x->envOn && ! x->bloomJoined)
+            {
+                envelopeHandOver(*x, tRef);
+                x->envOn = false;
+            }
+    }
     // Keep the newer one's identity in `into` so the freed slot is the other.
     mergeComponents(*a, *b, dropEnvelopes);
     if (fade)
@@ -3203,13 +3216,14 @@ void FastEngine::tailBound(Component& c) noexcept
     c.tcOwn.bound = false;
 }
 
-// The hand-over at an envelope strike's window end (docs/PORT_MAP.md, live-engine decision 30): the ring it
-// is handed to continues from what each mode plays at t, the block's start, as sumBlock would play it there:
-// its coupling E x the band level (the envelope, with the edge tail's gain) x the in-frame decay. B takes that
-// with D = 1, so each mode keeps its amplitude and phase, a mode at 0 stays at 0, and from here the ring
-// decays at the mode's own rate (dmul), as after the window before. The onset gains (1 + gm1 env), long over
-// by then, stay outside B on both sides of t. As bloomLeave does for a strike leaving the shared bloom
-// (rule 8). Every mode, twins included, from its own level; once per strike, nothing allocated.
+// The hand-over at an envelope strike's window end (docs/PORT_MAP.md, live-engine decision 30), and in a forced
+// merge before the pair is merged (decision 31): the ring it is handed to continues from what each mode plays at
+// t, as sumBlock would play it there: its coupling E x the band level (the envelope, with the edge tail's gain)
+// x the in-frame decay. B takes that with D = 1, so each mode keeps its amplitude and phase, a mode at 0 stays
+// at 0, and from here the ring decays at the mode's own rate (dmul), as after the window before. The onset
+// gains (1 + gm1 env) stay outside B on both sides of t (long over at the window's end). As bloomLeave does for
+// a strike leaving the shared bloom (rule 8). Every mode, twins included, from its own level; once per strike,
+// nothing allocated.
 void FastEngine::envelopeHandOver(Component& c, double t) noexcept
 {
     envelopeModes(c, t, c.em0.data()); // the level at t (as this block's start would have it)
