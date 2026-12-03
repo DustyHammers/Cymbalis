@@ -21,7 +21,10 @@ The tool writes, and changes nothing else:
     checked, and the bake's own stays);
   * edge_npz.velw, velw_normalize and rms_correction from edge;
   * edge_npz.envelopes times edge.envelope_scale where the file has it (one factor per velocity row and
-    band; the shapes are untouched);
+    band; the shapes are untouched), and edge_npz.envelope_scale_applied, the record of those factors with
+    the data file's path and MD5. A bake that already carries factors (its record; or, on a bake this tool
+    wrote before it kept the record, the factors of the data file its edge_tail.source names, checked by
+    its MD5) has them divided out first; where they are the file's own, the envelopes stay as they are;
   * the edge_tail block (the engine's per-mode gain over time inside each envelope band of an edge
     strike): start_s, times_s and ln_gain (rows x snapshots x modes), with the data file's path and MD5;
   * tuning values, in the bake's tuning block as tools/apply_tuning.py writes them (a value equal to the
@@ -34,7 +37,7 @@ The tool writes, and changes nothing else:
 The file's wander_more_top (an alternative the owner has not chosen) is never applied. The doublets
 block and every other field stay as they are: the tool checks that before writing (the bake parsed
 before and after must be equal, number for number, outside the fields above). Run again, it gives the
-same bake.
+same bake: the envelope factors are applied once, whatever the bake carried before.
 """
 import argparse
 import datetime
@@ -57,6 +60,8 @@ FREQ_TOL_HZ = 1e-3
 VEL_TOL = 1e-9
 UNCHANGED_RTOL = 1e-5  # a bank marked unchanged: its rounded copy in the data file against the bake
 TAIL_BOUND = math.log(20.0)  # the loader's bound on a tail gain (26 dB either way)
+ENV_RECORD = 'envelope_scale_applied'  # edge_npz: the envelope factors applied, with their data file
+NOTES = []  # what apply() found, for the report
 
 
 def fail(msg):
@@ -107,6 +112,49 @@ def number(name, v, lo, hi):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or not lo <= v <= hi:
         fail(f'{name}: {v!r} is not in {lo:g} to {hi:g}')
     return float(v)
+
+
+def source_of(path):
+    return {'path': os.path.relpath(os.path.abspath(path), REPO),
+            'md5': hashlib.md5(open(path, 'rb').read()).hexdigest()}
+
+
+def same_factors(a, b):
+    """Two sets of envelope factors (None: none, all 1) equal, bit for bit."""
+    if a is None or b is None:
+        return a is None and b is None
+    return a.shape == b.shape and bool(np.all(a == b))
+
+
+def carried_scale(bake, z, env_shape):
+    """The envelope factors the bake already carries (None: none) and where that comes from.
+
+    The bake's record (ENV_RECORD) if it has one. A bake this tool wrote before it kept the record has
+    edge_tail.source, the data file it was written from: its edge.envelope_scale, the file checked by its
+    MD5. A bake the tool has not written carries none."""
+    rec = z.get(ENV_RECORD)
+    if rec is not None:
+        f = arr(rec['factors'])
+        if f.shape != (env_shape[0], env_shape[2]):
+            fail(f'edge_npz.{ENV_RECORD}: shape {f.shape}, the envelopes have {env_shape[0]} rows x {env_shape[2]} bands')
+        return f, f'the bake\'s record, from {rec["source"]["path"]}'
+    tail = bake.get('edge_tail')
+    if not tail:
+        return None, 'none (no refit written before)'
+    src = tail.get('source') or {}
+    path = os.path.join(REPO, src.get('path', ''))
+    if not src.get('path') or not os.path.isfile(path):
+        fail(f'the bake has an edge tail from {src.get("path")!r}, which is not here: the envelope factors it '
+             'carries cannot be known')
+    if hashlib.md5(open(path, 'rb').read()).hexdigest() != src.get('md5'):
+        fail(f'{src["path"]} is not the file the bake\'s edge tail was written from (MD5 differs): the envelope '
+             'factors it carries cannot be known')
+    with open(path) as f:
+        old = json.load(f).get('edge', {}).get('envelope_scale')
+    if old is None:
+        return None, f'none ({src["path"]} has no envelope_scale)'
+    o = vec(f'{src["path"]} edge.envelope_scale', old, (env_shape[0], env_shape[2]))
+    return o, f'{src["path"]} (the bake\'s edge tail source)'
 
 
 def apply(bake, bake_id, data, data_path):
@@ -179,12 +227,31 @@ def apply(bake, bake_id, data, data_path):
     put(z, 'velw_normalize', e['velw_normalize'])
     rms = vec('edge.rms_correction', e['rms_correction'], arr(z['rms_correction']).shape)
     put(z, 'rms_correction', enc(rms))
+    env_shape = tuple(z['envelopes']['shape'])
+    scale = None
     if 'envelope_scale' in e:
-        env = arr(z['envelopes'])
-        scale = vec('edge.envelope_scale', e['envelope_scale'], (env.shape[0], env.shape[2]))
+        scale = vec('edge.envelope_scale', e['envelope_scale'], (env_shape[0], env_shape[2]))
         if np.any(scale <= 0.0):
             fail('edge.envelope_scale: a factor not above 0')
-        put(z, 'envelopes', enc(env * scale[:, None, :]))
+    carried, carried_from = carried_scale(bake, z, env_shape)
+    if not same_factors(carried, scale):
+        env = arr(z['envelopes'])
+        if carried is not None:
+            env = env / carried[:, None, :]
+        if scale is not None:
+            env = env * scale[:, None, :]
+        put(z, 'envelopes', enc(env))
+    if scale is not None:
+        put(z, ENV_RECORD, {
+            'description': 'The factors tools/apply_refit.py applied to envelopes (velocity rows x bands), from the '
+                           'data file named; divided out before a later run applies its own.',
+            'source': source_of(data_path),
+            'factors': enc(scale),
+        })
+    elif ENV_RECORD in z:
+        del z[ENV_RECORD]
+        written.append(ENV_RECORD + ' (removed)')
+    NOTES.append(f'envelope factors the bake carried: {carried_from}')
 
     # The edge tail.
     t = data['edge_tail']
@@ -201,8 +268,7 @@ def apply(bake, bake_id, data, data_path):
                        'row\'s value is 0 up to start_s, linear from 0 to its first snapshot and between snapshots, '
                        'held after the last; a strike mixes its coupling\'s two velw rows, each row\'s gain with that '
                        'row\'s weight.',
-        'source': {'path': os.path.relpath(os.path.abspath(data_path), REPO),
-                   'md5': hashlib.md5(open(data_path, 'rb').read()).hexdigest()},
+        'source': source_of(data_path),
         'start_s': start,
         'times_s': enc(times),
         'ln_gain': enc(ln),
@@ -300,7 +366,7 @@ def main():
     # Nothing else changes: parsed before and after, every value outside the written fields is the same.
     before, after = json.loads(before_text), json.loads(text)
     keep = {'shared': {'exc_norm', 't60_s', 'mode_step_re', 'mode_step_im', 'drift_hz', 'bell_weight'},
-            'edge_npz': {'velw', 'velw_normalize', 'rms_correction', 'envelopes'}}
+            'edge_npz': {'velw', 'velw_normalize', 'rms_correction', 'envelopes', ENV_RECORD}}
     for k in before:
         if k in ('edge_tail', 'tuning'):
             continue
@@ -334,6 +400,8 @@ def main():
           f'tuning cymbal {json.dumps((bake.get("tuning") or {}).get("cymbal"))}; '
           f'{len(before_text)} -> {len(text)} bytes of JSON -> {out}')
     print('  written: ' + ', '.join(written))
+    for note in NOTES:
+        print('  ' + note)
 
 
 if __name__ == '__main__':

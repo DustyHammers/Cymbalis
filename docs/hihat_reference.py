@@ -8,7 +8,8 @@ Model (prototype renders approved by ear in the project session, 2026-11-20):
 - A strike at openness o and velocity v: per band, the envelope is interpolated in log amplitude
   between the two knots around o; velocity comes from the closed captures directly (closed knots)
   or, for the open knots, from the closed EDGE's level change with velocity per band (dB, first
-  100 ms). Each mode's amplitude = its weight (the nearer knot's, below) x its band's envelope.
+  100 ms). Each mode's amplitude = its weight (the two knots' blended in energy, below) x its
+  band's envelope.
 - Stick articulations (TIP, EDGE) fire the modes at full level on the strike: SPEAR smears the
   strike over its first frames (a 20-40 ms rise); that rise is replaced by the band's decay after
   its peak, extended back to t = 0 (at most +9 dB above the captured peak). FOOT keeps SPEAR's own
@@ -35,12 +36,16 @@ Model (prototype renders approved by ear in the project session, 2026-11-20):
   (tip_modes_db): an open TIP knot's weights lean towards the modes a tip strike favours
   (tip_modes); each band keeps its norm. MAX OPEN (pedal_openness): the openness the pedal reaches
   at CC 127.
-- Between two knots the envelope and levels are interpolated in log, but the mode weights are the
-  nearer knot's alone (the upper one from halfway; between closed and the first open knot, the
-  closed side's are the closed knots' at v). Neighbouring knots share few modes (the 0.75 and 1.0
-  knots' weights have a similarity of 0.29 in bands 0-8 and 0.66 in bands 9-14), so their blend
-  rang two slightly different sets of partials at once, and it was not unit norm per band (those
-  bands up to about 2 dB low).
+- Between two knots the envelope and levels are interpolated in log, and each mode's weight is the
+  two knots' blended in energy with the same share a of the upper one (the pedal jump fix,
+  2026-12-03): w_k = sqrt((1 - a) w_lo,k^2 + a w_hi,k^2); between closed and the first open knot
+  the closed side's are the closed knots' at v. Every knot weights all the modes (the same
+  frequencies, every weight positive), with its energy in different modes: one set of tones with an
+  in-between emphasis, each band's energy linear between the two knots'. Before, the nearer knot's
+  weights alone (the upper one from halfway) changed the spectrum in one CC step, heard as a jump
+  in pitch past about CC 100; an amplitude blend, before that, dipped by up to about 2 dB in a
+  band, since neighbouring knots' patterns are weakly correlated (the 0.75 and 1.0 knots'
+  weights have a similarity of 0.29 in bands 0-8 and 0.66 in bands 9-14).
 - The pedal moves a ringing strike's decay both ways (approved by Kris, 2026-11-21: prototype
   renders, version B; the opened state, the threshold and the clamp: Kris, 2026-11-21, the pedal
   bursts fix; the floor rule, the choke from the highest opening and the rate floor: Kris,
@@ -220,8 +225,10 @@ class HiHat:
         j = min(max(int(np.searchsorted(xs, o)) - 1, 0), len(xs) - 2)
         a = (o - xs[j]) / (xs[j + 1] - xs[j])
         e0, w0 = knot(j); e1, w1 = knot(j + 1)
-        # The envelope between the two knots; the mode weights of the nearer one alone.
-        return np.exp((1 - a) * np.log(e0) + a * np.log(e1)), (w1 if a >= 0.5 else w0)
+        # The envelope between the two knots; the mode weights blended in energy with the same share
+        # (at a knot, a = 1, its own weights).
+        aw = min(max(a, 0.0), 1.0)
+        return np.exp((1 - a) * np.log(e0) + a * np.log(e1)), np.sqrt((1 - aw) * w0 ** 2 + aw * w1 ** 2)
 
     def tip_modes(self, w, v, db):
         """TIP MODES: an open TIP knot's weights w times, per mode, r = (w_tip + eps) / (w_edge + eps),
