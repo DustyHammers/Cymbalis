@@ -319,10 +319,20 @@ Made in the project session (package version 3.1; not in this repo) from the own
 |---|---|---|---|---|
 | `presets/stine/data/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `c0b7536aa68954eae7dd6229a7ae039e` |
 | `presets/paperthin/data/paperthin_refit.json` | EXTRA PAPER THIN 24" | 900 | 0.536 / 0.649 / 1 | `37f28ec02b09ce8d6529c4a79c7bfccb` |
-| `presets/azcrash/data/azcrash_refit.json` | CRASH 16" | 900 | 0.27 / 0.522 / 1 | `6aa733680129cdcb56e1ac2fe11f457b` |
+| `presets/azcrash/data/azcrash_refit.json` | CRASH 16" (superseded by version 2, below) | 900 | 0.27 / 0.522 / 1 | `6aa733680129cdcb56e1ac2fe11f457b` |
 | `presets/crash18/data/crash18_refit.json` | CRASH 18" | 900 | 0.09 / 0.308 / 1 | `180953db145cc3cc4f3664de4a9d4ae6` |
 | `presets/swish/data/swish_refit.json` | SWISH | 900 | 0.2 / 0.35 / 0.5 / 0.65 / 0.8 / 1 | `a80b09456160da9831799f3c8eb9e60d` |
 | `presets/bettis/data/hammered_thin_ride_refit.json` | HAMMERED THIN RIDE | 780 | 0.273 / 0.355 / 0.545 / 0.67 / 1 | `f13b14eb32c6e99896db667c1f056bfc` |
+
+## Refit data, version 2 (2026-12-03)
+
+Made in the project session (package version 4.2; not in this repo) after the owner listened to the refits above, which they replace on three presets. Same format (`cymbalis-refit-2`, `data_version` 2) and the same tool. The version 1 files stay in the repo and in the table above, marked superseded; STINE FLAT RIDE, EXTRA PAPER THIN 24" and HAMMERED THIN RIDE keep theirs. Each file sits in a `v2` folder under the preset's `data/` (the tool checks the file's name, not its folder). Added only: no existing file changes. SPEAR files excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+
+| File | Preset | Modes | Edge rows | MD5 | Replaces (version 1) |
+|---|---|---|---|---|---|
+| `presets/azcrash/data/v2/azcrash_refit.json` | CRASH 16" | 900 | 0.27 / 0.522 / 1 | `82eda9a0e88c87f55b356a1aa7655fbf` | `6aa733680129cdcb56e1ac2fe11f457b` |
+
+- **CRASH 16"** (and CRASH 18"): the bow and bell rang 9–17 dB shorter than the captures and sat on a handful of modes per band. They are now a dense ring on one smooth ring-time law, with the bell's focus kept: new `exc_norm`, `t60_s` and `bell_weight`. Bow and bell strikes no longer feed the LF and MF build-up (`buildup.tuning_cymbal`: `lf_bow_weight`, `mf_bow_weight`, `lf_bell_weight`, `mf_bell_weight` all 0). The edge data, the edge tail's gains, the drift and the wander are as in version 1. The file also holds `wander_more_top`, an alternative the owner has not chosen; `tools/apply_refit.py` never applies it.
 
 # Doublet data (2026-11-30)
 
