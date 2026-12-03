@@ -122,12 +122,14 @@ WEIGHTS_KEY = 'rehit_damp_weights'
 WEIGHT_MIN, WEIGHT_MAX = 0.0, 2.0
 RESTART_KEY = 'edge_frame_decay_restart'
 ENVELOPE_KEY = 'edge_band_envelope'   # EDGE ONSET ENVELOPE: the bake's edge_npz.envelope_active
-BLOOM_KEY = 'edge_shared_bloom'       # SHARED BLOOM on or off (the bake's own: off; a file without it: off)
 VOICE_KEY = 'edge_voice_from_bow'     # EDGE VOICE FROM BOW, %: 0 if a file has none
 HIGHPASS_KEY = 'right_highpass'       # the right channel's 120 Hz high-pass on (the bake's own) or off
 HITVAR_KEY = 'hit_variation'          # HIT VARIATION on or off (the bake's own: off)
 ZERO_START_KEY = 'zero_start'         # ZERO START on or off (a test; the bake's own: off; written only when on)
 MERGE_FADE_KEY = 'merge_fade'         # MERGE FADE on or off (a test; the same)
+# Removed switches (docs/PORT_MAP.md): read and ignored in a tuning file or a bake's block, never written.
+# SHARED BLOOM's edge_shared_bloom (live-engine decision 33).
+REMOVED_KEYS = ('edge_shared_bloom',)
 # The hi-hat's own values (bakes with a hihat block only): TIP OPEN LEVEL, TIP OPEN TICK, RING FLOOR,
 # FREE RING (on / off; the bake's own: off), TIP MODES, MAX OPEN, SPLASH WINDOW (ms), SPLASH REOPEN (%).
 FREE_RING_KEY = 'hh_free_ring'
@@ -201,7 +203,6 @@ def own_values(bake):
     own['edge_band_env_onset_s'] = float(npz['onset_s']) if npz else 1.5
     own[RESTART_KEY] = True
     own[ENVELOPE_KEY] = bool(npz['envelope_active']) if npz else False
-    own[BLOOM_KEY] = False
     own[HIGHPASS_KEY] = True
     own[HITVAR_KEY] = False
     own[ZERO_START_KEY] = False
@@ -371,6 +372,8 @@ def main():
     own[WEIGHTS_KEY] = {aid: 1.0 for aid in ids}
     current = dict(own)
     current.update(block.get('cymbal', {}))
+    for key in REMOVED_KEYS:
+        current.pop(key, None)
     current[WEIGHTS_KEY] = {**own[WEIGHTS_KEY], **(block.get('cymbal', {}).get(WEIGHTS_KEY) or {})}
     curves = {aid: dict(block.get('articulations', {}).get(aid, {})) for aid in ids}
     bands = {aid: slot_bands(bake['slots'][i]) for aid, i in ids.items()}
@@ -384,17 +387,17 @@ def main():
     # ZERO START and MERGE FADE are written only when on: a file without one has it off.
     current[ZERO_START_KEY] = False
     current[MERGE_FADE_KEY] = False
-    # SHARED BLOOM: off unless the file has it on.
-    current[BLOOM_KEY] = False
     for key, v in (tun.get('cymbal') or {}).items():
+        if key in REMOVED_KEYS:
+            continue
         if key == VOICE_KEY and not bake.get('edge_npz'):
             fail(f'{VOICE_KEY}: the bake has no NPZ edge data')
         if key in HIHAT_KEYS and not bake.get('hihat'):
             fail(f'{key}: the bake is not the hi-hat')
-        if key in (RESTART_KEY, ENVELOPE_KEY, BLOOM_KEY, HIGHPASS_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FREE_RING_KEY):
+        if key in (RESTART_KEY, ENVELOPE_KEY, HIGHPASS_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FREE_RING_KEY):
             if not isinstance(v, bool):
                 fail(f'{key} must be true or false')
-            if key in (ENVELOPE_KEY, BLOOM_KEY) and not bake.get('edge_npz'):
+            if key == ENVELOPE_KEY and not bake.get('edge_npz'):
                 fail(f'{key}: the bake has no NPZ edge data')
             current[key] = v
         elif key == WEIGHTS_KEY:
@@ -472,7 +475,7 @@ def main():
                 fail(f'unknown articulation value {aid}.{key}')
 
     # The new tuning block: what differs from the bake's own values.
-    new_cymbal = {k: current[k] for k in CYMBAL_KEYS + [RESTART_KEY, ENVELOPE_KEY, BLOOM_KEY, HIGHPASS_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FREE_RING_KEY]
+    new_cymbal = {k: current[k] for k in CYMBAL_KEYS + [RESTART_KEY, ENVELOPE_KEY, HIGHPASS_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FREE_RING_KEY]
                   + list(CYMBAL_BAND_KEYS)
                   + [WEIGHTS_KEY]
                   if k in current and current[k] != own.get(k)}

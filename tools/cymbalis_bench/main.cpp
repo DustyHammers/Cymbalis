@@ -24,11 +24,6 @@
 //
 // Several cymbals together through the engine pool, on one thread and on several (Kit.cpp;
 // not in cymbalis_bench_profile).
-//
-//   cymbalis_bench --bloom --bake BAKE.json [--bake ...] [options]
-//
-// SHARED BLOOM off against on: edge patterns, real-time factors, merges and the blocks they fall
-// in (Bloom.cpp; the profile build also times the merges).
 #include "Bake.h"
 #include "Dense.h"
 #include "FastEngine.h"
@@ -81,7 +76,7 @@ int main(int argc, char** argv)
             return 2;
         }
 #endif
-        if (a == "--dense" || a == "--bloom" || kit)
+        if (a == "--dense" || kit)
         {
             try
             {
@@ -89,8 +84,6 @@ int main(int argc, char** argv)
                 if (kit)
                     return runKit(argc, argv);
 #endif
-                if (a == "--bloom")
-                    return runBloom(argc, argv);
                 return runDense(argc, argv);
             }
             catch (const std::exception& e)

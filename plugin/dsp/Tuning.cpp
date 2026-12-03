@@ -465,11 +465,8 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
                 t.cymbal.edgeEnvelope = kv.second.boolean();
                 continue;
             }
-            if (kv.first == kSharedBloomKey)
-            {
-                t.cymbal.edgeSharedBloom = kv.second.boolean();
+            if (isRemovedCymbalKey(kv.first)) // a removed switch (SHARED BLOOM): ignored
                 continue;
-            }
             if (kv.first == kHighPassKey)
             {
                 t.cymbal.highPassOn = kv.second.boolean();

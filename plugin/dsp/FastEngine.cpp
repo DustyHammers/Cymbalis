@@ -424,8 +424,6 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
             }
         tailA_.assign(n, 0.0);
         tailB_.assign(n, 0.0);
-        for (auto& v : tailOut_)
-            v.assign(roundUp(n_, kGroup), 1.0f);
     }
     envBake_ = z.present;
     envOn_ = z.present && z.envelopeActive;
@@ -512,37 +510,23 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
                 v->assign(np, 0.0f);
             c.envRingInv.assign(size_t(envBands_), 1.0);
         }
-        if (envBake_ && ! hihat_) // SHARED BLOOM
-        {
-            for (auto* v : {&c.bA, &c.bP, &c.bOwn0, &c.bOwnPk})
-                v->assign(size_t(envBands_), 0.0f);
-            c.bO.assign(np, 1.0f);
-        }
         if (tailOn_) // the edge tail (decision 29)
         {
-            for (auto* v : {&c.tailP, &c.tailHold, &c.tailR})
+            for (auto* v : {&c.tailP, &c.tailHold})
                 v->assign(np, 1.0f);
             c.tailPeak.assign(size_t(envBands_), 0.0f);
-            for (auto* tc : {&c.tcOwn, &c.tcShared})
-            {
-                for (auto* v : {&tc->a, &tc->b, &tc->ra, &tc->rb})
-                    v->assign(np, 1.0);
-                tc->g.assign(np, 1.0f);
-                for (auto* v : {&tc->te, &tc->rate, &tc->d})
-                    v->assign(size_t(envBands_), 0.0);
-                tc->seg.assign(size_t(envBands_), -1);
-                tc->dseg.assign(size_t(envBands_), -1);
-            }
+            Component::TailRun& tc = c.tcOwn;
+            for (auto* v : {&tc.a, &tc.b, &tc.ra, &tc.rb})
+                v->assign(np, 1.0);
+            tc.g.assign(np, 1.0f);
+            for (auto* v : {&tc.te, &tc.rate, &tc.d})
+                v->assign(size_t(envBands_), 0.0);
+            tc.seg.assign(size_t(envBands_), -1);
+            tc.dseg.assign(size_t(envBands_), -1);
         }
         if (hihat_)
             c.hhEnv.assign(size_t(kExcitationBands) * size_t(b.hihat.maxFrames + 1), 0.0f);
     }
-
-    // SHARED BLOOM (docs/TUNING.md, "Shared bloom"): its tables, for a bake with edge data.
-    bloomReady_ = envBake_ && ! hihat_;
-    if (bloomReady_)
-        bloomTables();
-    bloomOn_ = bloomReady_ && b.tuning.cymbal.edgeSharedBloom;
 
     actIdx_.assign(np, 0);
     actPos_.assign(n, -1);
@@ -853,14 +837,9 @@ void FastEngine::prepare(double sampleRate)
     for (auto& c : components_)
     {
         c.used = false;
-        c.bloomJoined = c.bPlain = false;
         c.fadeOut = c.fadeIn = false;
     }
     fadeAt_ = -1;
-    bloomEnd_ = -1.0; // SHARED BLOOM: none running, none asked for
-    bloomPendingT_ = -1.0;
-    bloomSlot_ = -1;
-    bloomEsT0_ = bloomEsT1_ = -1.0;
     activeContacts_ = 0;
     hpZ0_ = hpZ1_ = 0.0;
     splashUntil_ = -1.0; // the hi-hat's foot splash: nothing rings to splash after
@@ -1787,15 +1766,7 @@ void FastEngine::cymbalWideAtStrike(double t) noexcept
 // decay; the others also carry their onset gains and, from the edge, their onset ramp.
 void FastEngine::sumComponents(double t0, double t1) noexcept
 {
-    // SHARED BLOOM: the merge asked for at a strike, at the first control point it is due.
-    if (bloomPendingT_ >= 0.0 && t0 >= bloomPendingT_)
-    {
-        bloomPendingT_ = -1.0;
-        CYM_PROF_BEGIN(bloomMerge);
-        bloomMergeNow(t0);
-        CYM_PROF_END(bloomMerge);
-    }
-    int nS = 0, nO = 0, nR = 0, nE = 0, nJ = 0;
+    int nS = 0, nO = 0, nR = 0, nE = 0;
     bool rho = false;
     for (auto& c : components_)
     {
@@ -1838,11 +1809,7 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
                 c.used = false;
                 continue;
             }
-            // SHARED BLOOM (rule 8): a joined strike rings on from what it plays here.
-            if (c.bloomJoined)
-                bloomLeave(c, t0);
-            else // every other envelope strike too: its ring continues from what it plays here
-                envelopeHandOver(c, t0);
+            envelopeHandOver(c, t0); // its ring continues from what it plays here
             c.envOn = false;
         }
         if (!c.settled)
@@ -1853,9 +1820,7 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
             if ((!c.onsetOn || c.env0 * c.gm1Max < kSettled) && (!c.rampOn || te0 >= c.ptMax) && !c.envOn)
                 c.settled = true;
         }
-        if (c.envOn && c.bloomJoined && ! c.frameRestart)
-            joinList_[size_t(nJ++)] = &c;
-        else if (c.envOn)
+        if (c.envOn)
             envList_[size_t(nE++)] = &c;
         else if (c.settled)
             settledList_[size_t(nS++)] = &c;
@@ -1963,19 +1928,11 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
                 c.envWindow = std::min(c.envWindow, t1 - c.tStrike);
             continue;
         }
-        if (c.bloomJoined) // SHARED BLOOM
-        {
-            bloomBlock(c, t0, t1);
-            continue;
-        }
         envelopeModes(c, t0, c.em0.data());
         envelopeModes(c, t1, c.em1.data());
         if (c.tailOn && c.tcOwn.bound) // the edge tail: the level bound comes down as its gains move on
             tailBound(c);
     }
-    for (int q = 0; q < nJ; ++q)
-        bloomBlock(*joinList_[size_t(q)], t0, t1);
-    nJoin_ = nJ;
     rhoAny_ = rho;
     nKinks_ = 0;
     if (fadeAt_ >= 0)
@@ -2272,35 +2229,6 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
                 a1i[h] += m * x1;
             }
         }
-        for (int q = 0; q < nJoin_; ++q)
-        {
-            // SHARED BLOOM, a joined strike without an in-frame decay: |coupling| x its level in
-            // the bloom (x onset gains).
-            Component& c = *joinList_[size_t(q)];
-            [[maybe_unused]] const v4f q0 = splat(c.rho0), q1 = splat(c.rho1);
-            const v4f e0 = splat(static_cast<float>(c.env0)), e1 = splat(static_cast<float>(c.env1));
-            const float* er = c.Er.data() + o;
-            const float* ei = c.Ei.data() + o;
-            const float* gm = c.gm1.data() + o;
-            const float* m0 = c.em0.data() + o;
-            const float* m1 = c.em1.data() + o;
-            for (int h = 0; h < 2; ++h)
-            {
-                const v4f g = ld(gm + 4 * h);
-                v4f x0 = ld(m0 + 4 * h) * (one + g * e0);
-                v4f x1 = ld(m1 + 4 * h) * (one + g * e1);
-                if constexpr (Rho)
-                {
-                    x0 *= q0;
-                    x1 *= q1;
-                }
-                const v4f r = ld(er + 4 * h), m = ld(ei + 4 * h);
-                a0r[h] += r * x0;
-                a0i[h] += m * x0;
-                a1r[h] += r * x1;
-                a1i[h] += m * x1;
-            }
-        }
         for (int h = 0; h < 2; ++h)
         {
             st(a0rP + o + 4 * h, a0r[h]);
@@ -2322,8 +2250,6 @@ void FastEngine::rebaseComponents() noexcept
     // block's end, and the value here lies between it and the block's start (D / dmul), as
     // the rendering interpolates it.
     const float frac = static_cast<float>(j) / static_cast<float>(K_);
-    bloomRebJ_ = j;
-    bloomRebFrac_ = frac;
     const double d = static_cast<double>(freePos_) / sr_;
     // The shared oscillator's rotation and decay since the reference time (no wander).
     std::fill(rotR_.begin(), rotR_.end(), 0.0f);
@@ -2560,7 +2486,6 @@ void FastEngine::mergeComponents(Component& into, Component& from, bool dropEnve
     {
         into.onsetOn = into.rampOn = into.envOn = false;
         into.settled = true;
-        into.bloomJoined = into.bPlain = false;
         into.tailOn = false;
     }
     from.used = false;
@@ -2625,22 +2550,6 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
         CYM_PROF_COUNT(reuseOldest);
         ++reusedOldest_;
         return *oldest;
-    }
-    // SHARED BLOOM (rule 9): two strikes joined to the running bloom merge without leaving it.
-    // Otherwise a joined strike leaves the bloom first, ringing on from what it plays.
-    if (dropEnvelopes && bloomInBloom(*a) && bloomInBloom(*b))
-    {
-        CYM_PROF_BEGIN(bloomPair);
-        bloomMergePair(*a, *b);
-        CYM_PROF_END(bloomPair);
-        return *b;
-    }
-    if (dropEnvelopes && (a->bloomJoined || b->bloomJoined))
-    {
-        const double tRef = timeBase_ + static_cast<double>(baseSample_) / sr_;
-        for (Component* x : {a, b})
-            if (x->bloomJoined)
-                bloomLeave(*x, tRef);
     }
     if (dropEnvelopes)
         CYM_PROF_COUNT(mergeOldest);
@@ -2802,7 +2711,7 @@ void FastEngine::contactAtEnvelope(const Component& c, Contact& ct) noexcept
     const double te = static_cast<double>(contactLen_) / sr_;
     // The edge tail (decision 29) at the hand-over, as sumComponents reads it there (1 unless an onset shift
     // takes a band's envelope time past start_s within the contact).
-    const float* tg = c.tailOn ? tailAt(c, c.tcOwn, c.tStrike + te, false, 0) : nullptr;
+    const float* tg = c.tailOn ? tailAt(c, c.tcOwn, c.tStrike + te) : nullptr;
     const double onset = c.onsetOn ? std::exp(-te / c.onsetTau) : 0.0;
     if (c.frameRestart)
     {
@@ -2882,17 +2791,12 @@ double FastEngine::envelopeAt(const Component& c, int band, double te) const noe
 // left as they are).
 void FastEngine::envelopeModes(const Component& c, double t, float* em, bool tail) const noexcept
 {
-    if (c.bloomJoined) // SHARED BLOOM: its level in the shared bloom
-    {
-        bloomModesAt(c, t, em, tail);
-        return;
-    }
     // The edge tail (decision 29): each mode's level x its gain at its band's envelope time (twins: their
     // parent's), the gains moved on with the levels (tailBand). At a block's start the run is already there
     // (the last block's end): its gains as they are.
     const bool withTail = tail && c.tailOn;
     Component::TailRun& r = c.tcOwn;
-    const bool known = withTail && r.gen == 0 && r.t >= 0.0;
+    const bool known = withTail && r.t >= 0.0;
     const bool at = known && t == r.t;
     const bool step = known && std::fabs((t - r.t) - tailStep_) <= 1e-9;
     bool any = false;
@@ -2935,7 +2839,6 @@ void FastEngine::envelopeModes(const Component& c, double t, float* em, bool tai
     if (withTail && ! at)
     {
         r.t = t;
-        r.gen = 0;
         r.any = any;
     }
     if (! twinParent_.empty()) // twins: their parent's band
@@ -2960,14 +2863,12 @@ void FastEngine::tailRows(const EdgeNpz& z, const double* remapTable, double rem
 
 void FastEngine::tailStrike(Component& c, double velocity) noexcept
 {
-    for (auto* tc : {&c.tcOwn, &c.tcShared}) // a reused slot: nothing of its last strike
-    {
-        tc->t = -1.0;
-        tc->any = tc->bound = false;
-        std::fill(tc->g.begin(), tc->g.end(), 1.0f);
-        std::fill(tc->seg.begin(), tc->seg.end(), -1);
-        std::fill(tc->dseg.begin(), tc->dseg.end(), -1);
-    }
+    Component::TailRun& tc = c.tcOwn; // a reused slot: nothing of its last strike
+    tc.t = -1.0;
+    tc.any = tc.bound = false;
+    std::fill(tc.g.begin(), tc.g.end(), 1.0f);
+    std::fill(tc.seg.begin(), tc.seg.end(), -1);
+    std::fill(tc.dseg.begin(), tc.dseg.end(), -1);
     for (int band = 0; band < envBands_; ++band) // the envelope's peaks, before the tail's bound (tailBound)
         if (bandEnd_[size_t(band)] > bandStart_[size_t(band)])
             c.tailPeak[size_t(band)] = c.emax[size_t(bandStart_[size_t(band)])];
@@ -3023,30 +2924,26 @@ void FastEngine::tailMax(const Component& c, double* out) const noexcept
 // changes by a fixed ratio per mode: the run keeps e^L of both rows and multiplies it by that ratio. It is
 // seeded with exp (as an exact evaluation) wherever the time does not advance by one control block at the
 // band's current rate: at start_s, at a snapshot, the onset delay or the kept onset, after a new control grid
-// (a strike), at a new time base of the shared bloom (gen), and after any other jump.
-const float* FastEngine::tailAt(const Component& c, Component::TailRun& r, double t, bool shared, uint64_t gen) const noexcept
+// (a strike), and after any other jump.
+const float* FastEngine::tailAt(const Component& c, Component::TailRun& r, double t) const noexcept
 {
-    if (r.t >= 0.0 && r.gen == gen && t == r.t) // a block's start: the last block's end
+    if (r.t >= 0.0 && t == r.t) // a block's start: the last block's end
         return r.any ? r.g.data() : nullptr;
     std::array<double, kMaxEnvBandsTwins> te, rate;
-    if (shared)
-        tailSharedTimes(t, te.data(), rate.data());
-    else
-        tailOwnTimes(c, t, te.data(), rate.data());
-    const bool known = r.gen == gen && r.t >= 0.0;
+    tailOwnTimes(c, t, te.data(), rate.data());
+    const bool known = r.t >= 0.0;
     const bool step = known && std::fabs((t - r.t) - tailStep_) <= 1e-9;
     bool any = false;
     for (int band = 0; band < envBands_; ++band)
         if (bandEnd_[size_t(band)] > bandStart_[size_t(band)])
             any |= tailBand<false>(c, r, band, te[size_t(band)], rate[size_t(band)], known, step, 0.0f, nullptr);
     r.t = t;
-    r.gen = gen;
     r.any = any;
     return any ? r.g.data() : nullptr;
 }
 
 // One band of a tail run moved to envelope time x (rate: envelope seconds per engine second there; known: the
-// run has a time on this time base; step: one control block after it): its gains into the run's g and, WithEm,
+// run has a time; step: one control block after it): its gains into the run's g and, WithEm,
 // level x gain into em. False before start_s (gain 1).
 template <bool WithEm>
 bool FastEngine::tailBand(const Component& c, Component::TailRun& r, int band, double x, double rate, bool known,
@@ -3164,11 +3061,11 @@ bool FastEngine::tailBand(const Component& c, Component::TailRun& r, int band, d
     return true;
 }
 
-// A strike's level bound (emax) as its own gains move on (not while it is joined to the shared bloom, whose
-// time can go back): per band its envelope's peak x the largest gain its modes can still reach, from the
-// current snapshot interval on (1 included before the first snapshot; the held gain after the last). Called
-// when a band changes interval. It only comes down as the time goes on; at the strike it is the largest over
-// every snapshot (tailStrike), as before start_s (a time set back there, by RING LENGTH, takes it up again).
+// A strike's level bound (emax) as its own gains move on: per band its envelope's peak x the largest gain its
+// modes can still reach, from the current snapshot interval on (1 included before the first snapshot; the
+// held gain after the last). Called when a band changes interval. It only comes down as the time goes on; at
+// the strike it is the largest over every snapshot (tailStrike), as before start_s (a time set back there, by
+// RING LENGTH, takes it up again).
 void FastEngine::tailBound(Component& c) noexcept
 {
     const Component::TailRun& r = c.tcOwn;
@@ -3208,8 +3105,8 @@ void FastEngine::tailBound(Component& c) noexcept
 // its coupling E x the band level (the envelope, with the edge tail's gain) x the in-frame decay. B takes that
 // with D = 1, so each mode keeps its amplitude and phase, a mode at 0 stays at 0, and from here the ring
 // decays at the mode's own rate (dmul), as after the window before. The onset gains (1 + gm1 env), long over
-// by then, stay outside B on both sides of t. As bloomLeave does for a strike leaving the shared bloom
-// (rule 8). Every mode, twins included, from its own level; once per strike, nothing allocated.
+// by then, stay outside B on both sides of t. Every mode, twins included, from its own level; once per
+// strike, nothing allocated.
 void FastEngine::envelopeHandOver(Component& c, double t) noexcept
 {
     envelopeModes(c, t, c.em0.data()); // the level at t (as this block's start would have it)
@@ -3223,19 +3120,14 @@ void FastEngine::envelopeHandOver(Component& c, double t) noexcept
     }
 }
 
-// A tail strike's own envelope time per band at engine time t, as envelopeModes (and, joined, bloomOwn up
-// to its own window) reads it, and its rate there (envelope seconds per engine second).
+// A tail strike's own envelope time per band at engine time t, as envelopeModes reads it, and its rate there
+// (envelope seconds per engine second).
 void FastEngine::tailOwnTimes(const Component& c, double t, double* te, double* rate) const noexcept
 {
     for (int band = 0; band < envBands_; ++band)
     {
         const size_t bs = size_t(band);
         double x = t - c.tStrike, v = 1.0;
-        if (c.bloomJoined && x > c.bOwnWin)
-        {
-            x = c.bOwnWin;
-            v = 0.0;
-        }
         if (c.envShift)
         {
             const size_t j = npzShiftBand_[bs];
@@ -3250,31 +3142,6 @@ void FastEngine::tailOwnTimes(const Component& c, double t, double* te, double* 
             x = ringTime(c, band, x);
         }
         te[bs] = x;
-        rate[bs] = v;
-    }
-}
-
-// The shared bloom's envelope time per band at engine time t, as bloomShared reads it (held past its
-// window), and its rate there.
-void FastEngine::tailSharedTimes(double t, double* te, double* rate) const noexcept
-{
-    const double tau0 = t - bloomT0_;
-    const bool held = tau0 > bloomWindow_;
-    const double tau = held ? bloomWindow_ : tau0;
-    for (int band = 0; band < envBands_; ++band)
-    {
-        const size_t bs = size_t(band);
-        te[bs] = bloomTau(band, tau);
-        double v = held ? 0.0 : 1.0;
-        double x = tau;
-        if (bloomShift_)
-        {
-            const size_t j = npzShiftBand_[bs];
-            x = (x - static_cast<double>(bloomDelay_[j])) * static_cast<double>(bloomSpeed_[j]);
-            v *= static_cast<double>(bloomSpeed_[j]);
-        }
-        if (bloomRing_ && bloomRingInv_[bs] != 1.0 && x > bloomKeep_)
-            v *= bloomRingInv_[bs];
         rate[bs] = v;
     }
 }
@@ -4039,7 +3906,7 @@ void FastEngine::clearBlockGains() noexcept
 
 #if CYMBALIS_TUNING
 void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecaySet* decay, const double* gainL,
-                           const double* gainR, const double* velw, const double* bloomCoupling) noexcept
+                           const double* gainR, const double* velw) noexcept
 {
     const CymbalTuning& c = t.cymbal;
     const size_t n = size_t(n_);
@@ -4143,28 +4010,6 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
     }
     params_.edgeWanderDepth = c.edgeWanderDepth;
     params_.edgeWanderRate = c.edgeWanderRate;
-    // SHARED BLOOM: from the next strike; off, a merge asked for is dropped (strikes already in a
-    // bloom finish it). Its coupling table for these values, while it is on (only a merge reads
-    // it, and every hand-over carries it): from the writer, else computed here.
-    bloomOn_ = bloomReady_ && c.edgeSharedBloom;
-    if (! bloomOn_)
-        bloomPendingT_ = -1.0;
-    if (bloomOn_)
-    {
-        // The edge tail's part (decision 29): the coarse pass's table again when it changed.
-        const bool tailNew = bloomTailG_ > 0 && (bloomCoupling == nullptr ||
-                                                 ! std::equal(bloomCoup_.begin() + std::ptrdiff_t(bloomCoupN_), bloomCoup_.end(),
-                                                              bloomCoupling + bloomCoupN_));
-        if (bloomCoupling != nullptr)
-            std::copy(bloomCoupling, bloomCoupling + bloomCoup_.size(), bloomCoup_.begin());
-        else
-            bloomCouplingInto(*bake_, t, velw_.data(), bloomCoup_.data(), bloomScrD_.data(), bloomScrF_.data());
-        for (size_t k = 0; k < bloomCoupN_; ++k)
-            bloomCoupLin_[k] = std::exp(bloomCoup_[k]);
-        if (tailNew)
-            bloomTailFold();
-    }
-
     // LF and MF accumulators (their scales are smoothed towards the new targets).
     const bool lfCut = c.lfCutoffHz != params_.lfCutoffHz;
     const bool mfBand = c.mfLoHz != params_.mfLoHz || c.mfHiHz != params_.mfHiHz;
@@ -4436,13 +4281,6 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     CYM_PROF_BEGIN(strikeCymbalWide);
     cymbalWideAtStrike(strikeTime);
     CYM_PROF_END(strikeCymbalWide);
-    // SHARED BLOOM (with EDGE ONSET ENVELOPE on): what rings before this strike adds its own.
-    const bool bloomAt = bloomOn_ && envOn_;
-    double bloomNow = 0.0;
-    if (bloomAt)
-        for (int band = 0; band < envBands_; ++band)
-            for (int k = bandStart_[size_t(band)]; k < bandEnd_[size_t(band)]; ++k)
-                bloomNow += zr_[size_t(k)] * zr_[size_t(k)] + zi_[size_t(k)] * zi_[size_t(k)];
 
     CYM_PROF_BEGIN(strikePhases);
     const double range = b.phaseHigh - b.phaseLow;
@@ -4844,13 +4682,6 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     // An NPZ envelope strike with a contact phase plays its contact at its envelope level, as its
     // free phase will play it (docs/PORT_MAP.md, "An envelope strike's contact plays at its
     // envelope level"); its own coupling (Br, Bi) stays as it is.
-    comp.bloomJoined = comp.bPlain = false;
-    if (bloomAt)
-    {
-        CYM_PROF_BEGIN(bloomStrike);
-        bloomStrike(comp, slotIndex, strikeTime, rawPos, bloomNow);
-        CYM_PROF_END(bloomStrike);
-    }
     if (comp.envOn && contact != nullptr)
         contactAtEnvelope(comp, *contact);
     comp.settled = !comp.rampOn && !comp.onsetOn && !comp.envOn;
@@ -6189,16 +6020,6 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     CYM_PROF_END(strike);
 }
 
-// ===================================================================================
-// SHARED BLOOM (docs/TUNING.md, "Shared bloom"; docs/PORT_MAP.md, live-engine decision 28). The
-// recorded edge band envelopes as one bloom state for the whole cymbal: a strike on a silent
-// cymbal plays as without it (an edge strike records a fresh bloom); a strike on a ringing one
-// keeps its own onset, and at the first control point 60 ms after the latest strike the cymbal is
-// located on the single-strike edge trajectories T_b(v, tau) = sum |coupling(v)|^2 env_b(v, tau)^2
-// from its band energies above 1 kHz. The strikes' rim drive decides how far back the bloom goes;
-// each band's explained share then follows the shared trajectory and the rest carries on as it
-// would have, both anchored so that every level is continuous at the merge.
-
 // An NPZ strike's coupling (npzCoupling) for n modes.
 void FastEngine::npzCouplingOf(const EdgeNpz& z, int n, const double* velw, const double* remapTable, double remapExp,
                                double velocity, double* out) noexcept
@@ -6217,1355 +6038,6 @@ void FastEngine::npzCouplingOf(const EdgeNpz& z, int n, const double* velw, cons
     if (z.normalize && peak > 1e-12)
         for (int i = 0; i < n; ++i)
             out[i] = out[i] / peak;
-}
-
-// The coupling part of T_b, per slot, grid velocity and envelope band (bloomCouplingTable).
-// Scratch: dscr 4 n + the NPZ velocities, fscr n. Does not allocate.
-void FastEngine::bloomCouplingInto(const BakeData& b, const Tuning& t, const double* velw, double* out, double* dscr,
-                                   float* fscr) noexcept
-{
-    const EdgeNpz& z = b.edgeNpz;
-    const int n = b.numModes, nv = static_cast<int>(z.velocities.size()), nb = z.numBands;
-    const int slots = static_cast<int>(b.slots.size());
-    double* cpl = dscr;
-    double* lnF = dscr + n;
-    double* arg = dscr + 2 * n;
-    double* ex = dscr + 3 * n;
-    double* remap = dscr + 4 * n;
-    // As the engine: the tuning's remap exponent where it sets one, else the bake's.
-    const double rx = t.cymbal.edgeRemapExponent > 0.0 ? t.cymbal.edgeRemapExponent : z.remapExponent;
-    const double v0 = z.velocities.front(), v1 = z.velocities.back();
-    for (int k = 0; k < nv; ++k)
-    {
-        const double u = (z.velocities[size_t(k)] - v0) / (v1 - v0);
-        remap[k] = rx == 0.5 ? std::sqrt(u) : std::pow(u, rx);
-    }
-    for (int i = 0; i < n; ++i)
-        lnF[i] = std::log(b.freqHz[size_t(i)] / 1000.0);
-    std::fill(out, out + size_t(slots) * size_t(kBloomVel) * size_t(nb), 0.0);
-    for (int s = 0; s < slots && s < kMaxArticulations; ++s)
-    {
-        const ArticulationTuning& a = t.articulations[size_t(s)];
-        const bool exc = hasBandGains(a);
-        if (exc)
-            excitationModeGains(a, b.freqHz.data(), n, fscr);
-        const double trim = std::pow(10.0, a.levelDb / 20.0);
-        for (int iv = 0; iv < kBloomVel; ++iv)
-        {
-            const double v = v0 + (v1 - v0) * iv / (kBloomVel - 1);
-            npzCouplingOf(z, n, velw, remap, rx, v, cpl);
-            const double lvl = numpyScalarPower(v, z.levelVelGainPower);
-            const double curveDb = velocityCurveDb(a, v);
-            const double calib = b.slots[size_t(s)].calibScalar * trim * (curveDb != 0.0 ? std::pow(10.0, curveDb / 20.0) : 1.0);
-            const bool tilt = brightnessGainLn(a, v, lnF, n, arg);
-            if (tilt)
-                vecmath::expArray(arg, ex, n);
-            double* row = out + (size_t(s) * size_t(kBloomVel) + size_t(iv)) * size_t(nb);
-            // The bake's own modes: with DOUBLETS a strike splits each parent's coupling between it
-            // and its twin with the pair's energy kept, so a twin lane (a copy of its parent's
-            // values in a twin bake) adds nothing to the band's sum.
-            const int nOwn = b.twinsBuilt ? b.numBaseModes : n;
-            for (int i = 0; i < nOwn; ++i)
-            {
-                double m = cpl[i] * lvl;
-                if (exc)
-                    m *= static_cast<double>(fscr[i]);
-                if (tilt)
-                    m *= ex[i];
-                const double c = m * calib;
-                row[z.bandIndex[size_t(i)]] += c * c;
-            }
-        }
-    }
-    for (size_t k = 0; k < size_t(slots) * size_t(kBloomVel) * size_t(nb); ++k)
-        out[k] = out[k] > 0.0 ? std::log(out[k]) : -1000.0;
-    // The edge tail (docs/PORT_MAP.md, decision 29), while the bloom is on: per grid velocity, envelope band
-    // and tail grid time, ln of the band's mean squared tail gain weighted by |coupling|^2, each grid velocity
-    // with its own row mix (the bake's modes; the same for every slot: a slot's excitation gains and
-    // brightness tilt barely change across one band). T_b = coupling part x envelope^2 x this.
-    if (b.edgeTail.present)
-    {
-        const EdgeTailData& d = b.edgeTail;
-        const int G = tailGridSize(d);
-        double* tail = out + size_t(slots) * size_t(kBloomVel) * size_t(nb);
-        std::fill(tail, tail + size_t(kBloomVel) * size_t(nb) * size_t(G), 0.0);
-        if (! t.cymbal.edgeSharedBloom || nb > kMaxEnvBandsTwins)
-            return;
-        const int nOwn = b.twinsBuilt ? b.numBaseModes : n;
-        const size_t ns = size_t(d.numSnaps), nn = size_t(n);
-        double* p = lnF; // scratch: each mode's share of the second row, then the gains' exponents
-        double* A = arg;
-        double* B = ex;
-        std::array<double, kMaxEnvBandsTwins> wsum {}, num {};
-        for (int iv = 0; iv < kBloomVel; ++iv)
-        {
-            const double v = v0 + (v1 - v0) * iv / (kBloomVel - 1);
-            npzCouplingOf(z, n, velw, remap, rx, v, cpl);
-            int j = 0;
-            double w = 0.0;
-            tailRows(z, remap, rx, v, j, w);
-            const int j1 = std::min(j + 1, nv - 1);
-            std::fill(wsum.begin(), wsum.end(), 0.0);
-            for (int i = 0; i < nOwn; ++i)
-            {
-                const double a0 = (1.0 - w) * velw[size_t(j) * nn + size_t(i)], a1 = w * velw[size_t(j1) * nn + size_t(i)];
-                p[i] = a0 + a1 > 1e-30 ? a1 / (a0 + a1) : -1.0;
-                wsum[size_t(z.bandIndex[size_t(i)])] += cpl[i] * cpl[i];
-            }
-            const double* r0 = d.lnGain.data() + size_t(j) * ns * nn;
-            const double* r1 = d.lnGain.data() + size_t(j1) * ns * nn;
-            for (int gi = 1; gi < G; ++gi)
-            {
-                const double te = tailGridTime(d, gi);
-                if (te <= d.timesS[0])
-                {
-                    const double x = (te - d.startS) / (d.timesS[0] - d.startS);
-                    for (int i = 0; i < nOwn; ++i)
-                    {
-                        A[i] = r0[i] * x;
-                        B[i] = r1[i] * x;
-                    }
-                }
-                else
-                {
-                    size_t s = 0;
-                    while (s + 1 < ns && d.timesS[s + 1] < te)
-                        ++s;
-                    const double f = s + 1 < ns ? (te - d.timesS[s]) / (d.timesS[s + 1] - d.timesS[s]) : 0.0;
-                    const size_t s1 = std::min(s + 1, ns - 1);
-                    for (int i = 0; i < nOwn; ++i)
-                    {
-                        const double x0 = r0[s * nn + size_t(i)], x1 = r1[s * nn + size_t(i)];
-                        A[i] = x0 + (r0[s1 * nn + size_t(i)] - x0) * f;
-                        B[i] = x1 + (r1[s1 * nn + size_t(i)] - x1) * f;
-                    }
-                }
-                vecmath::expArray(A, A, nOwn);
-                vecmath::expArray(B, B, nOwn);
-                std::fill(num.begin(), num.end(), 0.0);
-                for (int i = 0; i < nOwn; ++i)
-                {
-                    const double g = p[i] < 0.0 ? 1.0 : (1.0 - p[i]) * A[i] + p[i] * B[i];
-                    num[size_t(z.bandIndex[size_t(i)])] += cpl[i] * cpl[i] * g * g;
-                }
-                for (int band = 0; band < nb; ++band)
-                    tail[(size_t(iv) * size_t(nb) + size_t(band)) * size_t(G) + size_t(gi)] =
-                        wsum[size_t(band)] > 0.0 && num[size_t(band)] > 0.0 ? std::log(num[size_t(band)] / wsum[size_t(band)]) : 0.0;
-            }
-        }
-    }
-}
-
-// The edge tail's grid (decision 29): start_s, then each snapshot interval in equal steps of at most kTailGridS.
-int FastEngine::tailGridSize(const EdgeTailData& d) noexcept
-{
-    int g = 1;
-    double lo = d.startS;
-    for (const double hi : d.timesS)
-    {
-        g += std::max(1, static_cast<int>(std::ceil((hi - lo) / kTailGridS - 1e-9)));
-        lo = hi;
-    }
-    return g;
-}
-
-double FastEngine::tailGridTime(const EdgeTailData& d, int i) noexcept
-{
-    double lo = d.startS;
-    int base = 0;
-    for (const double hi : d.timesS)
-    {
-        const int m = std::max(1, static_cast<int>(std::ceil((hi - lo) / kTailGridS - 1e-9)));
-        if (i <= base + m)
-            return lo + (hi - lo) * (i - base) / m;
-        base += m;
-        lo = hi;
-    }
-    return lo;
-}
-
-int FastEngine::tailGridCell(const EdgeTailData& d, double te, double& frac) noexcept
-{
-    double lo = d.startS;
-    int base = 0;
-    for (const double hi : d.timesS)
-    {
-        const int m = std::max(1, static_cast<int>(std::ceil((hi - lo) / kTailGridS - 1e-9)));
-        if (te <= hi)
-        {
-            const double u = (te - lo) / (hi - lo) * m;
-            const int i = std::min(std::max(static_cast<int>(u), 0), m - 1);
-            frac = u - i;
-            return base + i;
-        }
-        base += m;
-        lo = hi;
-    }
-    frac = 1.0;
-    return base - 1;
-}
-
-// SHARED BLOOM's tail part (bloomCouplingInto) at grid velocity vi, band and envelope time te (0 up to start_s,
-// held after the last snapshot, linear between grid times).
-double FastEngine::tailLnF(int vi, int band, double te) const noexcept
-{
-    if (bloomTailG_ == 0 || ! (te > tailStart_))
-        return 0.0;
-    const int G = bloomTailG_;
-    const double* f = bloomCoup_.data() + bloomCoupN_ + (size_t(vi) * size_t(envBands_) + size_t(band)) * size_t(G);
-    if (te >= tailT_.back())
-        return f[G - 1];
-    double fr = 0.0;
-    const int i = tailGridCell(bake_->edgeTail, te, fr);
-    return f[i] + (f[i + 1] - f[i]) * fr;
-}
-
-// The coarse pass's table with the tail part (decision 29): bloomLog_ = bloomLogEnv_ + its ln F at each frame.
-void FastEngine::bloomTailFold() noexcept
-{
-    if (bloomTailG_ == 0)
-        return;
-    const EdgeNpz& z = bake_->edgeNpz;
-    const int nf = bloomFrames_, nc = (kBloomVel - 1) / kBloomCoarse + 1;
-    const size_t nfit = bloomFit_.size();
-    for (int c = 0; c < nc; ++c)
-        for (size_t fb = 0; fb < nfit; ++fb)
-        {
-            const size_t row = (size_t(c) * nfit + fb) * size_t(nf);
-            for (int k = 0; k < nf; ++k)
-                bloomLog_[row + size_t(k)] = bloomLogEnv_[row + size_t(k)] +
-                                             static_cast<float>(tailLnF(c * kBloomCoarse, bloomFit_[fb], k * z.frameDurS));
-        }
-}
-
-void FastEngine::bloomCouplingTable(const BakeData& b, const Tuning& t, const double* velw, std::vector<double>& out)
-{
-    if (! b.edgeNpz.present || b.hihat.present)
-    {
-        out.clear();
-        return;
-    }
-    const size_t n = size_t(b.numModes);
-    std::vector<double> ownVelw;
-    if (velw == nullptr)
-    {
-        ownVelw.resize(b.edgeNpz.velw.size());
-        edgeVoiceVelw(b, t.cymbal.edgeVoiceFromBow, ownVelw.data());
-        velw = ownVelw.data();
-    }
-    std::vector<double> dscr(4 * n + b.edgeNpz.velocities.size() + 8);
-    std::vector<float> fscr(n);
-    const size_t tail = b.edgeTail.present ? size_t(kBloomVel) * size_t(b.edgeNpz.numBands) * size_t(tailGridSize(b.edgeTail)) : 0;
-    out.assign(b.slots.size() * size_t(kBloomVel) * size_t(b.edgeNpz.numBands) + tail, 0.0); // + the edge tail's part
-    bloomCouplingInto(b, t, velw, out.data(), dscr.data(), fscr.data());
-}
-
-// Constructor (allocates): the grid velocities' envelope rows, scale and band peaks, the bands the
-// bloom acts on, the coarse pass's log table, the coupling part for the bake's tuning, scratch.
-void FastEngine::bloomTables()
-{
-    const BakeData& b = *bake_;
-    const EdgeNpz& z = b.edgeNpz;
-    const int nb = z.numBands, nf = z.numFrames, nv = static_cast<int>(z.velocities.size());
-    bloomFrames_ = nf;
-    bloomVel_.assign(size_t(kBloomVel), 0.0);
-    bloomVt_.assign(size_t(kBloomVel), 0.0);
-    bloomScale_.assign(size_t(kBloomVel), 1.0);
-    bloomV0_.assign(size_t(kBloomVel), 0);
-    bloomPk_.assign(size_t(kBloomVel) * size_t(nb), 0.0);
-    const double vLo = z.velocities.front(), vHi = z.velocities.back();
-    for (int iv = 0; iv < kBloomVel; ++iv)
-    {
-        const double v = vLo + (vHi - vLo) * iv / (kBloomVel - 1);
-        bloomVel_[size_t(iv)] = v;
-        // As startEnvelope: the rows either side of v, the weight of the second, 1 / the peak.
-        int V0 = 0;
-        double Vt = 0.0;
-        if (v <= z.velocities.front())
-            V0 = 0;
-        else if (v >= z.velocities.back())
-        {
-            V0 = nv - 2;
-            Vt = 1.0;
-        }
-        else
-        {
-            int j = static_cast<int>(std::upper_bound(z.velocities.begin(), z.velocities.end(), v) - z.velocities.begin()) - 1;
-            j = std::min(std::max(j, 0), nv - 2);
-            V0 = j;
-            Vt = (v - z.velocities[size_t(j)]) / (z.velocities[size_t(j) + 1] - z.velocities[size_t(j)]);
-        }
-        bloomV0_[size_t(iv)] = V0;
-        bloomVt_[size_t(iv)] = Vt;
-        const double* r0 = z.envelopes.data() + size_t(V0) * size_t(nf) * size_t(nb);
-        const double* r1 = r0 + size_t(nf) * size_t(nb);
-        double peak = 0.0;
-        for (int i = 0; i < nf * nb; ++i)
-            peak = std::max(peak, r0[i] + (r1[i] - r0[i]) * Vt);
-        bloomScale_[size_t(iv)] = peak > 1e-12 ? 1.0 / peak : 1.0;
-        for (int band = 0; band < nb; ++band)
-        {
-            double m = 0.0;
-            for (int k = 0; k < nf; ++k)
-            {
-                const size_t at = size_t(k) * size_t(nb) + size_t(band);
-                m = std::max(m, r0[at] + (r1[at] - r0[at]) * Vt);
-            }
-            const double corr = z.rmsCorrection.empty() ? 1.0 : z.rmsCorrection[size_t(band)];
-            bloomPk_[size_t(iv) * size_t(nb) + size_t(band)] = m * bloomScale_[size_t(iv)] * corr;
-        }
-    }
-    bloomBandOn_.assign(size_t(nb), 0);
-    bloomFit_.clear();
-    for (int band = 0; band < nb; ++band)
-    {
-        const size_t bs = size_t(band);
-        if (bandEnd_[bs] > bandStart_[bs] && b.freqHz[size_t((bandStart_[bs] + bandEnd_[bs] - 1) / 2)] >= kBloomLoHz)
-        {
-            bloomBandOn_[bs] = 1;
-            bloomFit_.push_back(band);
-        }
-    }
-    // DOUBLETS' twin lanes by their parent's band (the twin bake's band index; none without twins).
-    bloomTwinOff_.assign(size_t(nb) + 1, 0);
-    bloomTwinIdx_.clear();
-    for (int i = nBase_; i < n_; ++i)
-    {
-        const int band = z.bandIndex[size_t(i)];
-        if (band >= 0 && band < nb && bandEnd_[size_t(band)] > bandStart_[size_t(band)])
-            ++bloomTwinOff_[size_t(band) + 1];
-    }
-    for (int band = 0; band < nb; ++band)
-        bloomTwinOff_[size_t(band) + 1] += bloomTwinOff_[size_t(band)];
-    bloomTwinIdx_.assign(size_t(bloomTwinOff_[size_t(nb)]), 0);
-    {
-        std::vector<int> fill(bloomTwinOff_.begin(), bloomTwinOff_.end() - 1);
-        for (int i = nBase_; i < n_; ++i)
-        {
-            const int band = z.bandIndex[size_t(i)];
-            if (band >= 0 && band < nb && bandEnd_[size_t(band)] > bandStart_[size_t(band)])
-                bloomTwinIdx_[size_t(fill[size_t(band)]++)] = i;
-        }
-    }
-    const int nc = (kBloomVel - 1) / kBloomCoarse + 1;
-    const size_t nfit = bloomFit_.size();
-    bloomLog_.assign(size_t(nc) * nfit * size_t(nf), 0.0f);
-    for (int c = 0; c < nc; ++c)
-    {
-        const int iv = c * kBloomCoarse;
-        for (size_t fb = 0; fb < nfit; ++fb)
-        {
-            const int band = bloomFit_[fb];
-            float* row = bloomLog_.data() + (size_t(c) * nfit + fb) * size_t(nf);
-            for (int k = 0; k < nf; ++k)
-            {
-                const double x = bloomEnvGrid(iv, band, k * z.frameDurS);
-                row[k] = static_cast<float>(2.0 * std::log(std::max(x, 1e-150)));
-            }
-        }
-    }
-    // The coarse pass's steps: every frame up to the longest window the tuning allows (Window up
-    // to 30 s, times the ring length's stretch up to 2), past the data's end too (its last frame
-    // held, as envelopeAt reads it).
-    bloomSteps_ = std::max(nf, static_cast<int>(std::ceil(60.0 / z.frameDurS))) + 2;
-    bloomIdx_.assign(nfit * size_t(bloomSteps_), 0);
-    bloomFr_.assign(nfit * size_t(bloomSteps_), 0.0f);
-    for (auto* v : {&bloomM_, &bloomW2_, &bloomEsh_, &bloomLam_, &bloomEs0_, &bloomEs1_, &bloomLnM_})
-        v->assign(size_t(nb), 0.0);
-    bloomErr_.assign(size_t(bloomSteps_), 0.0f);
-    bloomEm_.assign(size_t(nPad_), 0.0f);
-    bloomEm2_.assign(size_t(nPad_), 0.0f);
-    bloomRingInv_.assign(size_t(nb), 1.0);
-    bloomScrD_.assign(4 * size_t(n_) + z.velocities.size() + 8, 0.0);
-    bloomScrF_.assign(size_t(n_), 0.0f);
-    // The coupling part, then (the edge tail, decision 29) its tail part, and the coarse pass's table with it.
-    bloomCoupN_ = b.slots.size() * size_t(kBloomVel) * size_t(nb);
-    bloomTailG_ = tailOn_ ? tailGridSize(b.edgeTail) : 0;
-    bloomCoup_.assign(bloomCoupN_ + size_t(kBloomVel) * size_t(nb) * size_t(bloomTailG_), 0.0);
-    bloomCouplingInto(b, b.tuning, velw_.data(), bloomCoup_.data(), bloomScrD_.data(), bloomScrF_.data());
-    bloomCoupLin_.resize(bloomCoupN_);
-    for (size_t k = 0; k < bloomCoupN_; ++k)
-        bloomCoupLin_[k] = std::exp(bloomCoup_[k]);
-    if (bloomTailG_ > 0)
-    {
-        bloomLogEnv_ = bloomLog_;
-        bloomTailFold();
-    }
-}
-
-// A grid velocity's band envelope at envelope time te (as envelopeAt reads a strike's).
-double FastEngine::bloomEnvGrid(int vi, int band, double te) const noexcept
-{
-    const EdgeNpz& z = bake_->edgeNpz;
-    const int nf = z.numFrames, nb = z.numBands;
-    const double kf = std::min(std::max(te / z.frameDurS, 0.0), static_cast<double>(nf - 1));
-    const int k0 = static_cast<int>(kf);
-    const int k1 = std::min(k0 + 1, nf - 1);
-    const double fr = kf - k0;
-    const double Vt = bloomVt_[size_t(vi)];
-    const double* r0 = z.envelopes.data() + size_t(bloomV0_[size_t(vi)]) * size_t(nf) * size_t(nb);
-    const double* r1 = r0 + size_t(nf) * size_t(nb);
-    auto at = [&](int k) {
-        const size_t i = size_t(k) * size_t(nb) + size_t(band);
-        return r0[i] + (r1[i] - r0[i]) * Vt;
-    };
-    const double corr = z.rmsCorrection.empty() ? 1.0 : z.rmsCorrection[size_t(band)];
-    return (at(k0) * (1.0 - fr) + at(k1) * fr) * bloomScale_[size_t(vi)] * corr;
-}
-
-// Bloom time to envelope time: the onset shift and the ring length of the edge strike that set
-// the bloom, as a strike's own envelope reads them.
-double FastEngine::bloomTau(int band, double tau) const noexcept
-{
-    const size_t bs = size_t(band);
-    double te = tau;
-    if (bloomShift_)
-    {
-        const size_t j = npzShiftBand_[bs];
-        te = (te - static_cast<double>(bloomDelay_[j])) * static_cast<double>(bloomSpeed_[j]);
-    }
-    if (bloomRing_ && bloomRingInv_[bs] != 1.0 && te > bloomKeep_)
-        te = bloomKeep_ + (te - bloomKeep_) * bloomRingInv_[bs];
-    return te;
-}
-
-// The shared envelope of a band at engine time t; past the bloom's window it rings on from its
-// last value at the band's mean decay rate.
-double FastEngine::bloomShared(int band, double t) const noexcept
-{
-    const double tau = t - bloomT0_;
-    if (tau <= bloomWindow_)
-        return bloomEnvGrid(bloomVi_, band, bloomTau(band, tau));
-    return bloomEnvGrid(bloomVi_, band, bloomTau(band, bloomWindow_)) * std::exp(bloomLam_[size_t(band)] * (tau - bloomWindow_));
-}
-
-// What carries on as before in a band of a joined strike (not bPlain), relative to its value at
-// the merge: its own envelope (held at its window's end and rung on from there at the band's mean
-// decay), or, with bOwn0 0, a plain ring at that decay from the merge.
-double FastEngine::bloomOwn(const Component& c, int band, double t) const noexcept
-{
-    const size_t bs = size_t(band);
-    const double lam = bloomLam_[bs];
-    if (! (c.bOwn0[bs] > 0.0f))
-        return std::exp(lam * (t - c.bTm));
-    double teo = t - c.tStrike;
-    const double over = teo - c.bOwnWin;
-    if (over > 0.0)
-        teo = c.bOwnWin;
-    if (c.envShift)
-    {
-        const size_t j = npzShiftBand_[bs];
-        teo = (teo - static_cast<double>(c.envDelay[j])) * static_cast<double>(c.envSpeed[j]);
-    }
-    if (c.envRing)
-        teo = ringTime(c, band, teo);
-    return envelopeAt(c, band, teo) * (over > 0.0 ? std::exp(lam * over) : 1.0) / static_cast<double>(c.bOwn0[bs]);
-}
-
-// A joined strike's level per mode at t: em = sqrt((bA es)^2 + (bP own)^2).
-void FastEngine::bloomModesAt(const Component& c, double t, float* em, bool tail) const noexcept
-{
-    // The edge tail (decision 29), a joined edge strike in its own envelope: per mode its shared part at
-    // the bloom's envelope time, its own part at its own, each relative to the latest merge.
-    const bool tl = tail && c.tailOn && ! c.bPlain;
-    const float* gs = nullptr;
-    const float* go = nullptr;
-    const double glide = tl ? std::exp(-std::max(t - c.bTm, 0.0) / kTailGlideS) : 0.0;
-    if (tl)
-    {
-        gs = tailAt(c, c.tcShared, t, true, bloomGen_);
-        go = tailAt(c, c.tcOwn, t, false, 0);
-    }
-    for (int band = 0; band < envBands_; ++band)
-    {
-        const size_t bs = size_t(band);
-        if (bandEnd_[bs] <= bandStart_[bs])
-            continue;
-        const double a = static_cast<double>(c.bA[bs]) * bloomShared(band, t);
-        const double P = static_cast<double>(c.bP[bs]);
-        if (! c.bPlain)
-        {
-            const double p = P * bloomOwn(c, band, t);
-            if (tl)
-            {
-                for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
-                {
-                    const double x = a * (gs != nullptr ? gs[k] : 1.0f), y = p * (go != nullptr ? go[k] : 1.0f);
-                    const double r = 1.0 + (static_cast<double>(c.tailR[size_t(k)]) - 1.0) * glide;
-                    em[k] = static_cast<float>(r * std::sqrt(x * x + y * y));
-                }
-                continue;
-            }
-            std::fill(em + bandStart_[bs], em + bandEnd_[bs], static_cast<float>(std::sqrt(a * a + p * p)));
-            continue;
-        }
-        if (c.bOT == t)
-        {
-            const float a2 = static_cast<float>(a * a), Pf = static_cast<float>(P);
-            const float* __restrict bo = c.bO.data();
-            for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
-            {
-                const float p = Pf * bo[k];
-                em[k] = std::sqrt(a2 + p * p);
-            }
-            continue;
-        }
-        for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
-        {
-            const size_t i = size_t(k);
-            const double p = P * std::exp(negLambda_[i] * c.epsK[i] * (t - c.bTm));
-            em[k] = static_cast<float>(std::sqrt(a * a + p * p));
-        }
-    }
-    if (bloomTwinIdx_.empty())
-        return;
-    // DOUBLETS' twins, in their parent's band: its level (shared part and own envelope); a plain
-    // ring's own part per twin, at its own decay.
-    if (! c.bPlain)
-    {
-        copyToTwins(em);
-        return;
-    }
-    for (int band = 0; band < envBands_; ++band)
-    {
-        const size_t bs = size_t(band);
-        if (bloomTwinOff_[bs] == bloomTwinOff_[bs + 1])
-            continue;
-        const double a = static_cast<double>(c.bA[bs]) * bloomShared(band, t);
-        const double P = static_cast<double>(c.bP[bs]);
-        for (int o = bloomTwinOff_[bs]; o < bloomTwinOff_[bs + 1]; ++o)
-        {
-            const size_t i = size_t(bloomTwinIdx_[size_t(o)]);
-            const double own = c.bOT == t ? static_cast<double>(c.bO[i]) : std::exp(negLambda_[i] * c.epsK[i] * (t - c.bTm));
-            const double p = P * own;
-            em[i] = static_cast<float>(std::sqrt(a * a + p * p));
-        }
-    }
-}
-
-// The shared envelope of every band at a block's ends, once per block.
-void FastEngine::bloomEsCache(double t0, double t1) noexcept
-{
-    if (bloomEsT0_ == t0 && bloomEsT1_ == t1)
-        return;
-    for (int band = 0; band < envBands_; ++band)
-    {
-        const size_t bs = size_t(band);
-        if (bandEnd_[bs] <= bandStart_[bs])
-            continue;
-        bloomEs0_[bs] = bloomShared(band, t0);
-        bloomEs1_[bs] = bloomShared(band, t1);
-    }
-    bloomEsT0_ = t0;
-    bloomEsT1_ = t1;
-}
-
-// A joined strike's levels at a block's ends (em0, em1). A plain ring's own part steps by its
-// per-block decay (dmul), from its value at the block's start (bO, at bOT).
-void FastEngine::bloomBlock(Component& c, double t0, double t1) noexcept
-{
-    bloomEsCache(t0, t1);
-    if (! c.bPlain)
-    {
-        // The edge tail (decision 29): as bloomModesAt, at both ends.
-        const float* gs0 = nullptr;
-        const float* gs1 = nullptr;
-        const float* go0 = nullptr;
-        const float* go1 = nullptr;
-        double glide0 = 0.0, glide1 = 0.0;
-        if (c.tailOn)
-        {
-            glide0 = std::exp(-std::max(t0 - c.bTm, 0.0) / kTailGlideS);
-            glide1 = std::exp(-std::max(t1 - c.bTm, 0.0) / kTailGlideS);
-            // (a run advances in time order: each part's block start, kept, then its end)
-            if (const float* g = tailAt(c, c.tcShared, t0, true, bloomGen_))
-                gs0 = static_cast<const float*>(std::memcpy(tailOut_[0].data(), g, sizeof(float) * size_t(nBase_)));
-            gs1 = tailAt(c, c.tcShared, t1, true, bloomGen_);
-            if (const float* g = tailAt(c, c.tcOwn, t0, false, 0))
-                go0 = static_cast<const float*>(std::memcpy(tailOut_[1].data(), g, sizeof(float) * size_t(nBase_)));
-            go1 = tailAt(c, c.tcOwn, t1, false, 0);
-        }
-        // Its own part at the block's start is the last block's end value (bO per band, at bOT).
-        const bool same = c.bOT == t0;
-        for (int band = 0; band < envBands_; ++band)
-        {
-            const size_t bs = size_t(band);
-            if (bandEnd_[bs] <= bandStart_[bs])
-                continue;
-            const double A = c.bA[bs], P = c.bP[bs];
-            const double a0 = A * bloomEs0_[bs], a1 = A * bloomEs1_[bs];
-            const double o0 = same ? static_cast<double>(c.bO[bs]) : bloomOwn(c, band, t0), o1 = bloomOwn(c, band, t1);
-            c.bO[bs] = static_cast<float>(o1);
-            const double p0 = P * o0, p1 = P * o1;
-            if (c.tailOn)
-            {
-                for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
-                {
-                    const double R = static_cast<double>(c.tailR[size_t(k)]) - 1.0;
-                    const double x0 = a0 * (gs0 != nullptr ? gs0[k] : 1.0f), y0 = p0 * (go0 != nullptr ? go0[k] : 1.0f);
-                    const double x1 = a1 * (gs1 != nullptr ? gs1[k] : 1.0f), y1 = p1 * (go1 != nullptr ? go1[k] : 1.0f);
-                    c.em0[size_t(k)] = static_cast<float>((1.0 + R * glide0) * std::sqrt(x0 * x0 + y0 * y0));
-                    c.em1[size_t(k)] = static_cast<float>((1.0 + R * glide1) * std::sqrt(x1 * x1 + y1 * y1));
-                }
-                continue;
-            }
-            std::fill(c.em0.begin() + bandStart_[bs], c.em0.begin() + bandEnd_[bs], static_cast<float>(std::sqrt(a0 * a0 + p0 * p0)));
-            std::fill(c.em1.begin() + bandStart_[bs], c.em1.begin() + bandEnd_[bs], static_cast<float>(std::sqrt(a1 * a1 + p1 * p1)));
-        }
-        if (! bloomTwinIdx_.empty()) // twins: their parent's band
-        {
-            copyToTwins(c.em0.data());
-            copyToTwins(c.em1.data());
-        }
-        c.bOT = t1;
-        return;
-    }
-    if (c.bOT != t0)
-    {
-        // A new control grid (a strike): its own ring here, once.
-        for (int k = 0; k < n_; ++k)
-            vmArg_[size_t(k)] = negLambda_[size_t(k)] * c.epsK[size_t(k)] * (t0 - c.bTm);
-        vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
-        for (int k = 0; k < n_; ++k)
-            c.bO[size_t(k)] = static_cast<float>(vmExp_[size_t(k)]);
-    }
-    for (int band = 0; band < envBands_; ++band)
-    {
-        const size_t bs = size_t(band);
-        if (bandEnd_[bs] <= bandStart_[bs])
-            continue;
-        const float A = c.bA[bs], P = c.bP[bs];
-        const float a0 = A * static_cast<float>(bloomEs0_[bs]), a1 = A * static_cast<float>(bloomEs1_[bs]);
-        const float a02 = a0 * a0, a12 = a1 * a1;
-        float* __restrict bo = c.bO.data();
-        float* __restrict m0 = c.em0.data();
-        float* __restrict m1 = c.em1.data();
-        const float* __restrict dm = c.dmul.data();
-        auto lane = [&](int k) {
-            const float o0 = bo[k], o1 = o0 * dm[k];
-            const float p0 = P * o0, p1 = P * o1;
-            m0[k] = std::sqrt(a02 + p0 * p0);
-            m1[k] = std::sqrt(a12 + p1 * p1);
-            bo[k] = o1;
-        };
-        for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
-            lane(k);
-        for (int o = bloomTwinOff_[bs]; o < bloomTwinOff_[bs + 1]; ++o) // DOUBLETS' twins
-            lane(bloomTwinIdx_[size_t(o)]);
-    }
-    c.bOT = t1;
-}
-
-// The search's distance at grid velocity vi and bloom time tau: over the fit bands, the squared
-// difference of ln M_b (bloomLnM_; NaN: left out) and ln T_b, T_b floored at lnFloor.
-double FastEngine::bloomErr(int vi, double tau, double lnFloor) const noexcept
-{
-    const size_t nb = size_t(envBands_);
-    const double* coup = bloomCoupLin_.data() + (size_t(bloomSlot_) * size_t(kBloomVel) + size_t(vi)) * nb;
-    const double floorLin = std::exp(lnFloor);
-    double err = 0.0;
-    for (int band : bloomFit_)
-    {
-        const double lnM = bloomLnM_[size_t(band)];
-        if (std::isnan(lnM))
-            continue;
-        const double te = bloomTau(band, tau);
-        const double e = bloomEnvGrid(vi, band, te);
-        const double tb = coup[size_t(band)] * e * e;
-        const double d = lnM - std::log(std::max(bloomTailG_ > 0 ? tb * std::exp(tailLnF(vi, band, te)) : tb, floorLin)); // with the edge tail
-        err += d * d;
-    }
-    return err;
-}
-
-// Rim drive of a strike position, relative to the edge strike point: plate mode shapes of the
-// CRASH 18" plate model (modes 1-16 kHz, |shape at the strike x shape at the rim|^2 summed),
-// position 0 = 5 mm in from the rim, 0.5 = 140 mm (bow), 1 = 45 mm (bell); every 0.05, linear
-// between. Used for every preset.
-double FastEngine::bloomRimDrive(double position) noexcept
-{
-    static constexpr double R[21] = {1.0000, 0.4827, 0.3460, 0.2855, 0.2444, 0.2158, 0.1933,
-                                     0.1741, 0.1571, 0.1427, 0.1319, 0.1202, 0.1105, 0.1015,
-                                     0.0955, 0.0897, 0.0850, 0.0724, 0.0365, 0.0264, 0.0254};
-    const double x = clamp01(position) * 20.0;
-    const int i = std::min(static_cast<int>(x), 19);
-    return R[i] + (R[i + 1] - R[i]) * (x - i);
-}
-
-// At a strike, after its set-up (its coupling in Br/Bi, its envelope settings): rule 1, a strike
-// on a silent cymbal (ringing more than 30 dB under the strike's own band energy) plays as without
-// the bloom, and an edge strike records a fresh bloom; else the strike asks for a merge 60 ms on
-// (pushing on one already asked for), if it is an edge strike or a bloom is running.
-void FastEngine::bloomStrike(const Component& comp, int slot, double t, double position, double eNow) noexcept
-{
-    const BakeData& b = *bake_;
-    const bool edge = comp.envOn && comp.npz == &b.edgeNpz;
-    if (edge)
-        envelopeModes(comp, t, bloomEm_.data());
-    double eNew = 0.0;
-    auto addNew = [&](size_t i) {
-        const double g = edge ? static_cast<double>(bloomEm_[i]) : 1.0;
-        eNew += (static_cast<double>(comp.Br[i]) * comp.Br[i] + static_cast<double>(comp.Bi[i]) * comp.Bi[i]) * g * g;
-    };
-    for (int band = 0; band < envBands_; ++band)
-        for (int k = bandStart_[size_t(band)]; k < bandEnd_[size_t(band)]; ++k)
-            addNew(size_t(k));
-    for (const int i : bloomTwinIdx_) // DOUBLETS' twins (their parent's band)
-        addNew(size_t(i));
-    const bool active = t < bloomEnd_, pending = bloomPendingT_ >= 0.0;
-    auto take = [&] {
-        ++bloomGen_; // the edge tail's shared gains (their time base)
-        bloomWindow_ = comp.envWindow;
-        bloomSlot_ = slot;
-        bloomShift_ = comp.envShift;
-        bloomDelay_ = comp.envDelay;
-        bloomSpeed_ = comp.envSpeed;
-        bloomRing_ = comp.envRing;
-        bloomKeep_ = comp.envKeep;
-        if (comp.envRing)
-            std::copy(comp.envRingInv.begin(), comp.envRingInv.end(), bloomRingInv_.begin());
-    };
-    if (eNow < 1e-3 * eNew)
-    {
-        // A silent cymbal: as without the bloom. What is left of an earlier bloom rings on as it
-        // plays now, and a merge asked for before is dropped.
-        bloomPendingT_ = -1.0;
-        if (edge)
-        {
-            const double tRef = timeBase_ + static_cast<double>(baseSample_) / sr_;
-            for (auto& c : components_)
-                if (c.used && c.bloomJoined && &c != &comp)
-                    bloomLeave(c, tRef);
-            bloomT0_ = t;
-            bloomEnd_ = t + comp.envWindow;
-            take();
-        }
-        return;
-    }
-    if (! edge && ! active && ! pending)
-        return; // a bow or bell strike with no bloom running: as without it
-    if (edge)
-        take();
-    if (bloomSlot_ < 0)
-        return;
-    if (! pending)
-    {
-        bloomPendingEdge_ = false;
-        bloomPendingR_ = 0.0;
-    }
-    bloomPendingEdge_ = bloomPendingEdge_ || edge;
-    bloomPendingR_ = std::max(bloomPendingR_, bloomRimDrive(position));
-    bloomPendingT_ = t + kBloomOnsetS;
-}
-
-// Whether a strike is joined to a bloom that is still running.
-bool FastEngine::bloomInBloom(const Component& c) const noexcept
-{
-    return c.used && c.bloomJoined && c.envOn && timeBase_ + static_cast<double>(sampleNow_) / sr_ < bloomEnd_;
-}
-
-// A joined strike leaves the bloom (rule 8, its windows have ended; or a fresh bloom on a silent
-// cymbal): from t (its amplitudes' reference time) it rings on from what it plays there, at its
-// own decay, its onset gains (if any) still applied as before.
-void FastEngine::bloomLeave(Component& c, double t) noexcept
-{
-    bloomModesAt(c, t, bloomEm_.data());
-    for (int k = 0; k < n_; ++k)
-    {
-        const size_t i = size_t(k);
-        const float g = bloomEm_[i] * c.fd[i];
-        c.Br[i] = c.Er[i] * g;
-        c.Bi[i] = c.Ei[i] * g;
-        c.D[i] = 1.0f;
-    }
-    c.bloomJoined = false;
-    c.bPlain = false;
-    c.envOn = false;
-    c.settled = false;
-}
-
-// The merge (rules 3-7), at the control point t: the cymbal's band energies, the nearest state on
-// the trajectories (coarse to fine), how far back the rim drive takes the bloom, each band's
-// explained share, and every ringing strike joined to it with its level continuous at t.
-void FastEngine::bloomMergeNow(double t) noexcept
-{
-    const BakeData& b = *bake_;
-    const EdgeNpz& z = b.edgeNpz;
-    const int nb = envBands_;
-    // Rule 3: the cymbal's band energy, every strike's played level summed incoherently: at an
-    // envelope strike its in-frame decay as the last block ended (before a frame restart due at
-    // this control point), as the scratch test measured it. Its band envelope here goes into its
-    // em0 (the block's start, which this block's sum sets again after the merge): the level it
-    // has before the bloom moves.
-    std::fill(bloomM_.begin(), bloomM_.end(), 0.0);
-    for (auto& c : components_)
-    {
-        if (! c.used || c.pending || c.cascade || c.fadeOut) // MERGE FADE's spares: the merged strike stands for them
-            continue;
-        const double te = t - c.tStrike;
-        const float onset = c.onsetOn ? static_cast<float>(std::exp(-std::max(te, 0.0) / c.onsetTau)) : 0.0f;
-        const double rho = c.rhoOn ? rhoAt(c, t) : 1.0;
-        const float* __restrict gm = c.gm1.data();
-        if (c.envOn)
-        {
-            envelopeModes(c, t, c.em0.data());
-            if (c.tailOn) // the edge tail: each band's level without it, for the split (tailR is rewritten there)
-                envelopeModes(c, t, c.tailR.data(), false);
-            const float* __restrict er = c.Er.data();
-            const float* __restrict ei = c.Ei.data();
-            const float* __restrict em = c.em0.data();
-            const float* __restrict fd = c.fd.data();
-            for (int band = 0; band < nb; ++band)
-            {
-                float e = 0.0f;
-                for (int k = bandStart_[size_t(band)]; k < bandEnd_[size_t(band)]; ++k)
-                {
-                    const float g = em[k] * fd[k] * (1.0f + gm[k] * onset);
-                    e += (er[k] * er[k] + ei[k] * ei[k]) * (g * g);
-                }
-                for (int o = bloomTwinOff_[size_t(band)]; o < bloomTwinOff_[size_t(band) + 1]; ++o) // twins
-                {
-                    const int k = bloomTwinIdx_[size_t(o)];
-                    const float g = em[k] * fd[k] * (1.0f + gm[k] * onset);
-                    e += (er[k] * er[k] + ei[k] * ei[k]) * (g * g);
-                }
-                bloomM_[size_t(band)] += static_cast<double>(e) * rho * rho;
-            }
-        }
-        else
-        {
-            const float* __restrict br = c.Br.data();
-            const float* __restrict bi = c.Bi.data();
-            const float* __restrict D = c.D.data();
-            const float* __restrict rc = c.rc0.data();
-            const float* __restrict rs = c.rsl.data();
-            const float tf = static_cast<float>(te);
-            const bool ramp = c.rampOn;
-            for (int band = 0; band < nb; ++band)
-            {
-                float e = 0.0f;
-                auto add = [&](int k) {
-                    float g = D[k] * (1.0f + gm[k] * onset);
-                    if (ramp)
-                    {
-                        const float r = rc[k] + rs[k] * tf;
-                        g *= r < 0.0f ? 0.0f : (r > 1.0f ? 1.0f : r);
-                    }
-                    e += (br[k] * br[k] + bi[k] * bi[k]) * (g * g);
-                };
-                for (int k = bandStart_[size_t(band)]; k < bandEnd_[size_t(band)]; ++k)
-                    add(k);
-                for (int o = bloomTwinOff_[size_t(band)]; o < bloomTwinOff_[size_t(band) + 1]; ++o) // twins
-                    add(bloomTwinIdx_[size_t(o)]);
-                bloomM_[size_t(band)] += static_cast<double>(e) * rho * rho;
-            }
-        }
-    }
-    double eSum = 0.0, mMax = 0.0;
-    for (int band = 0; band < nb; ++band)
-    {
-        eSum += bloomM_[size_t(band)];
-        mMax = std::max(mMax, bloomM_[size_t(band)]);
-    }
-    if (! (eSum > 0.0) || bloomSlot_ < 0)
-        return;
-    const double nan = std::numeric_limits<double>::quiet_NaN();
-    for (int band = 0; band < nb; ++band)
-        bloomLnM_[size_t(band)] = bloomBandOn_[size_t(band)] != 0 && bloomM_[size_t(band)] >= 1e-9 * mMax
-                                      ? std::log(bloomM_[size_t(band)]) : nan;
-    const double lnFloor = std::log(1e-30 * mMax);
-
-    // Rule 3: the nearest state anywhere on the trajectories. A coarse pass (every 3rd grid
-    // velocity, every 20 ms frame, from the log table), then the best coarse points refined on
-    // the full grid at 5 ms.
-    const double frame = z.frameDurS;
-    const double tMax = std::max(bloomWindow_ - 0.05, 0.05);
-    const int J = std::max(0, std::min(static_cast<int>(tMax / frame + 1e-9), bloomSteps_ - 1));
-    const size_t nfit = bloomFit_.size();
-    const int nf = bloomFrames_;
-    const bool warp = bloomShift_ || bloomRing_;
-    if (warp)
-        for (size_t fb = 0; fb < nfit; ++fb)
-            for (int j = 0; j <= J; ++j)
-            {
-                const double kf = std::min(std::max(bloomTau(bloomFit_[fb], j * frame) / frame, 0.0), static_cast<double>(nf - 1));
-                const int k0 = static_cast<int>(kf);
-                bloomIdx_[fb * size_t(bloomSteps_) + size_t(j)] = k0;
-                bloomFr_[fb * size_t(bloomSteps_) + size_t(j)] = static_cast<float>(kf - k0);
-            }
-    const int nc = (kBloomVel - 1) / kBloomCoarse + 1;
-    const double* coupLn = bloomCoup_.data() + size_t(bloomSlot_) * size_t(kBloomVel) * size_t(nb);
-    struct Cand
-    {
-        double err;
-        int iv, j;
-    };
-    std::array<Cand, (kBloomVel - 1) / kBloomCoarse + 1> best {};
-    float* __restrict err = bloomErr_.data();
-    const float flF = static_cast<float>(lnFloor);
-    // One coarse velocity's distance at every step, in float (a pass the compiler vectorises).
-    auto coarseErr = [&](int c, int iv) {
-        std::fill(err, err + J + 1, 0.0f);
-        const int jd = std::min(J + 1, nf); // steps inside the data; after it its last frame holds
-        for (size_t fb = 0; fb < nfit; ++fb)
-        {
-            const int band = bloomFit_[fb];
-            const double lnM = bloomLnM_[size_t(band)];
-            if (std::isnan(lnM))
-                continue;
-            const float lm = static_cast<float>(lnM);
-            const float cl = static_cast<float>(coupLn[size_t(iv) * size_t(nb) + size_t(band)]);
-            const float* __restrict row = bloomLog_.data() + (size_t(c) * nfit + fb) * size_t(nf);
-            if (! warp)
-            {
-                for (int j = 0; j < jd; ++j)
-                {
-                    const float v = cl + row[j];
-                    const float d = lm - (v > flF ? v : flF);
-                    err[j] += d * d;
-                }
-                const float v = cl + row[nf - 1];
-                const float d = lm - (v > flF ? v : flF);
-                for (int j = jd; j <= J; ++j)
-                    err[j] += d * d;
-            }
-            else
-            {
-                const int* __restrict idx = bloomIdx_.data() + fb * size_t(bloomSteps_);
-                const float* __restrict fr = bloomFr_.data() + fb * size_t(bloomSteps_);
-                for (int j = 0; j <= J; ++j)
-                {
-                    const int k0 = idx[j], k1 = std::min(k0 + 1, nf - 1);
-                    const float v = cl + row[k0] + (row[k1] - row[k0]) * fr[j];
-                    const float d = lm - (v > flF ? v : flF);
-                    err[j] += d * d;
-                }
-            }
-        }
-    };
-    for (int c = 0; c < nc; ++c)
-    {
-        const int iv = c * kBloomCoarse;
-        coarseErr(c, iv);
-        int jb = 0;
-        for (int j = 1; j <= J; ++j)
-            if (err[j] < err[jb])
-                jb = j;
-        best[size_t(c)] = {static_cast<double>(err[jb]), iv, jb};
-    }
-    // Refine the best three coarse velocities, and at the best one its best frame at least 100 ms
-    // from its best (a level can match the bloom's rise and its decay).
-    std::array<Cand, 4> refine {};
-    int nr = 0;
-    {
-        std::array<Cand, (kBloomVel - 1) / kBloomCoarse + 1> sorted = best;
-        std::sort(sorted.begin(), sorted.begin() + nc, [](const Cand& a, const Cand& b) { return a.err < b.err; });
-        for (int r = 0; r < std::min(3, nc); ++r)
-            refine[size_t(nr++)] = sorted[size_t(r)];
-        // the second basin of the best coarse velocity: its errors again
-        coarseErr(sorted[0].iv / kBloomCoarse, sorted[0].iv);
-        const int far = static_cast<int>(0.1 / frame + 0.5);
-        int jb = -1;
-        for (int j = 0; j <= J; ++j)
-            if (std::abs(j - sorted[0].j) > far && (jb < 0 || err[j] < err[jb]))
-                jb = j;
-        if (jb >= 0)
-            refine[size_t(nr++)] = {static_cast<double>(err[jb]), sorted[0].iv, jb};
-    }
-    double bestErr = std::numeric_limits<double>::infinity(), tauFit = 0.0;
-    int ivBest = refine[0].iv;
-    for (int r = 0; r < nr; ++r)
-    {
-        const double tc = refine[size_t(r)].j * frame;
-        for (int iv = std::max(0, refine[size_t(r)].iv - (kBloomCoarse - 1));
-             iv <= std::min(kBloomVel - 1, refine[size_t(r)].iv + (kBloomCoarse - 1)); ++iv)
-            for (int s = -4; s <= 4; ++s)
-            {
-                const double tau = std::round((tc + s * kBloomStepS) / kBloomStepS) * kBloomStepS;
-                if (tau < 0.0 || tau > tMax + 1e-9)
-                    continue;
-                const double e = bloomErr(iv, tau, lnFloor);
-                if (e < bestErr)
-                {
-                    bestErr = e;
-                    ivBest = iv;
-                    tauFit = tau;
-                }
-            }
-    }
-    // Rule 4: the rim drive decides how far back the bloom goes, from its current phase (with
-    // none running, from the window's end) towards the nearest state; then the best velocity there.
-    const bool active = t < bloomEnd_;
-    const double tCur = active ? std::max(0.0, t - bloomT0_) : tMax;
-    const double tAim = tauFit < tCur ? tCur - bloomPendingR_ * (tCur - tauFit) : tauFit;
-    const double tauBest = std::min(std::max(std::round(tAim / kBloomStepS) * kBloomStepS, 0.0), tMax);
-    bestErr = std::numeric_limits<double>::infinity();
-    for (int iv = 0; iv < kBloomVel; ++iv)
-    {
-        const double e = bloomErr(iv, tauBest, lnFloor);
-        if (e < bestErr)
-        {
-            bestErr = e;
-            ivBest = iv;
-        }
-    }
-    bloomVi_ = ivBest;
-    bloomT0_ = t - tauBest;
-    bloomEnd_ = bloomT0_ + bloomWindow_;
-    bloomEsT0_ = bloomEsT1_ = -1.0;
-    ++bloomGen_;
-    ++bloomMerges_;
-
-    // Rule 5: per band the shared envelope now and the explained share w^2 = min(1, T_b / M_b)
-    // (rule 6: 0 below 1 kHz); each band's mean decay rate (past a window).
-    const double* coupLin = bloomCoupLin_.data() + (size_t(bloomSlot_) * size_t(kBloomVel) + size_t(ivBest)) * size_t(nb);
-    for (int band = 0; band < nb; ++band)
-    {
-        const size_t bs = size_t(band);
-        if (bandEnd_[bs] <= bandStart_[bs])
-            continue;
-        const double teb = bloomTau(band, tauBest);
-        const double esh = bloomEnvGrid(ivBest, band, teb);
-        bloomEsh_[bs] = esh;
-        const double m = bloomM_[bs];
-        const double tb = coupLin[bs] * esh * esh * (bloomTailG_ > 0 ? std::exp(tailLnF(ivBest, band, teb)) : 1.0); // with the edge tail
-        bloomW2_[bs] = bloomBandOn_[bs] == 0 ? 0.0 : (m > 0.0 ? std::min(1.0, tb / m) : 1.0);
-        double lam = 0.0;
-        for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
-            lam += negLambda_[size_t(k)];
-        bloomLam_[bs] = lam / static_cast<double>(bandEnd_[bs] - bandStart_[bs]);
-    }
-
-    // Rule 7: who joins. Every ringing strike but the cascade component, a slot following its own
-    // envelope (decision 25) and a strike still in its onset ramp (it joins at a later merge).
-    for (auto& c : components_)
-    {
-        if (! c.used || c.pending || c.cascade || c.fadeOut) // MERGE FADE's spares: the merged strike stands for them
-            continue;
-        if (c.envOn && c.npz != &z)
-            continue;
-        const double te = t - c.tStrike;
-        if (c.rampOn && te < c.ptMax)
-            continue;
-        if (! c.envOn || c.bPlain)
-        {
-            // A plain ring (a bow strike, an edge strike past its window, a strike that joined
-            // from one): what it plays now becomes its coupling, per mode (its onset gains stay
-            // as they were and keep fading); from here its own part is a plain ring at its own
-            // decay, and a joined one's level here is 1.
-            {
-                float* __restrict er = c.Er.data();
-                float* __restrict ei = c.Ei.data();
-                if (c.envOn)
-                {
-                    const float* __restrict em = c.em0.data();
-                    for (int k = 0; k < n_; ++k)
-                    {
-                        er[k] *= em[k];
-                        ei[k] *= em[k];
-                    }
-                }
-                else
-                {
-                    const float* __restrict br = c.Br.data();
-                    const float* __restrict bi = c.Bi.data();
-                    const float* __restrict D = c.D.data();
-                    const float* __restrict rc = c.rc0.data();
-                    const float* __restrict rs = c.rsl.data();
-                    const float tf = static_cast<float>(te);
-                    const bool ramp = c.rampOn;
-                    for (int k = 0; k < n_; ++k)
-                    {
-                        float g = D[k];
-                        if (ramp)
-                        {
-                            const float r = rc[k] + rs[k] * tf;
-                            g *= r < 0.0f ? 0.0f : (r > 1.0f ? 1.0f : r);
-                        }
-                        er[k] = br[k] * g;
-                        ei[k] = bi[k] * g;
-                    }
-                }
-                std::fill(c.bO.begin(), c.bO.end(), 1.0f);
-            }
-            std::fill(c.fd.begin(), c.fd.end(), 1.0f);
-            c.envOn = true;
-            c.npz = &z;
-            c.tailOn = false; // the edge tail: what it plays here is in E (decision 29)
-            c.frameRestart = false;
-            c.frameBlocksLeft = INT_MAX;
-            c.rampOn = false;
-            c.envShift = false;
-            c.envRing = false;
-            c.bPlain = true;
-            c.bOT = t;
-            c.bOwnWin = 0.0;
-            for (int band = 0; band < nb; ++band)
-            {
-                c.bOwn0[size_t(band)] = 0.0f;
-                c.bOwnPk[size_t(band)] = 1.0f;
-            }
-        }
-        // An edge strike in its own envelope, or one already joined: its level per band now.
-        const bool plain = c.bPlain;
-        if (! plain)
-        {
-            const bool first = ! c.bloomJoined;
-            if (first)
-            {
-                c.bOwnWin = c.envWindow;
-                for (int band = 0; band < nb; ++band)
-                    if (bandEnd_[size_t(band)] > bandStart_[size_t(band)])
-                        c.bOwnPk[size_t(band)] = c.emax[size_t(bandStart_[size_t(band)])];
-            }
-            // Its own envelope's value here as bloomOwn reads it (one formula for both). In a fit
-            // band where it is under 3 % of its peak, its own part rings on plainly from here.
-            for (int band = 0; band < nb; ++band)
-            {
-                const size_t bs = size_t(band);
-                if (bandEnd_[bs] <= bandStart_[bs])
-                    continue;
-                c.bOwn0[bs] = 1.0f;
-                const double lam = bloomLam_[bs];
-                double teo = te;
-                const double over = teo - c.bOwnWin;
-                if (over > 0.0)
-                    teo = c.bOwnWin;
-                if (c.envShift)
-                {
-                    const size_t j = npzShiftBand_[bs];
-                    teo = (teo - static_cast<double>(c.envDelay[j])) * static_cast<double>(c.envSpeed[j]);
-                }
-                if (c.envRing)
-                    teo = ringTime(c, band, teo);
-                const double raw = envelopeAt(c, band, teo) * (over > 0.0 ? std::exp(lam * over) : 1.0);
-                const double floor = bloomBandOn_[bs] != 0 ? kBloomFloor * static_cast<double>(c.bOwnPk[bs]) : 0.0;
-                c.bOwn0[bs] = raw > floor && raw > 1e-30 ? static_cast<float>(raw) : 0.0f;
-            }
-        }
-        // Rule 5: split each band. em^2 = (A es)^2 + (P own)^2 with A es = cur q and P own = cur
-        // sqrt(1 - q^2) here, q = w es / max(es, 3 % of the band's trajectory peak).
-        const double* pk = bloomPk_.data() + size_t(ivBest) * size_t(nb);
-        bool tailHere = false;
-        const float* gsHere = nullptr;
-        const float* goHere = nullptr;
-        for (int band = 0; band < nb; ++band)
-        {
-            const size_t bs = size_t(band);
-            if (bandEnd_[bs] <= bandStart_[bs])
-                continue;
-            // (the edge tail: its band's level without it, the modes' gains below)
-            const double cur = plain ? 1.0 : static_cast<double>((c.tailOn ? c.tailR : c.em0)[size_t(bandStart_[bs])]);
-            const double esh = bloomEsh_[bs];
-            const double den = std::max(esh, kBloomFloor * pk[bs]);
-            const double w = std::sqrt(bloomW2_[bs]);
-            const double q = den > 1e-30 ? w * esh / den : 0.0;
-            const double A = den > 1e-30 ? cur * w / den : 0.0;
-            const double P = cur * std::sqrt(std::max(0.0, 1.0 - q * q));
-            c.bA[bs] = static_cast<float>(A);
-            c.bP[bs] = static_cast<float>(P);
-            // The bound for dropping quiet modes: the shared part's peak and the own part's.
-            const double ownMax = plain || ! (c.bOwn0[bs] > 0.0f) ? 1.0 : static_cast<double>(c.bOwnPk[bs]) / c.bOwn0[bs];
-            std::fill(c.emax.begin() + bandStart_[bs], c.emax.begin() + bandEnd_[bs], static_cast<float>(A * pk[bs] + P * ownMax));
-            if (c.tailOn)
-            {
-                // The edge tail (decision 29): the shared part takes its gain at the bloom's envelope time, the own
-                // part at its own; each mode's level here over what that gives, R, keeps it continuous and glides
-                // to 1 (kTailGlideS). Its bound grows by its largest gain and by R.
-                if (! tailHere)
-                {
-                    gsHere = tailAt(c, c.tcShared, t, true, bloomGen_);
-                    c.bloomJoined = true; // its own times as joined (bloomOwn)
-                    goHere = tailAt(c, c.tcOwn, t, false, 0);
-                    tailMax(c, tailB_.data());
-                    tailHere = true;
-                }
-                const double* mx = tailB_.data();
-                const double ownK = plain || ! (c.bOwn0[bs] > 0.0f) ? 1.0 : static_cast<double>(c.bOwnPk[bs]) / c.bOwn0[bs];
-                const double xs = cur * q, xo = P; // the two parts here, band level (own part's value here: 1)
-                for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
-                {
-                    const size_t i = size_t(k);
-                    const double x = xs * (gsHere != nullptr ? gsHere[k] : 1.0f), y = xo * (goHere != nullptr ? goHere[k] : 1.0f);
-                    const double target = std::sqrt(x * x + y * y);
-                    const double R = target > 1e-30 ? static_cast<double>(c.em0[i]) / target : 1.0;
-                    c.tailR[i] = static_cast<float>(R);
-                    c.emax[i] = static_cast<float>(mx[k] * std::max(1.0, R) * (A * pk[bs] + P * ownK));
-                }
-            }
-        }
-        if (! twinParent_.empty()) // twins: their parent's band
-            copyToTwins(c.emax.data());
-        c.bloomJoined = true;
-        c.bTm = t;
-        c.settled = false;
-        // What it rings after leaving is built when it leaves (bloomLeave): B holds nothing
-        // meanwhile, so the bound for dropping quiet modes is what it plays (E x emax).
-        std::fill(c.Br.begin(), c.Br.end(), 0.0f);
-        std::fill(c.Bi.begin(), c.Bi.end(), 0.0f);
-        c.envWindow = std::max(bloomEnd_ - c.tStrike, plain ? 0.0 : c.bOwnWin);
-        if (! plain)
-            c.bOT = -1.0; // its own part's per-band cache (bloomBlock) starts again
-    }
-}
-
-// Rule 9: the pool is full and the two oldest strikes are joined to the running bloom. They merge
-// without leaving it: the merged strike plays their sum at their reference time (as the state
-// holds it), follows the shared trajectory with the shared part of their power per band and rings
-// on plainly, per mode at their energy-weighted decay, with the rest. Its level is continuous.
-void FastEngine::bloomMergePair(Component& into, Component& from) noexcept
-{
-    const double tRef = timeBase_ + static_cast<double>(baseSample_) / sr_;
-    const int nb = envBands_;
-    const int j = bloomRebJ_;
-    const float frac = bloomRebFrac_;
-    std::fill(bloomM_.begin(), bloomM_.end(), 0.0);   // power per band
-    std::fill(bloomW2_.begin(), bloomW2_.end(), 0.0); // shared power per band
-    double eInto = 0.0, eFrom = 0.0;
-    // Each one's played amplitude per mode at tRef: E x what the state took for it (as
-    // addEnvelopeShare) while the free phase runs, else its level at tRef.
-    auto played = [&](Component& c, float* u, float* share) {
-        bloomModesAt(c, tRef, bloomEm2_.data());
-        const double e1 = c.env1, e0 = c.env0;
-        // The edge tail (decision 29): a joined edge strike's shared part per mode carries its gain there.
-        const float* gs = nullptr;
-        const bool tl = c.tailOn && ! c.bPlain;
-        const double glide = tl ? std::exp(-std::max(tRef - c.bTm, 0.0) / kTailGlideS) : 0.0;
-        if (tl)
-        {
-            gs = tailAt(c, c.tcShared, tRef, true, bloomGen_);
-        }
-        for (int band = 0; band < nb; ++band)
-        {
-            const size_t bs = size_t(band);
-            if (bandEnd_[bs] <= bandStart_[bs])
-                continue;
-            const double a = static_cast<double>(c.bA[bs]) * bloomShared(band, tRef);
-            auto lane = [&](int k) {
-                const size_t i = size_t(k);
-                double x;
-                if (freeStarted_)
-                {
-                    const double f1 = c.fd[i];
-                    x = c.em1[i] * f1 * (1.0 + c.gm1[i] * e1);
-                    if (j != 0)
-                    {
-                        const double f0 = c.frameRestart ? f1 / c.dmul[i] : f1;
-                        const double x0 = c.em0[i] * f0 * (1.0 + c.gm1[i] * e0);
-                        x = x0 + (x - x0) * frac;
-                    }
-                }
-                else
-                {
-                    const double onset = c.onsetOn ? std::exp(-std::max(tRef - c.tStrike, 0.0) / c.onsetTau) : 0.0;
-                    x = bloomEm2_[i] * c.fd[i] * (1.0 + c.gm1[i] * onset);
-                }
-                u[i] = static_cast<float>(x);
-                const double em = bloomEm2_[i];
-                // (a twin: its parent's tail factor)
-                const size_t pk = k < nBase_ ? i : size_t(twinParent_[size_t(k - nBase_)]);
-                const double as = tl ? a * (gs != nullptr ? gs[pk] : 1.0f) * (1.0 + (static_cast<double>(c.tailR[pk]) - 1.0) * glide) : a;
-                share[i] = em > 1e-30 ? static_cast<float>(std::min(1.0, (as * as) / (em * em))) : 0.0f;
-            };
-            for (int k = bandStart_[bs]; k < bandEnd_[bs]; ++k)
-                lane(k);
-            for (int o = bloomTwinOff_[bs]; o < bloomTwinOff_[bs + 1]; ++o) // DOUBLETS' twins
-                lane(bloomTwinIdx_[size_t(o)]);
-        }
-    };
-    float* ui = bloomEm_.data();
-    // into's amplitudes and shares first (scratch: Br/Bi are unused while joined)
-    played(into, ui, into.Br.data());
-    for (int k = 0; k < n_; ++k)
-    {
-        const size_t i = size_t(k);
-        into.Er[i] *= ui[i];
-        into.Ei[i] *= ui[i];
-    }
-    played(from, ui, from.Br.data());
-    for (int k = 0; k < n_; ++k)
-    {
-        const size_t i = size_t(k);
-        from.Er[i] *= ui[i];
-        from.Ei[i] *= ui[i];
-    }
-    auto sum = [&](int band, int k) {
-        const size_t i = size_t(k);
-        const double ea = static_cast<double>(into.Er[i]) * into.Er[i] + static_cast<double>(into.Ei[i]) * into.Ei[i];
-        const double eb = static_cast<double>(from.Er[i]) * from.Er[i] + static_cast<double>(from.Ei[i]) * from.Ei[i];
-        bloomM_[size_t(band)] += ea + eb;
-        bloomW2_[size_t(band)] += ea * into.Br[i] + eb * from.Br[i];
-        if (ea + eb > 0.0)
-            into.epsK[i] = (ea * into.epsK[i] + eb * from.epsK[i]) / (ea + eb);
-        eInto += ea;
-        eFrom += eb;
-        into.Er[i] += from.Er[i];
-        into.Ei[i] += from.Ei[i];
-    };
-    for (int band = 0; band < nb; ++band)
-    {
-        for (int k = bandStart_[size_t(band)]; k < bandEnd_[size_t(band)]; ++k)
-            sum(band, k);
-        for (int o = bloomTwinOff_[size_t(band)]; o < bloomTwinOff_[size_t(band) + 1]; ++o) // DOUBLETS' twins
-            sum(band, bloomTwinIdx_[size_t(o)]);
-    }
-    setDecayAll(into);
-    if (eInto + eFrom > 0.0)
-        into.eps = (eInto * into.eps + eFrom * from.eps) / (eInto + eFrom);
-    // Re-hit damping: as mergeComponents.
-    if (into.rhoOn || from.rhoOn)
-    {
-        const double ra = into.rhoOn ? into.rhoB : 1.0, rb = from.rhoOn ? from.rhoB : 1.0;
-        if (! into.rhoOn)
-        {
-            into.rhoT0 = from.rhoT0;
-            into.rhoT = from.rhoT;
-        }
-        into.rhoB = eInto + eFrom > 0.0 ? (eInto * ra + eFrom * rb) / (eInto + eFrom) : ra;
-        into.rhoA = 1.0;
-        into.rhoOn = true;
-        into.rho0 = into.rho1 = 1.0f;
-    }
-    const double* pk = bloomPk_.data() + size_t(bloomVi_) * size_t(nb);
-    for (int band = 0; band < nb; ++band)
-    {
-        const size_t bs = size_t(band);
-        if (bandEnd_[bs] <= bandStart_[bs])
-            continue;
-        const double sigma = bloomM_[bs] > 0.0 ? std::min(1.0, bloomW2_[bs] / bloomM_[bs]) : 0.0;
-        const double es = bloomShared(band, tRef);
-        const double den = std::max(es, kBloomFloor * pk[bs]);
-        const double A = den > 1e-30 ? std::sqrt(sigma) / den : 0.0;
-        const double q = A * es;
-        const double P = std::sqrt(std::max(0.0, 1.0 - q * q));
-        into.bA[bs] = static_cast<float>(A);
-        into.bP[bs] = static_cast<float>(P);
-        into.bOwn0[bs] = 0.0f;
-        into.bOwnPk[bs] = 1.0f;
-        std::fill(into.emax.begin() + bandStart_[bs], into.emax.begin() + bandEnd_[bs], static_cast<float>(A * pk[bs] + P));
-    }
-    if (! twinParent_.empty()) // twins: their parent's band
-        copyToTwins(into.emax.data());
-    std::fill(into.Br.begin(), into.Br.end(), 0.0f);
-    std::fill(into.Bi.begin(), into.Bi.end(), 0.0f);
-    std::fill(into.D.begin(), into.D.end(), 1.0f);
-    std::fill(into.fd.begin(), into.fd.end(), 1.0f);
-    std::fill(into.bO.begin(), into.bO.end(), 1.0f);
-    into.frameRestart = false;
-    into.frameBlocksLeft = INT_MAX;
-    into.onsetOn = into.rampOn = into.envShift = into.envRing = false;
-    into.bPlain = true;
-    into.bloomJoined = true;
-    into.tailOn = false; // the edge tail: what it plays here is in E (decision 29)
-    into.bTm = into.bOT = tRef;
-    into.bOwnWin = 0.0;
-    into.order = std::max(into.order, from.order);
-    into.cascade = false;
-    into.settled = false;
-    into.envWindow = bloomEnd_ - into.tStrike;
-    from.used = false;
-    from.bloomJoined = from.bPlain = false;
-    ++bloomPairMerges_;
 }
 
 } // namespace cymbalis
