@@ -1747,6 +1747,16 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
         c->tuning.cymbal.hitVariation = hv;
         return std::shared_ptr<const BakeData>(c);
     };
+    // Live-engine decision 31 (every mode's wander phase steps at every control block, ringing or
+    // not) changes a sequence from the first strike that wakes a mode REF left with a frozen wander
+    // phase. So the sequences are compared with the wander off on both engines (depth 0 in the
+    // bake's parameters and tuning); lone strikes keep it, and the sequences with it are reported.
+    auto noWander = [](const std::shared_ptr<const BakeData>& b) {
+        auto c = std::make_shared<BakeData>(*b);
+        c->params.wanderDepth = 0.0;
+        c->tuning.cymbal.wanderDepth = 0.0;
+        return std::shared_ptr<const BakeData>(c);
+    };
     // The built bake with BOW2's block removed and its trim, velocity curve and skip threshold as
     // REF's: the task's changes to the bake undone, so the engine change alone is compared.
     auto undone = std::make_shared<BakeData>(*bake);
@@ -1783,8 +1793,9 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
         for (bool hv : {false, true})
         {
             const auto r = withHv(refBake, hv), u = withHv(undone, hv), f = withHv(bake, hv);
+            const auto rs = noWander(r), us = noWander(u), fs = noWander(f);
             // (1) The block removed (the bake as REF's): every row, lone and in sequences.
-            Cmp undoneLone, undoneSeq, otherLone, otherSeq, edgeFrac, seqShift;
+            Cmp undoneLone, undoneSeq, otherLone, otherSeq, edgeFrac, seqShift, wanderSeq;
             for (const char* row : rows5)
                 for (double v : {0.3, 0.6, 0.9, 1.0})
                 {
@@ -1793,8 +1804,12 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
                     undoneLone.add(lone<FastEngineRef>(r, slot, v, pos, sr, 6.0, block), lone<FastEngine>(u, slot, v, pos, sr, 6.0, block));
                 }
             for (const auto* rows : {rows5, rows4})
-                undoneSeq.add(renderSt<FastEngineRef>(r, sequence(*r, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block),
+            {
+                undoneSeq.add(renderSt<FastEngineRef>(rs, sequence(*rs, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block),
+                              renderSt<FastEngine>(us, sequence(*us, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block));
+                wanderSeq.add(renderSt<FastEngineRef>(r, sequence(*r, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block),
                               renderSt<FastEngine>(u, sequence(*u, rows, rows == rows5 ? 5 : 4, sr), 11.0, sr, block));
+            }
             // (2) With the block: BOW, BELL, BELL2 and EDGE (REF's engine on the same bake),
             // and BOW2 with an edge fraction above 0.1 (the edge's data).
             for (const char* row : rows4)
@@ -1804,16 +1819,19 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
                     const double pos = f->slots[size_t(slot)].position;
                     otherLone.add(lone<FastEngineRef>(f, slot, v, pos, sr, 6.0, block), lone<FastEngine>(f, slot, v, pos, sr, 6.0, block));
                 }
-            otherSeq.add(renderSt<FastEngineRef>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block),
-                         renderSt<FastEngine>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block));
+            otherSeq.add(renderSt<FastEngineRef>(fs, sequence(*fs, rows4, 4, sr), 11.0, sr, block),
+                         renderSt<FastEngine>(fs, sequence(*fs, rows4, 4, sr), 11.0, sr, block));
+            wanderSeq.add(renderSt<FastEngineRef>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block),
+                          renderSt<FastEngine>(f, sequence(*f, rows4, 4, sr), 11.0, sr, block));
             for (double pos : {0.0, 0.2, 0.44})
                 for (double v : {0.3, 0.9})
                     edgeFrac.add(lone<FastEngineRef>(f, bow2, v, pos, sr, 4.0, block), lone<FastEngine>(f, bow2, v, pos, sr, 4.0, block));
             // (3) Phases: the five rows in turn with BOW2 at the bow, REF's engine against the
-            // working tree's: identical up to the first BOW2 strike, then reported.
+            // working tree's (the wander off, as above): identical up to the first BOW2 strike, then
+            // reported.
             {
-                const auto hits = sequence(*f, rows5, 5, sr);
-                const auto a = renderSt<FastEngineRef>(f, hits, 11.0, sr, block), b = renderSt<FastEngine>(f, hits, 11.0, sr, block);
+                const auto hits = sequence(*fs, rows5, 5, sr);
+                const auto a = renderSt<FastEngineRef>(fs, hits, 11.0, sr, block), b = renderSt<FastEngine>(fs, hits, 11.0, sr, block);
                 size_t first = 0;
                 for (const auto& h : hits)
                     if (h.slot == bow2)
@@ -1831,11 +1849,12 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
             }
             const char* hvs = hv ? "on" : "off";
             std::printf("| block removed: every row, lone at 0.3, 0.6, 0.9, 1.0 | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, undoneLone.text().c_str());
-            std::printf("| block removed: the five rows and the four rows in turn, 11 s | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, undoneSeq.text().c_str());
+            std::printf("| block removed: the five rows and the four rows in turn, 11 s, wander off | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, undoneSeq.text().c_str());
             std::printf("| with the block: BOW, BELL, BELL2, EDGE, lone | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, otherLone.text().c_str());
-            std::printf("| with the block: those four rows in turn, 11 s | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, otherSeq.text().c_str());
+            std::printf("| with the block: those four rows in turn, 11 s, wander off | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, otherSeq.text().c_str());
             std::printf("| with the block: BOW2 at 0.0, 0.2, 0.44 (edge fraction above 0.1) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, edgeFrac.text().c_str());
-            std::printf("| with the block: the five rows in turn, from the first BOW2 strike (reported) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, seqShift.text().c_str());
+            std::printf("| with the block: the five rows in turn, wander off, from the first BOW2 strike (reported) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, seqShift.text().c_str());
+            std::printf("| those three sequences with the wander on (reported; decision 31) | %.1f kHz / %d | %s | %s |\n", sr / 1000.0, block, hvs, wanderSeq.text().c_str());
             if (undoneLone.differing || undoneSeq.differing || otherLone.differing || otherSeq.differing || edgeFrac.differing)
                 fail("a case that must be bit for bit as REF differs");
         }

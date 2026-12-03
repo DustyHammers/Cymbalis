@@ -67,7 +67,7 @@ Since 2026-11-26 CI is lean while the presets are being developed (Kris: "we are
   - the kit benchmark (about 14 minutes);
   - the editor mouse test (about 7 minutes);
   - the hit display timing (about 9 minutes);
-  - the NOVA RIDE bow shoulder v2 check (`tools/cymbalis_identity/run.sh --nova-bow-shoulder-v2` against the commit before live-engine decision 25, about 2 minutes on the Linux build machine; `docs/PORT_MAP.md`, "NOVA RIDE bow shoulder v2").
+  - the NOVA RIDE bow shoulder v2 check (`tools/cymbalis_identity/run.sh --nova-bow-shoulder-v2` against the commit before live-engine decision 25, about 3 minutes on the Linux build machine; `docs/PORT_MAP.md`, "NOVA RIDE bow shoulder v2").
 
   Their steps and timeouts are as they were; only when they run has changed (`if:` on each: a manual run with `full_tests`, or a `v*` tag).
 - **To run the full tests:** Actions → "Build macOS (VST3 + AU)" → Run workflow → pick the branch → tick "full tests".
