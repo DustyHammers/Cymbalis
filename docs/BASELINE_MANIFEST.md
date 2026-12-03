@@ -321,7 +321,7 @@ Made in the project session (package version 3.1; not in this repo) from the own
 | `presets/paperthin/data/paperthin_refit.json` | EXTRA PAPER THIN 24" | 900 | 0.536 / 0.649 / 1 | `37f28ec02b09ce8d6529c4a79c7bfccb` |
 | `presets/azcrash/data/azcrash_refit.json` | CRASH 16" (superseded by version 2, below) | 900 | 0.27 / 0.522 / 1 | `6aa733680129cdcb56e1ac2fe11f457b` |
 | `presets/crash18/data/crash18_refit.json` | CRASH 18" (superseded by version 2, below) | 900 | 0.09 / 0.308 / 1 | `180953db145cc3cc4f3664de4a9d4ae6` |
-| `presets/swish/data/swish_refit.json` | SWISH | 900 | 0.2 / 0.35 / 0.5 / 0.65 / 0.8 / 1 | `a80b09456160da9831799f3c8eb9e60d` |
+| `presets/swish/data/swish_refit.json` | SWISH (superseded by version 2, below) | 900 | 0.2 / 0.35 / 0.5 / 0.65 / 0.8 / 1 | `a80b09456160da9831799f3c8eb9e60d` |
 | `presets/bettis/data/hammered_thin_ride_refit.json` | HAMMERED THIN RIDE | 780 | 0.273 / 0.355 / 0.545 / 0.67 / 1 | `f13b14eb32c6e99896db667c1f056bfc` |
 
 ## Refit data, version 2 (2026-12-03)
@@ -332,8 +332,10 @@ Made in the project session (package version 4.2; not in this repo) after the ow
 |---|---|---|---|---|---|
 | `presets/azcrash/data/v2/azcrash_refit.json` | CRASH 16" | 900 | 0.27 / 0.522 / 1 | `82eda9a0e88c87f55b356a1aa7655fbf` | `6aa733680129cdcb56e1ac2fe11f457b` |
 | `presets/crash18/data/v2/crash18_refit.json` | CRASH 18" | 900 | 0.09 / 0.308 / 1 | `3fcfddc937a5ba3a0ba50b8f30d612ec` | `180953db145cc3cc4f3664de4a9d4ae6` |
+| `presets/swish/data/v2/swish_refit.json` | SWISH | 900 | 0.2 / 0.35 / 0.5 / 0.65 / 0.8 / 1 | `6bc6bb21a85fd9b0e342d342b9935927` | `a80b09456160da9831799f3c8eb9e60d` |
 
 - **CRASH 16" and CRASH 18"**: the bow and bell rang 9–17 dB shorter than the captures and sat on a handful of modes per band. They are now a dense ring on one smooth ring-time law, with the bell's focus kept: new `exc_norm`, `t60_s` and `bell_weight`. Bow and bell strikes no longer feed the LF and MF build-up (`buildup.tuning_cymbal`: `lf_bow_weight`, `mf_bow_weight`, `lf_bell_weight`, `mf_bell_weight` all 0). The edge data, the edge tail's gains, the drift and the wander are as in version 1. Each file also holds `wander_more_top`, an alternative the owner has not chosen; `tools/apply_refit.py` never applies it.
+- **SWISH:** the EDGE attack gains made soft hits sound stick-like, so the SOFT layer's gains are now 0 in every band; the HARD layer's stay. Everything else is as in version 1, its edge level factors (`envelope_scale`) included.
 
 # Doublet data (2026-11-30)
 

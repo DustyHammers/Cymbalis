@@ -1011,9 +1011,9 @@
       "attack_band_gains": {
         "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
         "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,4.0,4.0,4.0,4.0,8.0,8.0,8.0,8.0,10.0,10.0,10.0,10.0,10.0,10.0,10.0],
-        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,4.0,4.0,4.0,4.0,8.0,8.0,8.0,8.0,10.0,10.0,10.0,10.0,10.0,10.0,10.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0],
         "time_ms": 25.0,
-        "set_by": "tools/apply_tuning.py from swish.tuning.json (2026-10-30T00:04:28Z)"
+        "set_by": "tools/apply_refit.py from swish_refit.json"
       },
       "skip_threshold": {
         "rel": 1.095e-06,
@@ -1332,7 +1332,19 @@
     "envelope_active": true,
     "onset_s": 20.0,
     "frame_decay_period_s": 0.02,
-    "envelope_set_by": "Swish_Baseline1.json sets no edge_band_env_path, so Python never runs the NPZ band envelope; the plugin switches it on (Kris, 2026-10-17), as the 602's trigger file does"
+    "envelope_set_by": "Swish_Baseline1.json sets no edge_band_env_path, so Python never runs the NPZ band envelope; the plugin switches it on (Kris, 2026-10-17), as the 602's trigger file does",
+    "envelope_scale_applied": {
+      "description": "The factors tools/apply_refit.py applied to envelopes (velocity rows x bands), from the data file named; divided out before a later run applies its own.",
+      "source": {
+        "path": "presets/swish/data/v2/swish_refit.json",
+        "md5": "6bc6bb21a85fd9b0e342d342b9935927"
+      },
+      "factors": {
+        "shape": [6,20],
+        "fnv1a64": "0x04c4bc006d6a0020",
+        "data": [0.998093604,0.804314025,0.765048134,1.062205078,0.137438413,1.713700376,0.947363914,0.937383305,0.968339622,0.968103739,0.784868741,1.026943065,0.89385854,0.947669978,0.971325468,0.974641214,1.015371706,0.980601396,1.143622995,1.113915336,1.089746447,0.931049767,0.737467238,1.094135086,0.141361667,1.546697134,1.121235876,0.8401028,1.159121177,0.926071931,1.028698127,1.04990507,0.922819228,0.983786809,1.009194142,1.064192171,1.077631316,0.966123339,1.111935339,1.120431119,0.993297442,0.88795887,2.003671404,1.145154017,1.282867582,1.003057595,0.866393169,0.983906777,1.109187704,0.901510205,0.900448345,1.07028756,0.9422157,1.007672175,0.955262744,0.969744036,0.99470021,0.978332271,1.056082413,1.093659423,0.999570144,0.929421591,0.465748542,1.051405847,1.45148568,0.938012372,0.798252566,0.892011552,0.925697085,1.070667872,0.969900919,0.933350792,0.860524714,1.012244753,1.054822597,0.996737289,1.038301922,0.959205268,1.010518533,1.126104405,1.040984151,0.996179859,0.716338387,1.02228031,1.340938764,0.922057157,0.610206268,1.054672519,1.125059799,0.9612108,0.964732177,0.953850176,0.967410223,1.043373914,1.032511933,1.035233351,1.018551201,1.041136021,1.037075827,0.997986992,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0]
+      }
+    }
   },
   "notes": [
     "edge_npz.envelope_active is set by the bake: Swish_Baseline1.json sets no edge_band_env_path, so Python never runs the NPZ band envelope; the plugin switches it on (Kris, 2026-10-17), as the 602's trigger file does"
@@ -1367,8 +1379,8 @@
   "edge_tail": {
     "description": "The edge tail (docs/PORT_MAP.md, live-engine decision 29): per edge velocity row, snapshot and mode, ln of an amplitude gain on the band envelope of a strike that plays edge_npz. A row's value is 0 up to start_s, linear from 0 to its first snapshot and between snapshots, held after the last; a strike mixes its coupling's two velw rows, each row's gain with that row's weight.",
     "source": {
-      "path": "presets/swish/data/swish_refit.json",
-      "md5": "a80b09456160da9831799f3c8eb9e60d"
+      "path": "presets/swish/data/v2/swish_refit.json",
+      "md5": "6bc6bb21a85fd9b0e342d342b9935927"
     },
     "start_s": 0.15,
     "times_s": {
