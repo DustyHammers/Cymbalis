@@ -1678,11 +1678,17 @@ void FastEngine::Accumulator::add(double t, double tau, double amount) noexcept
 }
 
 // One control block of wander for modes 0..n-1, every one stepping: stepWander's arithmetic,
-// in a loop with nothing to test (the restrict parameters let the compiler vectorise it).
+// in a loop with nothing to test. Kept scalar on clang (the plugin's compiler, both slices): with
+// FMA (arm64) its vector loop fuses the other product of cr qr - ci qi than the scalar code the
+// ringing modes took before decision 31, which moves a wander phase by a rounding step and a lone
+// strike's samples with it (docs/PORT_MAP.md, live-engine decision 31, "Cost").
 static void stepWanderAll(int n, double gW, const double* __restrict wC, const double* __restrict qr,
                           const double* __restrict qi, double* __restrict cr, double* __restrict ci,
                           double* __restrict phiW0, double* __restrict phiW, double* __restrict dW) noexcept
 {
+#if defined(__clang__)
+#pragma clang loop vectorize(disable)
+#endif
     for (int k = 0; k < n; ++k)
     {
         const double cn = cr[k] * qr[k] - ci[k] * qi[k];
