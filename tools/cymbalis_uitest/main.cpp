@@ -11,7 +11,7 @@
 //
 //   edge      nothing: the EDGE note of a new instance                -> note_EDGE 64
 //   sticks    nothing: the sticks of a new instance, every preset     -> BELL and BOW TIP,
-//             BELL2 and BOW2 SHOULDER (CENTER and CENTER2 on STINE FLAT RIDE)
+//             BELL2 and BOW2 SHOULDER (CENTER and CENTER2 on 20" THIN FLAT RIDE)
 //   channel   click the MIDI CHANNEL box, then channel 5 in the grid  -> midiChannel 5
 //   drag      drag the BOW note box up by 40 design units             -> note_BOW 67
 //   reset     click the BOW note box, then RESET DEFAULT              -> note_BOW 62
@@ -19,11 +19,11 @@
 //   edgereset click the EDGE note box, NONE, then again, RESET DEFAULT -> note_EDGE 64
 //   list      click the BELL2 note box, then the note row below C#3   -> note_BELL2 62
 //   stick     click the BELL stick box, then SHOULDER                 -> stick_BELL SHOULDER
-//   preset    click the CYMBAL box, then HAMMERED THIN RIDE            -> preset hammered_thin_ride
+//   preset    click the CYMBAL box, then 20" PAPERTHIN RIDE (the third) -> preset hammered_thin_ride
 //   shoulder  (after preset) click the BELL stick box, then SHOULDER  -> stick_hammered_thin_ride_BELL SHOULDER
-//   swish     click the CYMBAL box, then SWISH (the fourth)          -> preset swish
+//   swish     click the CYMBAL box, then 22" SWISH (the fourth)      -> preset swish
 //   raven     click the CYMBAL box, then RAVEN (the fifth)           -> preset raven
-//   paperthin click the CYMBAL box, then EXTRA PAPER THIN 24" (the sixth) -> preset paperthin
+//   paperthin click the CYMBAL box, then 24" EXTRA PAPERTHIN RIDE (the sixth) -> preset paperthin
 //   konstan   click the CYMBAL box, then DARK CRASH 18" (the seventh)  -> preset konstan
 //   azcrash   click the CYMBAL box, then CRASH 16" (the eighth)       -> preset azcrash
 //   crash18   click the CYMBAL box, then CRASH 18" (the ninth)        -> preset crash18
@@ -76,9 +76,9 @@
 //                                                        area, editorPage 1
 //   tuningclose  click the CYMBAL tab                 -> the CYMBAL page: no panel, the knobs
 //                                                        shown, editorPage 0
-//   tuningpreset (on the TUNING page) click the CYMBAL box, then STINE FLAT RIDE
+//   tuningpreset (on the TUNING page) click the CYMBAL box, then 20" THIN FLAT RIDE (the second)
 //                                                     -> still the TUNING page, the panel showing
-//                STINE FLAT RIDE's values (a row that names its CENTER articulation)
+//                20" THIN FLAT RIDE's values (a row that names its CENTER articulation)
 //   savedpage    (on the TUNING page, after dragsize: a drag on a reopened editor does nothing)
 //                the state saved; the CYMBAL tab clicked, the editor closed, the state restored
 //                and the editor opened again (checked in the VST3 host only, as savedsize)
@@ -117,17 +117,17 @@
 //
 // The panels are not shown: in this process they answer at once (MacEvents.h).
 //
-//   profile      (on SWISH) click NOVA SHOULDER PROFILE, the first in the list: bow_shoulder's
+//   profile      (on 22" SWISH) click NOVA SHOULDER PROFILE, the first in the list: bow_shoulder's
 //                                                                    -> bow_shoulder's band gains,
 //                attack gains and attack time are Nova's bow profile (ShoulderProfiles.h)
-//   ptprofile    (on EXTRA PAPER THIN 24") click NOVA SHOULDER PROFILE on bell_shoulder's row,
+//   ptprofile    (on 24" EXTRA PAPERTHIN RIDE) click NOVA SHOULDER PROFILE on bell_shoulder's row,
 //                then on bow_shoulder's                               -> bell_shoulder's band gains,
 //                attack gains and attack time are Nova's bell profile, bow_shoulder's its bow profile
 //   azprofile    (on CRASH 16") the same as ptprofile                 -> as ptprofile
 //   c18profile   (on CRASH 18") the same as ptprofile                 -> as ptprofile
 //   hhprofile    (on HI-HAT) the same as ptprofile, on its bell_shoulder and bow_shoulder (2026-11-29)
 //                                                                    -> as ptprofile
-//   noprofile    (on NOVA RIDE) look for NOVA SHOULDER PROFILE down the list -> none
+//   noprofile    (on 20" MEDIUM NOVA RIDE) look for NOVA SHOULDER PROFILE down the list -> none
 //   hihattuning  (on HI-HAT) the list shows the values that act on it and not the others
 //                (stick click weights, position spread, EDGE VOICE FROM BOW, tau_ref)
 //                                                                    -> as expected
@@ -147,8 +147,8 @@
 //                FREE RING, TIP MODES, MAX OPEN, SPLASH WINDOW and SPLASH REOPEN down the list
 //                                                                    -> none
 //   doubletrows  count the DOUBLETS rows down the whole list (2026-12-01) -> one per articulation on
-//                the presets with doublet data (STINE FLAT RIDE, HAMMERED THIN RIDE, EXTRA PAPER THIN
-//                24": 5 each)
+//                the presets with doublet data (20" THIN FLAT RIDE, 20" PAPERTHIN RIDE, 24" EXTRA
+//                PAPERTHIN RIDE: 5 each)
 //   nodoublets   (on any other preset) the same                         -> none
 //   doubletset   click the first DOUBLETS slider halfway along          -> moved, and the session's
 //                tuning holds DOUBLETS on that articulation only (written only above 0 or where it
@@ -175,16 +175,17 @@
 //             editor opened again; then the same with the state from after them (1536 x 1024)
 //                                                                    -> the size before, the size
 //             saved (a saved size wins over the opening size)
-//   nova      click the CYMBAL box, then NOVA RIDE (the first)       -> preset nova_ride
-//   stine     click the CYMBAL box, then STINE FLAT RIDE (the second) -> preset stine_flat_ride
-//   stinerows Cymbalis's processor, compiled into this tool, on STINE FLAT RIDE: every row's
+//   nova      click the CYMBAL box, then 20" MEDIUM NOVA RIDE (the first) -> preset nova_ride
+//   stine     click the CYMBAL box, then 20" THIN FLAT RIDE (the second) -> preset stine_flat_ride
+//   stinerows Cymbalis's processor, compiled into this tool, on 20" THIN FLAT RIDE: every row's
 //             default note with the rows that have a choice on TIP, then on SHOULDER, each from
 //             silence (the processor prepared at another rate first); each hit must sound
 //                                                                    -> played
 //   smokesession a session saved with SMOKE FLAT RIDE (preset smoke_flat_ride, a SHOULDER choice
 //             on its BELL and BOW rows, note_BOW 70, a SMOKE tuning) restored in a new processor
-//             compiled into this tool: it opens on STINE FLAT RIDE with those sticks and that
-//             note, without the SMOKE tuning               -> on STINE with its sticks and note
+//             compiled into this tool: it opens on 20" THIN FLAT RIDE (id stine_flat_ride) with those
+//             sticks and that note, without the SMOKE tuning
+//                                                  -> on 20" THIN FLAT RIDE with its sticks and note
 //
 // Exit code 0 when every step passed.
 //
@@ -288,7 +289,7 @@ int doubletRows (const juce::String& preset)
     return a.isEmpty() ? 0 : juce::StringArray::fromTokens (a, ",", "").size();
 }
 
-// STINE FLAT RIDE's index in the preset table (docs/PORT_MAP.md, "Stine Flat Ride").
+// 20" THIN FLAT RIDE's index in the preset table (id stine_flat_ride; docs/PORT_MAP.md, "Stine Flat Ride").
 int stineIndex()
 {
     for (int k = 0; k < cymbalis::kNumPresets; ++k)
@@ -298,7 +299,7 @@ int stineIndex()
 }
 
 // stinerows: Cymbalis's own processor (compiled into this tool, as for the hit timing), on
-// STINE FLAT RIDE: each row's default note on MIDI channel 16 at velocity 127, with every row
+// 20" THIN FLAT RIDE: each row's default note on MIDI channel 16 at velocity 127, with every row
 // that has a choice on TIP, then on SHOULDER. Before each hit the processor is prepared at the
 // other of 48 and 44.1 kHz, which silences the cymbal (its low modes ring up to 40 s), so each
 // hit starts from silence: its first 0.25 s must be finite and sound (RMS above 1e-9, and 60 dB
@@ -362,14 +363,14 @@ juce::String playStineRows()
                       << " does not sound;";
         }
     }
-    std::printf ("      STINE FLAT RIDE, every row: %s\n", levels.toRawUTF8());
+    std::printf ("      20\" THIN FLAT RIDE, every row: %s\n", levels.toRawUTF8());
     return wrong.isEmpty() ? juce::String ("played") : "not played:" + wrong;
 }
 
 // smokesession: a session saved with SMOKE FLAT RIDE, as the plugin saved it before STINE FLAT
-// RIDE took its place (preset smoke_flat_ride, its sticks under stick_smoke_flat_ride_*, a
+// RIDE (now 20" THIN FLAT RIDE) took its place (preset smoke_flat_ride, its sticks under stick_smoke_flat_ride_*, a
 // SHOULDER choice on its BELL and BOW rows, note_BOW changed to 70, a SMOKE tuning), given to a
-// new processor (compiled into this tool): it must open on STINE FLAT RIDE with those sticks and
+// new processor (compiled into this tool): it must open on 20" THIN FLAT RIDE with those sticks and
 // that note, and without the SMOKE tuning.
 juce::String reopenSmokeSession()
 {
@@ -411,7 +412,7 @@ juce::String reopenSmokeSession()
                      + ", BOW " + s2->getStringAttribute ("stick_stine_flat_ride_BOW") + ", note_BOW "
                      + s2->getStringAttribute ("note_BOW") + ", tunings [" + tunings.joinIntoString (" ") + "]";
     std::printf ("      a SMOKE FLAT RIDE session reopened: %s\n", got.toRawUTF8());
-    return got == "preset stine_flat_ride, BELL SHOULDER, BOW SHOULDER, note_BOW 70, tunings []" ? juce::String ("on STINE with its sticks and note")
+    return got == "preset stine_flat_ride, BELL SHOULDER, BOW SHOULDER, note_BOW 70, tunings []" ? juce::String ("on 20\" THIN FLAT RIDE with its sticks and note")
                                                                                                : got;
 }
 
@@ -921,7 +922,7 @@ private:
         else if (name == "sticks")
         {
             // A new instance: in every preset BELL and BOW start on TIP, BELL2 and BOW2 on
-            // SHOULDER (UI_SPEC section 8). NOVA RIDE's keys have no preset id (stick_BELL). Only
+            // SHOULDER (UI_SPEC section 8). 20" MEDIUM NOVA RIDE's keys have no preset id (stick_BELL). Only
             // rows with a TIP / SHOULDER choice have one (HI-HAT's bell and bow rows since 2026-11-29).
             s.actions = { wait };
             s.key = "sticks";
@@ -976,8 +977,8 @@ private:
         }
         else if (name == "tuningpreset")
         {
-            // The CYMBAL box's list (as the "preset" step); STINE FLAT RIDE is its second row. The
-            // panel follows: a row only STINE FLAT RIDE's panel shows, naming its CENTER entries.
+            // The CYMBAL box's list (as the "preset" step); 20" THIN FLAT RIDE is its second row. The
+            // panel follows: a row only 20" THIN FLAT RIDE's panel shows, naming its CENTER entries.
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 1.0f * 40.0f + 20.0f), wait, wait };
             s.key = "on the TUNING page";
             s.expected = "stine_flat_ride, TUNING page, its values";
@@ -1434,7 +1435,8 @@ private:
         }
         else if (name == "nova" || name == "stine")
         {
-            // The list below the CYMBAL box; NOVA RIDE is its first row, STINE FLAT RIDE its second.
+            // The list below the CYMBAL box; 20" MEDIUM NOVA RIDE is its first row, 20" THIN FLAT RIDE
+            // its second.
             const float row = name == "nova" ? 0.0f : 1.0f;
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + row * 40.0f + 20.0f), wait };
             s.key = "preset";
@@ -1449,7 +1451,7 @@ private:
         }
         else if (name == "swish")
         {
-            // The same list; SWISH is its fourth row.
+            // The same list; 22" SWISH is its fourth row.
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 3.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "swish";
@@ -1594,7 +1596,7 @@ private:
         else if (name == "stinerows")
         {
             s.actions = { wait };
-            s.key = "STINE FLAT RIDE rows";
+            s.key = "20\" THIN FLAT RIDE rows";
             s.expected = "played";
             s.probe = [] { return playStineRows(); };
         }
@@ -1602,7 +1604,7 @@ private:
         {
             s.actions = { wait };
             s.key = "SMOKE FLAT RIDE session";
-            s.expected = "on STINE with its sticks and note";
+            s.expected = "on 20\" THIN FLAT RIDE with its sticks and note";
             s.probe = [] { return reopenSmokeSession(); };
         }
         else if (name == "hihatplay")
@@ -2107,7 +2109,7 @@ private:
         }
         else if (name == "paperthin")
         {
-            // The same list; EXTRA PAPER THIN 24" is its sixth row.
+            // The same list; 24" EXTRA PAPERTHIN RIDE is its sixth row.
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 5.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "paperthin";

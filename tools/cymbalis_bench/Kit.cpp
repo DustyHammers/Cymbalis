@@ -6,9 +6,9 @@
 //                  [--threads T ...] [--sample-rate SR ...] [--block N ...] [--seconds 60]
 //                  [--runs 3] [--spin-us 50] [--no-quiet] [--free] [--normal-priority]
 //
-// The kit, in this order (the first N play): NOVA RIDE, HI-HAT (its pedal moving as in
-// --dense, Dense.h), CRASH 16", DARK CRASH 18", STINE FLAT RIDE, RAVEN, SWISH, EXTRA PAPER
-// THIN 24", HAMMERED THIN RIDE, SMOKE FLAT RIDE (resources/presets/archive, read as a file).
+// The kit, in this order (the first N play): 20" MEDIUM NOVA RIDE, HI-HAT (its pedal moving as
+// in --dense, Dense.h), CRASH 16", DARK CRASH 18", 20" THIN FLAT RIDE, RAVEN, 22" SWISH, 24" EXTRA
+// PAPERTHIN RIDE, 20" PAPERTHIN RIDE, SMOKE FLAT RIDE (resources/presets/archive, read as a file).
 //
 // The patterns, each from fixed seeds (one random sequence per cymbal, so the first N cymbals
 // play the same at every N and every sample rate):
@@ -85,15 +85,15 @@ struct KitCymbal
     const char* file; // under the presets directory, without .bake.json
 };
 constexpr KitCymbal kKit[] = {
-    {"NOVA RIDE", "nova_ride"},
+    {"20\" MEDIUM NOVA RIDE", "nova_ride"},
     {"HI-HAT", "hihat"},
     {"CRASH 16\"", "azcrash"},
     {"DARK CRASH 18\"", "konstan"},
-    {"STINE FLAT RIDE", "stine_flat_ride"},
+    {"20\" THIN FLAT RIDE", "stine_flat_ride"},
     {"RAVEN", "raven"},
-    {"SWISH", "swish"},
-    {"EXTRA PAPER THIN 24\"", "paperthin"},
-    {"HAMMERED THIN RIDE", "hammered_thin_ride"},
+    {"22\" SWISH", "swish"},
+    {"24\" EXTRA PAPERTHIN RIDE", "paperthin"},
+    {"20\" PAPERTHIN RIDE", "hammered_thin_ride"},
     {"SMOKE FLAT RIDE", "archive/smoke_flat_ride"},
 };
 constexpr int kKitSize = int(sizeof(kKit) / sizeof(kKit[0]));

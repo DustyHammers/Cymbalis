@@ -19,9 +19,11 @@
 //                           the cost of the meters moving)
 //
 // Each case runs three times, the cases in turn, and the editor closed once more at the end.
-// Then the three cases run once more with HAMMERED THIN RIDE selected, and once each with SWISH,
-// RAVEN, EXTRA PAPER THIN 24", DARK CRASH 18", CRASH 16" and CRASH 18", the heaviest cymbals to draw (their dented meshes), and HI-HAT (two
-// dented cymbals, its clutch and rod), at normal priority with 256-sample blocks. On HI-HAT the
+// Then the three cases run once more with 20" PAPERTHIN RIDE selected, and once each with 22"
+// SWISH, RAVEN, 24" EXTRA PAPERTHIN RIDE, DARK CRASH 18", CRASH 16" and CRASH 18", the heaviest
+// cymbals to draw (their dented meshes), 20" THIN FLAT RIDE (since 2026-12-04, so that its drawing
+// time is reported), and HI-HAT (two dented cymbals, its clutch and rod), at normal priority with
+// 256-sample blocks. On HI-HAT the
 // notes are its own (42 and 46) and its pedal CC sweeps from closed to open and back every 2 s, so
 // the hats and the pedal drawing move as well.
 // For each case: processBlock's median and 99th percentile over all its runs, each run's

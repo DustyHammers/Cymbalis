@@ -7,8 +7,9 @@
 // Hammered's dents, Smoke's lighter gold), SWISH the same day (round 3: gold lathing, a
 // copper bell and band, shallow dents in three zones), RAVEN (round 4: measured lathing,
 // power-hammer dents along a spiral) and the new KONSTAN CRASH 18" (fully lathed, shallow
-// hand-hammered dents; DARK CRASH 18" since 2026-11-29). Data only: the mesh, the surface lines and the motion are
-// built from it in CymbalModel.
+// hand-hammered dents; DARK CRASH 18" since 2026-11-29). 20" THIN FLAT RIDE's own drawing (kStineShape,
+// with a rod and sleeve on the bell) in the place of SMOKE FLAT RIDE's, 2026-12-04. Data only: the mesh,
+// the surface lines and the motion are built from it in CymbalModel.
 
 #include <array>
 
@@ -23,6 +24,15 @@ enum class Hammer
     spiral, // scale-shaped marks along an Archimedean spiral
     dimple, // large irregular dents
     radial  // short radial strokes
+};
+
+// What stands on the bell (2026-12-04; the reference's `hardware`): the felt, washer and wing nut
+// (bell_hardware, every preset's but the hi-hat's), or a plastic sleeve with a threaded rod
+// (rod_and_sleeve, 20" THIN FLAT RIDE). CymbalHardware builds either (wire::hardwareFor).
+enum class Hardware
+{
+    feltStack, // the felt, washer and wing nut
+    rodSleeve  // the sleeve and the threaded rod
 };
 
 struct ProfilePoint
@@ -190,24 +200,6 @@ inline constexpr std::array<double, 200> kKonstanPhotoLum { {
     91.4, 93.8, 90.0, 109.7,
 } };
 
-inline constexpr std::array<double, 200> kSmokePhotoLum { {
-    0.0, 0.0, 0.0, 0.0, 0.0, 68.1, 100.8, 100.0, 89.0, 79.4, 81.0, 82.2, 82.5, 82.4,
-    79.8, 78.0, 76.7, 77.0, 77.1, 81.6, 83.3, 85.9, 88.0, 90.2, 95.5, 101.5, 102.0, 102.3,
-    99.8, 99.4, 102.5, 106.7, 106.4, 106.9, 107.6, 109.4, 112.4, 114.3, 115.3, 114.6, 115.1, 116.9,
-    118.9, 119.8, 119.4, 120.7, 119.9, 121.0, 122.9, 123.4, 122.8, 118.9, 119.1, 118.6, 119.9, 119.7,
-    119.6, 120.0, 120.0, 119.9, 122.6, 121.6, 121.3, 121.4, 123.0, 120.4, 122.2, 120.5, 120.5, 118.7,
-    116.7, 116.2, 116.7, 115.6, 113.9, 113.3, 112.6, 113.4, 115.0, 115.0, 114.3, 114.9, 113.6, 114.7,
-    113.5, 114.0, 112.6, 113.0, 112.3, 111.6, 111.3, 111.7, 110.6, 108.7, 106.9, 107.3, 107.2, 108.2,
-    106.2, 104.3, 104.1, 103.2, 102.4, 102.5, 103.0, 103.7, 103.4, 102.0, 101.4, 100.5, 99.9, 98.6,
-    98.8, 97.9, 97.5, 96.5, 95.6, 94.7, 95.0, 93.3, 92.0, 90.5, 89.7, 89.6, 89.3, 89.1,
-    87.5, 87.6, 87.1, 86.6, 85.7, 85.5, 85.7, 84.0, 82.7, 80.7, 79.2, 79.4, 78.5, 78.4,
-    77.5, 76.9, 75.8, 76.0, 75.3, 76.1, 76.7, 76.6, 76.4, 74.6, 74.4, 74.0, 73.7, 73.3,
-    72.9, 72.8, 71.7, 70.8, 70.5, 70.4, 71.3, 71.4, 70.6, 69.5, 70.1, 69.7, 69.0, 69.3,
-    70.0, 70.2, 69.3, 68.4, 56.3, 44.3, 39.1, 59.7, 87.6, 99.7, 91.3, 68.5, 47.7, 40.5,
-    39.5, 39.2, 38.5, 37.7, 37.3, 37.6, 37.5, 37.7, 38.3, 48.2, 79.2, 91.0, 73.0, 49.8,
-    40.9, 39.4, 39.5, 43.5,
-} };
-
 struct CymbalShape
 {
     const char* key;   // the reference's key
@@ -233,7 +225,7 @@ struct CymbalShape
     int numGoldLines = 0;
     bool zoneEdges = true;           // edge lines at the gold zones' bounds
     double goldStep = 0.012;         // lathe line spacing in the gold zones
-    std::array<Zone, 2> copper {};   // copper patina (replaces the bronze or gold colour; dented mesh)
+    std::array<Zone, 3> copper {};   // copper patina (replaces the bronze or gold colour; dented mesh)
     int numCopper = 0;
     const std::array<double, 200>* photoLum = nullptr; // the photo's brightness by radius
     int lumSmooth = 9;               // its moving-average window
@@ -269,6 +261,9 @@ struct CymbalShape
     // and lathe colours, the dent highlight (wire::bronze, and the shaders' uRoseK). 1: every other
     // preset.
     double roseK = 1.0;
+    // 2026-12-04 (20" THIN FLAT RIDE): what stands on the bell. The felt stack: every other preset
+    // (the hi-hat draws its clutch and rod instead, whatever this says).
+    Hardware hardware = Hardware::feltStack;
 };
 
 // NOVA RIDE (2026-10-28): a bell like Raven's (its edge at 2.2"), a longer, shallower bow down to
@@ -294,22 +289,33 @@ inline constexpr CymbalShape kNovaShape = [] {
     return s;
 }();
 
-// HAMMERED THIN RIDE (Bettis, 20" paper-thin ride): a large rounded bell, a low, gently falling
-// bow with large irregular hammer dents pressed into the mesh (2026-10-28); gold lathing measured
-// from its photo: one area from the hole to 4.05", a dimmer band at the rim from 9.0".
+// 20" PAPERTHIN RIDE (HAMMERED THIN RIDE until 2026-12-04; a 20" paper-thin ride): a rounded bell,
+// a low, gently falling bow with large irregular hammer dents pressed into the mesh (2026-10-28);
+// gold lathing measured from its photo: one area from the hole to 4.05", a band at the rim from
+// 9.0". Since 2026-12-04 (approved from the project session's mockups, Cymbal_UI_final_mockup.png;
+// the reference's hammered): a flatter bell, its top 1.06" (1.50" before); a dark band 0.205-0.230 R
+// (copper, copperK 0.28) with the gold split around it; edge lines only at 0.405 and 0.90 (the
+// zones' bounds before); the rim band at full brightness (0.6 before). The bell radius 0.19 (the
+// hit display's bell zone), the dents and the photo table are unchanged.
 inline constexpr CymbalShape kHammeredShape = [] {
     CymbalShape s {};
     s.key = "hammered";
     s.R = 10.0;
     s.bell = 0.19;
-    s.profile = { { { 0.0, 1.50 }, { 0.5, 1.47 }, { 1.0, 1.36 }, { 1.4, 1.14 }, { 1.7, 0.88 }, { 1.9, 0.75 },
-                    { 2.0, 0.71 }, { 2.3, 0.68 }, { 4.0, 0.58 }, { 5.5, 0.48 }, { 7.5, 0.30 }, { 9.3, 0.10 },
-                    { 10.0, 0.0 } } };
-    s.numProfile = 13;
+    s.profile = { { { 0.0, 1.06 }, { 0.6, 1.055 }, { 1.0, 1.03 }, { 1.3, 0.98 }, { 1.55, 0.91 }, { 1.75, 0.83 },
+                    { 1.9, 0.76 }, { 2.0, 0.72 }, { 2.3, 0.68 }, { 4.0, 0.58 }, { 5.5, 0.48 }, { 7.5, 0.30 },
+                    { 9.3, 0.10 }, { 10.0, 0.0 } } };
+    s.numProfile = 14;
     s.hammer = Hammer::dimple;
     s.hammerZone = { 0.43, 0.92 };
-    s.gold = { { { 0.025, 0.405, 1.0 }, { 0.90, 1.0, 0.6 } } };
-    s.numGold = 2;
+    s.gold = { { { 0.025, 0.205, 1.0 }, { 0.230, 0.405, 1.0 }, { 0.90, 1.0, 1.0 } } };
+    s.numGold = 3;
+    s.copper = { { { 0.205, 0.230 } } }; // the dark band
+    s.numCopper = 1;
+    s.copperK = 0.28;
+    s.hasEdgeLines = true;
+    s.edgeLines = { { 0.405, 0.90 } };
+    s.numEdgeLines = 2;
     s.goldStep = 0.006;
     s.photoLum = &kHammeredPhotoLum;
     s.bellLine = false;
@@ -317,32 +323,6 @@ inline constexpr CymbalShape kHammeredShape = [] {
     return s;
 }();
 
-// SMOKE FLAT RIDE (602 flat ride, 20"): no bell, a very low profile, dense radial hammering to
-// 8.55" on a lighter gold body (2026-10-28), then the dark lathed edge band measured from its
-// photo, with two bright narrow rings.
-inline constexpr CymbalShape kSmokeShape = [] {
-    CymbalShape s {};
-    s.key = "smoke";
-    s.R = 10.0;
-    s.bell = 0.16;
-    s.profile = { { { 0.0, 0.42 }, { 1.0, 0.39 }, { 3.0, 0.31 }, { 6.0, 0.19 }, { 8.8, 0.07 }, { 9.4, 0.04 },
-                    { 10.0, 0.0 } } };
-    s.numProfile = 7;
-    s.hammer = Hammer::radial;
-    s.hammerZone = { 0.03, 0.855 };
-    s.tint = { 0.0, 0.857 };
-    s.hasTint = true;
-    s.gold = { { { 0.858, 1.0, 1.0 } } };
-    s.numGold = 1;
-    s.goldLines = { 0.885, 0.965 };
-    s.numGoldLines = 2;
-    s.zoneEdges = false;
-    s.goldStep = 0.004;
-    s.photoLum = &kSmokePhotoLum;
-    s.lumSmooth = 1;
-    s.bellLine = false;
-    return s;
-}();
 
 // SWISH (22" china, round 3, 2026-10-28, from Kris's new photos): a squat copper bell (its edge
 // at 2.1", its top 1.85"), a straight bow sloping down, the outer flange turned up. Gold lathing
@@ -572,6 +552,47 @@ inline constexpr CymbalShape kCrash18Shape = [] {
                         { 0.31, 0.97, 420, 0.018, 0.030, 0.45, 0.85, 1.0 } } }; // the bow
     s.dents.numZones = 2;
     s.dents.linesFollowDents = true;
+    return s;
+}();
+
+// 20" THIN FLAT RIDE (2026-12-04, approved from the project session's mockups,
+// Cymbal_UI_final_mockup.png; the reference's stine; drawn with SMOKE FLAT RIDE's shape from
+// 2026-11-23 until then): SMOKE's profile, radius and centre zone (no bell, a very low profile),
+// lathed in an even gold (the flat brightness table) from the hole to the edge band and
+// hand-hammered there in small dents pressed into the mesh, the lathe lines following them; at the
+// edge three dark patina bands (copper, copperK 0.6) with two narrow gold rings between them, a
+// bright edge line in each. A plastic sleeve and a threaded rod on the bell (Hardware::rodSleeve)
+// in place of the felt stack.
+inline constexpr CymbalShape kStineShape = [] {
+    CymbalShape s {};
+    s.key = "stine";
+    s.R = 10.0;
+    s.bell = 0.16;
+    s.profile = { { { 0.0, 0.42 }, { 1.0, 0.39 }, { 3.0, 0.31 }, { 6.0, 0.19 }, { 8.8, 0.07 }, { 9.4, 0.04 },
+                    { 10.0, 0.0 } } };
+    s.numProfile = 7;
+    s.hammer = Hammer::none;
+    s.hammerZone = { 0.03, 0.855 };
+    s.gold = { { { 0.02, 0.858, 1.0 }, { 0.877, 0.893, 1.0 }, { 0.957, 0.970, 1.0 } } };
+    s.numGold = 3;
+    s.zoneEdges = false;
+    s.goldStep = 0.022;
+    s.copper = { { { 0.858, 0.877 }, { 0.893, 0.957 }, { 0.970, 1.0 } } }; // the three dark bands at the edge
+    s.numCopper = 3;
+    s.copperK = 0.6;
+    s.hasEdgeLines = true;
+    s.edgeLines = { { 0.885, 0.9635 } }; // in the two gold rings
+    s.numEdgeLines = 2;
+    s.photoLum = &kPaperThinPhotoLum; // the same flat table: 0 for the first four entries, then 100
+    s.bellLine = false;
+    s.dented = true;
+    s.dents.ringStep = 3;
+    s.dents.depth = 1.8;
+    s.dents.contrast = 11.0;
+    s.dents.zones = { { { 0.045, 0.85, 560, 0.016, 0.022, 0.85, 1.0, 1.0 } } }; // small, nearly round
+    s.dents.numZones = 1;
+    s.dents.linesFollowDents = true;
+    s.hardware = Hardware::rodSleeve;
     return s;
 }();
 

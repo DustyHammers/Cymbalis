@@ -2,8 +2,9 @@
 # tools/cymbalis_identity/wire.sh — the wireframe cymbal's colours from the CPU path (wire::bronze,
 # segmentColour, surfaceColour) of the working tree against REF (default origin/main), in memory
 # (wire.cpp): every shape at rest and after hits, and bronze() over a grid of its inputs. Every shape
-# but NOVA RIDE bit for bit; NOVA RIDE (CymbalShape::roseK 0.62) differs, and the two rose ends
-# bronze() gives are checked (NOVA RIDE #452E24 and #8A6D5D; the others #704A3A and #DEB096).
+# but 20" MEDIUM NOVA RIDE and the shapes redrawn since REF (wire.cpp's `redrawn`: 20" THIN FLAT RIDE
+# and 20" PAPERTHIN RIDE since 2026-12-04) bit for bit; those differ (NOVA: CymbalShape::roseK
+# 0.62), and the two rose ends bronze() gives are checked (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D; the others #704A3A and #DEB096).
 # REF's and the working tree's plugin/ui model are each compiled with wire.cpp into a temporary
 # directory, with the plugin's optimisation (-O3); nothing else is written.
 #
@@ -45,6 +46,8 @@ fi
 # A REF from before CRASH 18" has no kCrash18Shape: wire.cpp leaves it out of REF's list.
 REFDEFS=()
 grep -q kCrash18Shape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_CRASH18)
+# A REF from before 2026-12-04 has no kStineShape: wire.cpp gives it SMOKE's shape in that place.
+grep -q kStineShape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_STINE)
 
 "$CXX" "${FLAGS[@]}" ${REFDEFS[@]+"${REFDEFS[@]}"} -I"$TMP/ref" "$TMP/ref/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/ref/wire" &
 "$CXX" "${FLAGS[@]}" -I"$ROOT/plugin" "$ROOT/plugin/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/new/wire" &
