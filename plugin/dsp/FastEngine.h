@@ -443,7 +443,8 @@ private:
     void varyHit(double& position, double& velocity) noexcept;
     void zeroStartPhases() noexcept;
     void restartFrames(Component& c, double elapsed) noexcept;
-    void envelopeHandOver(Component& c, double t) noexcept; // an envelope strike at its window's end
+    void envelopeHandOver(Component& c, double t) noexcept; // an envelope strike at its window's end, or in a
+                                                            // forced merge (decision 31)
     static void npzCouplingOf(const EdgeNpz& z, int n, const double* velw, const double* remapTable, double remapExp,
                               double velocity, double* out) noexcept;
     // The velw rows (j, j + 1) a strike at this velocity mixes and the weight of the second, as npzCouplingOf.

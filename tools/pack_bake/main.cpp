@@ -32,7 +32,7 @@ struct VoiceCheck
 };
 const VoiceCheck voiceChecks[] = {
     { "stine_flat_ride.bake.json", 32, 617, 3 },
-    { "swish.bake.json", 226, 378, 7 },
+    { "swish.bake.json", 42, 817, 1 },
     { "konstan.bake.json", 42, 592, 10 },
 };
 

@@ -394,6 +394,7 @@ With HIT VARIATION off, every preset plays bit for bit as it did before it exist
 
 - **Why:** the engine keeps 24 strikes apart. A strike that follows a band envelope (every preset's EDGE, NOVA RIDE's BOW2) never settles, so in steady edge playing the pool fills with them, and each new strike then merges the two oldest and drops what is left of their envelopes. Their level switched at once, at the new strike's sample: a click on the hit every so often, far left or far right, worst with brightness turned down.
 - **On:** that merge happens as before, but over the control block that starts there (126 samples at 44.1 kHz, 240 at 96 kHz, on presets with edge data; at the end of the contact on presets with one) the two strikes' level moves linearly from what they had to the merged level. From the end of that block everything is as without the switch. The new strike is untouched. Merges of two settled strikes, the rare "reuse the oldest" path and the hi-hat's pool (never merged) are as before.
+- **Since the forced-merge hand-over** (2026-12-03, `docs/PORT_MAP.md`, live-engine decision 31): each envelope strike of the pair is first handed to its ring at what it plays, so the merged level is what the two strikes played and without the switch the merge steps little more than a strike that merges nothing (`ride40`, the worst step against the typical movement: SWISH 7.1× → 0.1×, STINE FLAT RIDE 1.6× → 0.2×). With the switch on the steps are as before.
 - **The two switches are independent:** either one on its own, or both.
 - **With DOUBLETS:** the twin lanes fade with their strike, over the same block.
 - **Off:** every preset plays bit for bit as before (the default). A file or session at off has no `merge_fade`.
@@ -423,7 +424,7 @@ In the panel it is the **STEREO** group of WHOLE CYMBAL:
 
 #### Edge voice from bow
 
-On the presets with NPZ edge data, an edge strike's per-mode levels are the NPZ velw table, made by matching the recorded edge partials to the preset's modes. Those partials are dense and drift, so they land on other modes than the bow's. The edge's onset and band levels are right (Kris), but its tail rings on a different set of modes, so it sounds like a different cymbal. Of the 20 longest-ringing modes (coupling × √T60), the edge shares with the bow 9 on HAMMERED THIN RIDE (the closest by ear; 8 before its refit, 2026-12-02), 3 on KONSTAN (2 since its T60 refit), 0 on STINE (2 before its refit, 2026-12-02) and 2 on SWISH (0 before its refit, 2026-12-02).
+On the presets with NPZ edge data, an edge strike's per-mode levels are the NPZ velw table, made by matching the recorded edge partials to the preset's modes. Those partials are dense and drift, so they land on other modes than the bow's. The edge's onset and band levels are right (Kris), but its tail rings on a different set of modes, so it sounds like a different cymbal. Of the 20 longest-ringing modes (coupling × √T60), the edge shares with the bow 9 on HAMMERED THIN RIDE (the closest by ear; 8 before its refit, 2026-12-02), 3 on KONSTAN (2 since its T60 refit), 0 on STINE (2 before its refit, 2026-12-02) and 1 on SWISH (2 with its refit data version 2, 0 before its refit, 2026-12-02).
 
 **EDGE VOICE FROM BOW** (`edge_voice_from_bow`, 0–100 %, in the EDGE ENVELOPE group below EDGE ONSET ENVELOPE; not a host parameter; approved by Kris, 2026-10-29) gives the long-ringing modes of each envelope band the bow's pattern and leaves the short-ringing ones the edge's, so the crash and the onset stay as recorded. Each band keeps its level at every NPZ velocity and the envelopes are untouched, so the velocity behaviour does not change. With a = value / 100:
 
@@ -438,10 +439,10 @@ The build checks these values at 100 % (`tools/pack_bake`), from the shipped bak
 | Preset | Modes with α = 1 | Modes with 0 < α < 1 | Of the 20 longest-ringing edge modes, shared with the bow |
 |---|---|---|---|
 | STINE FLAT RIDE | 32 | 617 | 3 (0 at 0 %; 52, 590 and 8 before its refit, 2026-12-02) |
-| SWISH | 226 | 378 | 7 (2 at 0 %; 6 and 0 before its refit, 2026-12-02) |
+| SWISH | 42 | 817 | 1 (1 at 0 %; 226, 378, 7 and 2 with its refit data version 2, 2026-12-03; 6 and 0 before its refit, 2026-12-02) |
 | DARK CRASH 18" | 42 | 592 | 10 (2 at 0 %) |
 
-No band has α = 1 for most of its modes: the most is 42 % (SWISH's 898–1131 Hz band, 17 of 40 modes).
+No band has α = 1 for most of its modes: the most is 33 % (SWISH's 398–501 Hz envelope band, 7 of 21 modes; with its refit data version 2, 42 %: its 1000–1259 Hz envelope band, 17 of 40 modes).
 
 #### Energy cascade
 
