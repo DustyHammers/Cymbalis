@@ -182,16 +182,19 @@ void complexPowerArray(const double* r, const double* im, int64_t m, double* out
         complexPower(r[i], im[i], m, outR[i], outI[i]);
 }
 
-// cos and sin of a small angle by their series to x^11 (error below 1e-16 for |x| <= 0.25),
-// std::cos / std::sin above that.
+// cos and sin of a small angle by their series to x^11 (error below 1e-16 for |x| <= 0.25).
+inline void cosSinSeries(double x, double& c, double& s) noexcept
+{
+    const double x2 = x * x;
+    c = 1.0 - x2 * (0.5 - x2 * (1.0 / 24.0 - x2 * (1.0 / 720.0 - x2 * (1.0 / 40320.0 - x2 * (1.0 / 3628800.0)))));
+    s = x * (1.0 - x2 * (1.0 / 6.0 - x2 * (1.0 / 120.0 - x2 * (1.0 / 5040.0 - x2 * (1.0 / 362880.0 - x2 * (1.0 / 39916800.0))))));
+}
+
+// cos and sin of x: the series for |x| <= 0.25, std::cos / std::sin above that.
 inline void cosSin(double x, double& c, double& s) noexcept
 {
     if (std::fabs(x) <= kLfoSeriesMax)
-    {
-        const double x2 = x * x;
-        c = 1.0 - x2 * (0.5 - x2 * (1.0 / 24.0 - x2 * (1.0 / 720.0 - x2 * (1.0 / 40320.0 - x2 * (1.0 / 3628800.0)))));
-        s = x * (1.0 - x2 * (1.0 / 6.0 - x2 * (1.0 / 120.0 - x2 * (1.0 / 5040.0 - x2 * (1.0 / 362880.0 - x2 * (1.0 / 39916800.0))))));
-    }
+        cosSinSeries(x, c, s);
     else
     {
         c = std::cos(x);
@@ -226,6 +229,13 @@ inline double ramp(double bf, double te, double invPt) noexcept
     return std::max(std::min(1.0, bf + (1.0 - bf) * te * invPt), 0.0);
 }
 } // namespace
+
+// Defined here rather than in the header: it compares a double with 0, which the plugin's
+// warning flags report in every file that includes the header.
+inline bool FastEngine::wanderSteps(size_t k) const noexcept
+{
+    return actPos_[k] >= 0 || (wanderAll_ && wC_[k] != 0.0);
+}
 
 FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     : bake_(std::move(bake)), n_(bake_->numModes), params_(bake_->params)
@@ -363,6 +373,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     wC_.assign(n, 0.0);
     W_.assign(n, 0.0);
     cW_ = cosLp_; // at t = 0 the LFO phase is lfoPhase and the wander phase 0, as in Python
+    wanderAll_ = false; // until the first strike
     computeWanderTables();
     tauRate_ = p.wanderRateHz;
     contactRot_ = lfOn_ || mfOn_ || wanderOn_;
@@ -546,9 +557,10 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
 
     actIdx_.assign(np, 0);
     actPos_.assign(n, -1);
+    wanderSmall_.assign(np, 1);
     for (auto* v : {&yr_, &yi_, &sr32_, &si32_, &ar_, &ai_, &dar_, &dai_, &pl32_, &pr32_, &dpl32_, &dpr32_})
         v->assign(np, 0.0f);
-    for (auto* v : {&Yr_, &Yi_, &cr_, &ci_, &qr_, &qi_, &phiW0_, &phiW_, &gBound_})
+    for (auto* v : {&Yr_, &Yi_, &cr_, &ci_, &qr_, &qi_, &phiW0_, &phiW_, &dW_, &gBound_})
         v->assign(np, 0.0);
     for (auto* v : {&A0r_, &A0i_, &A1r_, &A1i_, &dropW_, &dropE_, &rotR_, &rotI_, &sumR_, &sumI_})
         v->assign(np, 0.0f);
@@ -1479,7 +1491,7 @@ void FastEngine::dropQuietModes() noexcept
         {
             const size_t d = size_t(w);
             actIdx_[d] = actIdx_[s];
-            for (auto* v : {&Yr_, &Yi_, &cr_, &ci_, &qr_, &qi_, &phiW0_, &phiW_, &gBound_})
+            for (auto* v : {&Yr_, &Yi_, &gBound_})
                 (*v)[d] = (*v)[s];
             pl32_[d] = pl32_[s];
             pr32_[d] = pr32_[s];
@@ -1567,42 +1579,24 @@ void FastEngine::beginControlBlock() noexcept
     }
     CYM_PROF_END(blockWander);
 
-    // Shared oscillator.
+    // Shared oscillator. The wander phase first, for every mode that steps (ringing or not).
     CYM_PROF_BEGIN(blockOscillators);
+    if (wanderOn_)
+        stepWander(b.twoPi * rate * static_cast<double>(K_) / sr_, gW, newRate);
     {
         double* __restrict Yr = Yr_.data();
         double* __restrict Yi = Yi_.data();
-        double* __restrict cr = cr_.data();
-        double* __restrict ci = ci_.data();
-        double* __restrict qr = qr_.data();
-        double* __restrict qi = qi_.data();
-        double* __restrict phiW0 = phiW0_.data();
-        double* __restrict phiW = phiW_.data();
+        const double* __restrict dW = dW_.data();
         float* __restrict yr = yr_.data();
         float* __restrict yi = yi_.data();
         float* __restrict s32r = sr32_.data();
         float* __restrict s32i = si32_.data();
-        const double qScale = b.twoPi * rate * static_cast<double>(K_) / sr_;
         for (int a = 0; a < na; ++a)
         {
             const size_t k = size_t(idx[a]);
-            // LFO phasor to the next control point; the wander phase changes by
-            // wC (depth / rate) x the change of cos(LFO phase) (line 867, integrated).
-            double d = 0.0;
-            if (wanderOn_)
-            {
-                if (newRate)
-                    cosSin(lfoUnit_[k] * qScale, qr[a], qi[a]);
-                const double cn = cr[a] * qr[a] - ci[a] * qi[a];
-                const double sn = cr[a] * qi[a] + ci[a] * qr[a];
-                d = wC_[k] * gW * (cn - cr[a]);
-                cr[a] = cn;
-                ci[a] = sn;
-                phiW0[a] = phiW[a];
-                phiW[a] += d;
-            }
+            const double d = wanderOn_ ? dW[k] : 0.0;
             double c1, s1, cK, sK;
-            if (wanderSmall_)
+            if (wanderSmall_[k])
             {
                 // exp(i d / K) for the per-sample step (|d/K| < 0.002), exp(i d) for the anchor.
                 const double x = d * invK, x2 = x * x;
@@ -1683,6 +1677,98 @@ void FastEngine::Accumulator::add(double t, double tau, double amount) noexcept
     started = true;
 }
 
+// One control block of wander for modes 0..n-1, every one stepping: stepWander's arithmetic,
+// in a loop with nothing to test. Kept scalar on clang (the plugin's compiler, both slices): with
+// FMA (arm64) its vector loop fuses the other product of cr qr - ci qi than the scalar code the
+// ringing modes took before decision 32, which moves a wander phase by a rounding step and a lone
+// strike's samples with it (docs/PORT_MAP.md, live-engine decision 32, "Cost").
+static void stepWanderAll(int n, double gW, const double* __restrict wC, const double* __restrict qr,
+                          const double* __restrict qi, double* __restrict cr, double* __restrict ci,
+                          double* __restrict phiW0, double* __restrict phiW, double* __restrict dW) noexcept
+{
+#if defined(__clang__)
+#pragma clang loop vectorize(disable)
+#endif
+    for (int k = 0; k < n; ++k)
+    {
+        const double cn = cr[k] * qr[k] - ci[k] * qi[k];
+        const double sn = cr[k] * qi[k] + ci[k] * qr[k];
+        const double d = wC[k] * gW * (cn - cr[k]);
+        cr[k] = cn;
+        ci[k] = sn;
+        phiW0[k] = phiW[k];
+        phiW[k] += d;
+        dW[k] = d;
+    }
+}
+
+// One control block of wander for every mode wanderSteps() names (ringing, and from the first
+// strike on every mode with wander, docs/PORT_MAP.md, live-engine decision 32), all through the
+// same arithmetic: the LFO phasor moves to the next control point, and the wander phase changes
+// by wC (depth / rate) x the change of cos(LFO phase) (line 867, integrated); dW_ holds that
+// change for the ringing modes' oscillators.
+void FastEngine::stepWander(double qScale, double gW, bool newRate) noexcept
+{
+    double* __restrict cr = cr_.data();
+    double* __restrict ci = ci_.data();
+    double* __restrict qr = qr_.data();
+    double* __restrict qi = qi_.data();
+    double* __restrict phiW0 = phiW0_.data();
+    double* __restrict phiW = phiW_.data();
+    double* __restrict dW = dW_.data();
+    const double* __restrict wC = wC_.data();
+    const double* __restrict lfoUnit = lfoUnit_.data();
+    // From the first strike on, when every mode has wander, every mode steps: the same
+    // arithmetic in loops without tests. A new rate whose largest LFO step stays in the
+    // series' range (rounding keeps the order, so then every mode's does) takes the series.
+    if (wanderAll_ && wanderEvery_)
+    {
+        if (newRate)
+        {
+            if (lfoUnitMax_ * std::fabs(qScale) <= kLfoSeriesMax)
+                for (int i = 0; i < n_; ++i)
+                    cosSinSeries(lfoUnit[i] * qScale, qr[i], qi[i]);
+            else
+                for (int i = 0; i < n_; ++i)
+                    cosSin(lfoUnit[i] * qScale, qr[i], qi[i]);
+        }
+        stepWanderAll(n_, gW, wC, qr, qi, cr, ci, phiW0, phiW, dW);
+        return;
+    }
+    for (int i = 0; i < n_; ++i)
+    {
+        const size_t k = size_t(i);
+        if (! wanderSteps(k))
+            continue;
+        if (newRate)
+            cosSin(lfoUnit[k] * qScale, qr[k], qi[k]);
+        const double cn = cr[k] * qr[k] - ci[k] * qi[k];
+        const double sn = cr[k] * qi[k] + ci[k] * qr[k];
+        const double d = wC[k] * gW * (cn - cr[k]);
+        cr[k] = cn;
+        ci[k] = sn;
+        phiW0[k] = phiW[k];
+        phiW[k] += d;
+        dW[k] = d;
+    }
+}
+
+// Per mode, for the segment's depth scale: |d W / dt| <= 2 pi |drift x depth| x depth scale, so
+// this bounds its wander phase step per block; under kSmallAngle its oscillator step takes the
+// series (decision 32: decided per mode; it was one decision for the whole cymbal, by its
+// largest drift, and the refits' depths sent every mode to std::cos and std::sin).
+void FastEngine::updateWanderSmall() noexcept
+{
+    const BakeData& b = *bake_;
+    const double scale = std::fabs(wanderScale_) * static_cast<double>(K_) / sr_;
+    for (int i = 0; i < n_; ++i)
+    {
+        const size_t k = size_t(i);
+        const double driftDepth = wC_[k] != 0.0 ? std::fabs(b.driftHz[k] * params_.wanderDepth) : 0.0;
+        wanderSmall_[k] = b.twoPi * driftDepth * scale < kSmallAngle;
+    }
+}
+
 // Wander rate scale at t: the latest strike's (edge_wander_rate), or the LF accumulator's
 // boost if that is larger (line 670), following the accumulator as it decays.
 double FastEngine::wanderRate(double t) const noexcept
@@ -1721,9 +1807,10 @@ void FastEngine::smoothScalesTo(double t, double tTarget) noexcept
 }
 
 // At a strike at time t, before anything of the strike is added: the LF/MF scales there,
-// each mode's wander phase there (as rendered up to now: inside the current control block,
-// the linear interpolation the oscillator makes), and from them the contact phase's
-// output factor.
+// each mode's wander phase there (as stepped up to now, ringing or not: inside the current
+// control block, the linear interpolation the oscillator makes; during a contact phase and
+// before the first strike, the closed form since the latest strike), and from them the contact
+// phase's output factor.
 void FastEngine::cymbalWideAtStrike(double t) noexcept
 {
     const BakeData& b = *bake_;
@@ -1755,9 +1842,8 @@ void FastEngine::cymbalWideAtStrike(double t) noexcept
             if (wC_[k] == 0.0)
                 continue;
             const double c = vmCos_[k];
-            const int a = freeStarted_ ? actPos_[k] : -1;
-            if (a >= 0)
-                W_[k] = phiW0_[size_t(a)] + (phiW_[size_t(a)] - phiW0_[size_t(a)]) * frac;
+            if (freeStarted_ && wanderSteps(k))
+                W_[k] = phiW0_[k] + (phiW_[k] - phiW0_[k]) * frac;
             else
                 W_[k] += wC_[k] * g * (c - cW_[k]);
             cW_[k] = c;
@@ -3372,15 +3458,19 @@ void FastEngine::computeWanderTables() noexcept
 {
     const BakeData& b = *bake_;
     maxDriftDepth_ = 0.0;
+    lfoUnitMax_ = 0.0;
+    wanderEvery_ = true;
     for (int i = 0; i < n_; ++i)
     {
         const size_t k = size_t(i);
+        lfoUnitMax_ = std::max(lfoUnitMax_, lfoUnit_[k]);
         wC_[k] = 0.0;
         if (params_.wanderDepth != 0.0 && params_.wanderRateHz > 0.0 && b.driftHz[k] != 0.0 && lfoUnit_[k] > 0.0)
         {
             wC_[k] = -(b.driftHz[k] * params_.wanderDepth) / lfoUnit_[k];
             maxDriftDepth_ = std::max(maxDriftDepth_, std::fabs(b.driftHz[k] * params_.wanderDepth));
         }
+        wanderEvery_ = wanderEvery_ && wC_[k] != 0.0;
     }
     wanderOn_ = maxDriftDepth_ > 0.0;
 }
@@ -3410,7 +3500,8 @@ void FastEngine::computeRemapTable() noexcept
 
 // A wander change from setTuning, at time t (a control point, a strike or the start of a
 // free phase): the LFO time continues at the old rate up to t and at the new one after it,
-// and the wander phase keeps its value, so neither jumps.
+// and the wander phase keeps its value, so neither jumps. Every mode that steps (ringing or
+// not, decision 32) takes its stepped phase.
 void FastEngine::applyPendingWander(double t) noexcept
 {
     if (! wanderPending_)
@@ -3419,8 +3510,9 @@ void FastEngine::applyPendingWander(double t) noexcept
     const BakeData& b = *bake_;
     const bool wasOn = wanderOn_;
     if (wasOn && freeStarted_)
-        for (int a = 0; a < nAct_; ++a) // the ringing modes' wander phase, at t
-            W_[size_t(actIdx_[size_t(a)])] = phiW_[size_t(a)];
+        for (int i = 0; i < n_; ++i) // the stepping modes' wander phase, at t
+            if (wanderSteps(size_t(i)))
+                W_[size_t(i)] = phiW_[size_t(i)];
     tauRef_ += tauRate_ * (t - tauRefTime_);
     tauRefTime_ = t;
     params_.wanderDepth = pendingWanderDepth_;
@@ -3431,15 +3523,17 @@ void FastEngine::applyPendingWander(double t) noexcept
     contactRot_ = contactRot_ || wanderOn_;
     if (! freeStarted_)
         return;
-    wanderSmall_ = b.twoPi * maxDriftDepth_ * std::fabs(wanderScale_) * static_cast<double>(K_) / sr_ < kSmallAngle;
+    updateWanderSmall();
     if (wanderOn_ && ! wasOn)
-        for (int a = 0; a < nAct_; ++a) // the ringing modes' LFO phasors start here
+        for (int i = 0; i < n_; ++i) // the stepping modes' LFO phasors start here
         {
-            const size_t s = size_t(a), k = size_t(actIdx_[s]);
+            const size_t k = size_t(i);
+            if (! wanderSteps(k))
+                continue;
             const double arg = b.twoPi * lfoUnit_[k] * tauRef_ + b.lfoPhase[k];
-            cr_[s] = std::cos(arg);
-            ci_[s] = std::sin(arg);
-            cW_[k] = cr_[s];
+            cr_[k] = std::cos(arg);
+            ci_[k] = std::sin(arg);
+            cW_[k] = cr_[k];
         }
 }
 
@@ -4449,6 +4543,7 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     const double strikeTime = timeSeconds();
     CYM_PROF_BEGIN(strikeCymbalWide);
     cymbalWideAtStrike(strikeTime);
+    wanderAll_ = true; // from here on every mode's wander phase steps (decision 32)
     CYM_PROF_END(strikeCymbalWide);
     // SHARED BLOOM (with EDGE ONSET ENVELOPE on): what rings before this strike adds its own.
     const bool bloomAt = bloomOn_ && envOn_;
@@ -5185,7 +5280,6 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
     const double tBase = timeBase_ + static_cast<double>(sampleNow_) / sr_;
     segTBase_ = tBase;
     applyPendingWander(tBase);
-    const double K = static_cast<double>(K_);
     double gm1Max = 0.0;
     for (const auto& c : components_)
         if (c.used && c.onsetOn)
@@ -5218,6 +5312,19 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
         vmArg2_[k] = wanderOn_ && wC_[k] != 0.0 ? W_[k] + wC_[k] * gW * (vmCos_[k] - cW_[k]) : W_[k];
     }
     vecmath::sinCosArray(vmArg2_.data(), vmSin2_.data(), vmCos2_.data(), n_);
+    // Every mode's wander state starts here, ringing or not (decision 32): the LFO phasor at the
+    // LFO phase, the wander phase at W (with no wander: unchanged; the phasor stays at 1). The
+    // first block sets the LFO steps.
+    for (int i = 0; i < n_; ++i)
+    {
+        const size_t k = size_t(i);
+        const bool wanders = wanderOn_ && wC_[k] != 0.0;
+        cr_[k] = wanders ? vmCos_[k] : 1.0;
+        ci_[k] = wanders ? vmSin_[k] : 0.0;
+        phiW0_[k] = phiW_[k] = vmArg2_[k];
+        qr_[k] = 1.0;
+        qi_[k] = 0.0;
+    }
     // What an envelope strike can still give a mode, as dropQuietModes counts it: |B|^2 (its ring
     // after its window; D is 1 here) + |E|^2 x emax^2 (its band envelope's peak).
     const double thr2 = threshold * threshold;
@@ -5251,31 +5358,13 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
         actPos_[k] = a;
 
         // LFO wander (lines 864-867), integrated: the wander phase continues from the latest
-        // strike.
+        // strike. No wander: the phase stays where it is (0 unless the tuning switched wander off).
         double rotR = 1.0, rotI = 0.0;
-        if (wanderOn_ && wC_[k] != 0.0)
+        if ((wanderOn_ && wC_[k] != 0.0) || W_[k] != 0.0)
         {
-            cr_[d] = vmCos_[k];
-            ci_[d] = vmSin_[k];
-            const double W = vmArg2_[k];
-            phiW0_[d] = phiW_[d] = W;
             rotR = vmCos2_[k];
             rotI = vmSin2_[k];
         }
-        else
-        {
-            // No wander: the phase stays where it is (0 unless the tuning switched wander off).
-            cr_[d] = 1.0;
-            ci_[d] = 0.0;
-            phiW0_[d] = phiW_[d] = W_[k];
-            if (W_[k] != 0.0)
-            {
-                rotR = vmCos2_[k];
-                rotI = vmSin2_[k];
-            }
-        }
-        qr_[d] = 1.0;
-        qi_[d] = 0.0;
         // The shared oscillator starts at the wander phase; the components carry the amplitude.
         Yr_[d] = rotR;
         Yi_[d] = rotI;
@@ -5294,8 +5383,7 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
     nAct_ = a;
     nKinks_ = 0;
     freeOrder_ = componentOrder_;
-    // |d W / dt| <= 2 pi |drift x depth| x depth scale, so this bounds the phase step per block.
-    wanderSmall_ = b.twoPi * maxDriftDepth_ * std::fabs(wanderScale_) * K / sr_ < kSmallAngle;
+    updateWanderSmall();
     freeStarted_ = true;
     freePos_ = 0;
     freeStartSample_ = sampleNow_;
@@ -5980,6 +6068,7 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
         rebaseComponents();
     const double strikeTime = timeSeconds();
     cymbalWideAtStrike(strikeTime);
+    wanderAll_ = true; // from here on every mode's wander phase steps (decision 32)
     drawPhasesAhead(n_);
     rng_ = aheadRng_;
     aheadDone_ = 0;

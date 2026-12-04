@@ -434,6 +434,11 @@ private:
     void clearBlockGains() noexcept;
     void renormOscillators() noexcept;
     void applyPendingWander(double t) noexcept;
+    // Whether mode k's wander phase steps at every control block of the free phase: a ringing
+    // mode, and from the first strike on every mode with wander.
+    bool wanderSteps(size_t k) const noexcept;
+    void stepWander(double qScale, double gW, bool newRate) noexcept;
+    void updateWanderSmall() noexcept;
     void updateGainBounds() noexcept;
     // The largest output gain of a mode: of the gains in use and, during a ramp, its target.
     double outputBound(size_t mode) const noexcept;
@@ -828,9 +833,16 @@ private:
     double tauRef_ = 0.0, tauRefTime_ = 0.0, tauRate_ = 1.0;
     double blkRate_ = -1.0;   // rate scale of the current control block (-1: none yet)
     double maxDriftDepth_ = 0.0; // largest |drift x wander_depth| of a mode with wander
+    double lfoUnitMax_ = 0.0;     // largest lfoUnit_
+    bool wanderEvery_ = false;    // every mode has wander (wC_ != 0)
     std::vector<double> lfoUnit_; // per mode: LFO rate / wander_rate_hz (uniform 0.7..1.3, line 210)
     std::vector<double> wC_;  // per mode: -drift x wander_depth / lfoUnit (0: no wander)
     std::vector<double> W_, cW_; // per mode: wander phase at the latest strike, and cos of its LFO phase then
+    // From the first strike on, every mode with wander steps its LFO phasor and wander phase
+    // at every control block, ringing or not (stepWander), so W depends on the cymbal-wide
+    // history alone, not on when a mode went quiet (docs/PORT_MAP.md, live-engine decision 32).
+    // Before it every mode is silent and W follows the closed form from t = 0, the same for all.
+    bool wanderAll_ = false;
     // Contact phase: the cymbal-wide gain x exp(i W) of each mode at the latest strike,
     // times each output gain (off when the bake has no LF/MF accumulator and no wander).
     bool contactRot_ = false;
@@ -846,7 +858,9 @@ private:
     // Segment state.
     double segThreshold_ = 0.0;
     double segGm1Max_ = 0.0; // largest onset gain - 1 of the segment's components
-    bool wanderSmall_ = true; // the wander phase moves < 0.05 rad per block for every mode
+    // Per mode (mode order): its wander phase moves < 0.05 rad per block in this segment, so its
+    // oscillator step takes the series instead of std::cos and std::sin (decision 32).
+    std::vector<uint8_t> wanderSmall_;
 
     // Ringing modes of the free phase, compacted (nAct_ used, nPad_ allocated).
     int nAct_ = 0;
@@ -857,10 +871,12 @@ private:
     std::vector<float> yr_, yi_, sr32_, si32_, ar_, ai_, dar_, dai_, pl32_, pr32_, dpl32_, dpr32_;
     // double control-rate state per active mode
     std::vector<double> Yr_, Yi_;   // oscillator at the next control point (wander included)
+    std::vector<double> gBound_;    // bound of the mode's output gains (dropping)
+    // double wander state per mode (mode order, nPad_), for the modes wanderSteps() names
     std::vector<double> cr_, ci_;   // LFO phasor at the next control point
     std::vector<double> qr_, qi_;   // LFO step over one control block (at blkRate_)
     std::vector<double> phiW0_, phiW_; // wander phase at the current block's start and at the next control point
-    std::vector<double> gBound_;    // bound of the mode's output gains (dropping)
+    std::vector<double> dW_;        // the wander phase's change over the current block
     // the components' sum at the two ends of the block, per mode (mode order, nPad_)
     std::vector<float> A0r_, A0i_, A1r_, A1i_;
     std::vector<float> dropW_, dropE_; // dropQuietModes(): per-mode weight and energy (mode order)
