@@ -824,6 +824,11 @@ Not a decision: a test switch (2026-12-01; `docs/TUNING.md`, "Zero start (test)"
     - **What stays.** Python's HF bloom bank (`hf_bloom_*`, `edge_bloom_boost`; not ported, the note in `Bake.cpp`) and the drawing's glow, which share only the word.
     - **Old files.** `edge_shared_bloom` is read and ignored wherever a tuning is read: a tuning file (the TUNING page's LOAD...), a session (`readTuningState`, the same reader), a bake's tuning block and `tools/apply_tuning.py`'s input, which also drops it from the bake's block. It is never written (`kRemovedCymbalKeys` in `Tuning.h`, `REMOVED_KEYS` in the tool). A file saved with it on loads without a message and plays as with it off.
     - **Checked** (in memory, x86 Linux; scratch harnesses, nothing written). `cymbalis_identity` against `main` (`ddda27b`, with decision 31) with `main`'s switch read as off, its value in every bake: every preset, HI-HAT included, at 44.1 and 96 kHz with 128- and 64-sample blocks, with the bake's tuning and with the cascade and both dampings on, bit for bit (80 cases; NOVA RIDE alone too); again with test bakes that switch ZERO START on (80), MERGE FADE on (80) and DOUBLETS to 100 % on STINE FLAT RIDE, HAMMERED THIN RIDE and EXTRA PAPER THIN 24" (24, twins built), bit for bit. Each switch changes those runs' output against the plain bakes (MERGE FADE from the first forced envelope merge, 0.58–2.74 s in; never on HI-HAT), so they test its paths. The forced merges, where decision 31's hand-over now runs without its bloom condition, counted by a scratch harness against the same `main` on the plain bakes, the MERGE FADE and the DOUBLETS test bakes, with the bake's tuning and with the mechanisms on, at both rates and block sizes: bit for bit in all 552 cases. `cymbalis_identity`'s sequence forces 52 merges, 35 of them with an envelope strike, on CRASH 16", CRASH 18" and EXTRA PAPER THIN 24", 12 and 12 on the other cymbals and 185 and 74 on NOVA RIDE (with the mechanisms on none, but 95 and 74 on NOVA RIDE); 32 EDGE hits 60 ms apart force 8, 40 EDGE hits 0.25 s apart 16, each with an envelope strike, on every cymbal (with the mechanisms on none, but 9 on SWISH's 32); HI-HAT never merges. With MERGE FADE on, every forced merge fades. A tuning file as the TUNING page saves it, with `edge_shared_bloom` added as true and as false (in `cymbal` and `effective`), loads on every preset without a message, to the same values, and plays bit for bit as the file without it; so does each bake with the key in its tuning block, and `tools/apply_tuning.py` writes the same bake from either. An unknown key is still refused. CPU (`cymbalis_bench`, 10 strikes a second, 20 s, the smallest of five interleaved runs on one core): the nine cymbals and HI-HAT at 44.1 and 96 kHz within 0.95–1.05× of `main` before #99 (`a069138`; mean 1.00×), timing noise; callgrind (5 s at 44.1 kHz) counts 1.3 % fewer instructions on NOVA RIDE and 4.0 % fewer on STINE FLAT RIDE. After #99 was merged in, CRASH 16", NOVA RIDE, STINE FLAT RIDE and SWISH at both rates within 0.94–1.05× of `ddda27b` (the smallest of three runs). After #100 was merged in (decision 32), `cymbalis_identity` against `main` (`53b6494`) with its switch read as off: the same runs again bit for bit (the plain bakes, the ZERO START, MERGE FADE and DOUBLETS test bakes, each with the bake's tuning and with the mechanisms on; 264 cases, and NOVA RIDE alone).
+34. **The sizzle chain on six presets, off by default** (2026-12-04, the owner's decisions for the port of #81; "Sizzle chain" below has the model, the checks and the figures). A bead chain on 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPERTHIN RIDE, 22" SWISH, RAVEN and 24" EXTRA PAPERTHIN RIDE: a sizzle on the cymbal's own modes from 3.5 to 16 kHz, driven by the plate's displacement, and a slight damping of every ringing strike while it is on (`plugin/dsp/SizzleChain.*`, inside each cymbal's `FastEngine`).
+    - **What the owner decided.** Its eight values are tuning values, not host parameters. Their defaults are #81's except EDGE DRIVE +4 dB (was +6) and VELOCITY EFFECT 1.25 (was 1.00). The chain is off by default on all six, and off it plays exactly as without it. Its switch is session state (`chain_<preset id>`, written only while on).
+    - **The data.** Each of the six bakes has a `chain` block, the seed and `ref_ms`, re-measured on today's bakes (`docs/BUILDS.md`, "Sizzle chain"). A bake without the block builds no chain: every other preset, and every preset with the block taken out, plays bit for bit as before (`tools/cymbalis_identity/run.sh` against `main`, 20" MEDIUM NOVA RIDE included).
+    - **With today's engine.** SHARED BLOOM is gone (decision 33) and its paths are not ported. The damping follows the switch (#81) and fits decisions 29–31, `mergeComponents`' energy-weighted rates, MERGE FADE's spares and DOUBLETS' twins (each in "The port onto today's engine", below). Decision 32 makes off off on 20" MEDIUM NOVA RIDE too.
+    - **Three check criteria changed** (case D's no-chain control, the fade window's right channel at small blocks, and a right-channel +0 against −0 counted as the same value; "Off is off", below): the owner to confirm.
 
 ### Implementation notes for these decisions
 
@@ -1943,6 +1948,196 @@ Per articulation (TIP, EDGE, FOOT, SPLASH, and since 2026-11-29 BELL, BELL_SHOUL
 - **The splash's captures outlast the strike's 8 s.** The captures are still 43–47 dB under their own peak at 8 s (9.6 s of data). A splash with the foot left up ends at `kHiHatMaxRingS` (8 s after its strike) with the 10 ms end fade, about 20 dB under its level at 2–3 s (−65 dB re full scale in the fully open gesture, so about −85 dB). This is as the spec gives it ("up to `kHiHatMaxRingS`"); a longer limit would be a change.
 - **The splash's join is a level rise, not a click** (2026-11-26). In the fully open gesture the splash is struck 87.2 ms after the stomp (38.3 ms after the FOOT). Over 5 ms windows high-passed at 1 kHz, the output steps up by 2.7 dB where the splash enters (−38.8 to −36.1 dB re full scale). The prototype's check asked for 2 dB. The splash alone enters at about the FOOT's level (−39.7 dB in its first 5 ms, then −40.0, −39.6, −41.0, −41.3 and −41.6: no onset peak), so two sounds of about equal level add up to about +2.7 dB. The FOOT alone already steps by up to 2.6 dB between 5 ms windows over the 30 ms before.
 - **The FOOT is still choked by its own close.** With a splash, the FOOT chick stays as it was, and the ring after it is the splash's.
+
+## Sizzle chain
+
+A bead chain resting on the ride, on six presets: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPERTHIN RIDE, 22" SWISH, RAVEN and 24" EXTRA PAPERTHIN RIDE. The owner approved the sound by ear on 2026-11-26 from the project session's prototype. #81 built it on five presets; it was never merged, and the attempt on 20" MEDIUM NOVA RIDE was shelved when its "off is off" cases failed (decision 32). This section is the port onto today's engine (2026-12-04, live-engine decision 34). The owner's decisions for the port:
+- The chain's eight values stay tuning values, not host parameters (`docs/TUNING.md`, "Sizzle chain").
+- Its defaults are #81's except EDGE DRIVE (+4 dB, was +6) and VELOCITY EFFECT (1.25, was 1.00).
+- It is off by default on all six, and off it plays exactly as without it.
+
+It is switched on and off on the TUNING page (its SIZZLE CHAIN group), per preset, and saved with the session (`chain_<preset id>`, written only while on; none: off). On, the ride sizzles and is damped slightly. The chain is drawn on the cymbal (`docs/UI_SPEC.md`, section 6 and "Sizzle chain beads").
+
+### What the captures showed
+
+The project session measured the owner's captures of two sizzle cymbals, a 22″ and a 20″ (the captures never enter the repo):
+
+- **It keeps the top end alive.** Without a chain a ride's top (above 5 kHz) dies 20–30 dB under its low end by 2 s; with one it stays level with the low end through the decay.
+- **It follows plate displacement.** Bow and edge sizzle alike against displacement (within about 2 dB), not against low-band loudness (a 13 dB spread).
+- **It stops at a fixed plate movement**, whatever the velocity.
+- **It sounds on the cymbal's own resonances**, with a random flicker in time with the plate's swing.
+
+### The model (`plugin/dsp/SizzleChain.h/.cpp`, inside each cymbal's `FastEngine`)
+
+- **The drive, per strike.** Its displacement `disp_s(t)` is the root sum of squares of its modes under 1 kHz, each amplitude (the strike's coupling of the mode) weighted by 300 Hz / f, from the amplitudes and decay rates analytically (the onset ramps ignored). Its drive is `d_s(t) = W(position) · (v / 0.9)^VELOCITY EFFECT · disp_s(t) / disp_s(0.5 s)`.
+  - `W` is linear in dB in the strike's position between EDGE DRIVE (0.0), BOW DRIVE (0.5) and BELL DRIVE (1.0), whatever the row's name (20" THIN FLAT RIDE's CENTER rows are at 1.0).
+  - `v` is the velocity as the engine gets it.
+  - Each strike is kept as a record (up to 32; then the weakest is replaced): its low modes' weighted squared amplitudes over its displacement² at 0.5 s, and their decay per block. The weights are applied when the drive is summed, so new settings act on ringing strikes too.
+- **The total and the gate**, every 32 samples: `D = sqrt(Σ d_s²)`, `g = clamp((20 log10 D − STOPS AT) / 6 dB, 0, 1)`; linear across the 32 samples.
+- **The swing.** `u(t)` is the plate's displacement waveform from its 16 largest low modes (by the bake's coupling × 300 Hz / f), each strike adding its own amplitudes and phases scaled as its drive; over its own RMS, clipped to ±3. `r(t)` is white noise through a 2nd-order Butterworth low-pass at 25 Hz, scaled to mean 1 and standard deviation 0.7 and clipped at 0. The envelope is `env = D · g · max(0, 1 + SWING · u · r) / sqrt(E[max(0, 1 + SWING · u · r)²])`: the swing factor has mean square 1, so SWING changes the flicker but not the level (#81's level fix). The chain's drawing takes the factor as it is (`envelope()`).
+- **The sizzle** rings on the preset's own modes from 3.5 to 16 kHz, a resonator each, 4 at a time in float SIMD. Re-measured on today's bakes:
+
+  | Preset | Resonators | Of its modes |
+  |---|---|---|
+  | 20" MEDIUM NOVA RIDE | 1119 | 2304 (its 34 edge-only modes are under 1 kHz) |
+  | 20" THIN FLAT RIDE | 397 | |
+  | 20" PAPERTHIN RIDE | 297 | |
+  | 22" SWISH | 291 | |
+  | RAVEN | 384 | |
+  | 24" EXTRA PAPERTHIN RIDE | 395 | |
+
+  The five #81 presets have the same sets as then (the refits moved no frequency).
+  - Each resonator has `t60 = min(its chain-damped t60, 0.6 s)`, a fixed Rayleigh (σ = 1) weight and the engine's own left and right gains for the mode (with the stereo values), so the sizzle sits where the cymbal does.
+  - One white noise × `env`, the same for both channels, excites them all, from the chain's own seeded generator (xorshift128+, the bake's `chain.seed`), so nothing else's draws move.
+  - DOUBLETS' twins (decision 27) are left out of the resonators and the swing, so the sizzle and its random weights are the same whatever DOUBLETS is. They are in the drive: a parent and its twin share the parent's energy, so the drive is the same with or without them.
+- **Level and colour.** At `env = 1` (on average: at `D · g = 1`) each third-octave band's power (mono mean of L and R, before the output gain, which the sizzle then passes through as the cymbal does) is `C_b · ref_ms · SIZZLE LEVEL`. The per-mode gains are set analytically from each resonator's response to white noise; within a band the modes follow `C(f)` interpolated in dB and their weights. `C_b`, from the 22″ capture (approved level included): 4 kHz −12.1, 5 kHz −7.4, 6.3 kHz −8.1, 8 kHz −10.1, 10 kHz −12.2, 12.5 kHz −13.7, 16 kHz −17.3 dB; none below 3.5 kHz.
+- **`ref_ms`** is the preset's mean square of the output's 40–1000 Hz band (4th-order Butterworth, mono mean of L and R) over 0.3–1.0 s after a lone BOW strike at velocity 0.9 with the chain's damping on and HIT VARIATION off, before the output gain. `tools/cymbalis_trims --chain-ref` measures it in memory with the plugin's engine, and `tools/set_chain_ref.py` stores it in the bake's `chain` block, with the seed from `--init` (`docs/BUILDS.md`, "Sizzle chain"). Re-measured on today's bakes:
+
+  | Preset | `ref_ms` |
+  |---|---|
+  | 20" MEDIUM NOVA RIDE | 0.000924255 |
+  | 20" THIN FLAT RIDE | 0.000302972 |
+  | 20" PAPERTHIN RIDE | 0.00161049 |
+  | 22" SWISH | 0.00242915 |
+  | RAVEN | 0.000753723 |
+  | 24" EXTRA PAPERTHIN RIDE | 0.000487106 |
+
+- **Damping.** With the chain on, every strike's modes take `t60 / (1 + DAMPING · (f / 4 kHz)^1.5)`: with 0.35, about −4 % below 1 kHz, −11 % at 2 kHz, −33 % at 5 kHz and −58 % at 10 kHz.
+  - **It follows the switch** (#81, the owner, 2026-11-27): switched on, every ringing strike takes it; switched off, every one loses it, per mode: `epsK_on = (oscWash + epsK) · damp − oscWash`, `epsK_off = (oscWash + epsK_on) / damp − oscWash`. A new DAMPING while on moves them all alike. Each component knows whether it carries the damping (`chainDamped`), so a strike made between the switch and the point where it applies is left as struck.
+  - It is a rate change only: the strikes keep everything else. It applies at the next strike (after its rebase, before it can join or merge two) or the next free-phase control point (at most one control block: 2.5 ms at 48 and 96 kHz, 2.9 ms at 44.1 kHz, the six presets' 20 ms frame divided), where the decay so far is in the amplitudes, so there is no step (`FastEngine::applyChainDamping`). A strike made while on is damped from its start; so is the energy cascade's component.
+  - The chain's drive records keep the decay rates their strike started with (the drive's modes are under 1 kHz, where the damping is at most 4 %).
+  - **Where it reaches an envelope strike.** EDGE on all six, and 20" MEDIUM NOVA RIDE's BOW2, are envelope strikes: in their window (9.2 s on RAVEN to 30 s on 20" THIN FLAT RIDE) their level follows their band envelope, so the damping reaches them there only through the in-frame decay where the 20 ms frame restart is on, and fully in their ring after the window. That is as on #81.
+  - **With decisions 29–31, MERGE FADE and DOUBLETS** (below).
+- **Switching.** The sizzle fades in or out over 50 ms. Its drive is tracked whether the chain is on or off, so a ride already ringing sizzles at once. Switched off, its envelope freezes for the fade at the drive and gate it had at the switch (`D · g`, the envelope's RMS; #81, the owner, 2026-11-27), so strikes made in the fade add nothing to the sizzle. Off and faded, it adds nothing; its resonators are cleared then (no ring-out), or after 1.2 s with nothing going in.
+
+The defaults are the same on all six presets: SIZZLE LEVEL 0 dB, EDGE DRIVE +4 dB, BOW DRIVE 0 dB, BELL DRIVE −10 dB, VELOCITY EFFECT 1.25, STOPS AT −28 dB, SWING 1.20, DAMPING 0.35.
+
+### The port onto today's engine
+
+What changed in the engine since #81, and how the chain fits each:
+
+- **SHARED BLOOM** is gone (decision 33), so the chain has nothing to do with it. #81's bloom paths (a joined strike taking or losing the damping) are not ported.
+- **Decision 29, the edge tail.** A per-mode gain over time inside an edge strike's bands. The damping is a rate on the component, the tail a gain on the envelope; they multiply and don't interact.
+- **Decision 30, the window's end.** The ring continues from what the strike plays at its window's end. From there it decays at its component's rate, damped or not as the component carries it at that moment.
+- **Decision 31, the forced merge's hand-over.** The handed-over envelope strikes ring from what they play, at their own rates, which carry the damping exactly as the component's do.
+- **`mergeComponents`** takes the energy-weighted mean of the two components' per-mode rates (`epsK`). The two always carry the same damping, because the switch reaches every ringing strike before a strike can merge two (`strike()` applies a pending change after its rebase). So the merged rate is damped exactly when both were.
+- **MERGE FADE** (on, a test). Its spares are components of the pool (`components_` past the pool's own slots), so the switch reaches them as every ringing strike: the spares and the merged component fade over each other at the same damping.
+- **DOUBLETS** (decision 27). A twin is a lane of every component (modes `numBaseModes` on), so it takes its parent's damping factor (its per-mode values are its parent's) and loses it with the parent.
+- **ZERO START** (on, a test). It sets where a strike's ring starts, not its rate. The chain works with it on and off (the cases below run both).
+- **Decision 32, the wander phase.** Every mode's wander phase steps at every control block, ringing or not, so a mode's later phase no longer depends on when it went quiet. That is what failed 20" MEDIUM NOVA RIDE's cases B and F2 on #81 (−57 dB). With it, 20" MEDIUM NOVA RIDE passes them bit for bit: off is off on it too.
+- **The 140 dB rule and skip thresholds** are unchanged. The strikes made while on fall under them sooner, being quieter.
+
+### Levels at the defaults (in memory, 2026-12-04)
+
+`tools/cymbalis_identity/run.sh --chain` (`check.cpp`'s `--chain`, no audio written). The sizzle alone is chain on minus chain on with the sizzle muted, which keeps the damping. Mono mean, dB re full scale after the output gain, 0.3–0.8 s after a lone strike, HIT VARIATION off, velocities 0.9 / 0.5:
+
+| Row | 20" THIN FLAT RIDE | 20" PAPERTHIN RIDE | 20" MEDIUM NOVA RIDE | 24" EXTRA PAPERTHIN RIDE | RAVEN | 22" SWISH |
+|---|---|---|---|---|---|---|
+| EDGE | −43.1 / −49.8 | −36.9 / −43.3 | −38.8 / −45.0 | −41.8 / −48.2 | −39.6 / −46.3 | −35.5 / −41.8 |
+| BOW | −48.3 / −54.6 | −41.0 / −47.4 | −42.6 / −48.9 | −46.2 / −52.6 | −42.8 / −49.2 | −39.6 / −46.0 |
+| BELL (20" THIN FLAT RIDE: CENTER) | −56.4 / −62.8 | −51.2 / −57.6 | −52.4 / −58.8 | −55.4 / −61.7 | −53.7 / −60.1 | −49.6 / −56.0 |
+
+**Where the defaults miss the prototype's table.** The table has two presets, 20" THIN FLAT RIDE (EDGE −41 / −47, BOW −45 / −52, CENTER −55 / −61) and 20" PAPERTHIN RIDE (EDGE −40 / −45, BOW −44 / −50, BELL −52 / −60).
+- **20" THIN FLAT RIDE** is under it on every row: EDGE −2.1 / −2.8 dB, BOW −3.3 / −2.6, CENTER −1.4 / −1.8.
+- **20" PAPERTHIN RIDE** is over it on every row: EDGE +3.1 / +1.7 dB, BOW +3.0 / +2.6, BELL +0.8 / +2.4.
+- The two presets' `ref_ms` are now 7.3 dB apart (2.7 dB on #81; in the table the two are 1 dB apart). Their bakes changed since #81 (the refits, decision 29, and 20" THIN FLAT RIDE's data version 3), and `ref_ms` follows the bake's own low band. SIZZLE LEVEL per preset would close it: a tuning value, the owner's call.
+- **EDGE over BOW:** 2.9 to 5.2 dB on the six (the table's +4; EDGE DRIVE +4 dB). RAVEN is lowest (3.2 / 2.9), 20" THIN FLAT RIDE highest (5.2 / 4.8).
+- **BOW over BELL:** 8.1 to 10.9 dB.
+- **0.5 against 0.9:** −6.2 to −6.7 dB on every row of every preset (the table's −5 to −8; VELOCITY EFFECT 1.25).
+
+**When the gate shuts** (BOW at 0.9 / 0.5): 20" THIN FLAT RIDE 5.90 / 4.28 s (the task: about 5.8 s), 20" PAPERTHIN RIDE 4.23 / 3.24 s (about 4.5 s), 20" MEDIUM NOVA RIDE 3.48 / 3.03 s, 24" EXTRA PAPERTHIN RIDE 4.72 / 3.51 s, RAVEN 4.82 / 3.73 s, 22" SWISH 5.94 / 4.43 s. The soft hit stops sooner on every row of every preset (on #81, 20" THIN FLAT RIDE's soft EDGE stopped later; with EDGE DRIVE at +4 dB it no longer does). The sizzle 0.6 s after the gate shuts: 98 to 129 dB under its level at 0.3–0.8 s.
+
+**Calibration per band** (BOW at 0.9, SWING 0, 0.3–0.8 s; measured against `C_b · ref_ms · SIZZLE LEVEL` × the mean `(D · g)²` over the window):
+
+| Preset | 4 kHz | 5 | 6.3 | 8 | 10 | 12.5 | 16 kHz |
+|---|---|---|---|---|---|---|---|
+| 20" MEDIUM NOVA RIDE | +1.4 | −0.0 | +1.2 | +0.8 | +0.0 | −0.3 | −1.3 |
+| 20" THIN FLAT RIDE | +1.0 | +1.2 | +1.8 | +1.0 | +1.6 | +0.1 | +0.0 |
+| 20" PAPERTHIN RIDE | +0.3 | −0.6 | +0.8 | +0.3 | +1.3 | +1.0 | +0.8 |
+| 22" SWISH | +0.4 | −0.1 | +0.4 | −0.1 | +0.1 | −0.1 | +0.2 |
+| RAVEN | +0.2 | +0.3 | −0.1 | −0.5 | +0.4 | +0.1 | −0.7 |
+| 24" EXTRA PAPERTHIN RIDE | +0.0 | +0.4 | +0.9 | +0.9 | −0.4 | +0.6 | +0.4 |
+
+Within −1.3 to +1.8 dB, with no tilt; the positive part is the resonators' memory of a falling drive, as on #81.
+
+**Stereo** (BOW at 0.9, 0.3–0.8 s): the sizzle's L/R balance is within 1 dB of the cymbal's own in the same band (3.5–16 kHz) on all six, and its L–R correlation is −0.05 to +0.07. On three presets the cymbal's own BOW correlation there is more than 0.1 away: 20" MEDIUM NOVA RIDE (−0.43 against −0.02), 20" THIN FLAT RIDE (+0.32 against −0.05) and 22" SWISH (−0.20 against −0.00). The sizzle has one stereo image, from fixed random weights spread over every mode in its band; the cymbal's own high band moves with the strike and rests on fewer, stronger modes.
+
+**Switching** at 1 s while a BOW hit at 0.9 rings, against the sizzle muted and switched alike:
+- **Steps:** no sample-to-sample step in the fades larger than the sizzle's own before (switching off) or after (switching on), on all six.
+- **After the fade:** after switching off and the 50 ms fade, the left channel is bit for bit as the muted one. The right one is within −102 dB re the peak (20" MEDIUM NOVA RIDE; 22" SWISH −114, the others −132 to −145): the right-channel high-pass's state still holds a trace of the sizzle, which dies with the filter's own response (−134 dB or less from 10 ms after the fade; bit for bit from 50 ms).
+- **Switching on:** before the switch nothing changes; switched on, it sizzles at once at the level a chain on from the start has, within the swing's flicker (−1.2 to +1.1 dB).
+
+### Cost
+
+`cymbalis_bench` (every slot playing, 20 s, 256-sample blocks, one core of the Linux build machine; the smallest of 5 interleaved runs, 15 on 20" MEDIUM NOVA RIDE), CPU % of one core, the chain off → on:
+
+| Preset | 44.1 kHz | 96 kHz |
+|---|---|---|
+| 20" MEDIUM NOVA RIDE | 11.86 → 14.69 | 21.48 → 28.15 |
+| 20" THIN FLAT RIDE | 5.63 → 6.71 | 9.88 → 12.00 |
+| 20" PAPERTHIN RIDE | 4.75 → 5.65 | 8.50 → 10.27 |
+| 22" SWISH | 5.66 → 6.29 | 9.87 → 11.78 |
+| RAVEN | 4.65 → 5.75 | 8.82 → 10.87 |
+| 24" EXTRA PAPERTHIN RIDE | 5.19 → 6.30 | 9.22 → 11.79 |
+
+The chain adds 0.6–1.1 points at 44.1 kHz and 1.8–2.6 at 96 kHz on five presets; on 20" MEDIUM NOVA RIDE, with 1,119 resonators, 2.8 and 6.7. The slowest, 20" MEDIUM NOVA RIDE at 96 kHz with the chain on, is 3.6× faster than real time (`CLAUDE.md`: at least 3×). Off, its resonators don't run, but its swing's 16 modes still turn every sample (so that switched on it swings at once) and each strike is still recorded. Against the same bake without a `chain` block (7 interleaved runs): 20" THIN FLAT RIDE 5.00 → 5.35 % at 44.1 kHz and 8.66 → 9.43 % at 96 kHz, 24" EXTRA PAPERTHIN RIDE 4.92 → 5.06 and 8.49 → 9.18; 20" MEDIUM NOVA RIDE within its runs' noise (11.87 → 11.61, 21.34 → 21.72). So up to about 0.8 points at 96 kHz with the chain off. Turning the swing on only while the chain is on (its state brought forward in closed form at the switch) would remove it; not done, as the port keeps #81's chain. CI runs the bench with the chain on for the six, and the dense block times (`--dense --chain`) with `full_tests`.
+
+### Off is off: the guarantee and its checks
+
+#81 settled this in code and in bits (the owner had heard 20" PAPERTHIN RIDE's edge change after switching the chain on and off; the project session found nothing, and #81 proved it). The port keeps #81's guarantee and its cases, now on six presets.
+
+**The audit.** Every place the chain writes outside itself, or reads state that also shapes the cymbal's sound:
+
+| Where | With the chain off | Why it can't change the output, or how it can |
+|---|---|---|
+| A bake without a `chain` block | the chain is not built; nothing below runs | the engine plays bit for bit as `main` (`cymbalis_identity`) |
+| `strike()`: a new strike's `epsK` (the damping) | not applied: `epsK = eps`, as without a chain | applied only while on |
+| Every ringing strike's `epsK` (`applyChainDamping`) | switched off, the damping comes off every one (spares and twins included), at the next strike or control point | a rate change only, where the decay so far is in the amplitudes: no step (Switch step). The strikes made while on keep what they lost, and from then on decay at the never-on rates |
+| `chainRate_` | written at every strike | the chain's own scratch, read only by its drive |
+| `chain_.strike` (drive records, swing) | takes every strike, on or off | writes only the chain's state |
+| `mergeComponents` | unchanged; the two components always carry the same damping | the merged rate is the energy-weighted mean, and a strike made while on is quieter, so with all 24 slots full a merge with a strike made after the switch gives that strike a slightly different mean rate than with the chain never on. Part of case D's residual |
+| `isSilent()` → `chain_.isSilent()` | off and faded, or nothing resonating: true, so silence is the components' alone | case G: the same block as a chain never on |
+| `applyDecay`, `prepare`, `setTuning`'s stereo gains | the chain's own copies (its resonators' t60 and gains) | chain-private |
+| Random draws | the chain draws from its own xorshift128+ (the bake's seed) | the engine's phase stream, the added modes' stream and HIT VARIATION's are never touched (A, B, C bit-identical with HIT VARIATION on) |
+| LF and MF build-up | fed by velocity and position only | they act on the whole cymbal, so on the quieter strikes made while on as on any strike. Part of case D's residual |
+| The wander | every mode's phase steps every block (decision 32) | independent of when modes drop out, so the chain no longer reaches later strikes' phases (B, F2 on 20" MEDIUM NOVA RIDE) |
+| `process()`: `chain_.process` before the right-channel high-pass | off and faded, it adds nothing | A, C. During the 50 ms fade-out its envelope is frozen at the switch, so a strike made in the fade adds nothing (Fade window) |
+| Right-channel high-pass | its state keeps a trace of the sizzle after the fade | dies away as any ring the filter has seen (Fade window: below −90 dB re the peak within a few ms of the fade, bit-identical with the high-pass off) |
+| The processor's per-block `setChain` | sets the flag; a change marks the damping to follow | processor A |
+| Preset switching | a new cymbal: a new `FastEngine` with a fresh chain, off unless that preset's switch is on | E1, E2 |
+| Session save and restore | `chain_<preset>` attributes (only while on); the chain's values in the tuning state | F1–F3 |
+| The chain's values changed (`setSettings`) | its damping factors, drive weights and resonator gains; a new DAMPING moves the ringing strikes only while on | C, engine and processor |
+| Energy cascade, loud-band and re-hit damping | off (amount 0) on all six presets | the cascade's component takes the damping as the strikes do; not covered by the cases |
+
+**The guarantee** (#81's, unchanged):
+
+1. **Off, never struck while on:** with the chain off, the engine plays bit for bit as one whose chain was never on, whatever was switched before, provided no strike was made while it was on. A strike made in the 50 ms fade-out is no exception.
+2. **From 50 ms after switching off, the only difference from a chain never switched on is that the strikes made while it was on are quieter, by what they lost, and they decay at the normal rates.** Once they are silent, everything is bit for bit as with the chain never on. The one exception is the right-channel high-pass's memory of the last ring. The quieter strikes are still part of the cymbal: the build-up, set by every strike, acts on them as on the rest, and with all 24 slots full a merge weights two strikes' rates by their energies. Case D measures what is left over, the residual.
+3. **Strikes after the switch** sound exactly as with the chain never on, apart from what they add to the ring of the quieter strikes still sounding (2).
+
+**The cases** (`tools/cymbalis_identity/ChainOff.cpp`, built as `CymbalisChainOff`, in memory). Each case renders an engine or a processor switched as it says against the same playing on one whose chain is never on, in lockstep, sample by sample. The playing: EDGE, BOW and BELL (20" THIN FLAT RIDE: CENTER) at velocities 0.3–1.0, with flams and rolls; and the dense merge roll (every slot full, strikes merged). The full list is the tool's header: engine A, B, C, D, G, the fade window (from silence and ringing), the switch step, dense B and G, the dense fade window, dense step and dense D; processor A, C, E1, E2, F1, F2 and F3: 22 cases per configuration.
+
+**Three criteria changed in the port** (the owner to confirm):
+- **Case D** (#81: in no 0.5 s window from the fade's end does the residual stand more than −45 dB re the playing). On today's bakes the engine alone doesn't meet that: with no chain at all, the same 24 s playing gives a residual of −32 to −56 dB (1 dB less level for the first 4 s) or −33 to −83 dB (the band above 4 kHz 3 dB lower for the first 4 s), from its merges, the skip test and the contact steps, the same mechanisms case D's residual measures. So where a window is above −45 dB, the case now passes if the worst window is no higher than that no-chain control (the band one; both are reported). In the full set case D is above −45 dB on three presets, in each of their 15 configurations, and under its control in every one: 20" THIN FLAT RIDE −38.3 to −37.6 dB (1.6 to 2.9 dB under it), 20" PAPERTHIN RIDE −44.0 to −42.4 dB (2.0 to 3.9 dB under) and 24" EXTRA PAPERTHIN RIDE −39.2 to −38.5 dB (6.2 to 8.0 dB under). The other three meet #81's −45 dB: 20" MEDIUM NOVA RIDE −73.4 to −71.6 dB, 22" SWISH −47.8 to −46.5 dB, RAVEN −85.0 to −82.8 dB. Dense D meets it everywhere (−111.9 to −77.3 dB).
+- **The fade window's right channel** (#81: within −90 dB re the peak from one host block after the fade). At 64-sample blocks the check starts 1.3 ms after the fade, while the right-channel high-pass (120 Hz) still settles: 20" MEDIUM NOVA RIDE's dense fade window measured −87.3 dB there. Where the right channel is above −90 dB, the case now checks that the trace is the high-pass's own: with the high-pass off (a tuning value) the right channel is bit-identical from the fade's end, and with it on the trace falls below −90 dB within 10 ms. 20" MEDIUM NOVA RIDE: bit-identical with it off, below −90 dB 3.6 ms after the fade.
+- **+0 against −0 on the right channel.** #81 compared bits. The right-channel high-pass's state can rest at −0 in one engine and +0 in the other after their different pasts (its memory of the last ring, guarantee 2's one exception), and under ZERO START a strike's first sample is exactly 0, so the state's sign shows there, once: the first sample that is not 0 clears it. Bit-identical now counts a right-channel +0 against −0 as the same value, and the tool reports each such sample. In the full set this happened once: RAVEN, 48 kHz / 512 / HIT VARIATION on, ZERO START, case B, the first sample after the silence (−0 against +0); with the high-pass off, the same configurations are bit-identical.
+
+**Results** (the full set: six presets × 44.1, 48 and 96 kHz × 64- and 512-sample blocks × HIT VARIATION on and off, with the bake's switches; and at 48 kHz / 512 / HIT VARIATION on, with ZERO START on, MERGE FADE on and, on the three presets with doublets, DOUBLETS at 100 %, each alone; 87 configurations):
+
+| Preset | Configurations | Cases | Passed | With the bake's switches | ZERO START | MERGE FADE | DOUBLETS 100 % |
+|---|---|---|---|---|---|---|---|
+| 20" MEDIUM NOVA RIDE | 14 | 308 | 308 | 264 of 264 | 22 of 22 | 22 of 22 | — |
+| 20" THIN FLAT RIDE | 15 | 330 | 330 | 264 of 264 | 22 of 22 | 22 of 22 | 22 of 22 |
+| 20" PAPERTHIN RIDE | 15 | 330 | 330 | 264 of 264 | 22 of 22 | 22 of 22 | 22 of 22 |
+| 22" SWISH | 14 | 308 | 308 | 264 of 264 | 22 of 22 | 22 of 22 | — |
+| RAVEN | 14 | 308 | 308 | 264 of 264 | 22 of 22 (case B: one right sample +0 against −0) | 22 of 22 | — |
+| 24" EXTRA PAPERTHIN RIDE | 15 | 330 | 330 | 264 of 264 | 22 of 22 | 22 of 22 | 22 of 22 |
+
+1,914 of 1,914 cases, 20" MEDIUM NOVA RIDE's B and F2 included, in 23 minutes on the Linux build machine's 4 cores. Compared bit for bit with no exception, 1,913 passed: the one more is RAVEN's case B above.
+
+CI runs the reduced set (20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 20" PAPERTHIN RIDE at 48 kHz / 512 / HIT VARIATION on, 66 cases) on every run and the full set in a job of its own with `full_tests` (`docs/BUILDS.md`).
+
+With the chain off, every preset is bit for bit as `main` (`tools/cymbalis_identity/run.sh`), the six with a chain block included.
 
 ## NOVA RIDE edge v2
 
