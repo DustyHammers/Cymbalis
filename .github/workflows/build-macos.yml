@@ -334,7 +334,7 @@ jobs:
       # (1104 x 736, smaller on a small display such as the runner's; docs/UI_SPEC.md section 2), EDGE's default note (64) and the
       # default sticks of every preset (BELL and BOW TIP, BELL2 and BOW2 SHOULDER), then change
       # the MIDI channel, the slot notes (drag, menu, RESET DEFAULT, note list), a stick, the
-      # preset and a stick of that preset, then SWISH, RAVEN, EXTRA PAPER THIN 24", DARK CRASH 18" and CRASH 16", in the
+      # preset and a stick of that preset, then 22" SWISH, RAVEN, 24" EXTRA PAPERTHIN RIDE, DARK CRASH 18" and CRASH 16", in the
       # editor, and check the plugin's saved state; HI-HAT: its Blend Position knobs hidden, its two
       # rows and the pedal played through the host (MIDI notes and CC), the hats and the pedal drawing
       # following the pedal CC, also on channel 1 with MIDI CHANNEL 16 (a keyboard's mod wheel), with
@@ -345,16 +345,16 @@ jobs:
       # from (docs/UI_SPEC.md section 6). Then click the TUNING tab: the TUNING page must show its
       # panel in the page area, with the knobs hidden, and the session save the page;
       # the wheel over its sliders and numeric boxes must change nothing; EDGE VOICE FROM BOW
-      # must move on DARK CRASH 18", RAVEN, SWISH, EXTRA PAPER THIN, CRASH 16", HAMMERED and STINE (STINE FLAT RIDE: every row played
+      # must move on DARK CRASH 18", RAVEN, 22" SWISH, EXTRA PAPER THIN, CRASH 16", HAMMERED and STINE (20" THIN FLAT RIDE: every row played
       # with both sticks, its tuning saved and loaded back, and a SMOKE FLAT RIDE session reopening on it with its sticks and
-      # notes; the rows and the session through Cymbalis's processor compiled into the tool); SWISH's bow_shoulder must take
+      # notes; the rows and the session through Cymbalis's processor compiled into the tool); 22" SWISH's bow_shoulder must take
       # NOVA SHOULDER PROFILE's bow profile, EXTRA PAPER THIN's and CRASH 16"'s bell_shoulder and bow_shoulder Nova's bell and
-      # bow profiles (each preset's tuning then saved and loaded back), and NOVA RIDE must have no such button; NOVA's first articulation's
+      # bow profiles (each preset's tuning then saved and loaded back), and 20" MEDIUM NOVA RIDE must have no such button; NOVA's first articulation's
       # three STICK CLICK weights must move; HIT VARIATION's switch must flip and its two spreads
       # move (NOVA); a tuning file saved and loaded back (through
       # stand-ins for the file panels) must hold and restore the tuning; on HI-HAT the panel
       # shows the values that act on it and hides the others, and the foot splash's SPLASH WINDOW
-      # and SPLASH REOPEN must move and be saved and loaded back; on the TUNING page, STINE FLAT RIDE
+      # and SPLASH REOPEN must move and be saved and loaded back; on the TUNING page, 20" THIN FLAT RIDE
       # chosen in the CYMBAL box must show in the panel, a session saved on the page must reopen on
       # it (VST3), and the editor resized by the host must keep the panel's text size and fit it to
       # the page area (VST3: the AU host's resize does not reach the plugin's editor; both after the
@@ -364,11 +364,11 @@ jobs:
       # to its limits (960 x 640, 1536 x 1024, 3:2 in between), and a session saved at another size reopening at it (VST3)
       # (tools/cymbalis_uitest).
       # 65 steps in each host took about 2.6 minutes per host on the runner (59 took 4.8 minutes in
-      # all with EXTRA PAPER THIN 24"); 68 with the editor's sizes took under 8 minutes; 72 with STINE FLAT RIDE's took
+      # all with 24" EXTRA PAPERTHIN RIDE); 68 with the editor's sizes took under 8 minutes; 72 with 20" THIN FLAT RIDE's took
       # 6 minutes in all; 76 with the TUNING page's, within 10; 77 with the splash's; 83 with CRASH 18"'s; 87 with
       # HI-HAT's five rows (its rows, MIDI learn on BELL2 and BOW2, an old session, NOVA SHOULDER PROFILE); 95 with
-      # DOUBLETS's (its rows on EXTRA PAPER THIN 24", HAMMERED THIN RIDE and STINE FLAT RIDE and none on CRASH 18",
-      # NOVA RIDE and HI-HAT, a value set, saved and loaded, a file from before it, none written at 0 %).
+      # DOUBLETS's (its rows on 24" EXTRA PAPERTHIN RIDE, 20" PAPERTHIN RIDE and 20" THIN FLAT RIDE and none on CRASH 18",
+      # 20" MEDIUM NOVA RIDE and HI-HAT, a value set, saved and loaded, a file from before it, none written at 0 %).
       # On request only (full_tests) or on a v* tag.
       - name: Editor mouse test (AU and VST3)
         if: (github.event_name == 'workflow_dispatch' && inputs.full_tests) || startsWith(github.ref, 'refs/tags/v')
@@ -385,8 +385,8 @@ jobs:
       # cymbal at 1536 x 1024: processBlock at 44.1 kHz (256 and 128 samples, normal and
       # real-time audio thread) with the editor closed, open and idle, open with the hits, and on
       # the TUNING page with the hits and idle (the cymbal hidden must draw nothing), each three
-      # times, with the message thread's CPU, then once more with HAMMERED THIN RIDE selected, and once each with
-      # SWISH, RAVEN, EXTRA PAPER THIN 24", DARK CRASH 18" and CRASH 16" (their dented meshes) and HI-HAT (two dented cymbals,
+      # times, with the message thread's CPU, then once more with 20" PAPERTHIN RIDE selected, and once each with
+      # 22" SWISH, RAVEN, 24" EXTRA PAPERTHIN RIDE, DARK CRASH 18" and CRASH 16" (their dented meshes), 20" THIN FLAT RIDE and HI-HAT (two dented cymbals,
       # the clutch and rod, the pedal CC moving the hats and the pedal drawing);
       # the CPU used besides; the editor's paint calls and the cymbal's OpenGL frames; and
       # once, that nothing is drawn after every hit is older than 6 s.

@@ -2,8 +2,8 @@
 # tools/cymbalis_identity/wire.sh — the wireframe cymbal's colours from the CPU path (wire::bronze,
 # segmentColour, surfaceColour) of the working tree against REF (default origin/main), in memory
 # (wire.cpp): every shape at rest and after hits, and bronze() over a grid of its inputs. Every shape
-# but NOVA RIDE bit for bit; NOVA RIDE (CymbalShape::roseK 0.62) differs, and the two rose ends
-# bronze() gives are checked (NOVA RIDE #452E24 and #8A6D5D; the others #704A3A and #DEB096).
+# but 20" MEDIUM NOVA RIDE bit for bit; it (CymbalShape::roseK 0.62) differs, and the two rose ends
+# bronze() gives are checked (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D; the others #704A3A and #DEB096).
 # REF's and the working tree's plugin/ui model are each compiled with wire.cpp into a temporary
 # directory, with the plugin's optimisation (-O3); nothing else is written.
 #

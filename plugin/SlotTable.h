@@ -92,37 +92,40 @@ constexpr int kNumPresets = 10;
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
 constexpr std::array<PresetInfo, kNumPresets> kPresets {{
-    // Nova Ride bake entries: BELL bell_shoulder, BOW bow_tip, EDGE edge (a copy of
-    // bow_shoulder played at the edge), BELL2 bell_tip, BOW2 bow_shoulder.
-    { "nova_ride", "NOVA RIDE", "nova_ride.bake.json", &ui::kNovaShape, {{
+    // 20" MEDIUM NOVA RIDE (NOVA RIDE until 2026-12-04). Bake entries: BELL bell_shoulder, BOW
+    // bow_tip, EDGE edge (a copy of bow_shoulder played at the edge), BELL2 bell_tip, BOW2 bow_shoulder.
+    { "nova_ride", "20\" MEDIUM NOVA RIDE", "nova_ride.bake.json", &ui::kNovaShape, {{
         { "BELL2", "BELL", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW2", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL2", "BELL", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW2", StickDisplay::choice, Stick::shoulder },
     }} },
-    // STINE FLAT RIDE (2026-11-23; in SMOKE FLAT RIDE's place, with its rows and its drawing,
-    // kSmokeShape): no bell. The bell rows play center (a copy of the bow, tuned on its own) and
-    // are labelled CENTER and CENTER2, tighter than the other labels so that they end clear of
-    // the stick box. The shoulder entries are copies of the tip ones, tuned on their own.
-    { "stine_flat_ride", "STINE FLAT RIDE", "stine_flat_ride.bake.json", &ui::kSmokeShape, {{
+    // 20" THIN FLAT RIDE (STINE FLAT RIDE until 2026-12-04; since 2026-11-23 in SMOKE FLAT RIDE's
+    // place, with its rows and its drawing, kSmokeShape): no bell. The bell rows play center (a
+    // copy of the bow, tuned on its own) and are labelled CENTER and CENTER2, tighter than the
+    // other labels so that they end clear of the stick box. The shoulder entries are copies of the
+    // tip ones, tuned on their own.
+    { "stine_flat_ride", "20\" THIN FLAT RIDE", "stine_flat_ride.bake.json", &ui::kSmokeShape, {{
         { "CENTER", "CENTER_SHOULDER", StickDisplay::choice, Stick::tip, "CENTER", 1.5f },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "CENTER", "CENTER_SHOULDER", StickDisplay::choice, Stick::shoulder, "CENTER2", 0.0f },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
     }}, "CENTER" },
-    // Bettis: no overlays; one entry per position, and the shoulder copies of the bell and bow.
-    { "hammered_thin_ride", "HAMMERED THIN RIDE", "hammered_thin_ride.bake.json", &ui::kHammeredShape, {{
+    // 20" PAPERTHIN RIDE (HAMMERED THIN RIDE until 2026-12-04): no overlays; one entry per
+    // position, and the shoulder copies of the bell and bow.
+    { "hammered_thin_ride", "20\" PAPERTHIN RIDE", "hammered_thin_ride.bake.json", &ui::kHammeredShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
     }} },
-    // Swish: BELL the base preset at the bell (TIP) and BELL_SHOULDER its copy; BOW and
-    // BOW_SHOULDER the bow_tip and bow_shoulder overlays; EDGE the base preset at the edge.
-    { "swish", "SWISH", "swish.bake.json", &ui::kSwishShape, {{
+    // 22" SWISH (SWISH until 2026-12-04): BELL the base preset at the bell (TIP) and BELL_SHOULDER
+    // its copy; BOW and BOW_SHOULDER the bow_tip and bow_shoulder overlays; EDGE the base preset at
+    // the edge.
+    { "swish", "22\" SWISH", "swish.bake.json", &ui::kSwishShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
@@ -138,9 +141,9 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
     }} },
-    // Extra Paper Thin Ride 24": as Raven, no overlays; one entry per position, and the shoulder
-    // copies of the bell and bow.
-    { "paperthin", "EXTRA PAPER THIN 24\"", "paperthin.bake.json", &ui::kPaperThinShape, {{
+    // 24" EXTRA PAPERTHIN RIDE (EXTRA PAPER THIN 24" until 2026-12-04): as Raven, no overlays; one
+    // entry per position, and the shoulder copies of the bell and bow.
+    { "paperthin", "24\" EXTRA PAPERTHIN RIDE", "paperthin.bake.json", &ui::kPaperThinShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },

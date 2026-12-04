@@ -11,11 +11,11 @@
 //       with the shape's roseK. Raw floats, one file per shape: DIR/NN_key.bin.
 //
 //   wire compare REF_DIR DIR
-//       Per shape: every shape but NOVA RIDE bit for bit as REF; on NOVA RIDE (roseK 0.62), how many
+//       Per shape: every shape but 20" MEDIUM NOVA RIDE bit for bit as REF; on it (roseK 0.62), how many
 //       colours differ; a shape REF does not have (CRASH 18" against a REF from before it) is named,
 //       its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
-//       (NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096). Exit status 1 if one
+//       (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096). Exit status 1 if one
 //       fails.
 //
 // REF's model may predate CymbalShape::roseK and bronze()'s roseK: the calls below fall back to
@@ -42,13 +42,13 @@ struct Named
     const char* name;
 };
 const Named kShapes[] = {
-    { &kNovaShape, "NOVA RIDE" },
-    { &kHammeredShape, "HAMMERED THIN RIDE" },
-    { &kSmokeShape, "STINE FLAT RIDE (SMOKE's shape)" },
-    { &kSwishShape, "SWISH" },
+    { &kNovaShape, "20\" MEDIUM NOVA RIDE" },
+    { &kHammeredShape, "20\" PAPERTHIN RIDE" },
+    { &kSmokeShape, "20\" THIN FLAT RIDE (SMOKE's shape)" },
+    { &kSwishShape, "22\" SWISH" },
     { &kRavenShape, "RAVEN" },
     { &kKonstanShape, "DARK CRASH 18\"" },
-    { &kPaperThinShape, "EXTRA PAPER THIN 24\"" },
+    { &kPaperThinShape, "24\" EXTRA PAPERTHIN RIDE" },
     { &kAzCrashShape, "CRASH 16\"" },
     { &kHiHatTopShape, "HI-HAT top" },
     { &kHiHatBottomShape, "HI-HAT bottom" },
@@ -219,7 +219,7 @@ int compare (const std::string& refDir, const std::string& dir)
         const auto darkOf = [b0] (float c, float l) { return ((double) c - (double) l * b0) / (1.0 - b0); };
         const int got[6] = { byteOf (darkOf (low.r, bright.r)), byteOf (darkOf (low.g, bright.g)), byteOf (darkOf (low.b, bright.b)),
                              byteOf (bright.r), byteOf (bright.g), byteOf (bright.b) };
-        // NOVA RIDE's darker rose bronze (2026-11-27); every other shape as REF, bit for bit.
+        // 20" MEDIUM NOVA RIDE's darker rose bronze (2026-11-27); every other shape as REF, bit for bit.
         const bool nova = kShapes[i].shape == &kNovaShape;
         const int want[6] = { nova ? 0x45 : 0x70, nova ? 0x2e : 0x4a, nova ? 0x24 : 0x3a, nova ? 0x8a : 0xde, nova ? 0x6d : 0xb0, nova ? 0x5d : 0x96 };
         const bool endsOk = std::memcmp (got, want, sizeof (got)) == 0;

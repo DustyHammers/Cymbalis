@@ -406,12 +406,12 @@ HitTiming::HitTiming (std::function<void (int)> f) : finished (std::move (f))
                     steps.push_back ({ e, block, realtime, e == Editor::hits && round == 0 && ! realtime && block == kBlocks[0] });
             steps.push_back ({ Editor::none, block, realtime, false });
         }
-    // Once more with HAMMERED THIN RIDE selected, and once each with SWISH, RAVEN, EXTRA PAPER THIN
-    // 24", DARK CRASH 18", CRASH 16", CRASH 18" (the dented meshes) and HI-HAT (two dented cymbals,
-    // its clutch and rod, the pedal moving).
+    // Once more with 20" PAPERTHIN RIDE selected, and once each with 22" SWISH, RAVEN, 24" EXTRA
+    // PAPERTHIN RIDE, DARK CRASH 18", CRASH 16", CRASH 18" (the dented meshes), 20" THIN FLAT RIDE
+    // and HI-HAT (two dented cymbals, its clutch and rod, the pedal moving).
     for (const auto* shape : { &cymbalis::ui::kHammeredShape, &cymbalis::ui::kSwishShape, &cymbalis::ui::kRavenShape,
                                &cymbalis::ui::kPaperThinShape, &cymbalis::ui::kKonstanShape, &cymbalis::ui::kAzCrashShape,
-                               &cymbalis::ui::kCrash18Shape, &cymbalis::ui::kHiHatTopShape })
+                               &cymbalis::ui::kCrash18Shape, &cymbalis::ui::kSmokeShape, &cymbalis::ui::kHiHatTopShape })
         for (int p = 0; p < cymbalis::kNumPresets; ++p)
             if (cymbalis::kPresets[(size_t) p].shape == shape)
                 for (const auto e : { Editor::none, Editor::idle, Editor::hits })

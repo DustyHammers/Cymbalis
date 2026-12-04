@@ -1,7 +1,7 @@
 """Approved reference for the wireframe cymbal (docs/UI_SPEC.md section 11). Documentation
 only: Python (numpy, scipy, OpenCV), not built, not run in CI. Colours are OpenCV BGR;
-coordinates are 1536x1024 design units. Keys: nova = NOVA RIDE, hammered = HAMMERED THIN RIDE,
-smoke = SMOKE FLAT RIDE, swish = SWISH, raven = RAVEN.
+coordinates are 1536x1024 design units. Keys: nova = 20" MEDIUM NOVA RIDE, hammered = 20" PAPERTHIN
+RIDE, smoke = SMOKE FLAT RIDE, swish = 22" SWISH, raven = RAVEN.
 
 History:
 - 2026-10-27: shapes, lathe zones and hammering approved by Kris (PR #44).
@@ -52,6 +52,9 @@ History:
   the dents. Drawn at the common radius (draw_scale 1).
 - 2026-11-29: KONSTAN CRASH 18" renamed DARK CRASH 18" in the plugin (its key stays 'konstan', its
   title here and KONSTAN_PHOTO_LUM as they were); its drawing is unchanged.
+- 2026-12-04: NOVA RIDE, HAMMERED THIN RIDE, SWISH and EXTRA PAPER THIN 24" renamed 20" MEDIUM NOVA
+  RIDE, 20" PAPERTHIN RIDE, 22" SWISH and 24" EXTRA PAPERTHIN RIDE in the plugin, and STINE FLAT RIDE
+  (drawn with smoke) 20" THIN FLAT RIDE (keys and titles here as they were); no drawing changed.
 """
 import math
 import numpy as np
