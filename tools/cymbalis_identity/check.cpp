@@ -1763,7 +1763,8 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
     // strike against REF, whose modes start at their drawn phases. So what must stay bit for bit (the
     // block plays only on BOW2's strikes at the bow) is checked within the working tree: the built
     // bake against the same bake with only BOW2's block removed. The comparisons with REF (part 6
-    // before decision 34) are reported.
+    // before decision 34) are reported; its sequences differ by decisions 31 and 32 too (REF has
+    // neither the forced merge's hand-over nor the wander phase stepping for every mode).
     auto noBlock = std::make_shared<BakeData>(*bake);
     noBlock->slots[size_t(bow2)].envelopeNpz = cymbalis::EdgeNpz {};
     const char* rows5[] = {"BOW", "BELL", "BELL2", "BOW2", "EDGE"};
@@ -1864,11 +1865,11 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
             printRow("with the block and without it: the five rows in turn, before the first BOW2 strike", before);
             printRow("with the block and without it: the five rows in turn, from the first BOW2 strike (reported)", seqShift);
             printRow("REF, block removed: every row, lone at 0.3, 0.6, 0.9, 1.0 (reported; decision 34)", undoneLone);
-            printRow("REF, block removed: the five rows and the four rows in turn, 11 s (reported; decision 34)", undoneSeq);
+            printRow("REF, block removed: the five rows and the four rows in turn, 11 s (reported; decisions 31, 32 and 34)", undoneSeq);
             printRow("REF, with the block: BOW, BELL, BELL2, EDGE, lone (reported; decision 34)", refOtherLone);
-            printRow("REF, with the block: those four rows in turn, 11 s (reported; decision 34)", refOtherSeq);
+            printRow("REF, with the block: those four rows in turn, 11 s (reported; decisions 31, 32 and 34)", refOtherSeq);
             printRow("REF, with the block: BOW2 at 0.0, 0.2, 0.44 (reported; decision 34)", refEdgeFrac);
-            printRow("REF, with the block: the five rows in turn, 11 s (reported; decision 34)", refSeq);
+            printRow("REF, with the block: the five rows in turn, 11 s (reported; decisions 31, 32 and 34)", refSeq);
             if (otherLone.differing || otherSeq.differing || edgeFrac.differing)
                 fail("a case that must be bit for bit with the block and without it differs");
         }
