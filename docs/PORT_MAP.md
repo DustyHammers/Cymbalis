@@ -793,6 +793,32 @@ Not a decision: a test switch (2026-12-01; `docs/TUNING.md`, "Zero start (test)"
         | HAMMERED THIN RIDE, DOUBLETS 100 % | 4.45 / 4.31 / 4.13 | 7.39 / 7.13 / 6.82 |
 
         On the refit presets the per-mode shortcut takes 0.17–0.58 points off the rule alone at 44.1 kHz and 0.31–0.96 at 96 kHz (4–12 %). NOVA RIDE and the presets without wander take the same path as before; their differences are the benchmark's noise (NOVA RIDE's runs spread over about a point).
+    - **Against `main` after #99** (2026-12-04, re-measured at `ddda27b` once #99 was merged in: decision 31's forced-merge hand-over and SWISH's data version 3; STINE FLAT RIDE's data as before; the same scratch harnesses, x86 Linux, 44.1 kHz, 128-sample host blocks):
+      1. **Independence:** every mode's W bit for bit at every strike, in every case, on all seven presets, also with ZERO START, MERGE FADE or SHARED BLOOM on and DOUBLETS at 100 % on the three rides. On `main` up to 0.079 rad on NOVA RIDE, 0.0022 on STINE FLAT RIDE, 0.0020 on HAMMERED THIN RIDE, 5.8·10⁻⁴ on EXTRA PAPER THIN 24", 2.9·10⁻⁴ on SWISH (0.0063 with its data version 2) and 5–7·10⁻¹³ rad on CRASH 16" and CRASH 18".
+      2. **Identity:** `run.sh` bit for bit on DARK CRASH 18", RAVEN and HI-HAT, with the cascade and dampings on too; DARK CRASH 18" and RAVEN bit for bit in all eleven sequences of check 3 (with a lone EDGE at 1.0); the 416 lone strikes bit for bit with the rule alone.
+      3. **Size,** the rule alone against `main`: as in check 3 (NOVA RIDE `roll32` −82.4 dB), but for SWISH with its data version 3: `bow_edge` −115.2 dB, BOW then EDGE −87.6, the 40 BOW strikes −121.4. EXTRA PAPER THIN 24" and CRASH 18" bit for bit in all ten. In `run.sh`'s dense sequence (with the shortcut): CRASH 16" −77.4 dB, CRASH 18" −82.4, STINE FLAT RIDE −84.9, EXTRA PAPER THIN 24" −88.1; SWISH and HAMMERED THIN RIDE bit for bit (SWISH −131.6 dB with the cascade and dampings on). NOVA RIDE in check 5's sequences −45.5 to −49.4 dB (HIT VARIATION off and on); against REF (`19479a4`, without decisions 31 and 32) −105.3 to −130.1 dB up to the pool's first fill and −14.6 to −15.1 dB from it.
+      4. **Decision 31 holds with the rule:** on `ride40`, `roll32` and `dense40` every preset but HI-HAT keeps its tail within −0.13 / +0.21 dB of the same engine's with a 64-slot pool (NOVA RIDE +0.17 / +0.21 / +0.02, as on `main`), and its peak within 0.12 dB; the same as `main` to 0.01 dB in every run.
+      5. **The 64 refit reference figures:** ±0.000 dB against `main` (peak, level and every band), SWISH's version 3 included.
+      6. **The shortcut against the rule alone:** NOVA RIDE, DARK CRASH 18", RAVEN and HI-HAT bit for bit; on the six refit presets lone strikes at most −152.2 dB re the strike's peak, the eleven sequences at most −146.3 dB re the peak (SWISH `ride40`).
+      7. NOVA RIDE bow shoulder v2 passes (e. Phases 1.8–2.1 dB); "Edge ring kept" (46 cases) and the edge attack check pass.
+      8. **CPU** (`cymbalis_bench`, as above; `main` at `ddda27b` → this, % of a core):
+
+        | Preset | 44.1 kHz | 96 kHz |
+        |---|---|---|
+        | NOVA RIDE | 10.25 → 9.82 | 18.24 → 17.49 |
+        | STINE FLAT RIDE | 4.56 → 4.39 | 7.64 → 7.01 |
+        | EXTRA PAPER THIN 24" | 4.36 → 3.86 | 7.38 → 6.68 |
+        | CRASH 16" | 4.45 → 3.92 | 7.24 → 6.74 |
+        | CRASH 18" | 4.33 → 3.87 | 7.35 → 6.77 |
+        | SWISH | 4.63 → 4.28 | 7.59 → 7.24 |
+        | HAMMERED THIN RIDE | 3.92 → 3.67 | 6.37 → 6.16 |
+        | DARK CRASH 18" (no wander) | 3.35 → 3.40 | 6.35 → 6.22 |
+        | RAVEN (no wander) | 3.46 → 3.48 | 6.30 → 6.38 |
+        | STINE FLAT RIDE, DOUBLETS 100 % | 4.81 → 4.54 | 8.20 → 7.72 |
+        | EXTRA PAPER THIN 24", DOUBLETS 100 % | 4.94 → 4.42 | 8.30 → 7.56 |
+        | HAMMERED THIN RIDE, DOUBLETS 100 % | 4.66 → 4.10 | 7.48 → 6.89 |
+
+        Lower on every preset with wander (0.25–0.56 points at 44.1 kHz, 0.21–0.74 at 96 kHz); the two without wander, whose path is unchanged, move by up to 0.13 either way (the benchmark's noise).
 
 ### Implementation notes for these decisions
 
