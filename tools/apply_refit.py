@@ -25,6 +25,11 @@ The tool writes, and changes nothing else:
     the data file's path and MD5. A bake that already carries factors (its record; or, on a bake this tool
     wrote before it kept the record, the factors of the data file its edge_tail.source names, checked by
     its MD5) has them divided out first; where they are the file's own, the envelopes stay as they are;
+  * edge_npz.envelopes times 10^(gain/20) where the file has edge.envelope_gain_db (a gain over time, in
+    dB per frame, on the velocity rows and bands it names; every other row and band stays), checked against
+    the bake (its frame_dur_s, its frame count, the row and band indices), and edge_npz.envelope_gain_applied,
+    the record of that gain with the data file's path and MD5. Applied once, like the factors: a gain the
+    bake's record carries is divided out first, and where it is the file's own the envelopes stay as they are;
   * the edge_tail block (the engine's per-mode gain over time inside each envelope band of an edge
     strike): start_s, times_s and ln_gain (rows x snapshots x modes), with the data file's path and MD5;
   * tuning values, in the bake's tuning block as tools/apply_tuning.py writes them (a value equal to the
@@ -37,7 +42,7 @@ The tool writes, and changes nothing else:
 The file's wander_more_top (an alternative the owner has not chosen) is never applied. The doublets
 block and every other field stay as they are: the tool checks that before writing (the bake parsed
 before and after must be equal, number for number, outside the fields above). Run again, it gives the
-same bake: the envelope factors are applied once, whatever the bake carried before.
+same bake: the envelope factors and the envelope gain are applied once, whatever the bake carried before.
 """
 import argparse
 import datetime
@@ -61,6 +66,9 @@ VEL_TOL = 1e-9
 UNCHANGED_RTOL = 1e-5  # a bank marked unchanged: its rounded copy in the data file against the bake
 TAIL_BOUND = math.log(20.0)  # the loader's bound on a tail gain (26 dB either way)
 ENV_RECORD = 'envelope_scale_applied'  # edge_npz: the envelope factors applied, with their data file
+GAIN_RECORD = 'envelope_gain_applied'  # edge_npz: the envelope gain over time applied, with its data file
+GAIN_BOUND_DB = 20.0 * math.log10(20.0)  # an envelope gain within the tail's bound (26 dB either way)
+FRAME_TOL_S = 1e-12
 NOTES = []  # what apply() found, for the report
 
 
@@ -157,6 +165,48 @@ def carried_scale(bake, z, env_shape):
     return o, f'{src["path"]} (the bake\'s edge tail source)'
 
 
+def gain_of(name, g, z, env_shape):
+    """An envelope gain over time (edge.envelope_gain_db, or the bake's record of one), checked against the bake's
+    envelopes: (rows, bands, gain_db as rows x frames x bands, in dB)."""
+    def indices(key, n):
+        v = g.get(key)
+        if not isinstance(v, list) or not v or any(isinstance(i, bool) or not isinstance(i, int) or not 0 <= i < n
+                                                    for i in v) or len(set(v)) != len(v):
+            fail(f'{name}.{key}: {v!r} is not a list of distinct indices below {n}')
+        return list(v)
+    rows = indices('rows', env_shape[0])
+    bands = indices('bands', env_shape[2])
+    fd = g.get('frame_dur_s')
+    if isinstance(fd, bool) or not isinstance(fd, (int, float)) or abs(fd - float(z['frame_dur_s'])) > FRAME_TOL_S:
+        fail(f'{name}.frame_dur_s: {fd!r}, the envelopes\' frames are {z["frame_dur_s"]!r} s')
+    if g.get('n_frames') != env_shape[1]:
+        fail(f'{name}.n_frames: {g.get("n_frames")!r}, the envelopes have {env_shape[1]} frames')
+    gain = g['gain_db']
+    db = arr(gain) if isinstance(gain, dict) else vec(f'{name}.gain_db', gain)
+    if db.shape != (len(rows), env_shape[1], len(bands)) or not np.all(np.isfinite(db)):
+        fail(f'{name}.gain_db: shape {db.shape}, expected {(len(rows), env_shape[1], len(bands))} and finite')
+    if np.max(np.abs(db)) > GAIN_BOUND_DB:
+        fail(f'{name}.gain_db: a gain beyond {GAIN_BOUND_DB:.1f} dB')
+    return rows, bands, db
+
+
+def same_gain(a, b):
+    """Two envelope gains (None: none) equal, bit for bit."""
+    if a is None or b is None:
+        return a is None and b is None
+    return a[0] == b[0] and a[1] == b[1] and a[2].shape == b[2].shape and bool(np.all(a[2] == b[2]))
+
+
+def gain_times(env, gain, divide=False):
+    """env with gain applied (or divided out): each named row's named bands times 10^(gain_db/20), frame by frame."""
+    rows, bands, db = gain
+    env = env.copy()
+    for i, r in enumerate(rows):
+        f = 10.0 ** (db[i] / 20.0)
+        env[r][:, bands] = env[r][:, bands] / f if divide else env[r][:, bands] * f
+    return env
+
+
 def apply(bake, bake_id, data, data_path):
     """The refit into bake (a parsed bake, changed in place); the fields written, for the check and the report."""
     if data.get('format') != DATA_FORMAT:
@@ -233,13 +283,20 @@ def apply(bake, bake_id, data, data_path):
         scale = vec('edge.envelope_scale', e['envelope_scale'], (env_shape[0], env_shape[2]))
         if np.any(scale <= 0.0):
             fail('edge.envelope_scale: a factor not above 0')
+    gain = gain_of('edge.envelope_gain_db', e['envelope_gain_db'], z, env_shape) if 'envelope_gain_db' in e else None
     carried, carried_from = carried_scale(bake, z, env_shape)
-    if not same_factors(carried, scale):
+    rec = z.get(GAIN_RECORD)
+    carried_gain = gain_of(f'edge_npz.{GAIN_RECORD}', rec, z, env_shape) if rec is not None else None
+    if not (same_factors(carried, scale) and same_gain(carried_gain, gain)):
         env = arr(z['envelopes'])
+        if carried_gain is not None:
+            env = gain_times(env, carried_gain, divide=True)
         if carried is not None:
             env = env / carried[:, None, :]
         if scale is not None:
             env = env * scale[:, None, :]
+        if gain is not None:
+            env = gain_times(env, gain)
         put(z, 'envelopes', enc(env))
     if scale is not None:
         put(z, ENV_RECORD, {
@@ -251,7 +308,24 @@ def apply(bake, bake_id, data, data_path):
     elif ENV_RECORD in z:
         del z[ENV_RECORD]
         written.append(ENV_RECORD + ' (removed)')
+    if gain is not None:
+        put(z, GAIN_RECORD, {
+            'description': 'The gain over time tools/apply_refit.py applied to envelopes (in dB; gain_db is rows x '
+                           'frames x bands, on the velocity rows and bands named), from the data file named; '
+                           'divided out before a later run applies its own.',
+            'source': source_of(data_path),
+            'rows': gain[0],
+            'bands': gain[1],
+            'frame_dur_s': float(e['envelope_gain_db']['frame_dur_s']),
+            'n_frames': env_shape[1],
+            'gain_db': enc(gain[2]),
+        })
+    elif GAIN_RECORD in z:
+        del z[GAIN_RECORD]
+        written.append(GAIN_RECORD + ' (removed)')
     NOTES.append(f'envelope factors the bake carried: {carried_from}')
+    NOTES.append('envelope gain the bake carried: ' + (f'the bake\'s record, from {rec["source"]["path"]}'
+                                                       if rec is not None else 'none'))
 
     # The edge tail.
     t = data['edge_tail']
@@ -366,7 +440,7 @@ def main():
     # Nothing else changes: parsed before and after, every value outside the written fields is the same.
     before, after = json.loads(before_text), json.loads(text)
     keep = {'shared': {'exc_norm', 't60_s', 'mode_step_re', 'mode_step_im', 'drift_hz', 'bell_weight'},
-            'edge_npz': {'velw', 'velw_normalize', 'rms_correction', 'envelopes', ENV_RECORD}}
+            'edge_npz': {'velw', 'velw_normalize', 'rms_correction', 'envelopes', ENV_RECORD, GAIN_RECORD}}
     for k in before:
         if k in ('edge_tail', 'tuning'):
             continue
