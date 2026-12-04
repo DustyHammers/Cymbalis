@@ -497,7 +497,8 @@ private:
     bool bloomInBloom(const Component& c) const noexcept;           // joined, its bloom still running
     void bloomMergePair(Component& into, Component& from) noexcept; // a forced merge of two joined strikes
     void bloomLeave(Component& c, double t) noexcept;               // it rings on from what it plays at t
-    void envelopeHandOver(Component& c, double t) noexcept;         // any other envelope strike at its window's end
+    void envelopeHandOver(Component& c, double t) noexcept;         // any other envelope strike at its window's end,
+                                                                    // or in a forced merge (decision 31)
     double bloomEnvGrid(int vi, int band, double te) const noexcept; // a grid velocity's band envelope at te
     double bloomTau(int band, double tau) const noexcept;       // bloom time to envelope time (onset shift, ring)
     double bloomShared(int band, double t) const noexcept;      // the shared envelope at engine time t
@@ -839,7 +840,7 @@ private:
     std::vector<double> W_, cW_; // per mode: wander phase at the latest strike, and cos of its LFO phase then
     // From the first strike on, every mode with wander steps its LFO phasor and wander phase
     // at every control block, ringing or not (stepWander), so W depends on the cymbal-wide
-    // history alone, not on when a mode went quiet (docs/PORT_MAP.md, live-engine decision 31).
+    // history alone, not on when a mode went quiet (docs/PORT_MAP.md, live-engine decision 32).
     // Before it every mode is silent and W follows the closed form from t = 0, the same for all.
     bool wanderAll_ = false;
     // Contact phase: the cymbal-wide gain x exp(i W) of each mode at the latest strike,
@@ -858,7 +859,7 @@ private:
     double segThreshold_ = 0.0;
     double segGm1Max_ = 0.0; // largest onset gain - 1 of the segment's components
     // Per mode (mode order): its wander phase moves < 0.05 rad per block in this segment, so its
-    // oscillator step takes the series instead of std::cos and std::sin (decision 31).
+    // oscillator step takes the series instead of std::cos and std::sin (decision 32).
     std::vector<uint8_t> wanderSmall_;
 
     // Ringing modes of the free phase, compacted (nAct_ used, nPad_ allocated).

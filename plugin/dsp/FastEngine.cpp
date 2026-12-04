@@ -1680,8 +1680,8 @@ void FastEngine::Accumulator::add(double t, double tau, double amount) noexcept
 // One control block of wander for modes 0..n-1, every one stepping: stepWander's arithmetic,
 // in a loop with nothing to test. Kept scalar on clang (the plugin's compiler, both slices): with
 // FMA (arm64) its vector loop fuses the other product of cr qr - ci qi than the scalar code the
-// ringing modes took before decision 31, which moves a wander phase by a rounding step and a lone
-// strike's samples with it (docs/PORT_MAP.md, live-engine decision 31, "Cost").
+// ringing modes took before decision 32, which moves a wander phase by a rounding step and a lone
+// strike's samples with it (docs/PORT_MAP.md, live-engine decision 32, "Cost").
 static void stepWanderAll(int n, double gW, const double* __restrict wC, const double* __restrict qr,
                           const double* __restrict qi, double* __restrict cr, double* __restrict ci,
                           double* __restrict phiW0, double* __restrict phiW, double* __restrict dW) noexcept
@@ -1703,7 +1703,7 @@ static void stepWanderAll(int n, double gW, const double* __restrict wC, const d
 }
 
 // One control block of wander for every mode wanderSteps() names (ringing, and from the first
-// strike on every mode with wander, docs/PORT_MAP.md, live-engine decision 31), all through the
+// strike on every mode with wander, docs/PORT_MAP.md, live-engine decision 32), all through the
 // same arithmetic: the LFO phasor moves to the next control point, and the wander phase changes
 // by wC (depth / rate) x the change of cos(LFO phase) (line 867, integrated); dW_ holds that
 // change for the ringing modes' oscillators.
@@ -1755,7 +1755,7 @@ void FastEngine::stepWander(double qScale, double gW, bool newRate) noexcept
 
 // Per mode, for the segment's depth scale: |d W / dt| <= 2 pi |drift x depth| x depth scale, so
 // this bounds its wander phase step per block; under kSmallAngle its oscillator step takes the
-// series (decision 31: decided per mode; it was one decision for the whole cymbal, by its
+// series (decision 32: decided per mode; it was one decision for the whole cymbal, by its
 // largest drift, and the refits' depths sent every mode to std::cos and std::sin).
 void FastEngine::updateWanderSmall() noexcept
 {
@@ -2744,6 +2744,19 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
         s0.fadeOut = s1.fadeOut = true;
         s0.fadeIn = s1.fadeIn = false;
     }
+    // A forced merge drops the pair's envelopes (live-engine decision 31): an envelope strike of the pair that
+    // is not joined to the bloom is first handed over at what it plays here, as at its window's end, so the
+    // merge adds the rings it plays rather than its own free ring (the tones its envelope had silenced).
+    if (dropEnvelopes && ((a->envOn && ! a->bloomJoined) || (b->envOn && ! b->bloomJoined)))
+    {
+        const double tRef = timeBase_ + static_cast<double>(baseSample_) / sr_;
+        for (Component* x : {a, b})
+            if (x->envOn && ! x->bloomJoined)
+            {
+                envelopeHandOver(*x, tRef);
+                x->envOn = false;
+            }
+    }
     // Keep the newer one's identity in `into` so the freed slot is the other.
     mergeComponents(*a, *b, dropEnvelopes);
     if (fade)
@@ -3289,13 +3302,14 @@ void FastEngine::tailBound(Component& c) noexcept
     c.tcOwn.bound = false;
 }
 
-// The hand-over at an envelope strike's window end (docs/PORT_MAP.md, live-engine decision 30): the ring it
-// is handed to continues from what each mode plays at t, the block's start, as sumBlock would play it there:
-// its coupling E x the band level (the envelope, with the edge tail's gain) x the in-frame decay. B takes that
-// with D = 1, so each mode keeps its amplitude and phase, a mode at 0 stays at 0, and from here the ring
-// decays at the mode's own rate (dmul), as after the window before. The onset gains (1 + gm1 env), long over
-// by then, stay outside B on both sides of t. As bloomLeave does for a strike leaving the shared bloom
-// (rule 8). Every mode, twins included, from its own level; once per strike, nothing allocated.
+// The hand-over at an envelope strike's window end (docs/PORT_MAP.md, live-engine decision 30), and in a forced
+// merge before the pair is merged (decision 31): the ring it is handed to continues from what each mode plays at
+// t, as sumBlock would play it there: its coupling E x the band level (the envelope, with the edge tail's gain)
+// x the in-frame decay. B takes that with D = 1, so each mode keeps its amplitude and phase, a mode at 0 stays
+// at 0, and from here the ring decays at the mode's own rate (dmul), as after the window before. The onset
+// gains (1 + gm1 env) stay outside B on both sides of t (long over at the window's end). As bloomLeave does for
+// a strike leaving the shared bloom (rule 8). Every mode, twins included, from its own level; once per strike,
+// nothing allocated.
 void FastEngine::envelopeHandOver(Component& c, double t) noexcept
 {
     envelopeModes(c, t, c.em0.data()); // the level at t (as this block's start would have it)
@@ -3487,7 +3501,7 @@ void FastEngine::computeRemapTable() noexcept
 // A wander change from setTuning, at time t (a control point, a strike or the start of a
 // free phase): the LFO time continues at the old rate up to t and at the new one after it,
 // and the wander phase keeps its value, so neither jumps. Every mode that steps (ringing or
-// not, decision 31) takes its stepped phase.
+// not, decision 32) takes its stepped phase.
 void FastEngine::applyPendingWander(double t) noexcept
 {
     if (! wanderPending_)
@@ -4529,7 +4543,7 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     const double strikeTime = timeSeconds();
     CYM_PROF_BEGIN(strikeCymbalWide);
     cymbalWideAtStrike(strikeTime);
-    wanderAll_ = true; // from here on every mode's wander phase steps (decision 31)
+    wanderAll_ = true; // from here on every mode's wander phase steps (decision 32)
     CYM_PROF_END(strikeCymbalWide);
     // SHARED BLOOM (with EDGE ONSET ENVELOPE on): what rings before this strike adds its own.
     const bool bloomAt = bloomOn_ && envOn_;
@@ -5298,7 +5312,7 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
         vmArg2_[k] = wanderOn_ && wC_[k] != 0.0 ? W_[k] + wC_[k] * gW * (vmCos_[k] - cW_[k]) : W_[k];
     }
     vecmath::sinCosArray(vmArg2_.data(), vmSin2_.data(), vmCos2_.data(), n_);
-    // Every mode's wander state starts here, ringing or not (decision 31): the LFO phasor at the
+    // Every mode's wander state starts here, ringing or not (decision 32): the LFO phasor at the
     // LFO phase, the wander phase at W (with no wander: unchanged; the phasor stays at 1). The
     // first block sets the LFO steps.
     for (int i = 0; i < n_; ++i)
@@ -6054,7 +6068,7 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
         rebaseComponents();
     const double strikeTime = timeSeconds();
     cymbalWideAtStrike(strikeTime);
-    wanderAll_ = true; // from here on every mode's wander phase steps (decision 31)
+    wanderAll_ = true; // from here on every mode's wander phase steps (decision 32)
     drawPhasesAhead(n_);
     rng_ = aheadRng_;
     aheadDone_ = 0;
