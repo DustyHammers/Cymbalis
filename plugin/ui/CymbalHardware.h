@@ -1,8 +1,9 @@
 #pragma once
 
-// Cymbal hardware: the felt, washer and wing nut on top of a cymbal's bell (docs/UI_SPEC.md
-// section 11; the approved reference is docs/ui/wireframe_reference.py, bell_hardware). Every
-// preset but the hi-hat, which keeps its clutch and rod (CymbalModel.h). Drawing-only geometry,
+// Cymbal hardware: the felt, washer and wing nut on top of a cymbal's bell, or on 20" THIN FLAT
+// RIDE a plastic sleeve and a threaded rod (since 2026-12-04; CymbalShape::hardware) (docs/UI_SPEC.md
+// section 11; the approved reference is docs/ui/wireframe_reference.py, bell_hardware and
+// rod_and_sleeve). Every preset but the hi-hat, which keeps its clutch and rod (CymbalModel.h). Drawing-only geometry,
 // plain C++ (no JUCE, no OpenGL), apart from the cymbal's mesh: built once per cymbal, in the
 // cymbal's frame, it tilts and spins with the cymbal when it is struck. CymbalView draws it; the
 // shared wireframe renderer planned for the kit (Cymbalis + Tympanis) can draw it the same way,
@@ -36,6 +37,16 @@ struct CymbalHardware
 // The felt, washer and wing nut on the bell top of a cymbal of radius `radiusInches` (its R),
 // standing at height `bellTop` (the cymbal's height at the centre, in R).
 CymbalHardware bellHardware (double radiusInches, double bellTop);
+
+// The rod and sleeve (2026-12-04, 20" THIN FLAT RIDE; the reference's rod_and_sleeve), on the
+// same bell top: a plastic sleeve 0.42" across from 0.05" below the surface to 0.35" above it, a
+// threaded rod 0.31" across above it to 1.0" above the cymbal, drawn at kBellHardwareScale. Its
+// lines: the sleeve (its two end circles, its side lines), the rod, then the thread's strokes;
+// its solids: the sleeve (from the surface) and the rod.
+CymbalHardware rodAndSleeve (double radiusInches, double bellTop);
+
+// The hardware a shape has on its bell (CymbalShape::hardware): the felt stack or the rod and sleeve.
+CymbalHardware hardwareFor (const CymbalShape& shape, double bellTop);
 
 // A point of the hardware (x, y, z in the cymbal's frame) on screen, with the frame's spin, tilt
 // and lift: as projectHardware, standing on the frame's lift.

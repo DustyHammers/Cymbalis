@@ -4,7 +4,8 @@
 // the background image and under every control. It is drawn on the GPU through OpenGL, on the
 // context's own thread: the area's part of the background as a texture, then the lines (the mesh
 // and the surface lines, combined in a layer of their own as the reference does), the hardware on
-// the bell (the felt, washer and wing nut, CymbalHardware.h; the hi-hat's clutch and rod), the glow
+// the bell (the felt, washer and wing nut, or the rod and sleeve, CymbalHardware.h; the hi-hat's
+// clutch and rod), the glow
 // and the flashes. The static geometry is uploaded once per preset;
 // per frame only the mesh's heights, slopes and glow and a few uniforms change. New frames are
 // drawn only while a hit moves the cymbal (HitTracker asks for them at 30 Hz), and on a resize
@@ -98,7 +99,8 @@ private:
     const Assets& assets;
     juce::Image background; // the area's part of the background image
     std::shared_ptr<const wire::Geometry> shownGeometry, shownLower;
-    // The felt, washer and wing nut on the bell (every preset but the hi-hat), built with the geometry.
+    // The hardware on the bell (every preset but the hi-hat: the felt, washer and wing nut, or the
+    // rod and sleeve), built with the geometry.
     std::shared_ptr<const wire::CymbalHardware> shownHardware;
     int shownPreset = -1;
     float shownOpening = 0.0f;

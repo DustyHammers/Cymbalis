@@ -11,9 +11,10 @@
 //       with the shape's roseK. Raw floats, one file per shape: DIR/NN_key.bin.
 //
 //   wire compare REF_DIR DIR
-//       Per shape: every shape but 20" MEDIUM NOVA RIDE bit for bit as REF; on it (roseK 0.62), how many
-//       colours differ; a shape REF does not have (CRASH 18" against a REF from before it) is named,
-//       its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
+//       Per shape: every shape but 20" MEDIUM NOVA RIDE and the redrawn ones bit for bit as REF; on
+//       those (NOVA's roseK 0.62; since 2026-12-04 20" THIN FLAT RIDE's own shape), how many colours
+//       differ; a shape REF does not have (CRASH 18" against a REF from before it, 20" THIN FLAT
+//       RIDE's against one from before 2026-12-04) is named, its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
 //       (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096). Exit status 1 if one
 //       fails.
@@ -40,11 +41,18 @@ struct Named
 {
     const CymbalShape* shape;
     const char* name;
+    // Drawn differently since 2026-12-04 on purpose (20" THIN FLAT RIDE's own shape): its colours
+    // are counted against REF, not required bit for bit, as 20" MEDIUM NOVA RIDE's.
+    bool redrawn = false;
 };
 const Named kShapes[] = {
     { &kNovaShape, "20\" MEDIUM NOVA RIDE" },
     { &kHammeredShape, "20\" PAPERTHIN RIDE" },
+#ifndef WIRE_REF_WITHOUT_STINE // REF from before 2026-12-04 (wire.sh): 20" THIN FLAT RIDE drawn with SMOKE's shape
+    { &kStineShape, "20\" THIN FLAT RIDE", true },
+#else
     { &kSmokeShape, "20\" THIN FLAT RIDE (SMOKE's shape)" },
+#endif
     { &kSwishShape, "22\" SWISH" },
     { &kRavenShape, "RAVEN" },
     { &kKonstanShape, "DARK CRASH 18\"" },
@@ -236,7 +244,7 @@ int compare (const std::string& refDir, const std::string& dir)
             std::printf ("FAILED: %zu colours against REF's %zu\n", n / 3, a.size() / 3);
             ok = false;
         }
-        else if (! nova)
+        else if (! nova && ! kShapes[i].redrawn)
         {
             std::printf ("%s (%zu colours)\n", differ == 0 ? "bit for bit as REF" : "FAILED: not bit for bit as REF", n / 3);
             if (differ != 0)
@@ -244,7 +252,8 @@ int compare (const std::string& refDir, const std::string& dir)
             ok = ok && differ == 0;
         }
         else
-            std::printf ("%zu of %zu channels differ from REF (the darker rose bronze), largest by %.3f\n", differ, n, largest);
+            std::printf ("%zu of %zu channels differ from REF (%s), largest by %.3f\n", differ, n,
+                         nova ? "the darker rose bronze" : "its 2026-12-04 drawing", largest);
         ok = ok && endsOk;
     }
     std::printf ("\n%s\n", ok ? "Wireframe colours checks passed." : "A wireframe colours check FAILED.");

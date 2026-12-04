@@ -240,7 +240,8 @@ void main()
 }
 )";
 
-// The felt, washer and wing nut on the bell (wire::CymbalHardware): lines in the cymbal's frame,
+// The hardware on the bell (wire::CymbalHardware: the felt stack or the rod and sleeve): lines in
+// the cymbal's frame,
 // each end's radius, angle and height, projected with the cymbal's tilt and spin; each with its
 // colour and width.
 const char* const kHardwareVertex = R"(in vec3 aA;
@@ -321,7 +322,7 @@ struct CymbalView::Gpu
     // what is behind its top cymbal and its clutch and rod (fill).
     GLuint flatVao = 0, flatVbo = 0, flatIndex = 0, fillVao = 0, fillVbo = 0;
     int flatSegments = 0;
-    // The felt, washer and wing nut on the bell (every preset but the hi-hat): its lines, uploaded
+    // The hardware on the bell (every preset but the hi-hat): its lines, uploaded
     // once per preset in the cymbal's frame (hardware: projected with the cymbal's tilt and spin);
     // its silhouettes on screen (fill), made again only when the cymbal's tilt or spin changes.
     GLuint bellVao = 0, bellVbo = 0, bellIndex = 0, bellFillVao = 0, bellFillVbo = 0;
@@ -845,9 +846,9 @@ void CymbalView::setPreset (int preset, const juce::String& loadError)
         shownGeometry = shape != nullptr ? std::make_shared<const wire::Geometry> (*shape) : nullptr;
         shownLower = shape != nullptr && shape->lower != nullptr ? std::make_shared<const wire::Geometry> (*shape->lower) : nullptr;
         // Every preset but the hi-hat (which keeps its clutch and rod): the felt, washer and wing
-        // nut on its bell top, at true size.
+        // nut on its bell top, or the shape's rod and sleeve (CymbalShape::hardware), at 75 %.
         shownHardware = shownGeometry != nullptr && shownLower == nullptr
-                            ? std::make_shared<const wire::CymbalHardware> (wire::bellHardware (shape->R, shownGeometry->restHeight (0.0)))
+                            ? std::make_shared<const wire::CymbalHardware> (wire::hardwareFor (*shape, shownGeometry->restHeight (0.0)))
                             : nullptr;
         // On the hi-hat, its opening and wobble, for screen readers (and tools/cymbalis_uitest):
         // hiHatDescription, made when asked for.
@@ -1170,7 +1171,7 @@ void CymbalView::renderOpenGL()
                 g.shownPose = pose;
             }
         }
-        // Every other preset: the felt, washer and wing nut on the bell; their silhouettes made
+        // Every other preset: the hardware on the bell; its silhouettes made
         // again when the cymbal's tilt or spin changed.
         const bool bellHardware = ! hiHat && g.bell != nullptr && g.bellSegments > 0;
         if (bellHardware)
@@ -1314,8 +1315,8 @@ void CymbalView::renderOpenGL()
                 glEnable (GL_BLEND);
                 drawMesh (top, 0.0f);
             }
-            // The felt, washer and wing nut, in the layer (as the hi-hat's clutch): their
-            // silhouettes keep 0.08 of the lines behind them, then their own lines over all.
+            // The bell hardware, in the layer (as the hi-hat's clutch): its
+            // silhouettes keep 0.08 of the lines behind them, then its own lines over all.
             if (bellHardware && layered)
             {
                 bellFill (0, 0.08f);
@@ -1506,8 +1507,8 @@ void CymbalView::paint (juce::Graphics& g)
 }
 
 // The background, and the mesh and surface lines at rest lightening it (max), at `scale` pixels
-// per design unit; on every preset but the hi-hat, the felt, washer and wing nut's silhouettes
-// clearing the lines behind them (to 0.08), and their lines lightening it all. The hi-hat as in
+// per design unit; on every preset but the hi-hat, the bell hardware's silhouettes
+// clearing the lines behind them (to 0.08), and its lines lightening it all. The hi-hat as in
 // renderOpenGL, at its opening: the bottom cymbal, hidden inside the top cymbal's outline, the top
 // cymbal, the clutch and rod's silhouettes clearing the lines behind them (to 0.08), and the
 // clutch and rod lightening it all.
@@ -1657,8 +1658,8 @@ juce::Image CymbalView::renderStill (float scale) const
         drawCymbal (*shownGeometry, 0.0);
         if (shownHardware != nullptr)
         {
-            // The felt, washer and wing nut at rest: their silhouettes clear the lines behind
-            // them (to 0.08), and their lines lighten it all.
+            // The bell hardware at rest: its silhouettes clear the lines behind
+            // them (to 0.08), and its lines lighten it all.
             const auto& geo = *shownGeometry;
             const wire::Frame atRest; // no tilt, spin or lift
             std::vector<std::array<float, 2>> hull;

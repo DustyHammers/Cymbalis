@@ -55,6 +55,12 @@ History:
 - 2026-12-04: NOVA RIDE, HAMMERED THIN RIDE, SWISH and EXTRA PAPER THIN 24" renamed 20" MEDIUM NOVA
   RIDE, 20" PAPERTHIN RIDE, 22" SWISH and 24" EXTRA PAPERTHIN RIDE in the plugin, and STINE FLAT RIDE
   (drawn with smoke) 20" THIN FLAT RIDE (keys and titles here as they were); no drawing changed.
+- 2026-12-04: 20" THIN FLAT RIDE's own drawing (stine, in DENTED), approved from the project
+  session's mockups (Cymbal_UI_final_mockup.png): smoke's profile, R and bell 0.16; gold from the hole
+  to 0.858 R and two narrow gold rings, hand-hammered in 560 small dents to 0.85 R, three copper bands
+  (copper_k 0.6) at the edge, edge lines at 0.885 and 0.9635. A rod and sleeve on its bell
+  (rod_and_sleeve, chosen by the shape's `hardware`; cymbal_hardware) in place of the felt stack.
+  smoke's entry stays as the history of the drawing it had until then.
 """
 import math
 import numpy as np
@@ -125,6 +131,21 @@ CYMBALS = {
                   tint=[(0.0, 0.857)],
                   lathe=[], fine_lathe=[], gold=[(0.858, 1.0)], gold_lines=[0.885, 0.965],
                   zone_edges=False, gold_step=0.004, photo_lum=SMOKE_PHOTO_LUM, lum_smooth=1, bell_line=False),
+    # 20" THIN FLAT RIDE (2026-12-04, approved from the project session's mockups,
+    # Cymbal_UI_final_mockup.png; drawn with smoke from 2026-11-23 until then): smoke's profile, R and
+    # centre zone; lathed in an even gold from the hole to the edge band and hand-hammered there in
+    # small, nearly round dents (Cymbal2), the lathe lines following them; at the edge three dark
+    # patina bands (copper, copper_k 0.6) with two narrow gold rings between them, a bright edge line
+    # in each. A rod and sleeve on the bell (rod_and_sleeve) in place of the felt stack.
+    'stine': dict(title='20" THIN FLAT RIDE', R=10.0, bell=0.16, hammer=None, hammer_zone=(0.03, 0.855),
+                  profile=[(0.0, 0.42), (1.0, 0.39), (3.0, 0.31), (6.0, 0.19), (8.8, 0.07), (9.4, 0.04), (10.0, 0.0)],
+                  lathe=[], fine_lathe=[], gold=[(0.02, 0.858), (0.877, 0.893), (0.957, 0.970)], gold_step=0.022,
+                  photo_lum=[0.0] * 4 + [100.0] * 196, lum_gamma=1.0, bell_line=False, zone_edges=False,
+                  ring_step=3, dent_depth=1.8, dent_contrast=11.0, lines_follow_dents=True,
+                  dent_zones=[(0.045, 0.85, 560, (0.016, 0.022), (0.85, 1.0), 1.0)],
+                  copper=[(0.858, 0.877), (0.893, 0.957), (0.970, 1.0)], copper_k=0.6,
+                  edge_lines=[0.885, 0.9635],
+                  hardware='rod_sleeve'),
     # 22" china: a small squat bell with steep sides, a straight bow sloping down, then the outer
     # flange (last ~2.5") turned up. Lathed all over, no hammering.
     # Lathing measured 2026-10-28 from Kris's new top-down photo (hole centre, horizontal radii,
@@ -533,7 +554,7 @@ class Cymbal:
 # sampled finely (197 radial x 480 around) so the rings and spokes bend through each dent; the
 # lighting picks out the dent walls. The defaults are the approved values.
 # =====================================================================================
-DENTED = {'hammered', 'swish', 'raven', 'konstan', 'paperthin', 'azcrash', 'crash18'}
+DENTED = {'hammered', 'swish', 'raven', 'konstan', 'paperthin', 'azcrash', 'crash18', 'stine'}
 
 
 
@@ -1125,6 +1146,38 @@ def bell_hardware(c, img):
         fill_hull(p[0], p[1])
     img = img * (1 - sil[..., None] / 255.0 * 0.92)
     return np.maximum(img, lay)
+
+
+PLASTIC = np.array([70, 70, 76], np.float32)       # BGR: the sleeve (20" THIN FLAT RIDE, 2026-12-04)
+ROD = np.array([178, 182, 190], np.float32)        # the threaded rod
+THREAD = np.array([200, 204, 210], np.float32)     # its thread
+
+
+def rod_and_sleeve(c, img):
+    lay = np.zeros_like(img); proj = c.project
+    inch = BELL_HARDWARE_SCALE / c.c['R']; z0 = float(c.height(0.0))
+    s_r, s_h = 0.21 * inch, 0.35 * inch          # the sleeve
+    r_r, r_h = 0.155 * inch, 1.0 * inch          # the rod
+    hh_draw_cyl(lay, proj, 0, 0, z0 - 0.05 * inch, z0 + s_h, s_r, PLASTIC, n=48, th=1)
+    hh_draw_cyl(lay, proj, 0, 0, z0 + s_h, z0 + r_h, r_r, ROD, n=40, th=1)
+    for z in np.arange(z0 + s_h + 0.03 * inch, z0 + r_h - 0.02 * inch, 0.05 * inch):   # the thread
+        t = np.linspace(0.05 * np.pi, 0.95 * np.pi, 12)
+        px, py, _ = proj(r_r * np.cos(t), r_r * np.sin(t), z + 0.02 * inch * (t - t[0]) / (t[-1] - t[0]))
+        cv2.polylines(lay, [np.stack([px * 4, py * 4], 1).astype(np.int32)], False, tuple(float(v) for v in THREAD), 1, cv2.LINE_AA, shift=2)
+    sil = np.zeros(img.shape[:2], np.uint8); t2 = np.linspace(0, 2 * np.pi, 49)
+    for (za, zb, r) in ((z0, z0 + s_h, s_r), (z0 + s_h, z0 + r_h, r_r)):
+        pa = proj(r * np.cos(t2), r * np.sin(t2), np.full_like(t2, za)); pb = proj(r * np.cos(t2), r * np.sin(t2), np.full_like(t2, zb))
+        hull = cv2.convexHull(np.stack([np.concatenate([pa[0], pb[0]]), np.concatenate([pa[1], pb[1]])], 1).astype(np.float32) * 4).astype(np.int32)
+        cv2.fillPoly(sil, [hull], 255, cv2.LINE_AA, shift=2)
+    img = img * (1 - sil[..., None] / 255.0 * 0.92)
+    return np.maximum(img, lay)
+
+
+def cymbal_hardware(c, img):
+    """The hardware on a cymbal's bell, by its shape's `hardware` (2026-12-04): 'rod_sleeve' the rod
+    and sleeve (20" THIN FLAT RIDE), otherwise the felt stack (bell_hardware). The hi-hat keeps its
+    clutch and rod (hihat_draw)."""
+    return rod_and_sleeve(c, img) if c.c.get('hardware') == 'rod_sleeve' else bell_hardware(c, img)
 
 
 def hihat_pedal(openness=0.0, x0=58, y0=735, length=230):

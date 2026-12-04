@@ -102,11 +102,12 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BOW", "BOW2", StickDisplay::choice, Stick::shoulder },
     }} },
     // 20" THIN FLAT RIDE (STINE FLAT RIDE until 2026-12-04; since 2026-11-23 in SMOKE FLAT RIDE's
-    // place, with its rows and its drawing, kSmokeShape): no bell. The bell rows play center (a
+    // place, with its rows; drawn with SMOKE's shape until 2026-12-04, then its own, kStineShape,
+    // with a rod and sleeve on the bell): no bell. The bell rows play center (a
     // copy of the bow, tuned on its own) and are labelled CENTER and CENTER2, tighter than the
     // other labels so that they end clear of the stick box. The shoulder entries are copies of the
     // tip ones, tuned on their own.
-    { "stine_flat_ride", "20\" THIN FLAT RIDE", "stine_flat_ride.bake.json", &ui::kSmokeShape, {{
+    { "stine_flat_ride", "20\" THIN FLAT RIDE", "stine_flat_ride.bake.json", &ui::kStineShape, {{
         { "CENTER", "CENTER_SHOULDER", StickDisplay::choice, Stick::tip, "CENTER", 1.5f },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
