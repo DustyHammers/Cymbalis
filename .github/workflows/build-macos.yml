@@ -173,40 +173,6 @@ jobs:
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
 
-      # SHARED BLOOM (the tuning switch edge_shared_bloom, off by default; docs/TUNING.md, "Shared
-      # bloom") off against on, on STINE FLAT RIDE, CRASH 18" and NOVA RIDE: four edge patterns
-      # (ride40, roll32, ride60, one edge accent then a bow ride), 44.1 and 96 kHz, 64-sample
-      # blocks, and STINE FLAT RIDE again with DOUBLETS at 100 % (its twin lanes built):
-      # real-time factors, merges and the worst blocks (cymbalis_bench --bloom); with
-      # full_tests or on a v* tag also the merges' own times (cymbalis_bench_profile --bloom). It
-      # fails only if a sample is not finite or ride40 never merges with the switch on. About a
-      # minute (two with full_tests). Printed to the log and the job summary only.
-      - name: SHARED BLOOM CPU (switch off and on)
-        timeout-minutes: 10
-        env:
-          FULL: ${{ ((github.event_name == 'workflow_dispatch' && inputs.full_tests) || startsWith(github.ref, 'refs/tags/v')) && '1' || '' }}
-        run: |
-          BAKES=()
-          for PRESET in stine_flat_ride crash18 nova_ride; do
-            BAKES+=(--bake "resources/presets/${PRESET}.bake.json")
-          done
-          {
-            echo "### SHARED BLOOM CPU on $(sysctl -n machdep.cpu.brand_string)"
-            echo
-            build/tools/cymbalis_bench/cymbalis_bench --bloom "${BAKES[@]}" --sample-rate 44100 --sample-rate 96000 --block 64
-            echo
-            build/tools/cymbalis_bench/cymbalis_bench --bloom --bake resources/presets/stine_flat_ride.bake.json --sample-rate 44100 --sample-rate 96000 --block 64 --doublets 100
-            if [ -n "$FULL" ]; then
-              echo
-              echo "### SHARED BLOOM merge times (profile build)"
-              echo
-              build/tools/cymbalis_bench/cymbalis_bench_profile --bloom "${BAKES[@]}" --sample-rate 44100 --sample-rate 96000 --block 64
-              echo
-              build/tools/cymbalis_bench/cymbalis_bench_profile --bloom --bake resources/presets/stine_flat_ride.bake.json --sample-rate 44100 --sample-rate 96000 --block 64 --doublets 100
-            fi
-          } | tee -a "$GITHUB_STEP_SUMMARY"
-          test "${PIPESTATUS[0]}" -eq 0
-
       # The engine's block times in dense playing (a strike every 24 ms, every preset, HI-HAT with
       # its pedal moving, 44.1 and 96 kHz, 128- and 64-sample blocks, real-time thread, each case three times in turn),
       # then where strike() and the slowest blocks spend their time (profile build, blocks back
@@ -409,7 +375,7 @@ jobs:
         timeout-minutes: 14
         run: |
           UITEST="build/CymbalisUiTest_artefacts/${BUILD_TYPE}/CymbalisUiTest.app/Contents/MacOS/CymbalisUiTest"
-          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin konstan azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession konstan blendshown wheel arcs tuning wheeltuning voice bloom raven voice bloom swish voice bloom profile paperthin voice bloom ptprofile doubletrows savetuning loadtuning azcrash voice bloom azprofile savetuning loadtuning crash18 voice bloom c18profile nodoublets savetuning loadtuning preset voice bloom doubletrows stine stinerows smokesession voice bloom doubletrows doubletset savetuning loadtuning doubletold nova bloom noprofile nodoublets nohihatvalues clickweights hitvariation savetuning loadtuning hihat hihattuning nobloom nodoublets hihatvalues hihatopen hihatsplash hhprofile savetuning loadtuning tuningpreset tuningclose tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
+          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin konstan azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession konstan blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession voice doubletrows doubletset savetuning loadtuning doubletold nova noprofile nodoublets nohihatvalues clickweights hitvariation savetuning loadtuning hihat hihattuning nodoublets hihatvalues hihatopen hihatsplash hhprofile savetuning loadtuning tuningpreset tuningclose tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
           echo "--- VST3 ---"
           "$UITEST" "$PWD/$VST3" $STEPS
           echo "--- AU ---"

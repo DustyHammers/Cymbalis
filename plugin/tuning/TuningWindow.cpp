@@ -601,7 +601,6 @@ void TuningPanel::rebuild()
     refreshers.clear();
     restartRow.reset();
     envelopeRow.reset();
-    sharedBloomRow.reset();
     highPassRow.reset();
     hitVariationRow.reset();
     freeRingRow.reset();
@@ -783,11 +782,6 @@ void TuningPanel::rebuild()
                                                            + scopeNames (Scope::edge, *bake));
                 envelopeRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.edgeEnvelope = v; }); };
                 place (*envelopeRow);
-                // SHARED BLOOM: the edge envelopes as one bloom state for the whole cymbal.
-                sharedBloomRow = std::make_unique<ToggleRow> ("SHARED BLOOM (off: each edge strike plays its own envelope; "
-                                                              "needs EDGE ONSET ENVELOPE on)");
-                sharedBloomRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.edgeSharedBloom = v; }); };
-                place (*sharedBloomRow);
             }
             auto addBandRows = [&] {
                 for (const auto& f : cymbalBandFields())
@@ -879,8 +873,6 @@ void TuningPanel::showValues()
         restartRow->setValues (processor.tuning (preset).cymbal.frameDecayRestart, bake->tuning.cymbal.frameDecayRestart);
     if (envelopeRow != nullptr && bake != nullptr)
         envelopeRow->setValues (processor.tuning (preset).cymbal.edgeEnvelope, bake->tuning.cymbal.edgeEnvelope);
-    if (sharedBloomRow != nullptr && bake != nullptr)
-        sharedBloomRow->setValues (processor.tuning (preset).cymbal.edgeSharedBloom, bake->tuning.cymbal.edgeSharedBloom);
     if (highPassRow != nullptr && bake != nullptr)
         highPassRow->setValues (processor.tuning (preset).cymbal.highPassOn, bake->tuning.cymbal.highPassOn);
     if (hitVariationRow != nullptr && bake != nullptr)

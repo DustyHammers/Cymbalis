@@ -122,10 +122,6 @@ struct CymbalTuning
     // EDGE ONSET ENVELOPE: whether an edge strike's level follows the NPZ band envelope for
     // the window (presets with NPZ edge data; the bake's edge_npz.envelope_active).
     bool edgeEnvelope = false;
-    // SHARED BLOOM (docs/TUNING.md, "Shared bloom"; presets with NPZ edge data, with EDGE ONSET
-    // ENVELOPE on): the recorded edge band envelopes as one bloom state for the whole cymbal
-    // instead of a clock per edge strike. Off: as without it. From the next strike.
-    bool edgeSharedBloom = false;
     // EDGE VOICE FROM BOW, 0 .. 100 % (presets with NPZ edge data): within each envelope band
     // the edge's long-ringing modes take the bow's mode pattern (edgeVoiceVelw). 0: the bake's
     // velw.
@@ -215,7 +211,6 @@ struct CymbalKey
 const std::vector<CymbalKey>& cymbalKeys();
 constexpr const char* kFrameDecayRestartKey = "edge_frame_decay_restart";
 constexpr const char* kEdgeEnvelopeKey = "edge_band_envelope";
-constexpr const char* kSharedBloomKey = "edge_shared_bloom"; // SHARED BLOOM: on / off (absent: off)
 constexpr const char* kRingBandsKey = "ring_length_bands";
 constexpr const char* kPanBandsKey = "stereo_pan_bands";
 constexpr const char* kWidthBandsKey = "stereo_width_bands";
@@ -225,6 +220,16 @@ constexpr double kHighPassMinHz = 20.0, kHighPassMaxHz = 300.0;
 constexpr const char* kEdgeVoiceKey = "edge_voice_from_bow"; // EDGE VOICE FROM BOW, %
 constexpr double kEdgeVoiceMax = 100.0;
 constexpr const char* kHitVariationKey = "hit_variation"; // on / off; its spreads below
+// The keys of removed tuning switches (docs/PORT_MAP.md): read and ignored in old sessions, tuning files and
+// bakes, never written. SHARED BLOOM's edge_shared_bloom (live-engine decision 33).
+constexpr const char* kRemovedCymbalKeys[] = { "edge_shared_bloom" };
+inline bool isRemovedCymbalKey(const std::string& key) noexcept
+{
+    for (const char* k : kRemovedCymbalKeys)
+        if (key == k)
+            return true;
+    return false;
+}
 constexpr const char* kZeroStartKey = "zero_start"; // ZERO START on / off (a test); written only when on
 constexpr const char* kMergeFadeKey = "merge_fade"; // MERGE FADE on / off (a test); written only when on
 constexpr const char* kHitPositionSpreadKey = "hit_position_spread";
