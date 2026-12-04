@@ -85,17 +85,22 @@ wait
 
 # Every bake REF's engine can play: a preset newer than REF (the hi-hat, with its own strike
 # model, before it was added) is left out and named.
+# REF's copy of a bake is written to a file before it is searched: `git show | grep -q` fails under
+# pipefail when grep stops at the first match (git show then dies of SIGPIPE), which skipped 20" MEDIUM
+# NOVA RIDE although REF has the same blocks (reported in #104).
 BAKES=()
 for B in "$ROOT"/resources/presets/*.bake.json; do
   if ! git -C "$ROOT" cat-file -e "$REF:resources/presets/$(basename "$B")" 2>/dev/null; then
     echo "skipped $(basename "$B"): not in $REF"
     continue
   fi
-  if grep -q '"added_modes"' "$B" && ! git -C "$ROOT" show "$REF:resources/presets/$(basename "$B")" | grep -q '"added_modes"'; then
+  REFBAKE="$TMP/ref.$(basename "$B")"
+  git -C "$ROOT" show "$REF:resources/presets/$(basename "$B")" > "$REFBAKE"
+  if grep -q '"added_modes"' "$B" && ! grep -q '"added_modes"' "$REFBAKE"; then
     echo "skipped $(basename "$B"): it has added modes, its copy in $REF none (--nova-edge-v2 checks NOVA RIDE against $REF's bake)"
     continue
   fi
-  if grep -q '"envelope_npz"' "$B" && ! git -C "$ROOT" show "$REF:resources/presets/$(basename "$B")" | grep -q '"envelope_npz"'; then
+  if grep -q '"envelope_npz"' "$B" && ! grep -q '"envelope_npz"' "$REFBAKE"; then
     echo "skipped $(basename "$B"): a slot has its own envelope data, its copy in $REF none (--nova-bow-shoulder-v2 checks NOVA RIDE)"
     continue
   fi
