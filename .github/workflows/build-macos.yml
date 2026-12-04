@@ -10,9 +10,10 @@ on:
   workflow_dispatch:
     inputs:
       # The long tests (dhpool self-test, dense block times, kit benchmark, mouse test, hit display
-      # timing) run only when asked for here, or on a v* tag (docs/BUILDS.md, "What CI runs").
+      # timing, the sizzle chain off's full set) run only when asked for here, or on a v* tag
+      # (docs/BUILDS.md, "What CI runs").
       full_tests:
-        description: 'full tests (dhpool self-test, dense block times, kit benchmark, mouse test, hit display timing)'
+        description: 'full tests (dhpool self-test, dense block times, kit benchmark, mouse test, hit display timing, sizzle chain off full set)'
         type: boolean
         default: false
 
@@ -152,9 +153,23 @@ jobs:
           test "${PIPESTATUS[0]}" -eq 0
           { echo "### Brightness vs velocity"; echo; cat brightness.txt; } >> "$GITHUB_STEP_SUMMARY"
 
+      # The sizzle chain cannot change the sound once it is off (tools/cymbalis_identity/ChainOff.cpp;
+      # docs/PORT_MAP.md, "Sizzle chain", "Off is off"): its reduced set, 20" MEDIUM NOVA RIDE, 20" THIN
+      # FLAT RIDE and 20" PAPERTHIN RIDE at 48 kHz, 512-sample blocks, HIT VARIATION on, each case
+      # against the same playing with the chain never on, sample by sample, in memory (about a minute
+      # on the Linux build machine). Every run; the full set runs in the chain-off-full job below with
+      # full_tests. Printed to the log and the job summary; a failed case fails the job.
+      - name: Sizzle chain off (reduced set)
+        timeout-minutes: 8
+        run: |
+          OFF="build/CymbalisChainOff_artefacts/${BUILD_TYPE}/CymbalisChainOff"
+          "$OFF" --quiet | tee chainoff.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          { echo "### Sizzle chain off (reduced set)"; echo; cat chainoff.txt; } >> "$GITHUB_STEP_SUMMARY"
+
       # CPU cost of the real-time engine on this runner (Apple Silicon), every slot playing (on
-      # HI-HAT with the pedal moving: cymbalis_bench). Printed to the log and the job summary
-      # only; nothing is uploaded.
+      # HI-HAT with the pedal moving: cymbalis_bench), then the six presets with a sizzle chain
+      # with it on (--chain). Printed to the log and the job summary only; nothing is uploaded.
       - name: CPU benchmark (fast engine, all slots playing)
         run: |
           CPU=$(sysctl -n machdep.cpu.brand_string)
@@ -170,17 +185,27 @@ jobs:
               echo
               "$BENCH" --bake "$BAKE" --seconds 60 --block 64 --sample-rate 48000
             done
+            for PRESET in nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin; do
+              BAKE="resources/presets/${PRESET}.bake.json"
+              echo
+              echo "#### ${PRESET}, sizzle chain on"
+              echo
+              "$BENCH" --bake "$BAKE" --seconds 60 --block 256 --chain
+              echo
+              "$BENCH" --bake "$BAKE" --seconds 60 --block 64 --sample-rate 48000 --chain
+            done
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
 
       # The engine's block times in dense playing (a strike every 24 ms, every preset, HI-HAT with
       # its pedal moving, 44.1 and 96 kHz, 128- and 64-sample blocks, real-time thread, each case three times in turn),
       # then where strike() and the slowest blocks spend their time (profile build, blocks back
-      # to back). Printed to the log and the job summary only; nothing is uploaded.
+      # to back); then the six presets with a sizzle chain with it on (--chain, one run per case).
+      # Printed to the log and the job summary only; nothing is uploaded.
       # On request only (full_tests) or on a v* tag.
       - name: Engine block times in dense playing
         if: (github.event_name == 'workflow_dispatch' && inputs.full_tests) || startsWith(github.ref, 'refs/tags/v')
-        timeout-minutes: 15
+        timeout-minutes: 18
         run: |
           BAKES=()
           for PRESET in nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin konstan azcrash crash18 hihat; do
@@ -194,6 +219,14 @@ jobs:
             echo "### Engine parts in dense playing (profile build)"
             echo
             build/tools/cymbalis_bench/cymbalis_bench_profile --dense "${BAKES[@]}" --runs 1 --sample-rate 44100 --block 128 --free
+            CHAIN=()
+            for PRESET in nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin; do
+              CHAIN+=(--bake "resources/presets/${PRESET}.bake.json")
+            done
+            echo
+            echo "### Engine block times in dense playing, sizzle chain on"
+            echo
+            build/tools/cymbalis_bench/cymbalis_bench --dense "${CHAIN[@]}" --chain --runs 1
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
 
@@ -425,3 +458,59 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: dist/*.zip
+
+  # The sizzle chain off, its full set (tools/cymbalis_identity/ChainOff.cpp; docs/PORT_MAP.md,
+  # "Sizzle chain", "Off is off"): the six presets with a chain at 44.1, 48 and 96 kHz, 64- and
+  # 512-sample blocks, HIT VARIATION on and off, and with ZERO START, MERGE FADE and DOUBLETS 100 %
+  # each on at 48 kHz / 512 (87 configurations, 22 cases each, on the runner's cores). A job of its
+  # own, on its own runner, alongside the build job: there it would take the 60-minute job past its
+  # limit with the other long tests. arm64 only (the tool's cases do not depend on the slice). On
+  # request (full_tests) or on a v* tag, as the long tests. Printed to the log and the job summary.
+  chain-off-full:
+    if: (github.event_name == 'workflow_dispatch' && inputs.full_tests) || startsWith(github.ref, 'refs/tags/v')
+    runs-on: macos-15
+    timeout-minutes: 60
+    env:
+      XCODE_VERSION: '16.4'
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+
+      - name: Install Ninja
+        run: brew list ninja >/dev/null 2>&1 || brew install ninja
+
+      - name: Cache JUCE source
+        uses: actions/cache@v4
+        with:
+          path: .deps
+          key: deps-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('CMakeLists.txt') }}
+
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ runner.os }}-${{ env.BUILD_TYPE }}-chainoff
+
+      - name: Configure and build (arm64)
+        run: |
+          set -o pipefail
+          cmake -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
+            -DCMAKE_OSX_ARCHITECTURES=arm64 \
+            -DFETCHCONTENT_BASE_DIR="${GITHUB_WORKSPACE}/.deps" \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache 2>&1 | tee configure.log
+          cmake --build build --target CymbalisChainOff --parallel 2>&1 | tee build.log
+
+      - name: Sizzle chain off (full set)
+        timeout-minutes: 45
+        run: |
+          OFF="build/CymbalisChainOff_artefacts/${BUILD_TYPE}/CymbalisChainOff"
+          "$OFF" --full --quiet | tee chainoff.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          { echo "### Sizzle chain off (full set)"; echo; cat chainoff.txt; } >> "$GITHUB_STEP_SUMMARY"
