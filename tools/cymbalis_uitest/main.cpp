@@ -166,7 +166,8 @@
 //                and loadtuning after it check they are saved and restored in a tuning file
 //   chainsession (after chainvalues) the state saved; CHAIN OFF clicked and SIZZLE LEVEL's slider
 //                at 0.75; the state restored                         -> the switch on and the
-//                two values as saved (both changed in between)
+//                two values as saved (both changed in between; off, the session has no
+//                chain_<preset>)
 //   nochain      (on a preset without one) look for CHAIN ON and SIZZLE LEVEL down the list
 //                                                                    -> none
 //
@@ -2198,9 +2199,10 @@ private:
                 const auto now = read();
                 std::printf ("      saved: %s\n      between: %s\n      restored: %s\n", savedValues->toRawUTF8(), between->toRawUTF8(),
                              now.toRawUTF8());
-                // The switch: the first value, "1" or "0".
+                // The switch: the first value. The session writes chain_<preset> only while it is on
+                // ("1"), so off reads empty.
                 auto sw = [] (const juce::String& r) { return r.upToFirstOccurrenceOf (",", false, false).fromLastOccurrenceOf (" ", false, false); };
-                const bool changed = sw (*between) == "0" && *between != *savedValues;
+                const bool changed = sw (*between) != "1" && *between != *savedValues;
                 return now == *savedValues && sw (*savedValues) == "1" && changed ? juce::String ("restored")
                                                                         : "restored " + now + ", saved " + *savedValues + ", between " + *between;
             };
