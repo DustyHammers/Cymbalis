@@ -21,6 +21,12 @@
 namespace cymbalis::ui::wire
 {
 
+// The felt, washer and wing nut are drawn at 75 % of their true size: every size and offset
+// (2026-11-28; at true size the stack covered much of the bell and made the cymbals look smaller
+// than they are). The reference's BELL_HARDWARE_SCALE. The sizzle chain hangs from the washer as
+// drawn (ChainDrawing.cpp).
+constexpr double kBellHardwareScale = 0.75;
+
 struct CymbalHardware
 {
     // Its lines (HardwareLine: both ends with z the height itself, the colour and width), in

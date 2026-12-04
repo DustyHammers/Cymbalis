@@ -401,14 +401,15 @@ jobs:
       # 6 minutes in all; 76 with the TUNING page's, within 10; 77 with the splash's; 83 with CRASH 18"'s; 87 with
       # HI-HAT's five rows (its rows, MIDI learn on BELL2 and BOW2, an old session, NOVA SHOULDER PROFILE); 95 with
       # DOUBLETS's (its rows on 24" EXTRA PAPERTHIN RIDE, 20" PAPERTHIN RIDE and 20" THIN FLAT RIDE and none on CRASH 18",
-      # 20" MEDIUM NOVA RIDE and HI-HAT, a value set, saved and loaded, a file from before it, none written at 0 %).
+      # 20" MEDIUM NOVA RIDE and HI-HAT, a value set, saved and loaded, a file from before it, none written at 0 %);
+      # 101 with the sizzle chain's (its switch and two values, in the session and a tuning file; none on HI-HAT).
       # On request only (full_tests) or on a v* tag.
       - name: Editor mouse test (AU and VST3)
         if: (github.event_name == 'workflow_dispatch' && inputs.full_tests) || startsWith(github.ref, 'refs/tags/v')
         timeout-minutes: 14
         run: |
           UITEST="build/CymbalisUiTest_artefacts/${BUILD_TYPE}/CymbalisUiTest.app/Contents/MacOS/CymbalisUiTest"
-          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin konstan azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession konstan blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession voice doubletrows doubletset savetuning loadtuning doubletold nova noprofile nodoublets nohihatvalues clickweights hitvariation savetuning loadtuning hihat hihattuning nodoublets hihatvalues hihatopen hihatsplash hhprofile savetuning loadtuning tuningpreset tuningclose tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
+          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin konstan azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession konstan blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues hihatopen hihatsplash hhprofile savetuning loadtuning tuningpreset tuningclose tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
           echo "--- VST3 ---"
           "$UITEST" "$PWD/$VST3" $STEPS
           echo "--- AU ---"
@@ -420,15 +421,16 @@ jobs:
       # the TUNING page with the hits and idle (the cymbal hidden must draw nothing), each three
       # times, with the message thread's CPU, then once more with 20" PAPERTHIN RIDE selected, and once each with
       # 22" SWISH, RAVEN, 24" EXTRA PAPERTHIN RIDE, DARK CRASH 18" and CRASH 16" (their dented meshes), 20" THIN FLAT RIDE and HI-HAT (two dented cymbals,
-      # the clutch and rod, the pedal CC moving the hats and the pedal drawing);
+      # the clutch and rod, the pedal CC moving the hats and the pedal drawing), and each of the six presets
+      # with a sizzle chain with it on (the beads drawn, moving with the sizzle);
       # the CPU used besides; the editor's paint calls and the cymbal's OpenGL frames; and
       # once, that nothing is drawn after every hit is older than 6 s.
       # Printed to the log and the job summary only. With the TUNING page's two cases (hits, and
-      # idle) it takes about 8.5 minutes (7 with the first alone), hence 12.
+      # idle) it takes about 8.5 minutes (7 with the first alone); the six with the chain on add about 1.5.
       # On request only (full_tests) or on a v* tag.
       - name: Hit display timing
         if: (github.event_name == 'workflow_dispatch' && inputs.full_tests) || startsWith(github.ref, 'refs/tags/v')
-        timeout-minutes: 12
+        timeout-minutes: 15
         run: |
           UITEST="build/CymbalisUiTest_artefacts/${BUILD_TYPE}/CymbalisUiTest.app/Contents/MacOS/CymbalisUiTest"
           "$UITEST" hits | tee hits.txt
