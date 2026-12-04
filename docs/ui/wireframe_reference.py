@@ -61,6 +61,10 @@ History:
   (copper_k 0.6) at the edge, edge lines at 0.885 and 0.9635. A rod and sleeve on its bell
   (rod_and_sleeve, chosen by the shape's `hardware`; cymbal_hardware) in place of the felt stack.
   smoke's entry stays as the history of the drawing it had until then.
+- 2026-12-04: 20" PAPERTHIN RIDE's drawing (hammered), approved from the project session's mockups
+  (Cymbal_UI_final_mockup.png): a flatter bell, its top 1.06" (1.50" before); a dark band 0.205-0.230 R
+  (copper, copper_k 0.28) with the gold split around it; edge lines only at 0.405 and 0.90 (edge_lines);
+  the rim band at full brightness (0.6 before). Bell 0.19, the dents and the photo table unchanged.
 """
 import math
 import numpy as np
@@ -111,13 +115,19 @@ CYMBALS = {
                  rose_k=0.62),
     # (Kris: the bell is the darker centre, about 4" across; the bright lathed disc around it, to 4",
     # is the bow's lathed inner zone.)
-    'hammered': dict(title='HAMMERED THIN RIDE', R=10.0, bell=0.19, hammer='dimple', hammer_zone=(0.43, 0.92),
-                     profile=[(0.0, 1.50), (0.5, 1.47), (1.0, 1.36), (1.4, 1.14), (1.7, 0.88), (1.9, 0.75), (2.0, 0.71), (2.3, 0.68), (4.0, 0.58),
-                              (5.5, 0.48), (7.5, 0.30), (9.3, 0.10), (10.0, 0.0)],
-                     # Lathing measured from HammeredThinRide.png (hole centre, rim 354.5 px = 10"): one
-                     # lathed area from the hole to 4.05", the bell (the darker centre) included, and a
-                     # lathed band at the rim from 9.0". No groove or separate ring in this photo.
-                     lathe=[], fine_lathe=[], gold=[(0.025, 0.405), (0.90, 1.0, 0.6)],
+    # Lathing measured from HammeredThinRide.png (hole centre, rim 354.5 px = 10"): one lathed area
+    # from the hole to 4.05", the bell (the darker centre) included, and a lathed band at the rim from
+    # 9.0". Since 2026-12-04 (approved from the project session's mockups, Cymbal_UI_final_mockup.png)
+    # a flatter bell, its top 1.06", a dark band 0.205-0.230 R in that area (copper, copper_k 0.28),
+    # edge lines only at 0.405 and 0.90, the rim band at full brightness. Until then: profile
+    # (0.0, 1.50), (0.5, 1.47), (1.0, 1.36), (1.4, 1.14), (1.7, 0.88), (1.9, 0.75), (2.0, 0.71), then as
+    # now from (2.3, 0.68) on; gold [(0.025, 0.405), (0.90, 1.0, 0.6)], no copper, the zones' edges.
+    'hammered': dict(title='20" PAPERTHIN RIDE', R=10.0, bell=0.19, hammer='dimple', hammer_zone=(0.43, 0.92),
+                     profile=[(0.0, 1.06), (0.6, 1.055), (1.0, 1.03), (1.3, 0.98), (1.55, 0.91), (1.75, 0.83),
+                              (1.9, 0.76), (2.0, 0.72), (2.3, 0.68), (4.0, 0.58), (5.5, 0.48), (7.5, 0.30),
+                              (9.3, 0.10), (10.0, 0.0)],
+                     lathe=[], fine_lathe=[], gold=[(0.025, 0.205), (0.230, 0.405), (0.90, 1.0, 1.0)],
+                     copper=[(0.205, 0.230)], copper_k=0.28, edge_lines=[0.405, 0.90],
                      gold_step=0.006, photo_lum=HAMMERED_PHOTO_LUM, bell_line=False),
     # 602 flat ride, 20": no bell, a very low profile, dense radial hammering, a lathed edge band
     # set off by two rings.

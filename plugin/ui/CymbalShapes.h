@@ -289,22 +289,33 @@ inline constexpr CymbalShape kNovaShape = [] {
     return s;
 }();
 
-// HAMMERED THIN RIDE (Bettis, 20" paper-thin ride): a large rounded bell, a low, gently falling
-// bow with large irregular hammer dents pressed into the mesh (2026-10-28); gold lathing measured
-// from its photo: one area from the hole to 4.05", a dimmer band at the rim from 9.0".
+// 20" PAPERTHIN RIDE (HAMMERED THIN RIDE until 2026-12-04; a 20" paper-thin ride): a rounded bell,
+// a low, gently falling bow with large irregular hammer dents pressed into the mesh (2026-10-28);
+// gold lathing measured from its photo: one area from the hole to 4.05", a band at the rim from
+// 9.0". Since 2026-12-04 (approved from the project session's mockups, Cymbal_UI_final_mockup.png;
+// the reference's hammered): a flatter bell, its top 1.06" (1.50" before); a dark band 0.205-0.230 R
+// (copper, copperK 0.28) with the gold split around it; edge lines only at 0.405 and 0.90 (the
+// zones' bounds before); the rim band at full brightness (0.6 before). The bell radius 0.19 (the
+// hit display's bell zone), the dents and the photo table are unchanged.
 inline constexpr CymbalShape kHammeredShape = [] {
     CymbalShape s {};
     s.key = "hammered";
     s.R = 10.0;
     s.bell = 0.19;
-    s.profile = { { { 0.0, 1.50 }, { 0.5, 1.47 }, { 1.0, 1.36 }, { 1.4, 1.14 }, { 1.7, 0.88 }, { 1.9, 0.75 },
-                    { 2.0, 0.71 }, { 2.3, 0.68 }, { 4.0, 0.58 }, { 5.5, 0.48 }, { 7.5, 0.30 }, { 9.3, 0.10 },
-                    { 10.0, 0.0 } } };
-    s.numProfile = 13;
+    s.profile = { { { 0.0, 1.06 }, { 0.6, 1.055 }, { 1.0, 1.03 }, { 1.3, 0.98 }, { 1.55, 0.91 }, { 1.75, 0.83 },
+                    { 1.9, 0.76 }, { 2.0, 0.72 }, { 2.3, 0.68 }, { 4.0, 0.58 }, { 5.5, 0.48 }, { 7.5, 0.30 },
+                    { 9.3, 0.10 }, { 10.0, 0.0 } } };
+    s.numProfile = 14;
     s.hammer = Hammer::dimple;
     s.hammerZone = { 0.43, 0.92 };
-    s.gold = { { { 0.025, 0.405, 1.0 }, { 0.90, 1.0, 0.6 } } };
-    s.numGold = 2;
+    s.gold = { { { 0.025, 0.205, 1.0 }, { 0.230, 0.405, 1.0 }, { 0.90, 1.0, 1.0 } } };
+    s.numGold = 3;
+    s.copper = { { { 0.205, 0.230 } } }; // the dark band
+    s.numCopper = 1;
+    s.copperK = 0.28;
+    s.hasEdgeLines = true;
+    s.edgeLines = { { 0.405, 0.90 } };
+    s.numEdgeLines = 2;
     s.goldStep = 0.006;
     s.photoLum = &kHammeredPhotoLum;
     s.bellLine = false;

@@ -3,8 +3,8 @@
 # segmentColour, surfaceColour) of the working tree against REF (default origin/main), in memory
 # (wire.cpp): every shape at rest and after hits, and bronze() over a grid of its inputs. Every shape
 # but 20" MEDIUM NOVA RIDE and the shapes redrawn since REF (wire.cpp's `redrawn`: 20" THIN FLAT RIDE
-# since 2026-12-04) bit for bit; those differ (NOVA: CymbalShape::roseK 0.62), and the two rose ends
-# bronze() gives are checked (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D; the others #704A3A and #DEB096).
+# and 20" PAPERTHIN RIDE since 2026-12-04) bit for bit; those differ (NOVA: CymbalShape::roseK
+# 0.62), and the two rose ends bronze() gives are checked (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D; the others #704A3A and #DEB096).
 # REF's and the working tree's plugin/ui model are each compiled with wire.cpp into a temporary
 # directory, with the plugin's optimisation (-O3); nothing else is written.
 #

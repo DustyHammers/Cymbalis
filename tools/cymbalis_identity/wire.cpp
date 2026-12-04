@@ -12,8 +12,8 @@
 //
 //   wire compare REF_DIR DIR
 //       Per shape: every shape but 20" MEDIUM NOVA RIDE and the redrawn ones bit for bit as REF; on
-//       those (NOVA's roseK 0.62; since 2026-12-04 20" THIN FLAT RIDE's own shape), how many colours
-//       differ; a shape REF does not have (CRASH 18" against a REF from before it, 20" THIN FLAT
+//       those (NOVA's roseK 0.62; since 2026-12-04 20" THIN FLAT RIDE's own shape and 20" PAPERTHIN
+//       RIDE's new drawing), how many colours differ; a shape REF does not have (CRASH 18" against a REF from before it, 20" THIN FLAT
 //       RIDE's against one from before 2026-12-04) is named, its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
 //       (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096). Exit status 1 if one
@@ -41,13 +41,14 @@ struct Named
 {
     const CymbalShape* shape;
     const char* name;
-    // Drawn differently since 2026-12-04 on purpose (20" THIN FLAT RIDE's own shape): its colours
-    // are counted against REF, not required bit for bit, as 20" MEDIUM NOVA RIDE's.
+    // Drawn differently since 2026-12-04 on purpose (20" THIN FLAT RIDE's own shape, 20" PAPERTHIN
+    // RIDE's new drawing): its colours are counted against REF, not required bit for bit, as
+    // 20" MEDIUM NOVA RIDE's.
     bool redrawn = false;
 };
 const Named kShapes[] = {
     { &kNovaShape, "20\" MEDIUM NOVA RIDE" },
-    { &kHammeredShape, "20\" PAPERTHIN RIDE" },
+    { &kHammeredShape, "20\" PAPERTHIN RIDE", true },
 #ifndef WIRE_REF_WITHOUT_STINE // REF from before 2026-12-04 (wire.sh): 20" THIN FLAT RIDE drawn with SMOKE's shape
     { &kStineShape, "20\" THIN FLAT RIDE", true },
 #else
@@ -239,7 +240,10 @@ int compare (const std::string& refDir, const std::string& dir)
             ok = ok && endsOk;
             continue;
         }
-        if (a.size() != b.size() || n == 0)
+        if (kShapes[i].redrawn && a.size() != b.size() && n != 0)
+            // A redrawn shape's mesh and lines can keep a different number of segments.
+            std::printf ("%zu colours against REF's %zu (its 2026-12-04 drawing)\n", n / 3, a.size() / 3);
+        else if (a.size() != b.size() || n == 0)
         {
             std::printf ("FAILED: %zu colours against REF's %zu\n", n / 3, a.size() / 3);
             ok = false;
