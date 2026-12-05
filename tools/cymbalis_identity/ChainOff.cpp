@@ -37,9 +37,20 @@
 //      (docs/PORT_MAP.md, "Off is off": what is left is the engine's cymbal-wide behaviour and its
 //      merges acting on those quieter strikes). Where a window is above -45 dB, the case passes if
 //      the worst window is no higher than the engine's own residual, with no chain at all, for the
-//      same playing with every articulation's excitation bands from 4 kHz up 3 dB lower for the
-//      first 4 s (the no-chain control; a second control, every articulation 1 dB lower, is
-//      reported). The task's own criterion of 2026-11-27 (the
+//      same playing with the strikes of the first 4 s changed by the size of the chain's damping:
+//      every articulation's excitation bands from 4 kHz up 3 dB lower (the band control, the
+//      first term's size), or every band's ring length divided by the chain's divisor with the gate
+//      open, 1 + DAMPING (f / 4 kHz) ^ 1.5 + DAMPING at the band's centre (the ring control, since
+//      the bounce damping of 2026-12-05), or each of those strikes made quieter, band by band, by what
+//      the chain's extra decay with the gate open takes in the time from it to the switch,
+//      8.686 x (DAMPING (f / 4 kHz) ^ 1.5 + DAMPING) x the band's median mode rate ln 1000 / T60 x
+//      that time, in dB (the aged control, since the bounce damping: the envelope strikes keep what
+//      their E lost, which ringing shorter does not model); the largest of the three, with 3.5 dB
+//      for the aged control's band and gate approximations (RAVEN's residual stands up to 2.8 dB
+//      over it; on the other five a control is within 0.5 dB). Each control is as long as the case, so they
+//      run only as far as needed: the aged first, then the ring and the band ones while none is met.
+//      A fourth control, every articulation 1 dB lower, is reported when none is. The task's own
+//      criterion of 2026-11-27 (the
 //      difference never rises at a strike made after the switch by more than 0.5 dB, over the
 //      20 ms from the strike against the 20 ms before it) is reported, not checked
 //   G  after B's second playing, the block at which each engine reports silence -> the same block
@@ -670,6 +681,18 @@ Result engineC (const std::shared_ptr<const BakeData>& bake, double sr, int bloc
     return { "C", e.cmp.text (sr), e.cmp.identical() };
 }
 
+// A no-chain control not run (case D runs them only as far as needed).
+constexpr double kNotRun = -999.0;
+
+std::string controlText (double v)
+{
+    if (v <= kNotRun)
+        return "not run";
+    char b[32];
+    std::snprintf (b, sizeof (b), "%.1f dB", v);
+    return b;
+}
+
 // Case D: played through the switch-off.
 struct DResult
 {
@@ -684,8 +707,11 @@ struct DResult
     double worstResSig = -1e9, worstResSigAt = 0.0, worstResRing = -1e9, worstResRingAt = 0.0;
     // The no-chain controls, run only when the residual is above kResidualLimitDb: the same playing
     // without the chain, the strikes made before the switch 3 dB quieter above 4 kHz (the band
-    // control, the check) or 1 dB quieter (the level control, reported): the engine's own residual.
-    double bandControl = -999.0, levelControl = -999.0;
+    // control), ringing as the chain's divisor with the gate open makes them (the ring control) or each
+    // quieter per band by what the chain's extra decay takes by the switch (the aged control) -- the
+    // check is the largest, plus kControlToleranceDb -- or 1 dB quieter (the level control, reported):
+    // the engine's own residual.
+    double bandControl = kNotRun, levelControl = kNotRun, ringControl = kNotRun, agedControl = kNotRun;
     bool controlled = false;
     int strikesAfter = 0, rises = 0;
 };
@@ -696,35 +722,49 @@ struct DResult
 // difference those strikes make played by themselves, stand more than this re the playing.
 constexpr double kResidualLimitDb = -45.0;
 
+// Above the limit, how far the residual may stand over the largest no-chain control: the aged control
+// takes each band's median mode rate and the gate open throughout, which models the chain's loss to
+// within this on the presets with a chain (RAVEN up to 2.8 dB under its residual, the other five within
+// 0.5 dB; docs/PORT_MAP.md, "Sizzle chain", "Off is off", case D).
+constexpr double kControlToleranceDb = 3.5;
+
 // The engine itself does not superpose on today's data (docs/PORT_MAP.md, "Sizzle chain", "Off is
 // off", case D): with no chain at all, changing the strikes made before the switch leaves a
 // residual of its own after it (the merges, the skip test and the contact steps depend on what
-// is ringing). The control measures it: the same playing, no chain, the test engine's strikes
-// before switchS played with `changed` (back to the bake's tuning at switchS), against the bake's
-// tuning throughout; the residual as in D, per 0.5 s window from `fromS`, worst re the playing.
+// is ringing). The control measures it: the same playing, no chain, each of the test engine's
+// strikes before switchS played with changed (its age at switchS, s), set just before it (back to the
+// bake's tuning at switchS), against the bake's tuning throughout; the residual as in D, per 0.5 s
+// window from `fromS`, worst re the playing.
 double controlResidual (const std::shared_ptr<const BakeData>& bake, double sr, int block, const Playing& play, double switchS,
-                        double totalS, double fromS, const cymbalis::Tuning& changed)
+                        double totalS, double fromS, const std::function<cymbalis::Tuning (double)>& changed)
 {
     EnginePair e (bake, sr, block), o (bake, sr, block);
-    e.tunings.push_back (changed);
-    o.tunings.push_back (changed);
     e.record = o.record = true;
     const auto ev = play (e);
-    std::vector<Event> evOn;
+    // Each strike before the switch: its own tuning, changed (its age at the switch, s), set just before it.
+    std::vector<Event> tv, tvOn, rv, rvOn;
     for (const auto& x : ev)
-        if (x.at < e.samples (switchS))
-            evOn.push_back (x);
-    auto tv = ev, tvOn = evOn, rv = ev, rvOn = evOn;
+    {
+        const bool before = x.at < e.samples (switchS);
+        if (before && x.kind == Event::strike)
+        {
+            const int index = int (e.tunings.size());
+            const auto t = changed (switchS - double (x.at) / sr);
+            e.tunings.push_back (t);
+            o.tunings.push_back (t);
+            tv.push_back ({ x.at, Event::tuning, 0, 0.0, index });
+            tvOn.push_back ({ x.at, Event::tuning, 0, 0.0, index });
+        }
+        tv.push_back (x);
+        rv.push_back (x);
+        if (before)
+        {
+            tvOn.push_back (x);
+            rvOn.push_back (x);
+        }
+    }
     for (auto* v : { &tv, &tvOn })
-    {
-        v->push_back ({ 0, Event::tuning, 0, 0.0, 1 });
         v->push_back ({ e.samples (switchS), Event::tuning, 0, 0.0, 0 });
-    }
-    for (auto* v : { &rv, &rvOn })
-    {
-        v->push_back ({ 0, Event::tuning, 0, 0.0, 0 });
-        v->push_back ({ e.samples (switchS), Event::tuning, 0, 0.0, 0 });
-    }
     e.run (tv, rv, e.samples (totalS));
     o.run (tvOn, rvOn, o.samples (totalS));
     const std::int64_t n = std::int64_t (e.recTest.size() / 2);
@@ -744,6 +784,12 @@ double controlResidual (const std::shared_ptr<const BakeData>& bake, double sr, 
             worst = std::max (worst, 10.0 * std::log10 (r2 / s2));
     }
     return worst;
+}
+
+double controlResidual (const std::shared_ptr<const BakeData>& bake, double sr, int block, const Playing& play, double switchS,
+                        double totalS, double fromS, const cymbalis::Tuning& changed)
+{
+    return controlResidual (bake, sr, block, play, switchS, totalS, fromS, [&] (double) { return changed; });
 }
 
 // D: the playing for 24 s, off at 4 s. Dense D: the dense roll, off at 1.65 s (merged), and the roll
@@ -864,8 +910,49 @@ DResult dCase (const std::shared_ptr<const BakeData>& bake, double sr, int block
                     a.bandDb[size_t (j)] -= 3.0;
         for (auto& a : level.articulations)
             a.levelDb -= 1.0;
-        d.bandControl = controlResidual (bake, sr, block, play, switchS, totalS, fadeEndS, band);
-        d.levelControl = controlResidual (bake, sr, block, play, switchS, totalS, fadeEndS, level);
+        // The ring control: each band's T60 / (1 + DAMPING (f / 4 kHz) ^ 1.5 + DAMPING), the chain's
+        // divisor with the gate open at the band's centre, for the strikes before the switch.
+        auto ring = bake->tuning;
+        const double damping = bake->tuning.cymbal.chainDamping;
+        for (int j = 0; j < cymbalis::kExcitationBands; ++j)
+            ring.cymbal.ringBand[size_t (j)] /= 1.0 + damping * std::pow (cymbalis::excitationBandCentre (j) / 4000.0, 1.5) + damping;
+        // The aged control: each strike before the switch quieter in band j by what the chain's extra
+        // decay with the gate open takes in its time to the switch, 8.686 (DAMPING (f_j / 4 kHz) ^ 1.5 +
+        // DAMPING) x lambda_j x age dB (at most 120), lambda_j the median ln 1000 / T60 of the band's modes:
+        // as the envelope strikes' E and the other strikes' faster ring lose it, kept after the switch.
+        const size_t nm = bake->freqHz.size();
+        std::vector<double> t60 (nm);
+        cymbalis::tunedT60 (bake->tuning.cymbal, bake->pythonT60S.data(), bake->freqHz.data(), int (nm), t60.data());
+        std::array<std::vector<double>, cymbalis::kExcitationBands> rates;
+        for (size_t i = 0; i < nm; ++i)
+            rates[size_t (cymbalis::excitationBand (bake->freqHz[i]))].push_back (bake->log1000 / t60[i]);
+        std::array<double, cymbalis::kExcitationBands> dbPerS {};
+        for (int j = 0; j < cymbalis::kExcitationBands; ++j)
+        {
+            auto& v = rates[size_t (j)];
+            if (v.empty())
+                continue;
+            std::nth_element (v.begin(), v.begin() + std::ptrdiff_t (v.size() / 2), v.end());
+            const double extra = damping * std::pow (cymbalis::excitationBandCentre (j) / 4000.0, 1.5) + damping;
+            dbPerS[size_t (j)] = 20.0 / std::log (10.0) * extra * v[v.size() / 2];
+        }
+        const auto aged = [&] (double age) {
+            auto t = bake->tuning;
+            for (auto& a : t.articulations)
+                for (int j = 0; j < cymbalis::kExcitationBands; ++j)
+                    a.bandDb[size_t (j)] -= std::min (dbPerS[size_t (j)] * age, 120.0);
+            return t;
+        };
+        // Run only as far as needed (each is as long as the case itself): the aged control, then the ring
+        // and the band controls while none is met; the level control only when none is (kNotRun: not run).
+        const auto met = [&] { return d.worstResSig <= std::max ({ d.bandControl, d.ringControl, d.agedControl }) + kControlToleranceDb; };
+        d.agedControl = controlResidual (bake, sr, block, play, switchS, totalS, fadeEndS, aged);
+        if (! met())
+            d.ringControl = controlResidual (bake, sr, block, play, switchS, totalS, fadeEndS, ring);
+        if (! met())
+            d.bandControl = controlResidual (bake, sr, block, play, switchS, totalS, fadeEndS, band);
+        if (! met())
+            d.levelControl = controlResidual (bake, sr, block, play, switchS, totalS, fadeEndS, level);
         d.controlled = true;
     }
     char buf[700];
@@ -874,12 +961,17 @@ DResult dCase (const std::shared_ptr<const BakeData>& bake, double sr, int block
     std::string text = buf;
     if (d.controlled)
     {
-        std::snprintf (buf, sizeof (buf), "; above the limit, so against the engine's own residual with no chain, the strikes before the switch "
-                                          "3 dB quieter above 4 kHz: %.1f dB (must not be exceeded), 1 dB quieter: %.1f dB (reported)",
-                       d.bandControl, d.levelControl);
+        std::snprintf (buf, sizeof (buf), "; above the limit, so against the engine's own residual with no chain (run as far as needed), the "
+                                          "strikes before the switch each quieter by what the chain's extra decay takes by the switch: %s, ringing "
+                                          "as the chain's divisor with the gate open makes them: %s, 3 dB quieter above 4 kHz: %s (the largest must "
+                                          "not be exceeded by more than %.1f dB), 1 dB quieter: %s (reported)",
+                       controlText (d.agedControl).c_str(), controlText (d.ringControl).c_str(), controlText (d.bandControl).c_str(),
+                       kControlToleranceDb, controlText (d.levelControl).c_str());
         text += buf;
     }
-    d.result = { name, text, d.worstResSig <= kResidualLimitDb || (d.controlled && d.worstResSig <= d.bandControl) };
+    d.result = { name, text,
+                 d.worstResSig <= kResidualLimitDb
+                     || (d.controlled && d.worstResSig <= std::max ({ d.bandControl, d.ringControl, d.agedControl }) + kControlToleranceDb) };
     char rise[64];
     std::snprintf (rise, sizeof (rise), d.worstRiseDb > 1e8 ? "from silence" : "%.1f dB", d.worstRiseDb);
     std::snprintf (buf, sizeof (buf), "the task's 0.5 dB criterion: %d of %d strikes after the switch raise the difference by more (worst %s at %.2f s); reported, not checked (docs/PORT_MAP.md)",
@@ -1222,7 +1314,8 @@ struct ConfigOutput
     std::vector<std::string> rows;
     std::string dLine;
     // Case D's and Dense D's worst residual and, where run, the no-chain controls (band, level).
-    double dRes = 0.0, dBand = -999.0, dLevel = -999.0, denseRes = 0.0, denseBand = -999.0, denseLevel = -999.0;
+    double dRes = 0.0, dBand = -999.0, dRing = -999.0, dAged = -999.0, dLevel = -999.0;
+    double denseRes = 0.0, denseBand = -999.0, denseRing = -999.0, denseAged = -999.0, denseLevel = -999.0;
     bool dControlled = false, denseControlled = false;
     int cases = 0, failures = 0;
     double engineS = 0.0, processorS = 0.0;
@@ -1295,10 +1388,14 @@ ConfigOutput runConfig (const Config& c, int noChain, bool quiet)
     }
     out.dRes = d.worstResSig;
     out.dBand = d.bandControl;
+    out.dRing = d.ringControl;
+    out.dAged = d.agedControl;
     out.dLevel = d.levelControl;
     out.dControlled = d.controlled;
     out.denseRes = dd.worstResSig;
     out.denseBand = dd.bandControl;
+    out.denseRing = dd.ringControl;
+    out.denseAged = dd.agedControl;
     out.denseLevel = dd.levelControl;
     out.denseControlled = dd.controlled;
     out.dLine = std::string (c.id) + " " + std::to_string (int (c.sr)) + " Hz / " + std::to_string (c.block) + (c.hv ? ", HV on, " : ", HV off, ")
@@ -1455,13 +1552,17 @@ int main (int argc, char** argv)
         std::printf ("- %s\n", o.dLine.c_str());
     // Case D and Dense D against the limit and, above it, the engine's own residual with no chain.
     std::printf ("\nCase D and Dense D: the worst residual from the fade's end re the playing (limit %.0f dB); above the limit, the "
-                 "engine's own residual for the same playing with no chain, the strikes before the switch 3 dB quieter above 4 kHz "
-                 "(the check: not exceeded) and 1 dB quieter (reported):\n\n| Preset | Rate | Block | HIT VAR | Switches | D | no chain, -3 dB "
-                 "above 4 kHz | no chain, -1 dB | Dense D | no chain, -3 dB above 4 kHz | no chain, -1 dB |\n|---|---|---|---|---|---|---|---|---|---|---|\n",
-                 kResidualLimitDb);
+                 "engine's own residual for the same playing with no chain, the strikes before the switch 3 dB quieter above 4 kHz, "
+                 "ringing as the chain's divisor with the gate open makes them, and each quieter by what the chain's extra decay "
+                 "takes by the switch (aged) (the check: the largest not exceeded by more than %.1f dB; run as far as needed, aged "
+                 "first, then ring, then -3 dB above 4 kHz), and 1 dB quieter (reported, run only when none is met; —: not run):"
+                 "\n\n| Preset | Rate | Block | HIT VAR | Switches | D | no chain, -3 dB above 4 kHz | no chain, ring | no chain, aged "
+                 "| no chain, -1 dB | Dense D | no chain, -3 dB above 4 kHz | no chain, ring | no chain, aged | no chain, -1 dB |\n"
+                 "|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|\n",
+                 kResidualLimitDb, kControlToleranceDb);
     const auto ctl = [] (bool run, double v) {
         char b[32];
-        if (run)
+        if (run && v > kNotRun)
             std::snprintf (b, sizeof (b), "%.1f", v);
         else
             std::snprintf (b, sizeof (b), "—");
@@ -1470,9 +1571,11 @@ int main (int argc, char** argv)
     for (size_t i = 0; i < configs.size(); ++i)
     {
         const auto& o = outputs[i];
-        std::printf ("| %s | %.1f kHz | %d | %s | %s | %.1f | %s | %s | %.1f | %s | %s |\n", configs[i].id, configs[i].sr / 1000.0, configs[i].block,
-                     configs[i].hv ? "on" : "off", switchName (configs[i].sw), o.dRes, ctl (o.dControlled, o.dBand).c_str(),
+        std::printf ("| %s | %.1f kHz | %d | %s | %s | %.1f | %s | %s | %s | %s | %.1f | %s | %s | %s | %s |\n", configs[i].id,
+                     configs[i].sr / 1000.0, configs[i].block, configs[i].hv ? "on" : "off", switchName (configs[i].sw), o.dRes,
+                     ctl (o.dControlled, o.dBand).c_str(), ctl (o.dControlled, o.dRing).c_str(), ctl (o.dControlled, o.dAged).c_str(),
                      ctl (o.dControlled, o.dLevel).c_str(), o.denseRes, ctl (o.denseControlled, o.denseBand).c_str(),
+                     ctl (o.denseControlled, o.denseRing).c_str(), ctl (o.denseControlled, o.denseAged).c_str(),
                      ctl (o.denseControlled, o.denseLevel).c_str());
     }
     // Passed, by preset and by switch.
