@@ -1970,7 +1970,7 @@ The project session measured the owner's captures of two sizzle cymbals, a 22″
 ### The model (`plugin/dsp/SizzleChain.h/.cpp`, inside each cymbal's `FastEngine`)
 
 - **The drive, per strike.** Its displacement `disp_s(t)` is the root sum of squares of its modes under 1 kHz, each amplitude (the strike's coupling of the mode) weighted by 300 Hz / f, from the amplitudes and decay rates analytically (the onset ramps ignored). Its drive is `d_s(t) = W(position) · (v / 0.9)^VELOCITY EFFECT · disp_s(t) / disp_s(0.5 s)`.
-  - `W` is linear in dB in the strike's position between EDGE DRIVE (0.0), BOW DRIVE (0.5) and BELL DRIVE (1.0), whatever the row's name (20" THIN FLAT RIDE's CENTER rows are at 1.0).
+  - `W` is linear in dB in the strike's position between EDGE DRIVE (0.0), BOW DRIVE (0.5) and BELL DRIVE (1.0), whatever the row's name, with one exception: 20" THIN FLAT RIDE's CENTER rows (at 1.0) count as the bow, 0.5 (since 2026-12-05; "The damping by strike position" below).
   - `v` is the velocity as the engine gets it.
   - Each strike is kept as a record (up to 32; then the weakest is replaced): its low modes' weighted squared amplitudes over its displacement² at 0.5 s, and their decay per block. The weights are applied when the drive is summed, so new settings act on ringing strikes too.
 - **The total and the gate**, every 32 samples: `D = sqrt(Σ d_s²)`, `g = clamp((20 log10 D − STOPS AT) / 6 dB, 0, 1)`; linear across the 32 samples.
@@ -2002,7 +2002,7 @@ The project session measured the owner's captures of two sizzle cymbals, a 22″
   | RAVEN | 0.000753723 |
   | 24" EXTRA PAPERTHIN RIDE | 0.000487106 |
 
-- **Damping.** With the chain on, every strike's modes take `t60 / (1 + DAMPING · (f / 4 kHz)^1.5 + DAMPING · g)`, `g` the gate (since 2026-12-05; "The bounce damping" below). The first term alone, with 0.35: about −4 % below 1 kHz, −11 % at 2 kHz, −33 % at 5 kHz and −58 % at 10 kHz; with the gate open both terms: −28 %, −32 %, −46 % and −63 %.
+- **Damping.** With the chain on, every strike's modes take `t60 / (1 + s · (d − 1))`, `d = 1 + DAMPING · (f / 4 kHz)^1.5 + DAMPING · g`, `g` the gate ("The bounce damping" below) and `s` the strike's share by where it lands, 0.25 at the edge to 0.5 from the bow on ("The damping by strike position" below; both since 2026-12-05). With 0.35, the first term alone: about −2 % below 1 kHz, −6 % at 2 kHz, −20 % at 5 kHz and −41 % at 10 kHz at the bow and the bell, −1 %, −3 %, −11 % and −26 % at the edge; with the gate open both terms: −16 %, −19 %, −30 % and −46 % at the bow and the bell, −9 %, −11 %, −17 % and −30 % at the edge. (At the full share, as on #105 before: −4 %, −11 %, −33 %, −58 %; −28 %, −32 %, −46 %, −63 %.)
   - **It follows the switch** (#81, the owner, 2026-11-27): switched on, every ringing strike takes it; switched off, every one loses it, per mode: `epsK_on = (oscWash + epsK) · damp − oscWash`, `epsK_off = (oscWash + epsK_on) / damp − oscWash`. A new DAMPING while on, or a step of the gate, moves them all alike. Each component knows whether it carries the damping (`chainDamped`), so a strike made between the switch and the point where it applies is left as struck.
   - It is a rate change only: the strikes keep everything else. It applies at the next strike (after its rebase, before it can join or merge two) or the next free-phase control point (at most one control block: 2.5 ms at 48 and 96 kHz, 2.9 ms at 44.1 kHz, the six presets' 20 ms frame divided), where the decay so far is in the amplitudes, so there is no step (`FastEngine::applyChainDamping`). A strike made while on is damped from its start; so is the energy cascade's component.
   - The chain's drive records keep the decay rates their strike started with under the first term (the drive's modes are under 1 kHz, where the first term is at most 4 %); the gate's term doesn't reach them.
@@ -2030,6 +2030,8 @@ What changed in the engine since #81, and how the chain fits each:
 ### The bounce damping (2026-12-05)
 
 The beads bouncing on the plate take energy from every band while the chain sizzles: the ride's ring is shorter while it sizzles, and the extra damping goes as the sizzle stops. The owner chose it by ear from the project session's prototype (its version C). It has no new tuning value, parameter or key: DAMPING sets both terms, and DAMPING 0 is no damping at all.
+
+Since "The damping by strike position" below, each strike takes a share `s` of what this section describes (`(d − 1)` scaled by `s`); this section's figures are at the full share, as on #105's head 31e3cb7.
 
 - **The divisor.** With the chain on, mode k's t60 divisor is `1 + DAMPING (f_k / 4 kHz)^1.5 + DAMPING g`. `g` is the chain's gate at each free-phase control point, rounded to 0.02 (`chainGate_`).
   - **Read where it is.** Before reading it, the engine brings the chain up to that sample: the stick clicks and the chain are added to the span up to the control point (`FastEngine::chainCatchUp`), then the rest at the span's end, in the same order as before. So the gate read there is the gate at that sample whatever the host's block size; the chain's output is the same sample for sample. The chain's drawing envelope (`envelope()`) is still the mean over the span (the host block, or from one MIDI event to the next), now summed over the pieces it is processed in (`beginSpan`).
@@ -2072,24 +2074,89 @@ The prototype's 20" MEDIUM NOVA RIDE: off 1.92 / 4.28 s, #105's chain 1.73 / 3.9
 
 **No clicks.** Ten BOW strikes 0.3 s apart (velocities v and 0.7 v, v 0.85 and 0.4), then 9 s with none, chain on: the gate opens, then falls from 1 to 0 in 50 re-damps. Against the same with the gate's term held (no re-damp), at the same samples, within 64 samples of each re-damp: the largest sample-to-sample step within 4 % of the held one's and the largest second difference within 1 %, on all six at 44.1 and 96 kHz (`FastEngine` with a probe hook, in memory; not in the repo).
 
+### The damping by strike position (2026-12-05)
+
+After playing the bounce damping, the owner: "Too much damping now"; the bow about half of it, the edge 75 % less; and 20" THIN FLAT RIDE's CENTER rows need both the bow's damping and its sizzle. No new tuning value, parameter or key: DAMPING 0 is still no damping at all.
+
+- **The share.** Each strike takes a share `s` of the chain's damping: mode k's divisor is `1 + s (d_k − 1)`, `d_k = 1 + DAMPING (f_k / 4 kHz)^1.5 + DAMPING g` the divisor above. `s` is 0.25 at position 0.0, rising linearly to 0.5 at 0.5, and 0.5 from there to 1.0: the bell takes the bow's half until the owner says otherwise (`FastEngine::chainScale`, its two anchors `kChainScaleEdge` and `kChainScaleBow`). So the bow and the bell take half, the edge a quarter.
+  - **Where it applies:** a strike's rates (`epsK`) at the strike, at switch-on and at every re-damp (`chainDampComponent`, which takes the old divisor off and puts the new one on at the component's own `s`), each strike keeping its own share; and the envelope strikes' coupling, `E_k × exp(−s (d_k − 1) λ_k × K / SR)` per control block (`Component::chainX`, from `chainEnvLn_`, the extra decay at the full share).
+  - **Per mode, per component** (`Component::chainS`). A merge (forced, settled, MERGE FADE's spares, the hand-overs) weights the two components' `s` by each mode's energy, as it weights `epsK`, so the merged rate keeps each strike's share in proportion. The merge's own arithmetic is unchanged: `s` is merged in a loop of its own, before it. DOUBLETS' twins are lanes of their parent's component, so they take its `s`.
+  - **BLEND POSITION:** the position played, so a blend between EDGE and BOW takes the share in between.
+  - **The energy cascade's component** (amount 0 on all six) takes the bow's 0.5: its energy was struck nowhere in particular (the owner to confirm).
+- **Unchanged:** the resonators' ring time (the first term at the full share, at most 0.6 s), the drive's records and so the gate (the first term only, as before), `ref_ms`, and DAMPING 0.
+- **20" THIN FLAT RIDE's CENTER rows count as the bow, for the chain only.** Its slots `CENTER` and `CENTER_SHOULDER` (articulations `center` and `center_shoulder`, position 1.0) take position 0.5 for the chain: BOW DRIVE's weight and `s` 0.5 (`cymbalis::chainCountsAsBow` in `Bake.h`, decided by the articulation, not the preset). Everything else about them is unchanged. No other preset has those articulations.
+
+**Measured** (in memory, 44.1 kHz, DAMPING 0.35, a lone strike at velocity 0.9 at the row's position, HIT VARIATION as baked; level with the chain on against off, L + R power, dB below 1 kHz / 1–3.5 kHz; #105's head 31e3cb7 → this; a probe build in memory, not in the repo):
+
+| Preset | Row | 0.3–0.8 s: head → this | 1.3–2.8 s: head → this |
+|---|---|---|---|
+| 20" THIN FLAT RIDE | EDGE | −1.5 / −4.3 → −0.5 / −1.4 | −4.0 / −9.5 → −1.3 / −3.4 |
+| 20" THIN FLAT RIDE | BOW | −1.5 / −3.3 → −0.8 / −1.7 | −4.1 / −6.7 → −2.1 / −3.6 |
+| 20" THIN FLAT RIDE | CENTER | −1.5 / −3.2 → −0.8 / −1.6 | −3.9 / −6.5 → −2.0 / −3.6 |
+| 20" PAPERTHIN RIDE | EDGE | −1.9 / −3.8 → −0.5 / −1.1 | −7.3 / −11.8 → −2.1 / −3.4 |
+| 20" PAPERTHIN RIDE | BOW | −2.0 / −3.4 → −1.0 / −1.7 | −5.3 / −10.5 → −2.7 / −5.2 |
+| 20" PAPERTHIN RIDE | BELL | −2.2 / −4.0 → −1.1 / −2.0 | −6.5 / −11.9 → −3.4 / −6.2 |
+| 20" MEDIUM NOVA RIDE | EDGE | −10.1 / −8.0 → −4.8 / −4.3 | −16.9 / −13.8 → −10.1 / −8.0 |
+| 20" MEDIUM NOVA RIDE | BOW | −2.1 / −3.4 → −1.1 / −1.7 | −7.1 / −9.3 → −3.6 / −4.9 |
+| 20" MEDIUM NOVA RIDE | BELL | −2.1 / −4.8 → −1.1 / −2.5 | −7.1 / −11.8 → −3.6 / −6.1 |
+| 22" SWISH | EDGE | −1.2 / −3.0 → −0.4 / −0.8 | −4.0 / −7.7 → −1.2 / −2.1 |
+| 22" SWISH | BOW | −1.2 / −2.2 → −0.6 / −1.1 | −3.9 / −6.3 → −2.0 / −3.3 |
+| 22" SWISH | BELL | −1.2 / −2.3 → −0.6 / −1.2 | −3.9 / −7.0 → −2.0 / −3.6 |
+| 24" EXTRA PAPERTHIN RIDE | EDGE | −2.7 / −4.2 → −0.9 / −1.4 | −7.3 / −10.2 → −2.5 / −3.4 |
+| 24" EXTRA PAPERTHIN RIDE | BOW | −1.9 / −2.7 → −1.0 / −1.4 | −4.5 / −6.8 → −2.3 / −3.5 |
+| 24" EXTRA PAPERTHIN RIDE | BELL | −2.2 / −3.5 → −1.1 / −1.8 | −5.0 / −8.3 → −2.6 / −4.4 |
+| RAVEN | EDGE | −4.2 / −9.2 → −1.5 / −3.3 | −9.5 / −19.5 → −3.5 / −8.2 |
+| RAVEN | BOW | −1.6 / −3.7 → −0.8 / −1.9 | −5.4 / −9.2 → −2.7 / −4.7 |
+| RAVEN | BELL | −1.9 / −4.3 → −1.0 / −2.3 | −5.2 / −9.9 → −2.6 / −5.1 |
+
+- **The bow and the bell** lose half of what they lost (0.49 to 0.55 of the dB).
+- **The edge** loses 0.27 to 0.59 of it, not a quarter. Each mode's extra decay is exactly a quarter of what it was, but a band's loss in dB is not linear in the share: the modes the damping takes most fall away first, and what is left is the ones it takes least, so a quarter of the damping takes more than a quarter of the dB, most where the band's modes decay at the most different rates (20" MEDIUM NOVA RIDE). Checked: #105's head with DAMPING at a quarter, 0.0875, gives EDGE within 0.1 dB of this (20" THIN FLAT RIDE −0.5 / −1.3; −1.3 / −3.4, 20" MEDIUM NOVA RIDE −4.7 / −4.2; −9.9 / −8.0, 24" EXTRA PAPERTHIN RIDE −0.9 / −1.3; −2.5 / −3.3, RAVEN −1.5 / −3.3; −3.5 / −8.2), and at half, 0.175, BOW alike. The rest is the gate: there the drive's first term is scaled too, here it isn't.
+- **20" THIN FLAT RIDE's CENTER** takes BOW's damping, within 0.05 dB (it took the full share, as BOW did, on the head).
+
+**After a crash** (a lone EDGE at 1.0, position 0.0; times to the last 50 ms window above the peak − 20 / − 40 dB, full band, in brackets below 3.5 kHz (4th-order low-pass)):
+
+| Preset | Off | #105's head | This |
+|---|---|---|---|
+| 20" THIN FLAT RIDE | 1.35 / 4.39 (1.01 / 4.41) | 2.59 / 6.53 (0.91 / 3.57) | 2.59 / 6.53 (0.97 / 4.35) |
+| 20" PAPERTHIN RIDE | 1.59 / 4.91 (1.56 / 4.93) | 2.61 / 5.40 (1.37 / 3.80) | 2.61 / 5.40 (1.52 / 4.44) |
+| 20" MEDIUM NOVA RIDE | 1.42 / 3.76 (1.57 / 3.98) | 1.11 / 2.85 (1.04 / 2.33) | 1.22 / 2.92 (1.23 / 2.95) |
+| 22" SWISH | 3.17 / 11.81 (3.63 / 12.00) | 5.12 / 9.56 (2.64 / 8.26) | 5.11 / 10.32 (3.36 / 11.74) |
+| 24" EXTRA PAPERTHIN RIDE | 2.34 / 5.29 (2.34 / 5.38) | 1.84 / 5.84 (1.53 / 3.57) | 2.10 / 5.59 (2.07 / 4.71) |
+| RAVEN | 1.93 / 5.89 (2.11 / 6.59) | 2.06 / 4.85 (1.10 / 3.42) | 2.06 / 4.85 (1.40 / 4.78) |
+
+The full band is mostly the sizzle, which this doesn't change (on 20" THIN FLAT RIDE, 20" PAPERTHIN RIDE and RAVEN to the 0.01 s). Below 3.5 kHz the ring comes back most of the way to the chain off: 20" THIN FLAT RIDE 4.35 s to −40 dB (off 4.41, head 3.57), 22" SWISH 11.74 (12.00, 8.26), RAVEN 4.78 (6.59, 3.42).
+
+**20" THIN FLAT RIDE's CENTER** with the chain on (`run.sh --chain`): sizzle at 0.9 −56.4 → −46.4 dB, BOW −48.3 dB; at 0.5 −62.8 → −52.8 dB, BOW −54.6 dB; its gate shuts at 5.37 s (was 3.01) and 3.79 s (1.82), BOW's at 5.90 and 4.28. So CENTER takes the bow's drive weight but sizzles 1.9 dB over BOW, not within the 1 dB the task asked: the drive is the strike's own low modes over their displacement at 0.5 s (normalised there, so the two are equal at 0.5 s), and the shape around it is the strike's: CENTER's falls faster than BOW's on this cymbal, so it is higher before 0.5 s, and its gate shuts sooner. A difference in the strike's own modes, not in the weight; the check reports it and fails above 3 dB. Every other row's sizzle and gate time is unchanged (below).
+
+**No clicks.** The largest second difference within 64 samples after each event over the largest within 64 samples before it, against #105's head, on all six (in memory, 44.1 kHz): the gate's re-damps after ten BOW strikes (47–50 of them per preset, from 3.2 s, no strike near) 1.47–1.88, the same on both; the switch off and on at 2.05 s while they ring 0.80–1.21 (head 0.79–1.16); the merges in a dense roll of EDGE (`s` 0.25) and BOW (0.5) 50 ms apart, the 24 strikes made with the pool full, 1.22–2.75 (head 1.18–2.93), under the strikes' own (1.47–9.43).
+
+**Off is off.** No new write reaches the cymbal: `s` only scales the two the chain already makes (a strike's rates and an envelope strike's E), both only while it is on, and taking the damping off at the switch divides by the same `1 + s (d − 1)` it multiplied by. (A component merged while on from strikes of different shares comes back to within a second-order difference, `w_a w_b (s_a − s_b)(ε_a − ε_b)(d − 1)`, the weights normalised: a merge of strikes made while on, already part of guarantee 2's residual.) `chainS` and `chainX` are written on the six bakes with a chain block whether it is on or off, and read only by those two. Checked:
+- **Identity** (`tools/cymbalis_identity/run.sh`, against `main`, ffce584): 80 of 80 cases bit for bit, the six presets with a chain block included.
+- **The arm64 build** (clang 18, the plugin's flags, generic and `-mcpu=apple-m1`): the chain-off instantiations of `sumBlock` and `addEnvelopeShare` have the same floating-point instructions as #105's head, and `mergeComponents`' and `strike()`'s old floating-point sequences are kept in order inside the new ones (the added work is separate). `computeBandRef`'s plain multiplies are vectorised differently (a member of the engine moved): no fused multiply-add changed.
+- **`CymbalisChainOff`:** the reduced set 66 of 66, the full set 1,914 of 1,914 with case D's controls at the full share; case D's residual is lower than on #105's head on every preset ("Criteria changed in the port", "Results").
+
+**Cost:** below, under "Cost".
+
 ### Levels at the defaults (in memory, 2026-12-04)
 
 `tools/cymbalis_identity/run.sh --chain` (`check.cpp`'s `--chain`, no audio written). The sizzle alone is chain on minus chain on with the sizzle muted, which keeps the damping. Mono mean, dB re full scale after the output gain, 0.3–0.8 s after a lone strike, HIT VARIATION off, velocities 0.9 / 0.5:
 
 Re-measured with the bounce damping (2026-12-05): every sizzle level, gate time, calibration figure and switching figure below is as before, to the 0.1 dB and 0.01 s shown (the right channel's trace after switching off: 20" MEDIUM NOVA RIDE −101 dB). The sizzle is chain on minus chain on muted, and the drive keeps the first term only, so the bounce damping doesn't reach it. Only the cymbal's own sound under it moves: its level at 0.3–0.8 s, at EDGE 0.9, −36.6 → −39.9 dB on 20" PAPERTHIN RIDE, −35.5 → −44.1 on 20" MEDIUM NOVA RIDE, −32.1 → −37.0 on 24" EXTRA PAPERTHIN RIDE, −36.8 → −43.9 on RAVEN, −40.1 → −45.1 on 20" THIN FLAT RIDE, −32.3 → −35.3 on 22" SWISH; and its stereo (below).
 
+Re-measured with the damping by strike position (2026-12-05): the same, except 20" THIN FLAT RIDE's CENTER, which takes BOW's drive weight: −56.4 → −46.4 dB at 0.9 and −62.8 → −52.8 at 0.5, 1.9 dB over BOW at both (the check reports it; it fails above 3 dB), its gate shutting at 5.37 / 3.79 s (was 3.01 / 1.82). The cymbal's own level under the sizzle, at EDGE 0.9, comes back most of the way: −37.6 dB on 20" PAPERTHIN RIDE, −40.3 on 20" MEDIUM NOVA RIDE, −33.6 on 24" EXTRA PAPERTHIN RIDE, −39.4 on RAVEN, −41.9 on 20" THIN FLAT RIDE, −33.2 on 22" SWISH.
+
 | Row | 20" THIN FLAT RIDE | 20" PAPERTHIN RIDE | 20" MEDIUM NOVA RIDE | 24" EXTRA PAPERTHIN RIDE | RAVEN | 22" SWISH |
 |---|---|---|---|---|---|---|
 | EDGE | −43.1 / −49.8 | −36.9 / −43.3 | −38.8 / −45.0 | −41.8 / −48.2 | −39.6 / −46.3 | −35.5 / −41.8 |
 | BOW | −48.3 / −54.6 | −41.0 / −47.4 | −42.6 / −48.9 | −46.2 / −52.6 | −42.8 / −49.2 | −39.6 / −46.0 |
-| BELL (20" THIN FLAT RIDE: CENTER) | −56.4 / −62.8 | −51.2 / −57.6 | −52.4 / −58.8 | −55.4 / −61.7 | −53.7 / −60.1 | −49.6 / −56.0 |
+| BELL (20" THIN FLAT RIDE: CENTER, as the bow) | −46.4 / −52.8 | −51.2 / −57.6 | −52.4 / −58.8 | −55.4 / −61.7 | −53.7 / −60.1 | −49.6 / −56.0 |
 
 **Where the defaults miss the prototype's table.** The table has two presets, 20" THIN FLAT RIDE (EDGE −41 / −47, BOW −45 / −52, CENTER −55 / −61) and 20" PAPERTHIN RIDE (EDGE −40 / −45, BOW −44 / −50, BELL −52 / −60).
-- **20" THIN FLAT RIDE** is under it on every row: EDGE −2.1 / −2.8 dB, BOW −3.3 / −2.6, CENTER −1.4 / −1.8.
+- **20" THIN FLAT RIDE** is under it on EDGE −2.1 / −2.8 dB and BOW −3.3 / −2.6. CENTER is now 8.6 / 8.2 dB over it, with the bow's drive (the owner, 2026-12-05); with BELL DRIVE it was −1.4 / −1.8.
 - **20" PAPERTHIN RIDE** is over it on every row: EDGE +3.1 / +1.7 dB, BOW +3.0 / +2.6, BELL +0.8 / +2.4.
 - The two presets' `ref_ms` are now 7.3 dB apart (2.7 dB on #81; in the table the two are 1 dB apart). Their bakes changed since #81 (the refits, decision 29, and 20" THIN FLAT RIDE's data version 3), and `ref_ms` follows the bake's own low band. SIZZLE LEVEL per preset would close it: a tuning value, the owner's call.
 - **EDGE over BOW:** 2.9 to 5.2 dB on the six (the table's +4; EDGE DRIVE +4 dB). RAVEN is lowest (3.2 / 2.9), 20" THIN FLAT RIDE highest (5.2 / 4.8).
-- **BOW over BELL:** 8.1 to 10.9 dB.
+- **BOW over BELL:** 9.2 to 10.9 dB on the five with a BELL row; 20" THIN FLAT RIDE's CENTER, with the bow's drive, is 1.9 dB over its BOW.
 - **0.5 against 0.9:** −6.2 to −6.7 dB on every row of every preset (the table's −5 to −8; VELOCITY EFFECT 1.25).
 
 **When the gate shuts** (BOW at 0.9 / 0.5): 20" THIN FLAT RIDE 5.90 / 4.28 s (the task: about 5.8 s), 20" PAPERTHIN RIDE 4.23 / 3.24 s (about 4.5 s), 20" MEDIUM NOVA RIDE 3.48 / 3.03 s, 24" EXTRA PAPERTHIN RIDE 4.72 / 3.51 s, RAVEN 4.82 / 3.73 s, 22" SWISH 5.94 / 4.43 s. The soft hit stops sooner on every row of every preset (on #81, 20" THIN FLAT RIDE's soft EDGE stopped later; with EDGE DRIVE at +4 dB it no longer does). The sizzle 0.6 s after the gate shuts: 98 to 129 dB under its level at 0.3–0.8 s.
@@ -2107,7 +2174,7 @@ Re-measured with the bounce damping (2026-12-05): every sizzle level, gate time,
 
 Within −1.3 to +1.8 dB, with no tilt; the positive part is the resonators' memory of a falling drive, as on #81.
 
-**Stereo** (BOW at 0.9, 0.3–0.8 s): the sizzle's L/R balance is within 1 dB of the cymbal's own in the same band (3.5–16 kHz) on all six, and its L–R correlation is −0.05 to +0.07. On four presets the cymbal's own BOW correlation there is more than 0.1 away: 20" MEDIUM NOVA RIDE (−0.42 against −0.02), 20" THIN FLAT RIDE (+0.32 against −0.05), 22" SWISH (−0.22 against −0.00) and, with the bounce damping, RAVEN (+0.20 against +0.07; +0.16 before). The sizzle has one stereo image, from fixed random weights spread over every mode in its band; the cymbal's own high band moves with the strike and rests on fewer, stronger modes.
+**Stereo** (BOW at 0.9, 0.3–0.8 s): the sizzle's L/R balance is within 1 dB of the cymbal's own in the same band (3.5–16 kHz) on all six, and its L–R correlation is −0.05 to +0.07. On three presets the cymbal's own BOW correlation there is more than 0.1 away: 20" MEDIUM NOVA RIDE (−0.43 against −0.02), 20" THIN FLAT RIDE (+0.31 against −0.05) and 22" SWISH (−0.17 against −0.00); RAVEN's was too with the bounce damping at the full share (+0.20 against +0.07), and is +0.13 with the share (+0.16 before the bounce damping). The sizzle has one stereo image, from fixed random weights spread over every mode in its band; the cymbal's own high band moves with the strike and rests on fewer, stronger modes.
 
 **Switching** at 1 s while a BOW hit at 0.9 rings, against the sizzle muted and switched alike:
 - **Steps:** no sample-to-sample step in the fades larger than the sizzle's own before (switching off) or after (switching on), on all six.
@@ -2144,6 +2211,19 @@ The chain adds 0.6–1.1 points at 44.1 kHz and 1.8–2.6 at 96 kHz on five pres
 - **A re-damp** (`applyChainDamping` over every component in use, a rate per mode): 40 strikes 0.075 s apart over every row, then 9 s with none, 256-sample blocks, the smallest of 5 runs (a timing probe in memory, not in the repo). The gate falls from 1 to 0 in 46–51 re-damps; one costs 372 µs on average on 20" MEDIUM NOVA RIDE at 44.1 kHz (at most 490 µs; 359 and 416 at 96 kHz) and 102–182 µs on the other five (at most 243 µs). Over a gate's fall that is about 19 ms in the 3–6 s it takes (0.5 % of a core at most). In one block it adds to whatever else the block does: at 96 kHz / 64 (667 µs) a block on 20" MEDIUM NOVA RIDE without a strike (121 µs at the median) with a re-damp stays under its budget; with a strike as well it doesn't, as a strike block there already doesn't without one (below).
 - **Dense playing** (`cymbalis_bench --dense --chain`, a strike every 24 ms, 3 runs, the smallest per block; 44.1 / 96 kHz × 128 / 64): the block medians move by −11 % to +10 %, the p99s by −7 % to +19 %, the worst blocks by −16 % to +19 %, back and forth between the six presets and four cases, within the runs' spread. The worst blocks are strike blocks; the slowest, 20" MEDIUM NOVA RIDE at 96 kHz / 64, 1,359 → 1,444 µs (204 % → 217 % of its 667 µs budget), already over it on #105's head (the strike's own spike, "Cost of a strike").
 
+**With the damping by strike position** (2026-12-05; the same bench, chain on, #105's head (31e3cb7) → this, measured together):
+
+| Preset | 44.1 kHz | 96 kHz |
+|---|---|---|
+| 20" MEDIUM NOVA RIDE | 11.78 → 13.86 | 23.19 → 24.14 |
+| 20" THIN FLAT RIDE | 5.62 → 6.09 | 10.44 → 9.85 |
+| 20" PAPERTHIN RIDE | 4.82 → 4.71 | 8.83 → 9.06 |
+| 22" SWISH | 5.67 → 6.00 | 9.53 → 9.36 |
+| RAVEN | 4.56 → 4.96 | 8.96 → 9.04 |
+| 24" EXTRA PAPERTHIN RIDE | 5.55 → 5.35 | 10.40 → 10.15 |
+
+20" MEDIUM NOVA RIDE costs 2.1 points more at 44.1 kHz (1.0 at 96 kHz): with half the damping its modes ring longer before the skip test drops them, the bounce damping's saving going the other way. The other five move −0.6 to +0.5 points. The slowest, 20" MEDIUM NOVA RIDE at 96 kHz, is 4.1× faster than real time. The share adds no work per sample: a component's `s` is set at the strike and at a merge, and an envelope strike's factor per block at its start and at each new divisor (`chainEnvRates`), one exponential per mode per envelope strike where one per mode served them all before.
+
 ### Off is off: the guarantee and its checks
 
 #81 settled this in code and in bits (the owner had heard 20" PAPERTHIN RIDE's edge change after switching the chain on and off; the project session found nothing, and #81 proved it). The port keeps #81's guarantee and its cases, now on six presets.
@@ -2156,12 +2236,13 @@ The chain adds 0.6–1.1 points at 44.1 kHz and 1.8–2.6 at 96 kHz on five pres
 | `strike()`: a new strike's `epsK` (the damping) | not applied: `epsK = eps`, as without a chain | applied only while on |
 | Every ringing strike's `epsK` (`applyChainDamping`) | switched off, the damping comes off every one (spares and twins included), at the next strike or control point | a rate change only, where the decay so far is in the amplitudes: no step (Switch step). The strikes made while on keep what they lost, and from then on decay at the never-on rates |
 | `chainRate_` | written at every strike | the chain's own scratch, read only by its drive |
+| Each component's share of the damping (`chainS`) and an envelope strike's extra decay per block (`chainX`; since 2026-12-05) | written on a bake with a chain block whether on or off: `chainS` at every strike (its position's share), at a merge (weighted by energy, in a loop of its own before the merge's arithmetic) and for the cascade's component; `chainX` at an envelope strike's start and at every new divisor | read only by the two writes above (`chainDampComponent`, which runs only while on or to take the damping off, and `chainEnvAdvance` / the chain loops, only while `chainEnvOn_`). No new write: `s` only scales the two the chain already makes |
 | The gate's term (`chainGateStep`, the gate's share in `applyChainDamping`; since 2026-12-05) | `chainGateStep` runs only while on; off, `applyChainDamping` writes the first-term factors only, and takes them off every component as above | the same rate change only, at the same points. `chainGate_` and `chainTarget_` are the engine's scratch for it, read nowhere else |
 | Envelope strikes' coupling E (`chainEnvAdvance`; since 2026-12-05) | `chainEnvOn_` is false from the strike or control point where off applies (and in an engine never on, from `prepare`): E is not touched, and `sumBlock` and the rebase take no factor (`nullptr`, the kernel as before) | while on, E is multiplied by the extra decay. Switched off, what it lost stays lost, as a ringing strike's amplitude does (guarantee 2: the strikes made while on are quieter); from then on E plays as in an engine never on, apart from that loss. Case D's residual: almost all of it on 20" MEDIUM NOVA RIDE (below) |
 | `processSpan`'s catch-up (`chainCatchUp`, `spanDone_`; since 2026-12-05) | not called (it runs from `chainGateStep`): the stick clicks and the chain are added once over the whole span at its end, as before | while on, the same additions in the same order, in pieces up to each control point; the stick clicks' and the chain's own state carry across the pieces |
 | `chain_.beginSpan()`, the drawing envelope | every span | the chain's own state; read by the editor only |
 | `chain_.strike` (drive records, swing) | takes every strike, on or off | writes only the chain's state |
-| `mergeComponents` | unchanged; the two components always carry the same damping | the merged rate is the energy-weighted mean, and a strike made while on is quieter, so with all 24 slots full a merge with a strike made after the switch gives that strike a slightly different mean rate than with the chain never on. Part of case D's residual |
+| `mergeComponents` | its arithmetic unchanged; the two components always carry the same damping, each at its own share (merged by energy, as the rates) | the merged rate is the energy-weighted mean, and a strike made while on is quieter, so with all 24 slots full a merge with a strike made after the switch gives that strike a slightly different mean rate than with the chain never on. Part of case D's residual |
 | `isSilent()` → `chain_.isSilent()` | off and faded, or nothing resonating: true, so silence is the components' alone | case G: the same block as a chain never on |
 | `applyDecay`, `prepare`, `setTuning`'s stereo gains | the chain's own copies (its resonators' t60 and gains) | chain-private |
 | Random draws | the chain draws from its own xorshift128+ (the bake's seed) | the engine's phase stream, the added modes' stream and HIT VARIATION's are never touched (A, B, C bit-identical with HIT VARIATION on) |
@@ -2192,6 +2273,7 @@ The chain adds 0.6–1.1 points at 44.1 kHz and 1.8–2.6 at 96 kHz on five pres
   - The 3.5 dB is for the aged control's two approximations, the band's median rate and the gate open throughout: on five presets the residual stands at most 0.5 dB over the nearest control (20" MEDIUM NOVA RIDE −27.3 against the aged −27.2), on RAVEN 2.4 to 2.8 dB over the aged one in case D (0.8 dB in Dense D) in every configuration. The CI build reproduces this machine's case D figures to 0.1 dB (#105's first `full_tests` run).
   - Each control is as long as the case, so they run only as far as needed: the aged first, then the ring and the band ones while none is met. The 1 dB-quieter control (the first head's second) is reported only when none is.
   - In the full set: 20" MEDIUM NOVA RIDE D −27.3 to −24.1 dB (aged −27.2 to −24.0), Dense D −17.3 to −13.7 (aged −17.4 to −13.7); 20" THIN FLAT RIDE −26.1 to −25.7 (aged −26.1 to −25.3), Dense −23.4 to −22.0 (aged −21.7 to −20.6); 20" PAPERTHIN RIDE −28.5 to −27.6 (aged −28.3 to −27.2), Dense −23.0 to −21.6 (aged −23.0 to −22.1); 22" SWISH −21.2 to −20.8 (aged the same), Dense −29.1 to −28.9 (aged −28.9 to −28.7); RAVEN −37.7 to −34.1 (aged −40.5 to −36.9; ring −43.7 to −40.2; band −58.4 to −53.9), Dense −19.8 to −19.3 (aged −20.6 to −20.1); 24" EXTRA PAPERTHIN RIDE −18.1 to −17.4 (aged −19.6 to −18.5; ring −18.0 to −17.2), Dense −23.6 to −22.8 (aged −26.2 to −25.3).
+- **Case D with the damping by strike position** (2026-12-05; the owner to confirm). The controls keep the chain's damping at the full share, not each strike's share. Scaled by the share, the full set failed RAVEN's case D in all 14 configurations: its residual (−37.0 to −40.5 dB, against −34.1 to −37.7 on #105's head) stood about 7 dB over the scaled aged control (−44.0 to −47.7). The residual doesn't fall in proportion to the share. RAVEN at 48 kHz / 512, with the share the same on every strike: at 1, D −37.4 dB (aged control −40.1); at 0.5, −38.3 (−43.1); at 0.05, −48.5; with this change's 0.25 / 0.5, −40.0 (−47.3). The gap grows with a uniform share too, so it isn't the merging of strikes with different shares. The engine's discrete decisions (which component a full pool merges, when a mode crosses the skip test) react to any loss at all, so a control scaled by the share understates the residual. At the full share the controls bound it as they did on #105's head, while the residual itself is lower on every preset (below).
 - **The fade window's right channel** (#81: within −90 dB re the peak from one host block after the fade). At 64-sample blocks the check starts 1.3 ms after the fade, while the right-channel high-pass (120 Hz) still settles: 20" MEDIUM NOVA RIDE's dense fade window measured −87.3 dB there. Where the right channel is above −90 dB, the case now checks that the trace is the high-pass's own: with the high-pass off (a tuning value) the right channel is bit-identical from the fade's end, and with it on the trace falls below −90 dB within 10 ms. 20" MEDIUM NOVA RIDE: bit-identical with it off, below −90 dB 3.6 ms after the fade.
 - **+0 against −0 on the right channel.** #81 compared bits. The right-channel high-pass's state can rest at −0 in one engine and +0 in the other after their different pasts (its memory of the last ring, guarantee 2's one exception), and under ZERO START a strike's first sample is exactly 0, so the state's sign shows there, once: the first sample that is not 0 clears it. Bit-identical now counts a right-channel +0 against −0 as the same value, and the tool reports each such sample. In the full set this happened once: RAVEN, 48 kHz / 512 / HIT VARIATION on, ZERO START, case B, the first sample after the silence (−0 against +0); with the high-pass off, the same configurations are bit-identical.
 
@@ -2207,6 +2289,8 @@ The chain adds 0.6–1.1 points at 44.1 kHz and 1.8–2.6 at 96 kHz on five pres
 | 24" EXTRA PAPERTHIN RIDE | 15 | 330 | 330 | 264 of 264 | 22 of 22 | 22 of 22 | 22 of 22 |
 
 With the bounce damping (2026-12-05): 1,914 of 1,914 cases, 20" MEDIUM NOVA RIDE's B and F2 included, in 26 minutes (1,545 s) on the Linux build machine's 4 cores. That run had case D's tolerance at 1 dB and passed 1,900: the other 14 were RAVEN's case D, one in each configuration, 2.4 to 2.8 dB over the aged control. With 3.5 dB, RAVEN's and 24" EXTRA PAPERTHIN RIDE's 29 configurations (the two where the tolerance changes the result or which controls run) were run again: 638 of 638, in 6 minutes.
+
+With the damping by strike position (2026-12-05): 1,900 of 1,914 in 30 minutes on 3 threads, case D's controls scaled by the share; the 14 were RAVEN's case D (above). With the controls at the full share, RAVEN's 14 configurations again: 308 of 308 (case D within 0.1 dB of the aged control); the other five passed with the scaled controls and can only pass more easily with the larger ones. Case D, #105's head → this, every configuration: 20" MEDIUM NOVA RIDE D −27.3 to −24.1 → −28.6 to −26.1 dB, Dense D −17.3 to −13.7 → −18.8 to −15.2; 20" THIN FLAT RIDE −26.1 to −25.7 → −31.6 to −31.0, Dense −23.4 to −22.0 → −28.9 to −28.1; 20" PAPERTHIN RIDE −28.5 to −27.6 → −36.0 to −35.1, Dense −23.0 to −21.6 → −31.4 to −30.0; 22" SWISH −21.2 to −20.8 → −29.2 to −28.9, Dense −29.1 to −28.9 → −35.8 to −35.5; RAVEN −37.7 to −34.1 → −40.5 to −37.0, Dense −19.8 to −19.3 → −24.4 to −23.3; 24" EXTRA PAPERTHIN RIDE −18.1 to −17.4 → −24.6 to −22.7, Dense −23.6 to −22.8 → −27.0 to −26.0. Every other case passed, bit for bit where it was before.
 
 On #105's first head (47316c8): 1,914 of 1,914 in 23 minutes; compared bit for bit with no exception, 1,913 passed: the one more was RAVEN's ZERO START case B above (one right sample +0 against −0).
 
