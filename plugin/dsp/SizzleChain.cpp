@@ -570,7 +570,9 @@ void SizzleChain::process (float* left, float* right, int n) noexcept
             }
         }
     }
-    lastEnv_ = envCount > 0 ? (float) (envSum / envCount) : 0.0f;
+    spanEnvSum_ += envSum;
+    spanEnvCount_ += envCount;
+    lastEnv_ = spanEnvCount_ > 0 ? (float) (spanEnvSum_ / spanEnvCount_) : 0.0f;
 }
 
 } // namespace cymbalis

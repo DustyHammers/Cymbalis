@@ -176,9 +176,12 @@ public:
     // chain block. On, the sizzle fades in over 50 ms; off, it fades out over 50 ms (its envelope
     // frozen at the switch). The damping follows the switch: every ringing strike takes it on and
     // loses it off, at the next strike or control point (a rate change only), as do new strikes;
+    // while on it also follows the gate (DAMPING g, a step of 0.02 at a control point), and
+    // envelope strikes take it through their coupling, which keeps what it lost when switched off;
     // off, the engine plays exactly as without a chain. Its drive is tracked either way. The
     // envelope env (1: a full hit's drive 0.5 s after it, the gate open), its mean over the last
-    // process(), for the chain's drawing; the drive and gate now, for checks.
+    // process() (over its last span, from one MIDI event to the next), for the chain's drawing; the
+    // drive and gate now, for checks.
     bool hasChain() const noexcept { return chain_.built(); }
     void setChain(bool on) noexcept;
     bool chainOn() const noexcept { return chain_.on(); }
@@ -555,9 +558,29 @@ private:
     SizzleChain chain_;                 // built only with the bake's chain block
     std::vector<double> chainRate_;     // a strike's amplitude decay rate per mode, for the chain
     // The chain's damping per mode that the components marked chainDamped carry (its t60 divisor),
-    // and a switch or DAMPING change not yet applied to the ringing strikes (applyChainDamping).
+    // and a switch, DAMPING change or gate step not yet applied to the ringing strikes
+    // (applyChainDamping).
     std::vector<double> chainDamp_;
     bool chainDampPending_ = false;
+    // The damping while the chain bounces (docs/PORT_MAP.md, "Sizzle chain"): the divisor is
+    // 1 + DAMPING (f / 4 kHz) ^ 1.5 + DAMPING g, g the chain's gate on a 0.02 grid as last applied
+    // (chainGate_); chainTarget_, the factors for it (applyChainDamping's scratch).
+    double chainGate_ = 0.0;
+    std::vector<double> chainTarget_;
+    // Envelope strikes (envOn) take the same extra decay through their coupling E while the chain is
+    // on (chainEnvOn_): per mode (factor - 1) x negLambda_ x K / SR, the log of what one control block
+    // takes (chainEnvLn_), and its exp (chainEnvX_, padded with 1); chainEnvAt_, the sample their E
+    // has taken it to.
+    std::vector<double> chainEnvLn_;
+    std::vector<float> chainEnvX_, chainEnvStep_; // chainEnvStep_: chainEnvAdvance's scratch for a part block
+    bool chainEnvOn_ = false;
+    int64_t chainEnvAt_ = 0;
+    // processSpan's span and how much of it the chain and the stick clicks have been added to: with
+    // the chain on they are caught up at each control point, so the gate the engine reads there is
+    // the same however the host splits its blocks.
+    float* spanL_ = nullptr;
+    float* spanR_ = nullptr;
+    int spanDone_ = 0;
     // Per-band ring lengths (docs/TUNING.md): the band factors negLambda_ holds, the ring
     // length the engine was built with, and new coefficients waiting for a control point.
     std::array<double, kExcitationBands> ringBandNow_ = kUnitBands;
@@ -930,6 +953,12 @@ private:
     // epsK, then its decay), at a strike (after the rebase) or a free-phase control point.
     void applyChainDamping() noexcept;
     void chainDampComponent(Component& c, bool on, const double* factors, bool sameFactors) noexcept;
+    // At a free-phase control point with the chain on: the chain and the stick clicks caught up to
+    // `at` (this span's next sample), and a re-damping queued if the gate has moved a step.
+    void chainGateStep(const float* at) noexcept;
+    void chainCatchUp(int upTo) noexcept;
+    void chainEnvRates() noexcept;   // chainEnvLn_ and chainEnvX_ from chainDamp_ and negLambda_
+    void chainEnvAdvance() noexcept; // every envelope strike's E to sampleNow_ (while chainEnvOn_)
 };
 
 } // namespace cymbalis

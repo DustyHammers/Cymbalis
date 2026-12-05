@@ -23,7 +23,7 @@ struct ChainSettings
     double chainVelocity = 1.25;// VELOCITY EFFECT: the drive x (v / 0.9) ^ this (0: none)
     double chainStopDb = -28.0; // STOPS AT: the gate closes 6 dB under this, dB below a full hit
     double chainSwing = 1.2;    // SWING: how much the sizzle follows the plate's motion
-    double chainDamping = 0.35; // DAMPING: every mode's t60 / (1 + this x (f / 4 kHz) ^ 1.5)
+    double chainDamping = 0.35; // DAMPING: every mode's t60 / (1 + this x (f / 4 kHz) ^ 1.5 + this x the gate)
 };
 
 // Each value's tuning-block key (in the "cymbal" object) and its range.

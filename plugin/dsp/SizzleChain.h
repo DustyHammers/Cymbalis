@@ -21,10 +21,13 @@
 //    so that at env = 1 each one-third-octave band's power (mono mean of L and R, before the
 //    output gain, which the sizzle passes through as the cymbal does) is C_b x ref_ms (the bake's,
 //    tools/cymbalis_trims --chain-ref) x SIZZLE LEVEL.
-//  - The damping: with the chain on, every strike's modes take t60 / (1 + DAMPING (f / 4 kHz) ^ 1.5).
-//    It follows the switch (the owner, 2026-11-27): FastEngine applies dampingFactor() to each new
+//  - The damping: with the chain on, every strike's modes take t60 / (1 + DAMPING (f / 4 kHz) ^ 1.5
+//    + DAMPING g), g the gate (the second term since 2026-12-05: a broadband share while the beads
+//    bounce). It follows the switch (the owner, 2026-11-27): FastEngine applies it to each new
 //    strike made while on and to every ringing strike when switched on, takes it off them all
-//    when switched off, and moves them to a new DAMPING while on (a rate change only).
+//    when switched off, and moves them to a new DAMPING or gate step while on (a rate change
+//    only); envelope strikes take it through their coupling. dampingFactor() is the first term,
+//    which the drive's rates and the resonators' t60 take; FastEngine adds the second.
 //  - Switching: the sizzle fades in or out over 50 ms; the drive is tracked on or off. Switched
 //    off, the envelope freezes for the fade at the drive and gate it had at the switch (D g, the
 //    envelope's RMS, the swing having a mean square of 1), so strikes made in the fade add nothing
@@ -73,18 +76,22 @@ public:
     // reaches it. FastEngine applies the damping (dampingFactor()) to every ringing strike.
     void setOn (bool on) noexcept;
     bool on() const noexcept { return on_; }
-    // Each mode's t60 divisor with the chain on, 1 + DAMPING (f / 4 kHz) ^ 1.5 (numModes values).
+    // Each mode's t60 divisor's first term with the chain on, 1 + DAMPING (f / 4 kHz) ^ 1.5
+    // (numModes values); FastEngine adds DAMPING g while the chain bounces.
     const double* dampingFactor() const noexcept { return damp_.data(); }
 
     // A strike: its position (0 edge, 0.5 bow, 1 bell) and velocity, its coupling (re, im) of
     // every mode and each mode's amplitude decay rate (1/s, > 0).
     void strike (double position, double velocity, const float* re, const float* im, const double* rate) noexcept;
 
-    // Adds the sizzle into left and right (while on or fading), and moves the drive on.
+    // Adds the sizzle into left and right (while on or fading), and moves the drive on. FastEngine
+    // calls beginSpan() at each span's start and process() for its parts (with the chain on, up to
+    // each control point, so that the gate it reads there is the gate at that sample).
+    void beginSpan() noexcept { spanEnvSum_ = 0.0; spanEnvCount_ = 0; }
     void process (float* left, float* right, int n) noexcept;
 
     // The envelope env (1 = a full hit's drive 0.5 s after it, gate open, no swing), its mean
-    // over the last process(); the drive D now and the gate g now.
+    // over the span (since beginSpan()); the drive D now and the gate g now.
     float envelope() const noexcept { return lastEnv_; }
     double drive() const noexcept { return driveNow_; }
     double gate() const noexcept { return gateNow_; }
@@ -137,6 +144,8 @@ private:
     // Its random generator (xorshift128+, seeded per preset).
     std::uint64_t s0_ = 0, s1_ = 0;
     float lastEnv_ = 0.0f;
+    double spanEnvSum_ = 0.0; // the drawing's envelope summed over the span so far
+    int spanEnvCount_ = 0;
     int blockLeft_ = 0; // samples left in the current block
     double env0_ = 0.0, env1_ = 0.0; // D g at the current block's ends
 
