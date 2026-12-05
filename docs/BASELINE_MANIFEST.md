@@ -319,7 +319,7 @@ Made in the project session (package version 3.1; not in this repo) from the own
 
 | File | Preset | Modes | Edge rows | MD5 |
 |---|---|---|---|---|
-| `presets/stine/data/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `c0b7536aa68954eae7dd6229a7ae039e` |
+| `presets/stine/data/stine_flat_ride_refit.json` | STINE FLAT RIDE (superseded by version 3, below) | 900 | 0.142 / 0.325 / 1 | `c0b7536aa68954eae7dd6229a7ae039e` |
 | `presets/paperthin/data/paperthin_refit.json` | EXTRA PAPER THIN 24" (superseded by version 3, below) | 900 | 0.536 / 0.649 / 1 | `37f28ec02b09ce8d6529c4a79c7bfccb` |
 | `presets/azcrash/data/azcrash_refit.json` | CRASH 16" (superseded by version 2, below) | 900 | 0.27 / 0.522 / 1 | `6aa733680129cdcb56e1ac2fe11f457b` |
 | `presets/crash18/data/crash18_refit.json` | CRASH 18" (superseded by version 2, below) | 900 | 0.09 / 0.308 / 1 | `180953db145cc3cc4f3664de4a9d4ae6` |
@@ -341,15 +341,17 @@ Made in the project session (package version 4.2; not in this repo) after the ow
 
 ## Refit data, version 3 (2026-12-03)
 
-Made in the project session (package version 5.1 for SWISH, 6.1 for EXTRA PAPER THIN 24"; not in this repo) after the owner listened to the refits above; each file replaces its preset's latest one. Same format (`cymbalis-refit-2`, `data_version` 3) and the same tool. The files it replaces stay in the repo and in the tables above, marked superseded. Each file sits in a `v3` folder under the preset's `data/` (the tool checks the file's name, not its folder). Added only: no existing file changes. SPEAR files excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+Made in the project session (package version 5.1 for SWISH, 6.1 for EXTRA PAPER THIN 24", the "Stine bow update" package for STINE FLAT RIDE; not in this repo) after the owner listened to the refits above; each file replaces its preset's latest one. Same format (`cymbalis-refit-2`, `data_version` 3) and the same tool. The files it replaces stay in the repo and in the tables above, marked superseded. Each file sits in a `v3` folder under the preset's `data/` (the tool checks the file's name, not its folder). Added only: no existing file changes. SPEAR files excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
 
 | File | Preset | Modes | Edge rows | MD5 | Replaces |
 |---|---|---|---|---|---|
 | `presets/swish/data/v3/swish_refit.json` | SWISH | 900 | 0.2 / 0.35 / 0.5 / 0.65 / 0.8 / 1 | `cba0bf5c9dca2e23d882231087b6b954` | `6bc6bb21a85fd9b0e342d342b9935927` (version 2) |
 | `presets/paperthin/data/v3/paperthin_refit.json` | EXTRA PAPER THIN 24" | 900 | 0.536 / 0.649 / 1 | `53b9132d7d49eec4ced8220c08d584fd` | `37f28ec02b09ce8d6529c4a79c7bfccb` (`data_version` 2, in the first table) |
+| `presets/stine/data/v3/stine_flat_ride_refit.json` | STINE FLAT RIDE (2026-12-05) | 900 | 0.142 / 0.325 / 1 | `68751dc0a412aa92ac6257994f6ddb6d` | `c0b7536aa68954eae7dd6229a7ae039e` (`data_version` 2, in the first table) |
 
 - **SWISH:** the bow rang 5–13 dB shorter than its captures from 3 s on, while the refit edge matched its own, so bow and edge were out of balance. The bow ring times (`t60_s`, which the bell shares) now follow one ring time per one-third-octave band from 283 Hz up (within ±15 % of it), about two thirds of the way from version 2's ring to the captures (the owner's choice by ear, "version C"); 759 modes from 285 Hz change, by 0.6 to 400 times (median 2.8), 0.05–20 s overall. Each band keeps its level at the hit: one factor per band on `exc_norm` (−13.3 to +1.0 dB per mode, largest value 0.93). The edge stays where it was: one factor per band on `edge.velw` (0 to −1.4 dB, the same for every row). The envelopes and their level factors, `bell_weight`, `drift_hz`, the edge tail, the wander, the stick click and the attack gains are as in version 2.
 - **EXTRA PAPER THIN 24"** (2026-12-03, the owner's version P2): the owner heard a sizzle on the edge that came in at medium velocities and faded again. Its middle edge row (0.649) was 4–10 dB too bright above 4.5 kHz from 0.1 to 1.5 s against the edge captures, while its neighbours are too dull, so its top end stood far above theirs. The one new entry, `edge.envelope_gain_db`, is a gain over time on that row's envelopes in the five bands from 4.5 kHz up (bands 17–21, 685 frames of 0.02 s, −10 to 0 dB, 0 dB from 3.0 s on), which puts the row between its neighbours. Everything else is as in the file it replaces, apart from its description, date and `data_version`. The soft and loud rows stay dull (the owner chose to leave them).
+- **STINE FLAT RIDE** (2026-12-05; the package "Stine bow update", version 2 of 2026-12-04; the owner chose its settings by ear from the project session's scratch renders): the bow's standout tones from 449 Hz up are evened inside each one-third-octave band, each band's summed weight power kept (`exc_norm`); no bow mode from 1.1 kHz up rings longer than its range does in the bow captures, then every bow ring time × 0.75 (`t60_s`, which the centre rows share); `bell_weight` × the old bow weight over the new one, so a strike at position 1.0 keeps its weights. Two entries are new to the format and optional: `bow.attack` (attack band gains for the slots it names, here BOW: the first 40 ms take the bow captures' band shares, levelled so the attack is no louder than without it, then every band 3 dB lower) and `doublets_tuning` (DOUBLETS for the bow at 100 %, with the doublet data version 2 below; every other articulation stays at 0 %). Everything else is version 2's, number for number. The shoulders take the new bank and ring times but no attack gains and no DOUBLETS, and the centre rows ring shorter with the shared ring times; neither was rendered or approved by ear with the bow (not decided; left as the data has it).
 
 # Doublet data (2026-11-30)
 
@@ -357,7 +359,7 @@ Made in the project session (scripts in the project, `claude/Doublets_Build_Scri
 
 | File | Preset | Twins | MD5 |
 |---|---|---|---|
-| `presets/stine/data/stine_flat_ride_doublets.json` | STINE FLAT RIDE | 63 (18 measured, 45 fill) | `f589060aca98c32b46b78192018fab37` |
+| `presets/stine/data/stine_flat_ride_doublets.json` | STINE FLAT RIDE (superseded by version 2, below) | 63 (18 measured, 45 fill) | `f589060aca98c32b46b78192018fab37` |
 | `presets/bettis/data/hammered_thin_ride_doublets.json` | HAMMERED THIN RIDE | 85 (35 measured, 50 fill) | `3e9233158840f5c76c77d78543353811` |
 | `presets/paperthin/data/paperthin_doublets.json` | EXTRA PAPER THIN 24" | 100 (30 measured, 70 fill) | `f46f62fcc51b8f8b6454e38da732cf43` |
 
@@ -370,6 +372,18 @@ Made in the project session (scripts in the project, `claude/Doublets_Build_Scri
 - **Band movement** (per one-third-octave band, 0.4–4 s after the strike, 10 ms RMS in dB, quadratic decay removed, 0.4–8 Hz, RMS): `bands` gives, per band, the captures' median (`recordings_db`), the plugin as on `main` (`now_db`) and with every twin at its ratio (`doublets_db`).
 - **Captures.** STINE: bow V1–V3. HAMMERED THIN RIDE: bow V1–V3 (these captures' bow and bell match its bank best; its edge captures less clearly). EXTRA PAPER THIN: bow V1–V3.
 - **Approval.** STINE and EXTRA PAPER THIN chosen by ear by the owner from the session's renders (2026-11-30, "measured with fill"); HAMMERED THIN made the same way the same day.
+
+## Doublet data, version 2 (2026-12-05)
+
+Made in the project session (the package "Stine bow update"; not in this repo) with the refit data version 3 above, which it goes with: its twins were fitted on that version's bow weights and ring times. Same format (`cymbalis-doublets-1`, `data_version` 2) and the same tool (`tools/add_doublets_data.py`). The version 1 file stays in the repo and in the table above, marked superseded. The file sits in a `v2` folder under the preset's `data/`. Added only: no existing file changes. SPEAR files excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+
+| File | Preset | Twins | MD5 | Replaces |
+|---|---|---|---|---|
+| `presets/stine/data/v2/stine_flat_ride_doublets.json` | STINE FLAT RIDE | 531 (233 measured, 298 drawn) | `f9dad1e15e6bdb15e0caff4b13b4fc25` | `f589060aca98c32b46b78192018fab37` (version 1) |
+
+- **Which modes.** Every mode from 280 Hz to 11 kHz whose bow weight is within 45 dB of the largest gets one twin, fitted on the bow captures V2 and V3. **Measured:** the tone at the mode's frequency is clear in a capture; with its straight decay removed, the rate of its strongest rise and fall (1–9 Hz) is the split, and the ratio is the one at which two beating tones move as much as the tone does. **Drawn:** no clear tone; split and ratio drawn from the measured twins of the same octave. The sign of each split is random.
+- **Above 2.3 kHz** each ratio is lowered so its pair moves by k times what it did (k 1 at 2263 Hz down to 0.38 at 5.4 and 7.6 kHz, 0.4 at 10.8 kHz): the borrowed values moved the high tones up to twice as much as the captures and a playing recording. Ten twins moved to the other side of their parent, or 0.13 Hz further out, to keep 0.05 Hz clear of every other mode and twin.
+- **Where it plays.** The refit data version 3 sets the bow's DOUBLETS to 100 % in the bake (`docs/TUNING.md`, "DOUBLETS"); every other articulation stays at 0 %.
 
 # Strike data (2026-12-05)
 

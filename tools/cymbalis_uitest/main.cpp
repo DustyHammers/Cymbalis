@@ -154,7 +154,9 @@
 //                differs from the bake)
 //   doubletold   (after doubletset, savetuning, loadtuning) the saved file without DOUBLETS (a file
 //                from before it): RESET ALL, then LOAD... that file   -> every DOUBLETS 0 %, and the
-//                session's tuning has no doublets_pct anywhere (a build from before DOUBLETS loads it)
+//                session's tuning has no doublets_pct but a 0 on the articulations whose bake value is
+//                above 0 (20" THIN FLAT RIDE's bow since 2026-12-05; elsewhere none, so a build from
+//                before DOUBLETS loads it)
 //   chain        (on a preset with a sizzle chain: 20" THIN FLAT RIDE, 20" PAPER-THIN RIDE,
 //                22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE, 20" MEDIUM NOVA RIDE) click CHAIN ON in the SIZZLE CHAIN group's header,
 //                at the top of the list                              -> the session's
@@ -305,6 +307,16 @@ juce::String doubletArticulations (const juce::String& preset)
         return "bow, edge, center, bow_shoulder, center_shoulder, rim";
     if (preset == "hammered_thin_ride" || preset == "paperthin")
         return "bell, bow, edge, bell_shoulder, bow_shoulder";
+    return {};
+}
+
+// The articulations whose DOUBLETS the preset's bake sets above 0 (20" THIN FLAT RIDE's bow at 100 % since
+// 2026-12-05, its refit data version 3; every other bake has 0 %), in bake order. Back at 0 % they differ from
+// the bake, so the writer saves `doublets_pct` 0 for them (docs/TUNING.md, "Tuning files").
+juce::String bakeDoubletArticulations (const juce::String& preset)
+{
+    if (preset == "stine_flat_ride")
+        return "bow";
     return {};
 }
 
@@ -2145,8 +2157,9 @@ private:
         else if (name == "doubletset")
         {
             // The first DOUBLETS row (the preset's first articulation) halfway along; the session's tuning then
-            // holds the value on that articulation only, moved from 0 (the writer leaves DOUBLETS out at 0 % on a
-            // bake at 0 %, as the bakes have it).
+            // holds the value on that articulation only, moved from the bake's (0 %, but 100 % on 20" THIN FLAT
+            // RIDE's bow since 2026-12-05; on the runner the click gives 135.7 %): the writer leaves DOUBLETS out
+            // where it is 0 % and the bake's is too.
             s.actions = { [this] { actionError = cymbalis::uitest::clickTuningSlider (*editor, "DOUBLETS", 0.5f); }, wait, wait };
             s.key = "DOUBLETS";
             s.expected = "moved, on the first articulation only";
@@ -2180,7 +2193,8 @@ private:
         {
             // (after savetuning) the saved file without DOUBLETS, as a file from before it: RESET ALL, LOAD...,
             // every DOUBLETS back at 0 %, and none written in the session's tuning (as a build from before DOUBLETS
-            // reads it).
+            // reads it) but a 0 on an articulation whose bake value is above 0 (bakeDoubletArticulations): there
+            // 0 % differs from the bake, and the writer saves it.
             auto waited = std::make_shared<int> (0);
             const auto old = tuningFile().getSiblingFile ("ui_test_old.tuning.json");
             s.actions = { [this, old] {
@@ -2217,13 +2231,28 @@ private:
                 if (actionError.isNotEmpty())
                     return actionError;
                 const auto t = currentTuning (sessionNow());
-                if (auto* arts = t["effective"]["articulations"].getDynamicObject())
-                    for (const auto& p : arts->getProperties())
-                        if (const auto& v = p.value["doublets_pct"]; ! v.isVoid() && (double) v != 0.0)
-                            return p.name.toString() + " at " + v.toString() + " %";
-                if (juce::JSON::toString (t).contains ("doublets_pct"))
-                    return juce::String ("doublets_pct written at 0 %");
-                std::printf ("      after %d tick(s): %s\n", *waited, t.isVoid() ? "the bake's tuning (nothing else in the file)" : "the file's tuning, every DOUBLETS 0 %, no doublets_pct in it");
+                const auto preset = attribute (sessionNow(), "preset");
+                const auto atZero = juce::StringArray::fromTokens (bakeDoubletArticulations (preset), ",", "");
+                juce::StringArray written;
+                for (const auto* part : { "articulations", "effective" })
+                    if (auto* arts = (juce::String (part) == "effective" ? t["effective"]["articulations"] : t[part]).getDynamicObject())
+                        for (const auto& p : arts->getProperties())
+                            if (const auto& v = p.value["doublets_pct"]; ! v.isVoid())
+                            {
+                                if ((double) v != 0.0)
+                                    return p.name.toString() + " at " + v.toString() + " %";
+                                if (! atZero.contains (p.name.toString().trim()))
+                                    return juce::String ("doublets_pct written at 0 % on ") + p.name.toString();
+                                written.addIfNotAlreadyThere (p.name.toString());
+                            }
+                for (const auto& a : atZero)
+                    if (a.trim().isNotEmpty() && ! written.contains (a.trim()))
+                        return a.trim() + " at 0 % not written (its bake has it above 0)";
+                std::printf ("      after %d tick(s): %s\n", *waited,
+                             t.isVoid() ? "the bake's tuning (nothing else in the file)"
+                             : written.isEmpty() ? "the file's tuning, every DOUBLETS 0 %, no doublets_pct in it"
+                                                 : ("the file's tuning, every DOUBLETS 0 %, doublets_pct 0 written on " + written.joinIntoString (", ")
+                                                    + " only (above 0 in its bake)").toRawUTF8());
                 return juce::String ("0 %");
             };
         }
