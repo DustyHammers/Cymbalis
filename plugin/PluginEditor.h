@@ -51,6 +51,7 @@ public:
 
     void setText (const juce::String& t);
     void setOpen (bool shouldBeOpen);
+    void setTextSize (float size) { textSize = size; } // the value's font size (0: the boxes' common size)
     std::function<void()> onClick;
 
     void paint (juce::Graphics& g) override;
@@ -63,6 +64,7 @@ private:
     juce::Point<float> arrow; // in this component's coordinates
     Align align;
     juce::String text;
+    float textSize = 0.0f;
     bool open = false;
 };
 
@@ -191,6 +193,7 @@ public:
     PopupPanel (const Assets& assets, juce::StringArray items, int selected, int columns, juce::Point<int> itemSize);
 
     std::function<void (int)> onChoose; // index of the chosen item
+    void setTextSize (float size) { textSize = size; } // the items' font size (0: the popups' common size)
 
     void paint (juce::Graphics& g) override;
     void mouseMove (const juce::MouseEvent& e) override;
@@ -208,6 +211,7 @@ private:
     juce::StringArray items;
     int selected, columns;
     juce::Point<int> itemSize;
+    float textSize = 0.0f;
     int hover = -1;
 };
 

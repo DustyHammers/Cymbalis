@@ -12,8 +12,8 @@
 //
 //   wire compare REF_DIR DIR
 //       Per shape: every shape but 20" MEDIUM NOVA RIDE and the redrawn ones bit for bit as REF; on
-//       those (NOVA's roseK 0.62; since 2026-12-04 20" THIN FLAT RIDE's own shape and 20" PAPERTHIN
-//       RIDE's new drawing), how many colours differ; a shape REF does not have (CRASH 18" against a REF from before it, 20" THIN FLAT
+//       those (NOVA's roseK 0.62; since 2026-12-04 20" THIN FLAT RIDE's own shape and 20" PAPER-THIN
+//       RIDE's new drawing), how many colours differ; a shape REF does not have (18" MEDIUM-THIN CRASH against a REF from before it, 20" THIN FLAT
 //       RIDE's against one from before 2026-12-04) is named, its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
 //       (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096). Exit status 1 if one
@@ -41,28 +41,27 @@ struct Named
 {
     const CymbalShape* shape;
     const char* name;
-    // Drawn differently since 2026-12-04 on purpose (20" THIN FLAT RIDE's own shape, 20" PAPERTHIN
+    // Drawn differently since 2026-12-04 on purpose (20" THIN FLAT RIDE's own shape, 20" PAPER-THIN
     // RIDE's new drawing): its colours are counted against REF, not required bit for bit, as
     // 20" MEDIUM NOVA RIDE's.
     bool redrawn = false;
 };
 const Named kShapes[] = {
     { &kNovaShape, "20\" MEDIUM NOVA RIDE" },
-    { &kHammeredShape, "20\" PAPERTHIN RIDE", true },
+    { &kHammeredShape, "20\" PAPER-THIN RIDE", true },
 #ifndef WIRE_REF_WITHOUT_STINE // REF from before 2026-12-04 (wire.sh): 20" THIN FLAT RIDE drawn with SMOKE's shape
     { &kStineShape, "20\" THIN FLAT RIDE", true },
 #else
     { &kSmokeShape, "20\" THIN FLAT RIDE (SMOKE's shape)" },
 #endif
     { &kSwishShape, "22\" SWISH" },
-    { &kRavenShape, "RAVEN" },
-    { &kKonstanShape, "DARK CRASH 18\"" },
-    { &kPaperThinShape, "24\" EXTRA PAPERTHIN RIDE" },
-    { &kAzCrashShape, "CRASH 16\"" },
-    { &kHiHatTopShape, "HI-HAT top" },
-    { &kHiHatBottomShape, "HI-HAT bottom" },
+    { &kRavenShape, "22\" RAVEN MEDIUM-THIN RIDE" },
+    { &kPaperThinShape, "24\" EXTRA PAPER-THIN RIDE" },
+    { &kAzCrashShape, "16\" THIN CRASH" },
+    { &kHiHatTopShape, "14\" HI HATS top" },
+    { &kHiHatBottomShape, "14\" HI HATS bottom" },
 #ifndef WIRE_REF_WITHOUT_CRASH18 // REF from before CRASH 18" (wire.sh): a new shape, last, so the others keep their files
-    { &kCrash18Shape, "CRASH 18\"" },
+    { &kCrash18Shape, "18\" MEDIUM-THIN CRASH" },
 #endif
 };
 

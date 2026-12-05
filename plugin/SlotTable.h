@@ -87,7 +87,7 @@ struct PresetInfo
     bool pedal = false;
 };
 
-constexpr int kNumPresets = 10;
+constexpr int kNumPresets = 9;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -114,9 +114,9 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "CENTER", "CENTER_SHOULDER", StickDisplay::choice, Stick::shoulder, "CENTER2", 0.0f },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
     }}, "CENTER" },
-    // 20" PAPERTHIN RIDE (HAMMERED THIN RIDE until 2026-12-04): no overlays; one entry per
+    // 20" PAPER-THIN RIDE (HAMMERED THIN RIDE until 2026-12-04): no overlays; one entry per
     // position, and the shoulder copies of the bell and bow.
-    { "hammered_thin_ride", "20\" PAPERTHIN RIDE", "hammered_thin_ride.bake.json", &ui::kHammeredShape, {{
+    { "hammered_thin_ride", "20\" PAPER-THIN RIDE", "hammered_thin_ride.bake.json", &ui::kHammeredShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
@@ -135,26 +135,16 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     }} },
     // Raven (20" dry ride): as Bettis, no overlays; one entry per position, and the shoulder
     // copies of the bell and bow.
-    { "raven", "RAVEN", "raven.bake.json", &ui::kRavenShape, {{
+    { "raven", "22\" RAVEN MEDIUM-THIN RIDE", "raven.bake.json", &ui::kRavenShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
     }} },
-    // 24" EXTRA PAPERTHIN RIDE (EXTRA PAPER THIN 24" until 2026-12-04): as Raven, no overlays; one
+    // 24" EXTRA PAPER-THIN RIDE (EXTRA PAPER THIN 24" until 2026-12-04): as Raven, no overlays; one
     // entry per position, and the shoulder copies of the bell and bow.
-    { "paperthin", "24\" EXTRA PAPERTHIN RIDE", "paperthin.bake.json", &ui::kPaperThinShape, {{
-        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
-        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
-        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
-        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
-        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
-    }} },
-    // Dark Crash 18" (named KONSTAN CRASH 18" until 2026-11-29; id konstan): as Raven, no overlays;
-    // one entry per position (the bell inferred, not captured; its ratios scaled to the bow's
-    // energy since 2026-11-29), and the shoulder copies of the bell and bow.
-    { "konstan", "DARK CRASH 18\"", "konstan.bake.json", &ui::kKonstanShape, {{
+    { "paperthin", "24\" EXTRA PAPER-THIN RIDE", "paperthin.bake.json", &ui::kPaperThinShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
@@ -163,30 +153,29 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     }} },
     // Crash 16": as Extra Paper Thin, no overlays; one entry per position, and the
     // shoulder copies of the bell and bow.
-    { "azcrash", "CRASH 16\"", "azcrash.bake.json", &ui::kAzCrashShape, {{
+    { "azcrash", "16\" THIN CRASH", "azcrash.bake.json", &ui::kAzCrashShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
     }} },
-    // Crash 18" (an 18" crash; 2026-11-29; a preset of its own, not DARK CRASH 18"):
-    // as Crash 16", no overlays; one entry per position, and the shoulder copies of the bell and bow.
-    { "crash18", "CRASH 18\"", "crash18.bake.json", &ui::kCrash18Shape, {{
+    // Crash 18" (an 18" crash; 2026-11-29): as Crash 16", no overlays; one entry per position, and the shoulder copies of the bell and bow.
+    { "crash18", "18\" MEDIUM-THIN CRASH", "crash18.bake.json", &ui::kCrash18Shape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
     }} },
-    // HI-HAT (GF A60, 14"; docs/PORT_MAP.md, "Hi-hat"; a placeholder name until it is named): the
+    // 14" HI HATS (GF A60, 14"; docs/PORT_MAP.md, "Hi-hat"; a placeholder name until it is named): the
     // cymbals' five rows (2026-11-29). The BELL rows play BELL (the inferred bell on the TIP path) or
     // its shoulder copy, the BOW rows TIP or its shoulder copy, BELL and BOW starting on TIP, BELL2 and
     // BOW2 on SHOULDER; the EDGE row plays EDGE, SHOULDER only. Notes of its own: BOW and EDGE on
     // General MIDI's closed and open hi-hat notes, BELL on 53, BELL2 and BOW2 unassigned. FOOT and
     // SPLASH have no row: the pedal (a MIDI CC) plays them. Its wireframe is the pair of hats (the top
     // cymbal's shape names the bottom one); the Blend Position knobs do nothing on it.
-    { "hihat", "HI-HAT", "hihat.bake.json", &ui::kHiHatTopShape, {{
+    { "hihat", "14\" HI HATS", "hihat.bake.json", &ui::kHiHatTopShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },

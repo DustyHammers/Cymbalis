@@ -110,9 +110,11 @@ private:
     // The hardware on the bell (every preset but the hi-hat: the felt, washer and wing nut, or the
     // rod and sleeve), built with the geometry.
     std::shared_ptr<const wire::CymbalHardware> shownHardware;
-    // The sizzle chain, built for the preset the first time it is switched on; whether it is on
-    // and its envelope, as last given.
+    // The sizzle chain and the sizzler it hangs from (in place of shownHardware while the chain is
+    // on), built for the preset the first time the chain is switched on; whether it is on and its
+    // envelope, as last given.
     std::shared_ptr<const wire::ChainDrawing> shownChain;
+    std::shared_ptr<const wire::CymbalHardware> shownSizzler;
     bool shownChainOn = false;
     float shownEnvelope = 0.0f;
     int shownPreset = -1;

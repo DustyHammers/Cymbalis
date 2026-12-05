@@ -46,7 +46,7 @@
 //      8.686 x (DAMPING (f / 4 kHz) ^ 1.5 + DAMPING) x the band's median mode rate ln 1000 / T60 x
 //      that time, in dB (the aged control, since the bounce damping: the envelope strikes keep what
 //      their E lost, which ringing shorter does not model); the largest of the three, with 3.5 dB
-//      for the aged control's band and gate approximations (RAVEN's residual stands up to 2.8 dB
+//      for the aged control's band and gate approximations (22" RAVEN MEDIUM-THIN RIDE's residual stands up to 2.8 dB
 //      over it; on the other five a control is within 0.5 dB). Each control is as long as the case, so they
 //      run only as far as needed: the aged first, then the ring and the band ones while none is met.
 //      A fourth control, every articulation 1 dB lower, is reported when none is. The task's own
@@ -70,8 +70,9 @@
 //   C  the chain's values changed with setTuning while off, during the playing -> bit-identical
 //   E1 chain on for X, the playing; to another chain preset Y and back; chain off; the playing
 //                                                          -> bit-identical from the switch to Y
-//   E2 chain on for X, the playing; to DARK CRASH 18" (no chain), the playing; back to X with
-//      the chain off; the playing                          -> bit-identical from the switch to DARK CRASH
+//   E2 chain on for X, the playing; to 18" MEDIUM-THIN CRASH (id crash18, no chain; DARK CRASH 18" until it
+//      was removed on 2026-12-05), the playing; back to X with the chain off; the playing
+//                                                          -> bit-identical from the switch to it
 //   F1 chain on, saved, restored into a new processor, switched off; the playing -> bit-identical
 //   F2 chain on, the playing; saved and restored into the same processor (ringing); off; until
 //      both outputs are silent for 1 s; the playing        -> bit-identical from the first strike
@@ -87,7 +88,7 @@
 // of the last ring); a strike's first sample is exactly 0 under ZERO START, so the state's sign
 // shows there, once (the first sample that is not 0 clears it).
 //
-// Without --full: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 20" PAPERTHIN RIDE, 48 kHz, 512-sample
+// Without --full: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 20" PAPER-THIN RIDE, 48 kHz, 512-sample
 // blocks, HIT VARIATION on, the bake's switches (every pull request). --full: the six presets with a
 // chain, 44.1, 48 and 96 kHz, 64- and 512-sample blocks, HIT VARIATION on and off, with the bake's
 // switches; and at 48 kHz, 512-sample blocks, HIT VARIATION on, again with ZERO START on, with MERGE
@@ -724,7 +725,7 @@ constexpr double kResidualLimitDb = -45.0;
 
 // Above the limit, how far the residual may stand over the largest no-chain control: the aged control
 // takes each band's median mode rate and the gate open throughout, which models the chain's loss to
-// within this on the presets with a chain (RAVEN up to 2.8 dB under its residual, the other five within
+// within this on the presets with a chain (22" RAVEN MEDIUM-THIN RIDE up to 2.8 dB under its residual, the other five within
 // 0.5 dB; docs/PORT_MAP.md, "Sizzle chain", "Off is off", case D).
 constexpr double kControlToleranceDb = 3.5;
 
@@ -912,7 +913,7 @@ DResult dCase (const std::shared_ptr<const BakeData>& bake, double sr, int block
             a.levelDb -= 1.0;
         // The ring and aged controls take the chain's damping at the full share (s = 1), not each strike's
         // share by position (FastEngine::chainScale): case D's residual doesn't fall in proportion to the
-        // share (RAVEN at 48 kHz / 512, the share 1, 0.5 and 0.05 everywhere: -37.4, -38.3 and -48.5 dB),
+        // share (22" RAVEN MEDIUM-THIN RIDE at 48 kHz / 512, the share 1, 0.5 and 0.05 everywhere: -37.4, -38.3 and -48.5 dB),
         // so controls scaled by it understate it (docs/PORT_MAP.md, "Sizzle chain", "Criteria changed").
         // The ring control: each band's T60 / (1 + DAMPING (f / 4 kHz) ^ 1.5 + DAMPING), the chain's
         // divisor with the gate open at the band's centre, for the strikes before the switch.
@@ -1375,7 +1376,8 @@ ConfigOutput runConfig (const Config& c, int noChain, bool quiet)
     results.push_back (procA (c.preset, c.sr, c.block, c.hv, c.sw));
     results.push_back (procC (c.preset, c.sr, c.block, c.hv, c.sw));
     results.push_back (procE (c.preset, c.other, c.sr, c.block, c.hv, c.sw, "E1 (preset switch)"));
-    results.push_back (procE (c.preset, noChain, c.sr, c.block, c.hv, c.sw, "E2 (to DARK CRASH 18\" and back)"));
+    const std::string e2 = std::string ("E2 (to ") + cymbalis::kPresets[(size_t) noChain].name + " and back)";
+    results.push_back (procE (c.preset, noChain, c.sr, c.block, c.hv, c.sw, e2.c_str()));
     for (auto& f : procF (c.preset, c.sr, c.block, c.hv, c.sw))
         results.push_back (f);
     const auto t2 = std::chrono::steady_clock::now();
@@ -1484,7 +1486,7 @@ int main (int argc, char** argv)
     if (! onlyBlocks.empty())
         blocks = onlyBlocks;
     CymbalisProcessor bakes; // the plugin's own compiled-in bakes
-    const int noChain = presetIndex ("konstan"); // E2's preset without a chain (DARK CRASH 18")
+    const int noChain = presetIndex ("crash18"); // E2's preset without a chain
     int failures = 0, cases = 0, missing = 0; // missing: presets asked for whose bake has no chain block
     std::vector<Config> configs;
     for (const char* id : presets)

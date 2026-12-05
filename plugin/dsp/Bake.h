@@ -110,7 +110,7 @@ struct EdgeNpz
     std::vector<double> levelTableV, levelTableDb;
 };
 
-// The HI-HAT preset's strike model (docs/hihat_reference.py; docs/PORT_MAP.md, "Hi-hat"),
+// The 14" HI HATS preset's strike model (docs/hihat_reference.py; docs/PORT_MAP.md, "Hi-hat"),
 // written by tools/bake_hihat.py from presets/hihat/. A strike's band envelopes and mode
 // weights come from these knots at the strike's openness and velocity (FastEngine).
 struct HiHatKnot
@@ -328,7 +328,7 @@ struct BakeData
         return twinsBuilt && i >= size_t(numBaseModes) ? freqHz[i] + doublets.splitHz[i - size_t(numBaseModes)] : freqHz[i];
     }
     // The sizzle chain (docs/PORT_MAP.md, "Sizzle chain"; SizzleChain.h): the presets whose bake has
-    // a chain block (20" THIN FLAT RIDE, 20" PAPERTHIN RIDE, 22" SWISH, RAVEN, 24" EXTRA PAPERTHIN
+    // a chain block (20" THIN FLAT RIDE, 20" PAPER-THIN RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN
     // RIDE and 20" MEDIUM NOVA RIDE) have a chain. refMs: the mean square of the output's 40-1000 Hz
     // band 0.3-1.0 s after a lone BOW strike at velocity 0.9, the chain's damping on, before the
     // output gain (tools/cymbalis_trims --chain-ref, stored by tools/set_chain_ref.py; 0: not

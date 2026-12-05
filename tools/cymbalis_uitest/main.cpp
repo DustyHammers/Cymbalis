@@ -19,48 +19,47 @@
 //   edgereset click the EDGE note box, NONE, then again, RESET DEFAULT -> note_EDGE 64
 //   list      click the BELL2 note box, then the note row below C#3   -> note_BELL2 62
 //   stick     click the BELL stick box, then SHOULDER                 -> stick_BELL SHOULDER
-//   preset    click the CYMBAL box, then 20" PAPERTHIN RIDE (the third) -> preset hammered_thin_ride
+//   preset    click the CYMBAL box, then 20" PAPER-THIN RIDE (the third) -> preset hammered_thin_ride
 //   shoulder  (after preset) click the BELL stick box, then SHOULDER  -> stick_hammered_thin_ride_BELL SHOULDER
 //   swish     click the CYMBAL box, then 22" SWISH (the fourth)      -> preset swish
-//   raven     click the CYMBAL box, then RAVEN (the fifth)           -> preset raven
-//   paperthin click the CYMBAL box, then 24" EXTRA PAPERTHIN RIDE (the sixth) -> preset paperthin
-//   konstan   click the CYMBAL box, then DARK CRASH 18" (the seventh)  -> preset konstan
-//   azcrash   click the CYMBAL box, then CRASH 16" (the eighth)       -> preset azcrash
-//   crash18   click the CYMBAL box, then CRASH 18" (the ninth)        -> preset crash18
-//   hihat     click the CYMBAL box, then HI-HAT (the tenth)            -> preset hihat
-//   hihatplay (on HI-HAT) MIDI through the host into the plugin, on the session's channel and
+//   raven     click the CYMBAL box, then 22" RAVEN MEDIUM-THIN RIDE (the fifth)           -> preset raven
+//   paperthin click the CYMBAL box, then 24" EXTRA PAPER-THIN RIDE (the sixth) -> preset paperthin
+//   azcrash   click the CYMBAL box, then 16" THIN CRASH (the seventh)      -> preset azcrash
+//   crash18   click the CYMBAL box, then 18" MEDIUM-THIN CRASH (the eighth)       -> preset crash18
+//   hihat     click the CYMBAL box, then 14" HI HATS (the ninth)            -> preset hihat
+//   hihatplay (on 14" HI HATS) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
 //             the pedal open, 46 must ring on long after a closed one has gone; the pedal
 //             closed again, FOOT must sound without a note       -> played
-//   hihatpedal (on HI-HAT, after hihatplay) the pedal CC through the host into the plugin at 0,
+//   hihatpedal (on 14" HI HATS, after hihatplay) the pedal CC through the host into the plugin at 0,
 //             64, 127 and 0 again, each held 1 s: the hats and the pedal drawing must show that
 //             opening (their accessibility descriptions, "open 0.504")
 //                                                                    -> followed
-//   hihatswing (on HI-HAT, after hihatplay) a BOW hit with the pedal closed, then one with it
+//   hihatswing (on 14" HI HATS, after hihatplay) a BOW hit with the pedal closed, then one with it
 //             open: a tick after each, the hats' last frame must show the hit's wobble at 0.15 of
 //             its size closed and all of it open (their accessibility description: "wobble 0.150,
 //             top tilt ... of ..."), and the bottom cymbal no tilt; the pedal closed again
 //                                                                    -> scaled
-//   pedalchannel (on HI-HAT, after hihatplay) MIDI CHANNEL set to 16 in its grid, then the pedal
+//   pedalchannel (on 14" HI HATS, after hihatplay) MIDI CHANNEL set to 16 in its grid, then the pedal
 //             CC sent on channel 1 (as a keyboard's mod wheel), sweeping 0 -> 127 -> 0 in steps:
 //             after each, the hats and the pedal drawing must show its opening, and over the
 //             sweep the output must start one sound, FOOT, on the close    -> followed, 1 FOOT
-//   pedalcc   (on HI-HAT) click the PEDAL box (below BOW2, y 540), then CC 4 in its grid (y 568 to
+//   pedalcc   (on 14" HI HATS) click the PEDAL box (below BOW2, y 540), then CC 4 in its grid (y 568 to
 //             968); then CC 1; then the state saved with CC 4 set again through the host
 //                                                                    -> pedalCc 4 saved, 1 picked,
 //             4 restored, and the box shows each (its accessibility description)
-//   hihatrows (on HI-HAT) its five rows: the notes and sticks a new instance has (BELL 53, BOW 42,
+//   hihatrows (on 14" HI HATS) its five rows: the notes and sticks a new instance has (BELL 53, BOW 42,
 //             EDGE 46, BELL2 and BOW2 none; BELL and BOW TIP, BELL2 and BOW2 SHOULDER); BOW's stick
 //             box to SHOULDER and back to TIP, BELL2's to TIP and back to SHOULDER, BELL's note box
 //             to NONE and RESET DEFAULT; then BELL's note through the host must sound
 //                                                                    -> as expected
-//   hihatlearn (on HI-HAT) BELL2's note box, MIDI LEARN, note 49 through the host; BOW2's, MIDI
+//   hihatlearn (on 14" HI HATS) BELL2's note box, MIDI LEARN, note 49 through the host; BOW2's, MIDI
 //             LEARN, note 51; then each note must sound (BELL2 and BOW2 on SHOULDER)
 //                                                                    -> learned, both sound
-//   hihatsession a HI-HAT session saved before the bell (no BELL, BELL2 or BOW2 notes, no hi-hat
+//   hihatsession a 14" HI HATS session saved before the bell (no BELL, BELL2 or BOW2 notes, no hi-hat
 //             sticks; BOW on note 44) reopened in a new processor -> BOW on TIP and note 44, the
 //             new rows at their defaults
-//   blendhidden (on HI-HAT) no slider at either Blend Position knob   -> hidden
+//   blendhidden (on 14" HI HATS) no slider at either Blend Position knob   -> hidden
 //   blendshown  (on another preset) both Blend Position knobs give their values -> shown
 //   wheel     the scroll wheel over the five knobs, a note box, a stick box, the CYMBAL and
 //             MIDI CHANNEL boxes                                     -> state and parameters unchanged
@@ -120,35 +119,35 @@
 //   profile      (on 22" SWISH) click NOVA SHOULDER PROFILE, the first in the list: bow_shoulder's
 //                                                                    -> bow_shoulder's band gains,
 //                attack gains and attack time are Nova's bow profile (ShoulderProfiles.h)
-//   ptprofile    (on 24" EXTRA PAPERTHIN RIDE) click NOVA SHOULDER PROFILE on bell_shoulder's row,
+//   ptprofile    (on 24" EXTRA PAPER-THIN RIDE) click NOVA SHOULDER PROFILE on bell_shoulder's row,
 //                then on bow_shoulder's                               -> bell_shoulder's band gains,
 //                attack gains and attack time are Nova's bell profile, bow_shoulder's its bow profile
-//   azprofile    (on CRASH 16") the same as ptprofile                 -> as ptprofile
-//   c18profile   (on CRASH 18") the same as ptprofile                 -> as ptprofile
-//   hhprofile    (on HI-HAT) the same as ptprofile, on its bell_shoulder and bow_shoulder (2026-11-29)
+//   azprofile    (on 16" THIN CRASH) the same as ptprofile                 -> as ptprofile
+//   c18profile   (on 18" MEDIUM-THIN CRASH) the same as ptprofile                 -> as ptprofile
+//   hhprofile    (on 14" HI HATS) the same as ptprofile, on its bell_shoulder and bow_shoulder (2026-11-29)
 //                                                                    -> as ptprofile
 //   noprofile    (on 20" MEDIUM NOVA RIDE) look for NOVA SHOULDER PROFILE down the list -> none
-//   hihattuning  (on HI-HAT) the list shows the values that act on it and not the others
+//   hihattuning  (on 14" HI HATS) the list shows the values that act on it and not the others
 //                (stick click weights, position spread, EDGE VOICE FROM BOW, tau_ref)
 //                                                                    -> as expected
-//   hihatvalues  (on HI-HAT) click TIP OPEN LEVEL's slider a fifth of the way along, TIP OPEN
+//   hihatvalues  (on 14" HI HATS) click TIP OPEN LEVEL's slider a fifth of the way along, TIP OPEN
 //                TICK's at 0.65 and RING FLOOR's a fifth along        -> the three moved
 //                (TIP OPEN LEVEL to 5-50 % from 60, TIP OPEN TICK to above 6 dB from 4, RING
 //                FLOOR to 5-80 % from 100)
-//   hihatopen    (on HI-HAT) click FREE RING's switch, TIP MODES' slider halfway along and MAX
+//   hihatopen    (on 14" HI HATS) click FREE RING's switch, TIP MODES' slider halfway along and MAX
 //                OPEN's a fifth of the way along                      -> the three moved
 //                (FREE RING on, TIP MODES above 4 dB from 0, MAX OPEN to 75-95 % from 100)
-//   hihatsplash  (on HI-HAT) click SPLASH WINDOW's slider a quarter of the way along and SPLASH
+//   hihatsplash  (on 14" HI HATS) click SPLASH WINDOW's slider a quarter of the way along and SPLASH
 //                REOPEN's at 0.4                                      -> the two moved
 //                (SPLASH WINDOW to 90-250 ms from 150, SPLASH REOPEN to 35-65 % from 25; the
 //                click's fraction is of the whole row, the slider's track a part of it: on the
 //                runner 0.25 gave 160 ms and 0.6 gave 67 %)
-//   nohihatvalues (on any preset but HI-HAT) look for TIP OPEN LEVEL, TIP OPEN TICK, RING FLOOR,
+//   nohihatvalues (on any preset but 14" HI HATS) look for TIP OPEN LEVEL, TIP OPEN TICK, RING FLOOR,
 //                FREE RING, TIP MODES, MAX OPEN, SPLASH WINDOW and SPLASH REOPEN down the list
 //                                                                    -> none
 //   doubletrows  count the DOUBLETS rows down the whole list (2026-12-01) -> one per articulation on
-//                the presets with doublet data (20" THIN FLAT RIDE, 20" PAPERTHIN RIDE, 24" EXTRA
-//                PAPERTHIN RIDE: 5 each)
+//                the presets with doublet data (20" THIN FLAT RIDE, 20" PAPER-THIN RIDE, 24" EXTRA
+//                PAPER-THIN RIDE: 5 each)
 //   nodoublets   (on any other preset) the same                         -> none
 //   doubletset   click the first DOUBLETS slider halfway along          -> moved, and the session's
 //                tuning holds DOUBLETS on that articulation only (written only above 0 or where it
@@ -156,8 +155,8 @@
 //   doubletold   (after doubletset, savetuning, loadtuning) the saved file without DOUBLETS (a file
 //                from before it): RESET ALL, then LOAD... that file   -> every DOUBLETS 0 %, and the
 //                session's tuning has no doublets_pct anywhere (a build from before DOUBLETS loads it)
-//   chain        (on a preset with a sizzle chain: 20" THIN FLAT RIDE, 20" PAPERTHIN RIDE,
-//                22" SWISH, RAVEN, 24" EXTRA PAPERTHIN RIDE, 20" MEDIUM NOVA RIDE) click CHAIN ON in the SIZZLE CHAIN group's header,
+//   chain        (on a preset with a sizzle chain: 20" THIN FLAT RIDE, 20" PAPER-THIN RIDE,
+//                22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE, 20" MEDIUM NOVA RIDE) click CHAIN ON in the SIZZLE CHAIN group's header,
 //                at the top of the list                              -> the session's
 //                chain_<preset> 1 (the switch is session state, not a tuning value)
 //   chainvalues  (after chain) click SIZZLE LEVEL's slider a quarter of the way along and SWING's
@@ -200,6 +199,12 @@
 //             compiled into this tool: it opens on 20" THIN FLAT RIDE (id stine_flat_ride) with those
 //             sticks and that note, without the SMOKE tuning
 //                                                  -> on 20" THIN FLAT RIDE with its sticks and note
+//   darkcrashsession a session saved with DARK CRASH 18" (preset konstan, removed 2026-12-05: a
+//             SHOULDER choice on its BELL and BOW rows, note_BOW 70, a DARK CRASH 18" tuning, its
+//             chain_konstan switch) restored in a new processor compiled into this tool: it opens
+//             on the first preset, 20" MEDIUM NOVA RIDE (id nova_ride), at its own sticks, with that
+//             note (the notes the cymbals share), and saves nothing of DARK CRASH 18"'s
+//                                                  -> on 20" MEDIUM NOVA RIDE with the note
 //
 // Exit code 0 when every step passed.
 //
@@ -430,7 +435,55 @@ juce::String reopenSmokeSession()
                                                                                                : got;
 }
 
-// hihatsession: a HI-HAT session saved before the bell (2026-11-29): no BELL, BELL2 or BOW2 notes and no
+// darkcrashsession: a session saved with DARK CRASH 18" (preset konstan; the preset was removed on
+// 2026-12-05), with a SHOULDER choice on its BELL and BOW rows, note_BOW 70, its tuning and a chain
+// switch, given to a new processor (compiled into this tool): it must open on the first preset,
+// 20" MEDIUM NOVA RIDE, with its own sticks and that note, and save nothing of DARK CRASH 18"'s.
+juce::String reopenDarkCrashSession()
+{
+    CymbalisProcessor fresh;
+    juce::MemoryBlock state;
+    fresh.getStateInformation (state);
+    std::unique_ptr<juce::XmlElement> xml (juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize()));
+    auto* session = xml != nullptr ? xml->getChildByName ("Session") : nullptr;
+    if (session == nullptr)
+        return "no session in a new processor's state";
+    session->setAttribute ("preset", "konstan");
+    for (const char* row : { "BELL", "BOW", "BELL2", "BOW2" })
+        session->setAttribute (juce::String ("stick_konstan_") + row, "SHOULDER");
+    session->setAttribute ("note_BOW", 70);
+    session->setAttribute ("chain_konstan", 1);
+    auto* tuning = session->createNewChildElement ("Tuning");
+    tuning->setAttribute ("preset", "konstan");
+    tuning->addTextElement (R"({"format": "cymbalis-tuning", "version": 1, "preset": "konstan", "bake_format_version": 1,)"
+                            R"( "cymbal": {"output_gain_db": -3.0}})");
+    juce::MemoryBlock dark;
+    juce::AudioProcessor::copyXmlToBinary (*xml, dark);
+
+    CymbalisProcessor reopened;
+    reopened.setStateInformation (dark.getData(), (int) dark.getSize());
+    juce::MemoryBlock after;
+    reopened.getStateInformation (after);
+    const auto now = findSession (after);
+    std::unique_ptr<juce::XmlElement> s2 (juce::parseXML (now));
+    if (s2 == nullptr)
+        return "no session after reopening";
+    juce::StringArray tunings, kept;
+    for (auto* t : s2->getChildWithTagNameIterator ("Tuning"))
+        tunings.add (t->getStringAttribute ("preset"));
+    for (int i = 0; i < s2->getNumAttributes(); ++i)
+        if (s2->getAttributeName (i).containsIgnoreCase ("konstan"))
+            kept.add (s2->getAttributeName (i));
+    const auto got = "preset " + s2->getStringAttribute ("preset") + ", BELL " + s2->getStringAttribute ("stick_BELL") + ", BOW "
+                     + s2->getStringAttribute ("stick_BOW") + ", note_BOW " + s2->getStringAttribute ("note_BOW") + ", tunings ["
+                     + tunings.joinIntoString (" ") + "], konstan keys [" + kept.joinIntoString (" ") + "]";
+    std::printf ("      a DARK CRASH 18\" session reopened: %s\n", got.toRawUTF8());
+    return got == "preset nova_ride, BELL TIP, BOW TIP, note_BOW 70, tunings [], konstan keys []"
+               ? juce::String ("on 20\" MEDIUM NOVA RIDE with the note")
+               : got;
+}
+
+// hihatsession: a 14" HI HATS session saved before the bell (2026-11-29): no BELL, BELL2 or BOW2 notes and no
 // hi-hat sticks (its rows had no choice), BOW on note 44, reopened in a new processor.
 juce::String reopenOldHiHatSession()
 {
@@ -464,7 +517,7 @@ juce::String reopenOldHiHatSession()
         got << ", " << row << " " << s2->getStringAttribute (juce::String ("stick_hihat_") + row) << " "
             << s2->getStringAttribute (juce::String ("note_hihat_") + row, "-");
     got << ", EDGE " << s2->getStringAttribute ("note_hihat_EDGE");
-    std::printf ("      an old HI-HAT session reopened: %s\n", got.toRawUTF8());
+    std::printf ("      an old 14\" HI HATS session reopened: %s\n", got.toRawUTF8());
     return got == "preset hihat, BELL TIP 53, BOW TIP 44, BELL2 SHOULDER -1, BOW2 SHOULDER -1, EDGE 46"
                ? juce::String ("BOW on TIP and note 44, the new rows at their defaults")
                : got;
@@ -937,7 +990,7 @@ private:
         {
             // A new instance: in every preset BELL and BOW start on TIP, BELL2 and BOW2 on
             // SHOULDER (UI_SPEC section 8). 20" MEDIUM NOVA RIDE's keys have no preset id (stick_BELL). Only
-            // rows with a TIP / SHOULDER choice have one (HI-HAT's bell and bow rows since 2026-11-29).
+            // rows with a TIP / SHOULDER choice have one (14" HI HATS' bell and bow rows since 2026-11-29).
             s.actions = { wait };
             s.key = "sticks";
             s.expected = "defaults";
@@ -1472,15 +1525,15 @@ private:
         }
         else if (name == "raven")
         {
-            // The same list; RAVEN is its fifth row.
+            // The same list; 22" RAVEN MEDIUM-THIN RIDE is its fifth row.
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 4.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "raven";
         }
         else if (name == "hihat")
         {
-            // The same list; HI-HAT is its tenth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 9.0f * 40.0f + 20.0f), wait };
+            // The same list; 14" HI HATS is its ninth row.
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "hihat";
         }
@@ -1613,6 +1666,13 @@ private:
             s.key = "20\" THIN FLAT RIDE rows";
             s.expected = "played";
             s.probe = [] { return playStineRows(); };
+        }
+        else if (name == "darkcrashsession")
+        {
+            s.actions = { wait };
+            s.key = "DARK CRASH 18\" session";
+            s.expected = "on 20\" MEDIUM NOVA RIDE with the note";
+            s.probe = [] { return reopenDarkCrashSession(); };
         }
         else if (name == "smokesession")
         {
@@ -1791,7 +1851,7 @@ private:
         }
         else if (name == "hihatrows")
         {
-            // HI-HAT's five rows in the cymbals' places (PluginEditor.cpp kRowTop 140 ... 460): stick boxes
+            // 14" HI HATS' five rows in the cymbals' places (PluginEditor.cpp kRowTop 140 ... 460): stick boxes
             // at x 1314, note boxes at x 1457, each 12 below its row's top. A stick popup's items are 32
             // high from 3 + 8 below the box (TIP first); a note box's menu items 34 high (MIDI LEARN,
             // RESET DEFAULT, NONE).
@@ -1817,7 +1877,7 @@ private:
                               seen->add (ms > 1e-8 ? "BELL sounds" : "BELL silent");
                               playNote (-1, 2.0);
                           } };
-            s.key = "HI-HAT rows";
+            s.key = "14\" HI HATS rows";
             s.expected = "BELL 53/TIP, BOW 42/TIP, EDGE 46/, BELL2 -1/SHOULDER, BOW2 -1/SHOULDER, BOW SHOULDER, BOW TIP, BELL2 TIP, BELL2 SHOULDER, "
                          "BELL -1, BELL 53, BELL sounds";
             s.probe = [seen] { return seen->joinIntoString (", "); };
@@ -1849,13 +1909,13 @@ private:
         else if (name == "hihatsession")
         {
             s.actions = { wait };
-            s.key = "an old HI-HAT session";
+            s.key = "an old 14\" HI HATS session";
             s.expected = "BOW on TIP and note 44, the new rows at their defaults";
             s.probe = [] { return reopenOldHiHatSession(); };
         }
         else if (name == "blendhidden" || name == "blendshown")
         {
-            // The Blend Position knobs (UI_SPEC section 3): hidden on HI-HAT, so no slider at
+            // The Blend Position knobs (UI_SPEC section 3): hidden on 14" HI HATS, so no slider at
             // their points; on the other presets each gives its value.
             s.actions = { wait };
             s.key = "Blend Position knobs";
@@ -2229,29 +2289,22 @@ private:
         }
         else if (name == "paperthin")
         {
-            // The same list; 24" EXTRA PAPERTHIN RIDE is its sixth row.
+            // The same list; 24" EXTRA PAPER-THIN RIDE is its sixth row.
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 5.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "paperthin";
         }
-        else if (name == "konstan")
-        {
-            // The same list; DARK CRASH 18" (id konstan) is its seventh row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 6.0f * 40.0f + 20.0f), wait };
-            s.key = "preset";
-            s.expected = "konstan";
-        }
         else if (name == "azcrash")
         {
-            // The same list; CRASH 16" is its eighth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 7.0f * 40.0f + 20.0f), wait };
+            // The same list; 16" THIN CRASH is its seventh row.
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 6.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "azcrash";
         }
         else if (name == "crash18")
         {
-            // The same list; CRASH 18" is its ninth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 40.0f + 20.0f), wait };
+            // The same list; 18" MEDIUM-THIN CRASH is its eighth row.
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 7.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "crash18";
         }

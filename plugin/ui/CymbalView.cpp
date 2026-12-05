@@ -1014,8 +1014,10 @@ void CymbalView::setPreset (int preset, const juce::String& loadError)
         shownHardware = shownGeometry != nullptr && shownLower == nullptr
                             ? std::make_shared<const wire::CymbalHardware> (wire::hardwareFor (*shape, shownGeometry->restHeight (0.0)))
                             : nullptr;
-        // The sizzle chain: built when it is first switched on (setChain), off until then.
+        // The sizzle chain and its sizzler: built when it is first switched on (setChain), off
+        // until then.
         shownChain = nullptr;
+        shownSizzler = nullptr;
         shownChainOn = false;
         shownEnvelope = 0.0f;
         // On the hi-hat, its opening and wobble, for screen readers (and tools/cymbalis_uitest):
@@ -1027,7 +1029,7 @@ void CymbalView::setPreset (int preset, const juce::String& loadError)
         const juce::SpinLock::ScopedLockType sl (lock);
         pendingGeometry = shownGeometry;
         pendingLower = shownLower;
-        pendingHardware = shownHardware;
+        pendingHardware = shownChainOn ? shownSizzler : shownHardware;
         pendingChain = shownChainOn ? shownChain : nullptr;
         pendingEnvelope = shownEnvelope;
         numPendingHits = 0;
@@ -1085,19 +1087,25 @@ void CymbalView::setHits (const wire::Hit* hits, int count)
 void CymbalView::setChain (bool on, float envelope)
 {
     envelope = on ? juce::jlimit (0.0f, 1.5f, envelope) : 0.0f;
-    // Only on a cymbal with the felt and nut it hangs from (not the hi-hat, not without a wireframe).
+    // Only on a cymbal with hardware on its bell (not the hi-hat, not without a wireframe): the
+    // sizzler takes its place while the chain is on.
     on = on && shownHardware != nullptr && shownPreset >= 0 && kPresets[(size_t) shownPreset].shape != nullptr;
     const bool switched = on != shownChainOn;
     if (! switched && juce::exactlyEqual (envelope, 0.0f) && juce::exactlyEqual (shownEnvelope, 0.0f))
         return; // at rest: nothing to draw again
     if (on && shownChain == nullptr)
-        shownChain = std::make_shared<const wire::ChainDrawing> (wire::chainDrawing (*shownGeometry, kPresets[(size_t) shownPreset].shape->R));
+    {
+        const double R = kPresets[(size_t) shownPreset].shape->R;
+        shownChain = std::make_shared<const wire::ChainDrawing> (wire::chainDrawing (*shownGeometry, R));
+        shownSizzler = std::make_shared<const wire::CymbalHardware> (wire::sizzler (R, shownGeometry->restHeight (0.0)));
+    }
     shownChainOn = on;
     shownEnvelope = envelope;
     bool hitsMoving = false;
     {
         const juce::SpinLock::ScopedLockType sl (lock);
         pendingChain = on ? shownChain : nullptr;
+        pendingHardware = on ? shownSizzler : shownHardware;
         pendingEnvelope = envelope;
         hitsMoving = numPendingHits > 0;
     }
@@ -1259,7 +1267,7 @@ void CymbalView::renderOpenGL()
     std::shared_ptr<const wire::Geometry> newGeometry, newLower;
     std::shared_ptr<const wire::CymbalHardware> newHardware;
     std::shared_ptr<const wire::ChainDrawing> newChain;
-    bool geometryChanged = false, chainChanged = false;
+    bool geometryChanged = false, chainChanged = false, hardwareChanged = false;
     {
         const juce::SpinLock::ScopedLockType sl (lock);
         if (pendingChain != g.chain)
@@ -1272,8 +1280,13 @@ void CymbalView::renderOpenGL()
         {
             newGeometry = pendingGeometry;
             newLower = pendingLower;
-            newHardware = pendingHardware;
             geometryChanged = true; // also to none (a preset without a wireframe)
+        }
+        // With the geometry, or alone when the chain switches (the sizzler or the rod and sleeve).
+        if (geometryChanged || pendingHardware != g.bell)
+        {
+            newHardware = pendingHardware;
+            hardwareChanged = true;
         }
         g.numHits = numPendingHits;
         std::copy (pendingHits.begin(), pendingHits.begin() + numPendingHits, g.hits.begin());
@@ -1283,11 +1296,12 @@ void CymbalView::renderOpenGL()
     {
         top.upload (std::move (newGeometry));
         bottom.upload (std::move (newLower));
-        g.uploadBell (std::move (newHardware));
         g.lowerEvaluated = false;
         g.lowerDrawn = false;
         g.shownPose[0] = -1.0;
     }
+    if (hardwareChanged)
+        g.uploadBell (std::move (newHardware));
     if (chainChanged)
         g.uploadChain (std::move (newChain));
 
@@ -1972,14 +1986,16 @@ juce::Image CymbalView::renderStill (float scale) const
     else
     {
         drawCymbal (*shownGeometry, 0.0);
-        if (shownHardware != nullptr)
+        // The bell's hardware: the sizzler while the chain is on, in place of the rod and sleeve.
+        const auto& bellHardware = shownChainOn && shownSizzler != nullptr ? shownSizzler : shownHardware;
+        if (bellHardware != nullptr)
         {
             // The bell hardware at rest: its silhouettes clear the lines behind
             // them (to 0.08), and its lines lighten it all.
             const auto& geo = *shownGeometry;
             const wire::Frame atRest; // no tilt, spin or lift
             std::vector<std::array<float, 2>> hull;
-            for (const auto& solid : shownHardware->solids)
+            for (const auto& solid : bellHardware->solids)
             {
                 wire::hardwareSilhouette (geo.camera, atRest, solid, hull);
                 juce::Path p;
@@ -1991,7 +2007,7 @@ juce::Image CymbalView::renderStill (float scale) const
             hardware = blackLayer();
             juce::Graphics hg (hardware);
             hg.addTransform (juce::AffineTransform::translation ((float) -origin.x, (float) -origin.y).scaled (scale));
-            for (const auto& l : shownHardware->lines)
+            for (const auto& l : bellHardware->lines)
             {
                 double ax = 0.0, ay = 0.0, bx = 0.0, by = 0.0;
                 wire::projectHardwarePoint (geo.camera, atRest, l.x0, l.y0, l.z0, ax, ay);

@@ -15,9 +15,10 @@ class HiHatPedal final : public juce::Component
 public:
     HiHatPedal();
 
-    // Its area, design units: the drawing at any opening (base plate from x0 - 6 = 52, the
-    // sprocket's top at 552, the base plate's bottom at y0 = 735) and half a line around it.
-    static juce::Rectangle<int> area() { return { 48, 548, 302, 192 }; }
+    // Its area, design units: the drawing at any opening (base plate from x0 - 6 = 52 to 271.1,
+    // the sprocket's top at 598.6, the base plate's bottom at y0 = 735; at 0.745 of its old size
+    // since 2026-12-05, when it reached 346 and 552) and about half a line around it.
+    static juce::Rectangle<int> area() { return { 48, 594, 228, 146 }; }
 
     // 0 closed to 1 open; repaints its own area when it changes.
     void setOpening (float opening);

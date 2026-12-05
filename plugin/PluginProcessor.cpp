@@ -774,6 +774,9 @@ void CymbalisProcessor::setStateInformation (const void* data, int sizeInBytes)
 #if CYMBALIS_TUNING
         setEditorPage (session->getIntAttribute ("editorPage", 0)); // none: the CYMBAL page
 #endif
+        // A preset id the plugin does not know (DARK CRASH 18", id konstan, removed on 2026-12-05)
+        // and no former preset maps: the first preset. Its sticks, chain switch and tuning in the
+        // session belong to no preset here and are passed over; the shared notes are kept.
         auto id = session->getStringAttribute ("preset", cymbalis::kPresets[0].id);
         for (const auto& f : kFormerPresets)
             if (id == f.id)

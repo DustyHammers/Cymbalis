@@ -67,7 +67,7 @@
 //       Exit status 1 if one fails.
 //
 //   check --splash BAKE.json ...
-//       The HI-HAT's foot splash and fast-tap FOOT (docs/PORT_MAP.md, "Hi-hat"), in memory, the
+//       The 14" HI HATS' foot splash and fast-tap FOOT (docs/PORT_MAP.md, "Hi-hat"), in memory, the
 //       working tree against REF: every other preset bit for bit (the identity sequences above);
 //       the hi-hat bit for bit wherever there is no splash and no fast tap (TIP, EDGE and FOOT
 //       strikes with the pedal as --dense moves it, opening and closing slowly, closing and staying
@@ -694,7 +694,7 @@ int splash(const std::vector<std::string>& bakes)
     const auto pos = [&](int slot) { return bake->slots[size_t(slot)].position; };
 
     // 1. Bit for bit wherever there is no splash and no fast tap.
-    std::printf("\nHI-HAT bit for bit (no splash, no fast tap), 128-sample blocks:\n\n| Pattern | Rate | Samples differing | FOOT (REF / now) | SPLASH |\n|---|---|---|---|---|\n");
+    std::printf("\n14\" HI HATS bit for bit (no splash, no fast tap), 128-sample blocks:\n\n| Pattern | Rate | Samples differing | FOOT (REF / now) | SPLASH |\n|---|---|---|---|---|\n");
     for (const double sr : {44100.0, 96000.0})
     {
         struct Case

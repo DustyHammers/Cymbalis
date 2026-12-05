@@ -210,7 +210,7 @@ void ChainHeader::paint (juce::Graphics& g)
     const int cw = (int) laf.font (kTextSize).getStringWidthFloat (chain) + 12;
     g.drawText (chain, r.removeFromRight (cw), juce::Justification::centredRight);
     g.setColour (ui::palette::bronze);
-    g.drawText ("20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE, 20\" PAPERTHIN RIDE, 22\" SWISH, RAVEN and 24\" EXTRA PAPERTHIN RIDE only", r,
+    g.drawText ("20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE, 20\" PAPER-THIN RIDE, 22\" SWISH, 22\" RAVEN MEDIUM-THIN RIDE and 24\" EXTRA PAPER-THIN RIDE only", r,
                 juce::Justification::centredLeft, true);
 }
 
@@ -913,7 +913,7 @@ void TuningPanel::rebuild()
             {
                 if (f.group != group || ! applies (f.needs, *bake))
                     continue;
-                // HI-HAT: FREE RING's switch above TIP MODES.
+                // 14" HI HATS: FREE RING's switch above TIP MODES.
                 if (f.member == &CymbalTuning::hhTipModesDb)
                 {
                     freeRingRow = std::make_unique<ToggleRow> ("FREE RING (the fully open hats as a single free cymbal)");

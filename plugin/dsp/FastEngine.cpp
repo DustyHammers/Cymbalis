@@ -915,7 +915,7 @@ void FastEngine::process(float* left, float* right, int numSamples) noexcept
         processSpan(left, right, numSamples);
         return;
     }
-    // HI-HAT: the span up to the sample where the pedal fires FOOT (or SPLASH), the strike, the
+    // 14" HI HATS: the span up to the sample where the pedal fires FOOT (or SPLASH), the strike, the
     // rest. The smoothed openness moves monotonically within a pedal segment, so it falls below
     // footClosedBelow, or rises to the splash's reopen level, at most once in it, at a time
     // solved for exactly.
@@ -5547,7 +5547,7 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
 }
 
 // ===================================================================================
-// HI-HAT (docs/PORT_MAP.md, "Hi-hat"; docs/hihat_reference.py, the approved reference)
+// 14" HI HATS (docs/PORT_MAP.md, "Hi-hat"; docs/hihat_reference.py, the approved reference)
 
 // Constructor only (allocates): the envelope bands are the 22 one-third-octave bands (each
 // mode's own, rising with the mode index, as the loader checks), each slot's articulation, the

@@ -5,9 +5,10 @@
 // and hammering approved by Kris on 2026-10-27; NOVA RIDE, HAMMERED THIN RIDE and SMOKE FLAT
 // RIDE changed on 2026-10-28 (gold lathing measured from the photos, Nova's new bell and bow,
 // Hammered's dents, Smoke's lighter gold), SWISH the same day (round 3: gold lathing, a
-// copper bell and band, shallow dents in three zones), RAVEN (round 4: measured lathing,
+// copper bell and band, shallow dents in three zones), 22" RAVEN MEDIUM-THIN RIDE (round 4: measured lathing,
 // power-hammer dents along a spiral) and the new KONSTAN CRASH 18" (fully lathed, shallow
-// hand-hammered dents; DARK CRASH 18" since 2026-11-29). 20" THIN FLAT RIDE's own drawing (kStineShape,
+// hand-hammered dents; DARK CRASH 18" from 2026-11-29; removed with its preset on 2026-12-05, the
+// reference keeps it as history). 20" THIN FLAT RIDE's own drawing (kStineShape,
 // with a rod and sleeve on the bell) in the place of SMOKE FLAT RIDE's, 2026-12-04. Data only: the mesh,
 // the surface lines and the motion are built from it in CymbalModel.
 
@@ -28,7 +29,8 @@ enum class Hammer
 
 // What stands on the bell (2026-12-04; the reference's `hardware`): the felt, washer and wing nut
 // (bell_hardware, every preset's but the hi-hat's), or a plastic sleeve with a threaded rod
-// (rod_and_sleeve, 20" THIN FLAT RIDE). CymbalHardware builds either (wire::hardwareFor).
+// (rod_and_sleeve: every ride since 2026-12-05, 20" THIN FLAT RIDE since 2026-12-04). CymbalHardware
+// builds either (wire::hardwareFor).
 enum class Hardware
 {
     feltStack, // the felt, washer and wing nut
@@ -52,6 +54,13 @@ struct GoldZone
     double from, to, strength;
 };
 
+// A copper zone: its bounds and its own copper level (copper zone (a, b, k), 2026-12-05); k 0 takes
+// the shape's copperK.
+struct CopperZone
+{
+    double from, to, k = 0.0;
+};
+
 // A zone of dents packed at random without overlap (the reference's dent_zones, SWISH): from,
 // to (fractions of R), how many to place, the range of a (along) and of b/a, and a depth scale.
 struct DentZone
@@ -61,7 +70,7 @@ struct DentZone
     double aMin, aMax, ratioMin, ratioMax, depthScale;
 };
 
-// Power-hammer dents along a spiral (the reference's dent_spiral, RAVEN). From r = zone.from,
+// Power-hammer dents along a spiral (the reference's dent_spiral, 22" RAVEN MEDIUM-THIN RIDE). From r = zone.from,
 // angle 0, while r < zone.to: the size factor k runs linearly from k0 to k1 across the zone; the
 // step along the spiral is spacing x k / max(r, 0.05); each step places a dent (unless U < skip) at
 // angle + U(-1, 1) x jitterAlong x step and radius + U(-1, 1) x jitterAcross x pitch x k, its
@@ -81,7 +90,7 @@ struct DentSpiral
 };
 
 // The hammering pressed into the mesh as dents (the reference's Cymbal2, its approved defaults;
-// SWISH and RAVEN set their own depth, contrast, ring step and dents).
+// SWISH and 22" RAVEN MEDIUM-THIN RIDE set their own depth, contrast, ring step and dents).
 struct Dents
 {
     int radial = 197;        // radial samples from 0.02 to 1.0, 0.005 R apart
@@ -159,7 +168,7 @@ inline constexpr std::array<double, 200> kSwishPhotoLum { {
     114.3, 115.3, 127.6, 56.2,
 } };
 
-// RAVEN's from Raven.png (rim 353.75 px = 10"), remapped to the wireframe: the photo's bell (edge
+// 22" RAVEN MEDIUM-THIN RIDE's from Raven.png (rim 353.75 px = 10"), remapped to the wireframe: the photo's bell (edge
 // 2.85") scaled onto the wireframe's smaller bell (edge 2.2"), the bow and edge kept (the
 // reference's RAVEN_PHOTO_LUM, used as it is).
 inline constexpr std::array<double, 200> kRavenPhotoLum { {
@@ -178,26 +187,6 @@ inline constexpr std::array<double, 200> kRavenPhotoLum { {
     76.2, 75.8, 75.9, 75.7, 75.9, 75.9, 74.5, 73.0, 72.4, 73.2, 73.5, 72.5, 71.8, 71.4,
     71.8, 72.3, 72.3, 72.9, 74.1, 74.8, 74.6, 81.3, 122.3, 107.5, 94.0, 85.2, 71.9, 99.3,
     130.5, 141.3, 140.9, 140.4,
-} };
-
-// DARK CRASH 18"'s (named KONSTAN CRASH 18" until 2026-11-29) from Kris's reference photo
-// (2026-10-28; left and right radii, rim 374.5 px; the reference's KONSTAN_PHOTO_LUM).
-inline constexpr std::array<double, 200> kKonstanPhotoLum { {
-    255.0, 255.0, 255.0, 254.9, 254.2, 211.6, 82.0, 90.5, 91.9, 92.2, 90.8, 87.1, 85.2, 85.2,
-    84.7, 84.7, 85.7, 85.7, 85.5, 85.3, 93.4, 87.3, 85.3, 90.9, 80.9, 88.1, 91.6, 84.7,
-    92.7, 93.9, 99.3, 96.1, 103.2, 108.5, 112.0, 110.3, 108.0, 113.1, 116.5, 120.0, 118.7, 118.1,
-    125.1, 127.8, 131.7, 123.6, 123.6, 132.6, 120.8, 114.2, 117.2, 112.2, 101.9, 98.8, 94.8, 93.8,
-    90.1, 86.5, 83.8, 82.6, 82.8, 83.7, 81.4, 80.2, 79.5, 82.9, 80.1, 76.7, 77.6, 75.4,
-    75.0, 74.1, 81.8, 76.0, 77.7, 78.4, 75.8, 75.2, 76.4, 82.6, 76.8, 79.1, 79.7, 78.1,
-    78.8, 81.8, 81.6, 81.1, 79.2, 77.0, 76.2, 78.9, 80.7, 77.9, 78.2, 79.4, 79.4, 81.4,
-    82.2, 83.2, 81.6, 84.8, 85.5, 83.7, 85.1, 86.1, 85.3, 84.9, 82.6, 82.4, 82.7, 81.0,
-    78.2, 79.1, 80.1, 81.6, 81.8, 80.1, 80.3, 82.1, 82.3, 81.4, 83.6, 86.3, 83.8, 82.4,
-    84.6, 81.5, 82.4, 81.2, 79.4, 77.6, 80.6, 79.7, 80.2, 80.5, 81.1, 79.5, 85.3, 83.3,
-    81.2, 81.8, 86.4, 87.3, 89.7, 86.4, 85.2, 85.2, 86.5, 86.8, 85.8, 83.0, 85.2, 83.6,
-    83.0, 85.0, 88.9, 87.1, 87.5, 84.7, 88.6, 89.2, 86.3, 86.6, 88.1, 92.6, 94.9, 89.0,
-    95.9, 96.1, 92.0, 88.5, 95.6, 94.7, 91.2, 87.2, 87.8, 93.3, 91.5, 89.3, 88.0, 90.8,
-    91.5, 90.9, 87.6, 88.0, 95.0, 95.0, 91.4, 90.7, 91.7, 91.8, 93.9, 89.9, 87.5, 91.2,
-    91.4, 93.8, 90.0, 109.7,
 } };
 
 struct CymbalShape
@@ -225,7 +214,7 @@ struct CymbalShape
     int numGoldLines = 0;
     bool zoneEdges = true;           // edge lines at the gold zones' bounds
     double goldStep = 0.012;         // lathe line spacing in the gold zones
-    std::array<Zone, 3> copper {};   // copper patina (replaces the bronze or gold colour; dented mesh)
+    std::array<CopperZone, 3> copper {}; // copper patina (replaces the bronze or gold colour; dented mesh)
     int numCopper = 0;
     const std::array<double, 200>* photoLum = nullptr; // the photo's brightness by radius
     int lumSmooth = 9;               // its moving-average window
@@ -234,9 +223,10 @@ struct CymbalShape
     bool dented = false;             // the hammering pressed into the mesh (Dents)
     Dents dents {};
 
-    // 2026-11-20 (HI-HAT)
+    // 2026-11-20 (14" HI HATS)
     // The camera's centre and scale, design units per radius (the reference's cx, cy, scale):
-    // 787, 400, 345 for the cymbals, 787, 430, 270 for the hi-hat (hihat_draw).
+    // 787, 400, 345 for the cymbals, 787, 430, 201.25 (345 x 7 / 12, the reference's HIHAT_SCALE;
+    // 270 until 2026-12-05) for the hi-hat (hihat_draw).
     double cx = 787.0, cy = 400.0, scale = 345.0;
     // Bell down (the hi-hat's bottom cymbal, the reference's _hh_make with invert): its heights
     // and dents mirrored, below z 0.
@@ -248,9 +238,11 @@ struct CymbalShape
     bool hasEdgeLines = false;
     std::array<double, 2> edgeLines {};
     int numEdgeLines = 0;
-    // 2026-11-22 (CRASH 16"): drawn at drawScale x the common on-screen radius (draw_scale), the
+    // 2026-11-22 (16" THIN CRASH): drawn at drawScale x the common on-screen radius (draw_scale), the
     // camera distance in radii divided by it, so the cymbal is drawn smaller in the same place, seen
-    // from the same camera (Camera; the reference's Cymbal2.__init__). 1: every other preset.
+    // from the same camera (Camera; the reference's Cymbal2.__init__). Since 2026-12-05 every
+    // cymbal at its true size against the others: R / 12 (kTrueSize), 24" at the common radius.
+    // The hi-hat keeps 1 (its own scale, above).
     double drawScale = 1.0;
     // The hi-hat (hihat_draw): this shape is its top cymbal, which rises with the pedal and
     // carries the clutch and rod; `lower` is its bottom cymbal, drawn under it and hidden where
@@ -265,6 +257,12 @@ struct CymbalShape
     // (the hi-hat draws its clutch and rod instead, whatever this says).
     Hardware hardware = Hardware::feltStack;
 };
+
+// Every cymbal at its true size against the others (2026-12-05, approved from the project
+// session's mockup UI_mockup_sizes_rods.png): drawn at R / 12 of the common on-screen radius, so
+// 24" EXTRA PAPER-THIN RIDE keeps it and the others are smaller (22" 0.917, 20" 0.833, 18" 0.75,
+// 16" 0.667). The reference's draw_scale = R / 12.
+constexpr double kTrueSize (double radiusInches) { return radiusInches / 12.0; }
 
 // NOVA RIDE (2026-10-28): a bell like Raven's (its edge at 2.2"), a longer, shallower bow down to
 // the flat ring; gold lathing measured from Nova.png: one lathed area from the hole to 3.55",
@@ -286,10 +284,12 @@ inline constexpr CymbalShape kNovaShape = [] {
     s.photoLum = &kNovaPhotoLum;
     s.bellLine = false;
     s.roseK = 0.62; // 2026-11-27: a darker rose bronze, #452E24 to #8A6D5D
+    s.hardware = Hardware::rodSleeve; // every ride since 2026-12-05
+    s.drawScale = kTrueSize (s.R); // true size, 2026-12-05
     return s;
 }();
 
-// 20" PAPERTHIN RIDE (HAMMERED THIN RIDE until 2026-12-04; a 20" paper-thin ride): a rounded bell,
+// 20" PAPER-THIN RIDE (HAMMERED THIN RIDE until 2026-12-04; a 20" paper-thin ride): a rounded bell,
 // a low, gently falling bow with large irregular hammer dents pressed into the mesh (2026-10-28);
 // gold lathing measured from its photo: one area from the hole to 4.05", a band at the rim from
 // 9.0". Since 2026-12-04 (approved from the project session's mockups, Cymbal_UI_final_mockup.png;
@@ -320,6 +320,8 @@ inline constexpr CymbalShape kHammeredShape = [] {
     s.photoLum = &kHammeredPhotoLum;
     s.bellLine = false;
     s.dented = true;
+    s.hardware = Hardware::rodSleeve; // every ride since 2026-12-05
+    s.drawScale = kTrueSize (s.R); // true size, 2026-12-05
     return s;
 }();
 
@@ -355,10 +357,12 @@ inline constexpr CymbalShape kSwishShape = [] {
                         { 0.83, 0.985, 160, 0.022, 0.034, 0.45, 0.8, 0.8 } } }; // near the rim
     s.dents.numZones = 3;
     s.dents.linesFollowDents = true;
+    s.hardware = Hardware::rodSleeve; // every ride since 2026-12-05
+    s.drawScale = kTrueSize (s.R); // true size, 2026-12-05
     return s;
 }();
 
-// RAVEN (20" dry ride; round 4, 2026-10-28): a small bell, a moderately high bow. Lathing
+// 22" RAVEN MEDIUM-THIN RIDE (20" dry ride; round 4, 2026-10-28): a small bell, a moderately high bow. Lathing
 // measured from Raven.png, the bell's zones scaled onto the wireframe's smaller bell: a dark ring
 // at the hole, a smooth gold lathed ring, deep wavy lathe grooves, a smooth lathed flange to the
 // bell's edge; at the rim a narrow bright lathed ring, a dark groove and a lathed band. The bow is
@@ -367,10 +371,12 @@ inline constexpr CymbalShape kSwishShape = [] {
 inline constexpr CymbalShape kRavenShape = [] {
     CymbalShape s {};
     s.key = "raven";
-    s.R = 10.0;
+    // 22" since 2026-12-05: R 11 (10 until then), the profile's radii x 1.1, its heights as they
+    // were; its dents and lathing in units of R as before.
+    s.R = 11.0;
     s.bell = 0.22;
-    s.profile = { { { 0.0, 1.22 }, { 0.5, 1.20 }, { 1.3, 1.06 }, { 1.85, 0.86 }, { 2.1, 0.76 }, { 2.3, 0.73 },
-                    { 5.0, 0.58 }, { 7.0, 0.40 }, { 9.0, 0.14 }, { 10.0, 0.0 } } };
+    s.profile = { { { 0.0, 1.22 }, { 0.55, 1.20 }, { 1.43, 1.06 }, { 2.035, 0.86 }, { 2.31, 0.76 }, { 2.53, 0.73 },
+                    { 5.5, 0.58 }, { 7.7, 0.40 }, { 9.9, 0.14 }, { 11.0, 0.0 } } };
     s.numProfile = 10;
     s.hammer = Hammer::none;
     s.hammerZone = { 0.235, 0.935 };
@@ -387,40 +393,8 @@ inline constexpr CymbalShape kRavenShape = [] {
     s.dents.contrast = 12.0;
     s.dents.hasSpiral = true;
     s.dents.spiral = { 0.24, 0.93, 0.6, 1.5, 0.032, 0.018, 0.05, 0.065, 0.06, 0.04, 0.95, 1.05, 0.05, 0.0, 0.02, 0.05 };
-    return s;
-}();
-
-// DARK CRASH 18" (named KONSTAN CRASH 18" until 2026-11-29; id konstan; 2026-10-28, from Kris's
-// reference photo): fully lathed, a small rounded
-// bell (its edge at 2.25", its top 1.6"), a gently falling bow; hand-hammered all over the bow in
-// shallow random dents, larger and more numerous towards the edge, the lathe lines running
-// through them. Its photo brightness is compressed (lumGamma 0.35) so the evenly lathed metal
-// stays bright. Drawn the same size as the 20" cymbals.
-inline constexpr CymbalShape kKonstanShape = [] {
-    CymbalShape s {};
-    s.key = "konstan";
-    s.R = 9.0;
-    s.bell = 0.25;
-    s.profile = { { { 0.0, 1.60 }, { 0.5, 1.56 }, { 1.1, 1.39 }, { 1.6, 1.08 }, { 2.0, 0.81 }, { 2.3, 0.70 },
-                    { 3.5, 0.58 }, { 5.5, 0.38 }, { 7.5, 0.16 }, { 9.0, 0.0 } } };
-    s.numProfile = 10;
-    s.hammer = Hammer::none;
-    s.hammerZone = { 0.30, 0.97 };
-    s.gold = { { { 0.03, 1.0, 1.0 } } };
-    s.numGold = 1;
-    s.zoneEdges = false;
-    s.goldStep = 0.028;
-    s.photoLum = &kKonstanPhotoLum;
-    s.lumGamma = 0.35;
-    s.bellLine = false;
-    s.dented = true;
-    s.dents.ringStep = 5;
-    s.dents.depth = 1.5;
-    s.dents.contrast = 9.0;
-    s.dents.zones = { { { 0.30, 0.70, 300, 0.016, 0.024, 0.5, 0.9, 0.8 },     // the bow
-                        { 0.70, 0.97, 260, 0.020, 0.032, 0.45, 0.85, 1.0 } } }; // towards the edge
-    s.dents.numZones = 2;
-    s.dents.linesFollowDents = true;
+    s.hardware = Hardware::rodSleeve; // every ride since 2026-12-05
+    s.drawScale = kTrueSize (s.R); // true size, 2026-12-05
     return s;
 }();
 
@@ -468,13 +442,15 @@ inline constexpr CymbalShape kPaperThinShape = [] {
                         { 0.60, 0.93, 170, 0.024, 0.036, 0.45, 0.8, 1.0 } } };
     s.dents.numZones = 3;
     s.dents.linesFollowDents = true;
+    s.hardware = Hardware::rodSleeve; // every ride since 2026-12-05
+    s.drawScale = kTrueSize (s.R); // true size, 2026-12-05
     return s;
 }();
 
-// CRASH 16" (2026-11-22, approved by Kris from the project session's mockups, round 2; the
+// 16" THIN CRASH (2026-11-22, approved by Kris from the project session's mockups, round 2; the
 // reference's azcrash, from his photos): a medium bell (its edge 2.0" and 0.88" high, its top 1.6"
-// above the rim), a gently falling bow; drawn at its true size, 16/20 of the common radius
-// (drawScale 0.8). Lathed all over in an even light gold (the flat brightness table), a few faint,
+// above the rim), a gently falling bow; drawn at its true size (drawScale 0.8, 16/20 of the
+// common radius; 8 / 12 since 2026-12-05, as every preset). Lathed all over in an even light gold (the flat brightness table), a few faint,
 // shallow dents in the bow, the lathe lines following them; a wide band of deep lathe grooves from
 // 5.8" to 7.3" in dark bronze (a copper zone, copperK 0.5), its grooves drawn in the band's colour
 // (SurfaceKind::copperGroove); no zone-edge rings (edgeLines set and empty).
@@ -508,15 +484,15 @@ inline constexpr CymbalShape kAzCrashShape = [] {
     s.dents.zones = { { { 0.28, 0.70, 90, 0.012, 0.018, 0.55, 0.9, 0.7 } } }; // a few faint marks in the bow
     s.dents.numZones = 1;
     s.dents.linesFollowDents = true;
-    s.drawScale = 0.8;
+    s.drawScale = kTrueSize (s.R); // true size: 8 / 12 since 2026-12-05 (0.8 until then)
     return s;
 }();
 
-// CRASH 18" (2026-11-29, approved from the project session's mockup CRASH18_ui_mockup.png; the
+// 18" MEDIUM-THIN CRASH (2026-11-29, approved from the project session's mockup CRASH18_ui_mockup.png; the
 // reference's crash18, from the photos 1678_hole_big, 1678_stamp_big and 1678_top_big; an 18"
-// crash, a preset of its own beside DARK CRASH 18"): a bell to 2.55" (its edge
+// crash): a bell to 2.55" (its edge
 // 0.72" high, its top 1.6" above the rim), a gently falling bow; drawn at the common radius
-// (drawScale 1). The bell darkened, hammered and unlathed (a copper zone, copperK 0.35, with the
+// (drawScale 1; its true size, 9 / 12, since 2026-12-05). The bell darkened, hammered and unlathed (a copper zone, copperK 0.35, with the
 // first dent zone), the hole's own bright ring at 0.081 R and a bright ring at the bell's edge,
 // 0.285 R (edgeLines, drawn as the zone-edge rings; no other zone edges, no bell line), a dark
 // groove outside it (the second copper zone, 0.292-0.302 R); the bow lathed all over in an even
@@ -552,6 +528,7 @@ inline constexpr CymbalShape kCrash18Shape = [] {
                         { 0.31, 0.97, 420, 0.018, 0.030, 0.45, 0.85, 1.0 } } }; // the bow
     s.dents.numZones = 2;
     s.dents.linesFollowDents = true;
+    s.drawScale = kTrueSize (s.R); // true size, 2026-12-05
     return s;
 }();
 
@@ -561,7 +538,8 @@ inline constexpr CymbalShape kCrash18Shape = [] {
 // lathed in an even gold (the flat brightness table) from the hole to the edge band and
 // hand-hammered there in small dents pressed into the mesh, the lathe lines following them; at the
 // edge three dark patina bands (copper, copperK 0.6) with two narrow gold rings between them, a
-// bright edge line in each. A plastic sleeve and a threaded rod on the bell (Hardware::rodSleeve)
+// bright edge line in each; the rim zone (0.970-1.0 R) at its own copper level 0.33, the same dark
+// brown as the edge band (2026-12-05, STINE_rim_band_mockup.png). A plastic sleeve and a threaded rod on the bell (Hardware::rodSleeve)
 // in place of the felt stack.
 inline constexpr CymbalShape kStineShape = [] {
     CymbalShape s {};
@@ -577,7 +555,7 @@ inline constexpr CymbalShape kStineShape = [] {
     s.numGold = 3;
     s.zoneEdges = false;
     s.goldStep = 0.022;
-    s.copper = { { { 0.858, 0.877 }, { 0.893, 0.957 }, { 0.970, 1.0 } } }; // the three dark bands at the edge
+    s.copper = { { { 0.858, 0.877 }, { 0.893, 0.957 }, { 0.970, 1.0, 0.33 } } }; // the three dark bands at the edge; the rim darker
     s.numCopper = 3;
     s.copperK = 0.6;
     s.hasEdgeLines = true;
@@ -593,12 +571,14 @@ inline constexpr CymbalShape kStineShape = [] {
     s.dents.numZones = 1;
     s.dents.linesFollowDents = true;
     s.hardware = Hardware::rodSleeve;
+    s.drawScale = kTrueSize (s.R); // true size, 2026-12-05
     return s;
 }();
 
-// HI-HAT (2026-11-20, approved by Kris from mockups; the reference's hihat_draw): 14" hats, R 7",
-// both on one profile (a bell to 2.6", its top 1.1"), drawn at centre 787,430 and 270 design
-// units per radius. No photo tables. Hammered in dents in the mesh, the lathe lines following them.
+// 14" HI HATS (2026-11-20, approved by Kris from mockups; the reference's hihat_draw): 14" hats, R 7",
+// both on one profile (a bell to 2.6", its top 1.1"), drawn at centre 787,430 and 201.25 design
+// units per radius (345 x 7 / 12: 14" at its true size against the others since 2026-12-05; 270
+// until then). No photo tables. Hammered in dents in the mesh, the lathe lines following them.
 inline constexpr std::array<ProfilePoint, 10> kHiHatProfile { {
     { 0.0, 1.10 }, { 0.5, 1.07 }, { 1.2, 0.95 }, { 1.9, 0.72 }, { 2.4, 0.52 }, { 2.6, 0.47 }, { 3.0, 0.44 }, { 4.5, 0.30 },
     { 6.0, 0.12 }, { 7.0, 0.0 },
@@ -619,7 +599,7 @@ inline constexpr CymbalShape kHiHatShapeBase = [] {
     s.dents.linesFollowDents = true;
     s.cx = 787.0;
     s.cy = 430.0;
-    s.scale = 270.0;
+    s.scale = 345.0 * 7.0 / 12.0; // the reference's HIHAT_SCALE (270 until 2026-12-05)
     return s;
 }();
 

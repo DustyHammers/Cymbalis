@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <initializer_list>
+#include <utility>
 
 namespace cymbalis::ui::wire
 {
@@ -23,6 +24,12 @@ constexpr Rgb highlight { 0xde / 255.0f, 0xd8 / 255.0f, 0xd4 / 255.0f }; // #DED
 constexpr Rgb plastic { 0x4c / 255.0f, 0x46 / 255.0f, 0x46 / 255.0f }; // #4C4646, the sleeve (PLASTIC)
 constexpr Rgb rod { 0xbe / 255.0f, 0xb6 / 255.0f, 0xb2 / 255.0f };     // #BEB6B2, the rod (ROD)
 constexpr Rgb thread { 0xd2 / 255.0f, 0xcc / 255.0f, 0xc8 / 255.0f };  // #D2CCC8, its thread (THREAD)
+// The sizzler (sizzler, 2026-12-05).
+constexpr Rgb sizzlerFelt { 0xb6 / 255.0f, 0xb2 / 255.0f, 0xb0 / 255.0f }; // #B6B2B0, its felt (SIZZLER_FELT)
+constexpr Rgb housing { 0x78 / 255.0f, 0x70 / 255.0f, 0x70 / 255.0f };     // #787070, its housing (HOUSING)
+constexpr Rgb housingTop { 0xa0 / 255.0f, 0x96 / 255.0f, 0x96 / 255.0f };  // #A09696, the ring round its top (HOUSING_TOP)
+// The clip's and the chain's angle (CHAIN_THETA): 118 degrees, toward the front left.
+constexpr double kChainTheta = 118.0 * pi / 180.0;
 
 Rgb times (Rgb c, float k) { return { c.r * k, c.g * k, c.b * k }; }
 
@@ -196,6 +203,83 @@ CymbalHardware rodAndSleeve (double radiusInches, double bellTop)
     h.solids.push_back (cylinderSolid (z0, z0 + sleeveH, sleeveR));
     h.solids.push_back (cylinderSolid (z0 + sleeveH, z0 + rodH, rodR));
     return h;
+}
+
+namespace
+{
+// The sizzler's sizes (true, in inches, drawn at kBellHardwareScale): the housing's radius (1.44"
+// across), the felt's and the housing's heights, and the clip's reach.
+struct SizzlerSizes
+{
+    double hr, fh, hh, zTop, clipR0, clipR1, clipZa, clipZb, clipW2;
+};
+
+SizzlerSizes sizzlerSizes (double radiusInches, double bellTop)
+{
+    const double inch = kBellHardwareScale / radiusInches;
+    SizzlerSizes z {};
+    z.hr = 0.72 * inch;
+    z.fh = 0.08 * inch;
+    z.hh = 0.55 * inch;
+    z.zTop = bellTop + z.fh + z.hh;
+    z.clipR0 = 0.95 * z.hr;                // from inside the housing's side
+    z.clipR1 = z.hr + 0.30 * inch;         // to 0.30" beyond it
+    z.clipZa = bellTop + z.fh + 0.10 * inch; // 0.10" to 0.40" above the felt
+    z.clipZb = bellTop + z.fh + 0.40 * inch;
+    z.clipW2 = 0.11 * inch;                // 0.22" wide
+    return z;
+}
+} // namespace
+
+CymbalHardware sizzler (double radiusInches, double bellTop)
+{
+    CymbalHardware h;
+    const auto z = sizzlerSizes (radiusInches, bellTop);
+    const double inch = kBellHardwareScale / radiusInches, z0 = bellTop;
+
+    // The felt on the bell top, then the housing on it.
+    addCylinder (h, z0, z0 + z.fh, 0.96 * z.hr, sizzlerFelt, 64, {});
+    addCylinder (h, z0 + z.fh, z.zTop, z.hr, housing, 64, {});
+    // Round its top: the ring at 0.86 x its radius, then the hole (0.25" across), 64 segments each.
+    for (const auto& [r, colour] : { std::pair<double, Rgb> { 0.86 * z.hr, housingTop }, { 0.125 * inch, housing } })
+        for (int k = 0; k < 64; ++k)
+        {
+            const double t0 = twoPi * k / 64.0, t1 = twoPi * (k + 1) / 64.0;
+            h.lines.push_back ({ r * std::cos (t0), r * std::sin (t0), z.zTop, r * std::cos (t1), r * std::sin (t1), z.zTop, colour, 1.0f });
+        }
+    // The clip: its outline at its bottom and its top (corners 0, 1, 3, 2), then its four upright
+    // edges.
+    const double ca = std::cos (kChainTheta), sa = std::sin (kChainTheta);
+    std::array<std::array<double, 2>, 4> corner {};
+    int k = 0;
+    for (double r : { z.clipR0, z.clipR1 })
+        for (double w : { -z.clipW2, z.clipW2 })
+            corner[(size_t) k++] = { r * ca - w * sa, r * sa + w * ca };
+    constexpr int order[] = { 0, 1, 3, 2, 0 };
+    for (double zz : { z.clipZa, z.clipZb })
+        for (int i = 0; i < 4; ++i)
+        {
+            const auto& p = corner[(size_t) order[i]];
+            const auto& q = corner[(size_t) order[i + 1]];
+            h.lines.push_back ({ p[0], p[1], zz, q[0], q[1], zz, housing, 1.0f });
+        }
+    for (const auto& p : corner)
+        h.lines.push_back ({ p[0], p[1], z.clipZa, p[0], p[1], z.clipZb, housing, 1.0f });
+
+    // The silhouette: the housing, from the bell top up.
+    h.solids.push_back (cylinderSolid (z0, z.zTop, z.hr));
+    return h;
+}
+
+std::array<double, 3> sizzlerChainStart (double radiusInches, double bellTop)
+{
+    const auto z = sizzlerSizes (radiusInches, bellTop);
+    return { z.clipR1 * std::cos (kChainTheta), z.clipR1 * std::sin (kChainTheta), 0.5 * (z.clipZa + z.clipZb) };
+}
+
+double sizzlerRadius (double radiusInches)
+{
+    return sizzlerSizes (radiusInches, 0.0).hr;
 }
 
 CymbalHardware hardwareFor (const CymbalShape& shape, double bellTop)

@@ -151,7 +151,7 @@ FREE_RING_KEY = 'hh_free_ring'
 HIHAT_KEYS = ('hh_tip_open_level', 'hh_tip_open_tick_db', 'hh_ring_floor', FREE_RING_KEY, 'hh_tip_modes_db', 'hh_max_open',
               'hh_splash_window_ms', 'hh_splash_reopen')
 # The sizzle chain's values (bakes with a chain block only: 20" MEDIUM NOVA RIDE, 20" THIN FLAT
-# RIDE, 20" PAPERTHIN RIDE, 22" SWISH, RAVEN, 24" EXTRA PAPERTHIN RIDE). Its on/off switch is
+# RIDE, 20" PAPER-THIN RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE). Its on/off switch is
 # session state, not in tuning files.
 CHAIN_KEYS = tuple(k for k in PLUGIN_KEYS if k.startswith('chain_'))
 # Per-band cymbal values (22 values, lowest band first): name -> (range, unit, neutral value).

@@ -36,7 +36,7 @@ double besselJ (int m, double x);
 
 // The camera of the reference's project(): elevation 38 degrees, perspective distance 5 radii,
 // and the shape's centre and scale (CymbalShape::cx, cy, scale: 787,400 and 345 design units per
-// radius for the cymbals, 787,430 and 270 for the hi-hat).
+// radius for the cymbals, 787,430 and 201.25 for the hi-hat).
 struct Camera
 {
     static constexpr double elevationDeg = 38.0;

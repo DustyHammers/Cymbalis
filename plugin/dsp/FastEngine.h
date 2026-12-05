@@ -64,7 +64,7 @@
 //   - Stick click (_add_transient lines 1194-1211; Swish's bow tip), off at gain 0: a strike
 //     starts a band-passed noise burst from the strike-phase random sequence, mixed into
 //     both channels before the right-channel high-pass. It is the engine's only noise source.
-//   - HI-HAT (bakes with a hihat block, tools/bake_hihat.py; docs/PORT_MAP.md, "Hi-hat"): every
+//   - 14" HI HATS (bakes with a hihat block, tools/bake_hihat.py; docs/PORT_MAP.md, "Hi-hat"): every
 //     strike is an envelope strike whose band envelopes and mode weights are interpolated from
 //     the bake's knots at the strike's openness and velocity (docs/hihat_reference.py), at the
 //     strike; each mode's level is its weight x its band's envelope x a gain the pedal moves.
@@ -163,7 +163,7 @@ public:
     // the pedal fires inside the span is struck at its sample.
     void process(float* left, float* right, int numSamples) noexcept;
 
-    // HI-HAT only (otherwise nothing): the pedal's openness, 0 closed to 1 open, from the next
+    // 14" HI HATS only (otherwise nothing): the pedal's openness, 0 closed to 1 open, from the next
     // sample on, which the engine smooths (one-pole, the bake's pedalSmoothS); immediate: no
     // smoothing (a new engine taking over the pedal where it is). Does not allocate.
     void setPedal(double openness, bool immediate = false) noexcept;
@@ -494,7 +494,7 @@ private:
     // The velw rows (j, j + 1) a strike at this velocity mixes and the weight of the second, as npzCouplingOf.
     static void tailRows(const EdgeNpz& z, const double* remapTable, double remapExp, double velocity, int& j,
                          double& w) noexcept;
-    // HI-HAT (docs/PORT_MAP.md, "Hi-hat").
+    // 14" HI HATS (docs/PORT_MAP.md, "Hi-hat").
     void setupHiHat();
     void strikeHiHat(int slot, double velocity, double position) noexcept;
     double hiHatEnvelope(Component& c, int articulation, double openness, double velocity) noexcept;
@@ -857,7 +857,7 @@ private:
     int stickMaxLen_ = 0, stickActive_ = 0;
     uint64_t stickOrder_ = 0;
 
-    // HI-HAT (bakes with a hihat block). Each slot's articulation (0 TIP, 1 EDGE, 2 FOOT, -1
+    // 14" HI HATS (bakes with a hihat block). Each slot's articulation (0 TIP, 1 EDGE, 2 FOOT, -1
     // none) and the FOOT entry; each knot's envelopes in log (ln max(x, 1e-9), bands x frames;
     // raw: the closed EDGE knots); the band decay rates' knots in log (rate knots x bands);
     // scratch for a strike's envelope (bands x maxFrames); a closed TIP strike's peak level per

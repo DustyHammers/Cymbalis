@@ -1,7 +1,7 @@
 """Approved reference for the wireframe cymbal (docs/UI_SPEC.md section 11). Documentation
 only: Python (numpy, scipy, OpenCV), not built, not run in CI. Colours are OpenCV BGR;
-coordinates are 1536x1024 design units. Keys: nova = 20" MEDIUM NOVA RIDE, hammered = 20" PAPERTHIN
-RIDE, smoke = SMOKE FLAT RIDE, swish = 22" SWISH, raven = RAVEN.
+coordinates are 1536x1024 design units. Keys: nova = 20" MEDIUM NOVA RIDE, hammered = 20" PAPER-THIN
+RIDE, smoke = SMOKE FLAT RIDE, swish = 22" SWISH, raven = 22" RAVEN MEDIUM-THIN RIDE.
 
 History:
 - 2026-10-27: shapes, lathe zones and hammering approved by Kris (PR #44).
@@ -65,6 +65,25 @@ History:
   (Cymbal_UI_final_mockup.png): a flatter bell, its top 1.06" (1.50" before); a dark band 0.205-0.230 R
   (copper, copper_k 0.28) with the gold split around it; edge lines only at 0.405 and 0.90 (edge_lines);
   the rim band at full brightness (0.6 before). Bell 0.19, the dents and the photo table unchanged.
+- 2026-12-05: DARK CRASH 18" (konstan) removed from the plugin with its preset; its entry and
+  KONSTAN_PHOTO_LUM stay here as history (removed: no preset draws them).
+- 2026-12-05: six presets renamed in the plugin (keys unchanged): raven = 22" RAVEN MEDIUM-THIN RIDE,
+  hammered = 20" PAPER-THIN RIDE, paperthin = 24" EXTRA PAPER-THIN RIDE, azcrash = 16" THIN CRASH,
+  crash18 = 18" MEDIUM-THIN CRASH, the hi-hat = 14" HI HATS; their titles here follow.
+- 2026-12-05, approved by the owner (UI_mockup_sizes_rods.png): every ride on the rod and sleeve
+  (hardware='rod_sleeve' on nova, hammered, swish, raven and paperthin, as stine); the crashes keep
+  the felt stack, the hi-hat its clutch.
+- 2026-12-05, approved by the owner (UI_mockup_sizzler.png): while the chain is on, the sizzler
+  (felt, plastic housing, the chain's clip) in place of the rod and sleeve, and the chain from the
+  clip's tip (sizzler, chain_strand; cymbal_hardware(..., chain=True)).
+- 2026-12-05, approved by the owner (UI_mockup_sizes_rods.png): every cymbal at its true size against
+  the others: draw_scale = R / 12 on every entry (24" at the old common radius, 22" 0.917, 20" 0.833,
+  18" 0.75, 16" 0.667, was 0.8), the undented Cymbal taking draw_scale as Cymbal2; RAVEN 22" (R 11,
+  its profile's radii x 1.1); the hi-hat at HIHAT_SCALE = 345 x 7 / 12 (was 270), its pedal drawn at
+  the same ratio. The centres stay.
+- 2026-12-05, approved by the owner (STINE_rim_band_mockup.png): 20" THIN FLAT RIDE's rim zone
+  (0.970-1.0 R) at a copper level of 0.33, the same dark brown as its edge band (the band 0.6): a
+  copper zone (a, b, k) takes k in place of copper_k, as gold zones take their third value.
 """
 import math
 import numpy as np
@@ -112,7 +131,9 @@ CYMBALS = {
                  lathe=[], fine_lathe=[], gold=[(0.025, 0.355), (0.373, 0.397), (0.958, 1.0)],
                  gold_step=0.006, photo_lum=NOVA_PHOTO_LUM, bell_line=False,
                  # (2026-11-27, "Darker 2": the rose bronze's two ends scaled by rose_k, #452E24 to #8A6D5D.)
-                 rose_k=0.62),
+                 rose_k=0.62,
+                 hardware='rod_sleeve',
+                 draw_scale=10 / 12),
     # (Kris: the bell is the darker centre, about 4" across; the bright lathed disc around it, to 4",
     # is the bow's lathed inner zone.)
     # Lathing measured from HammeredThinRide.png (hole centre, rim 354.5 px = 10"): one lathed area
@@ -122,13 +143,15 @@ CYMBALS = {
     # edge lines only at 0.405 and 0.90, the rim band at full brightness. Until then: profile
     # (0.0, 1.50), (0.5, 1.47), (1.0, 1.36), (1.4, 1.14), (1.7, 0.88), (1.9, 0.75), (2.0, 0.71), then as
     # now from (2.3, 0.68) on; gold [(0.025, 0.405), (0.90, 1.0, 0.6)], no copper, the zones' edges.
-    'hammered': dict(title='20" PAPERTHIN RIDE', R=10.0, bell=0.19, hammer='dimple', hammer_zone=(0.43, 0.92),
+    'hammered': dict(title='20" PAPER-THIN RIDE', R=10.0, bell=0.19, hammer='dimple', hammer_zone=(0.43, 0.92),
                      profile=[(0.0, 1.06), (0.6, 1.055), (1.0, 1.03), (1.3, 0.98), (1.55, 0.91), (1.75, 0.83),
                               (1.9, 0.76), (2.0, 0.72), (2.3, 0.68), (4.0, 0.58), (5.5, 0.48), (7.5, 0.30),
                               (9.3, 0.10), (10.0, 0.0)],
                      lathe=[], fine_lathe=[], gold=[(0.025, 0.205), (0.230, 0.405), (0.90, 1.0, 1.0)],
                      copper=[(0.205, 0.230)], copper_k=0.28, edge_lines=[0.405, 0.90],
-                     gold_step=0.006, photo_lum=HAMMERED_PHOTO_LUM, bell_line=False),
+                     gold_step=0.006, photo_lum=HAMMERED_PHOTO_LUM, bell_line=False,
+                 hardware='rod_sleeve',
+                 draw_scale=10 / 12),
     # 602 flat ride, 20": no bell, a very low profile, dense radial hammering, a lathed edge band
     # set off by two rings.
     # Lathing measured from SmokeFlatRide.png (hole centre, rim 356.5 px = 10"): hammered all the
@@ -153,9 +176,10 @@ CYMBALS = {
                   photo_lum=[0.0] * 4 + [100.0] * 196, lum_gamma=1.0, bell_line=False, zone_edges=False,
                   ring_step=3, dent_depth=1.8, dent_contrast=11.0, lines_follow_dents=True,
                   dent_zones=[(0.045, 0.85, 560, (0.016, 0.022), (0.85, 1.0), 1.0)],
-                  copper=[(0.858, 0.877), (0.893, 0.957), (0.970, 1.0)], copper_k=0.6,
+                  copper=[(0.858, 0.877), (0.893, 0.957), (0.970, 1.0, 0.33)], copper_k=0.6,
                   edge_lines=[0.885, 0.9635],
-                  hardware='rod_sleeve'),
+                  hardware='rod_sleeve',
+                 draw_scale=10 / 12),
     # 22" china: a small squat bell with steep sides, a straight bow sloping down, then the outer
     # flange (last ~2.5") turned up. Lathed all over, no hammering.
     # Lathing measured 2026-10-28 from Kris's new top-down photo (hole centre, horizontal radii,
@@ -173,7 +197,9 @@ CYMBALS = {
                   # dents: (from, to, how many to try to place, size range a, b/a range, depth scale)
                   dent_zones=[(0.04, 0.185, 60, (0.017, 0.024), (0.6, 0.95), 1.0),     # the bell
                               (0.525, 0.74, 400, (0.019, 0.027), (0.55, 0.95), 1.0),   # the dark band
-                              (0.83, 0.985, 160, (0.022, 0.034), (0.45, 0.8), 0.8)]),  # near the rim
+                              (0.83, 0.985, 160, (0.022, 0.034), (0.45, 0.8), 0.8)],  # near the rim
+                 hardware='rod_sleeve',
+                 draw_scale=11 / 12),
     # (Kris: smaller, shorter bell with its own deep lathing; larger hammer scales running in a
     # spiral around the surface.)
     # Lathing measured 2026-10-28 from Raven.png (rim centre), the bell's zones scaled onto the
@@ -182,9 +208,11 @@ CYMBALS = {
     # mesh along a spiral (Cymbal2, dent_spiral), running along the radius and growing toward the edge,
     # in a regular pattern with only slight variation, as a power hammer leaves (Kris 2026-10-28);
     # at the rim a narrow bright lathed ring, a dark groove and a lathed band.
-    'raven': dict(title='RAVEN', R=10.0, bell=0.22, hammer=None, hammer_zone=(0.235, 0.935),
-                  profile=[(0.0, 1.22), (0.5, 1.20), (1.3, 1.06), (1.85, 0.86), (2.1, 0.76), (2.3, 0.73),
-                           (5.0, 0.58), (7.0, 0.40), (9.0, 0.14), (10.0, 0.0)],
+    'raven': dict(title='22" RAVEN MEDIUM-THIN RIDE', R=11.0, bell=0.22, hammer=None, hammer_zone=(0.235, 0.935),
+                  # 22" since 2026-12-05: R 11 (was 10), the profile's radii x 1.1 (was 0.0, 0.5, 1.3, 1.85,
+                  # 2.1, 2.3, 5.0, 7.0, 9.0, 10.0), its heights as they were; dents and lathing in R as before
+                  profile=[(0.0, 1.22), (0.55, 1.20), (1.43, 1.06), (2.035, 0.86), (2.31, 0.76), (2.53, 0.73),
+                           (5.5, 0.58), (7.7, 0.40), (9.9, 0.14), (11.0, 0.0)],
                   lathe=[], fine_lathe=[], gold=[(0.039, 0.073), (0.170, 0.22), (0.945, 0.965), (0.975, 1.0)],
                   bell_grooves=(0.073, 0.166), gold_step=0.006, photo_lum=RAVEN_PHOTO_LUM, bell_line=False,
                   ring_step=4, dent_depth=1.2, dent_contrast=12.0,
@@ -193,9 +221,11 @@ CYMBALS = {
                   # rotation, b/a and an occasional skipped dent
                   dent_spiral=dict(zone=(0.24, 0.93), k=(0.6, 1.5), a=0.032, b=0.018, spacing=0.05, pitch=0.065,
                                    jitter_along=0.06, jitter_across=0.04, size=(0.95, 1.05), rot=0.05, skip=0.0,
-                                   step_var=0.02, depth_var=0.05)),
+                                   step_var=0.02, depth_var=0.05),
+                 hardware='rod_sleeve',
+                 draw_scale=11 / 12),
     # DARK CRASH 18" (named KONSTAN CRASH 18" until 2026-11-29; Kris 2026-10-28, from his reference
-    # photo): fully lathed, a small rounded
+    # photo; REMOVED from the plugin with its preset on 2026-12-05, kept here as history): fully lathed, a small rounded
     # bell (edge 2.25"), a gently falling bow; hand-hammered all over the bow in shallow, random dents
     # (shallower than HAMMERED THIN RIDE's), larger and more numerous towards the edge; the lathe
     # lines run through the dents.
@@ -216,7 +246,7 @@ CYMBALS = {
     # edge at 2.4" and 1.83" high, then a near-straight cone to the rim.
     # Edge bands from the top-down photo: dark 0.945-0.975 R, a thin bright ring 0.975-0.982 R, dark
     # 0.982 R to the rim.
-    'paperthin': dict(title='EXTRA PAPER THIN 24"', R=12.0, bell=0.20, hammer=None, hammer_zone=(0.04, 0.94),
+    'paperthin': dict(title='24" EXTRA PAPER-THIN RIDE', R=12.0, bell=0.20, hammer=None, hammer_zone=(0.04, 0.94),
                   profile=[(0.0, 2.60), (0.5, 2.50), (1.0, 2.31), (1.5, 2.11), (2.0, 1.94), (2.6, 1.79), (3.2, 1.70),
                            (4.8, 1.45), (6.6, 1.15), (8.4, 0.78), (10.2, 0.37), (11.4, 0.12), (12.0, 0.0)],
                   lathe=[], fine_lathe=[], gold=[(0.02, 0.945), (0.975, 0.982)], gold_step=0.022,
@@ -225,16 +255,19 @@ CYMBALS = {
                   copper=[(0.945, 0.975), (0.982, 1.0)], copper_k=0.6, edge_lines=[0.9785],
                   dent_zones=[(0.05, 0.18, 25, (0.014, 0.020), (0.55, 0.9), 0.8),      # a few on the bell
                               (0.22, 0.60, 120, (0.020, 0.030), (0.5, 0.85), 1.0),
-                              (0.60, 0.93, 170, (0.024, 0.036), (0.45, 0.8), 1.0)]),
+                              (0.60, 0.93, 170, (0.024, 0.036), (0.45, 0.8), 1.0)],
+                 hardware='rod_sleeve',
+                 draw_scale=12 / 12),
     # 16" CRASH (Kris 2026-11-22, from his photos 950_top_big, 950_profile_big and 950_dc_big): a
     # medium bell (edge 2.0"), a gently falling bow; lathed all over in bright gold, a few faint shallow
     # hammer marks in the bow; a wide band of deep, bold lathe grooves from 5.8" to 7.3"; a smooth
     # lathed band from there to the rim. Profile from the side photo (rim to rim 625 px = 16"): bell
     # top 1.6" above the rim, the bell's edge at 2.0" and 0.88" high.
-    # Drawn at its true size (Kris 2026-11-22): draw_scale 0.8 = 16/20 of the common on-screen radius.
+    # Drawn at its true size (Kris 2026-11-22): draw_scale 0.8 = 16/20 of the common on-screen radius;
+    # since 2026-12-05 8 / 12, as every preset at R / 12 (true sizes).
     # The groove band dark bronze (copper, copper_k 0.5) with its grooves in the band's colour, the
     # bell, the inner bow and the outer band an even light gold (Kris 2026-11-22).
-    'azcrash': dict(title='CRASH 16"', R=8.0, bell=0.25, hammer=None, hammer_zone=(0.28, 0.70), draw_scale=0.8,
+    'azcrash': dict(title='16" THIN CRASH', R=8.0, bell=0.25, hammer=None, hammer_zone=(0.28, 0.70), draw_scale=8 / 12,
                   profile=[(0.0, 1.60), (0.5, 1.56), (1.0, 1.42), (1.5, 1.14), (2.0, 0.88), (2.6, 0.78),
                            (4.0, 0.60), (5.5, 0.40), (7.0, 0.17), (8.0, 0.0)],
                   lathe=[], fine_lathe=[], gold=[(0.02, 0.725), (0.915, 1.0)], gold_step=0.02,
@@ -249,7 +282,7 @@ CYMBALS = {
     # bow lathed all over in gold and hand-hammered all over, the lathe lines through the dents. Rings
     # measured from 1678_stamp_big with its rim ellipse made round (rim 18"): the hole 0.03 R, the bell
     # 0.088-0.278 R, the bright ring 0.278-0.292 R, the groove 0.292-0.302 R, the bow from 0.302 R.
-    'crash18': dict(title='CRASH 18"', R=9.0, bell=0.28, hammer=None, hammer_zone=(0.30, 0.97),
+    'crash18': dict(title='18" MEDIUM-THIN CRASH', R=9.0, bell=0.28, hammer=None, hammer_zone=(0.30, 0.97),
                   profile=[(0.0, 1.60), (0.5, 1.56), (1.2, 1.38), (1.8, 1.06), (2.3, 0.80), (2.55, 0.72),
                            (3.5, 0.60), (5.5, 0.38), (7.5, 0.16), (9.0, 0.0)],
                   lathe=[], fine_lathe=[], gold=[(0.302, 1.0)], gold_step=0.022,
@@ -257,7 +290,8 @@ CYMBALS = {
                   photo_lum=[0.0] * 4 + [100.0] * 196, bell_line=False, zone_edges=False, ring_step=5,
                   dent_depth=1.4, dent_contrast=8.0, lum_gamma=1.0, lines_follow_dents=True,
                   dent_zones=[(0.10, 0.27, 70, (0.014, 0.020), (0.55, 0.9), 0.9),     # the hammered bell
-                              (0.31, 0.97, 420, (0.018, 0.030), (0.45, 0.85), 1.0)]),  # the bow
+                              (0.31, 0.97, 420, (0.018, 0.030), (0.45, 0.85), 1.0)],  # the bow
+                 draw_scale=9 / 12),
 }
 
 ROSE_DARK = np.array([58, 74, 112], np.float32)     # BGR: deep rose bronze
@@ -293,6 +327,7 @@ class Cymbal:
         th = np.linspace(0, 2 * np.pi, self.NT, endpoint=False)
         self.RR, self.TT = np.meshgrid(self.rings, th, indexing='ij')
         self.X0, self.Y0, self.Z0 = self.RR * np.cos(self.TT), self.RR * np.sin(self.TT), self.height(self.RR)
+        ds = c.get('draw_scale', 1.0); scale = scale * ds; camd = camd / ds   # as Cymbal2 (true sizes, 2026-12-05)
         self.ELEV = math.radians(elev_deg); self.CX, self.CY, self.SCALE, self.CAMD = cx, cy, scale, camd
         self.bell_ring = int(np.argmin(np.abs(self.rings - b)))
         self.pos_r = {'bell': 0.6 * b, 'bow': (b + 0.95) / 2, 'edge': 0.97}
@@ -593,9 +628,10 @@ class Cymbal2:
         self.bell_ring = int(np.argmin(np.abs(self.rf - b))); idx.add(self.bell_ring)
         self.ring_idx = sorted(idx)
         self.spoke_idx = list(range(0, nt, spoke_every))
-        # draw_scale (16" CRASH 0.8): the on-screen radius as a share of every other preset's; the
-        # camera distance, in cymbal radii, scaled by its inverse, so the cymbal is drawn smaller in the
-        # same place, seen from the same camera (default 1: as before)
+        # draw_scale (R / 12 since 2026-12-05, every preset at its true size; 16" CRASH 0.8 before): the
+        # on-screen radius as a share of the common one (scale); the camera distance, in cymbal radii,
+        # scaled by its inverse, so the cymbal is drawn smaller in the same place, seen from the same
+        # camera (default 1)
         ds = c.get('draw_scale', 1.0); scale = scale * ds; camd = camd / ds
         self.ELEV = math.radians(elev_deg); self.CX, self.CY, self.SCALE, self.CAMD = cx, cy, scale, camd
         self.pos_r = {'bell': 0.6 * b, 'bow': (b + 0.95) / 2, 'edge': 0.97}
@@ -889,7 +925,11 @@ class Cymbal2:
         Cg = C * 0.25 + GOLD * ((0.42 + 0.48 * light) * self.lumR)[..., None]
         C = np.where(self.gold_mask[..., None], Cg, C)
         # copper_k (EXTRA PAPER THIN 0.6): a darker patina than SWISH's copper
-        Cc = np.minimum(COPPER * self.c.get('copper_k', 1.0) * (0.95 + 0.55 * light)[..., None], 255)
+        # a copper zone (a, b, k) takes k in place of copper_k (20" THIN FLAT RIDE's rim, 2026-12-05)
+        kk = np.full(self.RR.shape, self.c.get('copper_k', 1.0))
+        for z in self.c.get('copper', []):
+            if len(z) > 2: kk = np.where((self.RR >= z[0]) & (self.RR <= z[1]), z[2], kk)
+        Cc = np.minimum(COPPER * kk[..., None] * (0.95 + 0.55 * light)[..., None], 255)
         C = np.where(self.copper_mask[..., None], Cc, C)
         # dent walls: shadowed sides fade, lit sides brighten toward the highlight
         f = np.clip(1 + self.dent_contrast * dshade, 0.25, 1.9)[..., None]
@@ -923,9 +963,11 @@ class Cymbal2:
             yt = 1 - (py - ytop) / max(ybot - ytop, 1)
             for q in range(0, len(px) - 1):
                 fq = 0.5 * (frl[q] + frl[q + 1]) if kind != 'E' else 1.0   # zone edges stay whole
-                if kind == 'g' and any(z[0] <= r <= z[1] for z in self.c.get('copper', [])):
+                zk = [z for z in self.c.get('copper', []) if z[0] <= r <= z[1]]
+                if kind == 'g' and zk:
                     # grooves in a copper (dark) zone take the zone's colour (16" CRASH)
-                    c = COPPER * self.c.get('copper_k', 1.0) * (0.45 + 0.35 * yt[q]) * inten; th = 2
+                    k = zk[-1][2] if len(zk[-1]) > 2 else self.c.get('copper_k', 1.0)
+                    c = COPPER * k * (0.45 + 0.35 * yt[q]) * inten; th = 2
                 elif kind == 'g':
                     c = GOLD * (0.30 + 0.32 * yt[q]) * inten; th = 2
                 elif kind == 'G':
@@ -970,7 +1012,7 @@ R_IN = 7.0     # 14" hats
 PROFILE = [(0.0, 1.10), (0.5, 1.07), (1.2, 0.95), (1.9, 0.72), (2.4, 0.52), (2.6, 0.47), (3.0, 0.44),
            (4.5, 0.30), (6.0, 0.12), (7.0, 0.0)]
 CYMBALS['hh_top'] = dict(
-    title='HI-HAT TOP', R=R_IN, bell=0.37, hammer=None, hammer_zone=(0, 0), profile=PROFILE,
+    title='14" HI HATS TOP', R=R_IN, bell=0.37, hammer=None, hammer_zone=(0, 0), profile=PROFILE,
     # measured from Kris's top photo (rim 457 px): a lathed disc around the hole to 0.15 R, a lathed
     # ring at the bell's edge 0.355-0.385 R, a narrow lathed ring 0.80-0.82 R and a wider one
     # 0.85-0.93 R, an unlathed dark band to the rim; heavy hammering on the bell and the bow
@@ -980,7 +1022,7 @@ CYMBALS['hh_top'] = dict(
     dent_zones=[(0.16, 0.35, 90, (0.022, 0.030), (0.6, 0.95), 1.0),
                 (0.40, 0.79, 420, (0.028, 0.042), (0.55, 0.95), 1.1)])
 CYMBALS['hh_bottom'] = dict(
-    title='HI-HAT BOTTOM', R=R_IN, bell=0.37, hammer=None, hammer_zone=(0, 0), profile=PROFILE,
+    title='14" HI HATS BOTTOM', R=R_IN, bell=0.37, hammer=None, hammer_zone=(0, 0), profile=PROFILE,
     # lathed all over with the hammering showing through, an unlathed band at the rim (0.93-1.0 R)
     lathe=[], fine_lathe=[], gold=[(0.03, 0.93)], gold_step=0.03, bell_line=False, zone_edges=False,
     ring_step=5, dent_depth=1.2, dent_contrast=6.0, lines_follow_dents=True,
@@ -1033,7 +1075,10 @@ def hh_draw_cyl(img, proj, x, y, z0, z1, r, col, n=48, rings=(), th=2):
                  tuple(float(v) for v in col), th, cv2.LINE_AA, shift=2)
 
 
-def hihat_draw(openness=0.0, cx=787, cy=430, scale=270, max_gap_in=0.7):
+HIHAT_SCALE = 345 * 7 / 12                         # 14" at R / 12 of the common scale (2026-12-05; 270 before)
+
+
+def hihat_draw(openness=0.0, cx=787, cy=430, scale=HIHAT_SCALE, max_gap_in=0.7):
     """The hi-hat at an opening (0 closed .. 1 fully open, from the pedal CC), as a BGR float image."""
     img = np.zeros((1024, 1536, 3), np.float32)
     bot, _ = hihat_cymbals(cx, cy, scale)
@@ -1183,27 +1228,124 @@ def rod_and_sleeve(c, img):
     return np.maximum(img, lay)
 
 
-def cymbal_hardware(c, img):
+SIZZLER_FELT = np.array([176, 178, 182], np.float32)  # BGR of #B6B2B0: the sizzler's felt (2026-12-05)
+HOUSING = np.array([112, 112, 120], np.float32)       # #787070: its plastic housing
+HOUSING_TOP = np.array([150, 150, 160], np.float32)   # #A09696: the ring round the housing's top
+CHAIN_THETA = math.radians(118)                       # the clip and the chain, toward the front left
+BEAD = np.array([168, 170, 174], np.float32)          # #AEAAA8: a bead's outline (UI spec section 11)
+BEAD_HI = np.array([202, 204, 208], np.float32)       # #D0CCCA: its highlight dot
+LINK = np.array([92, 93, 95], np.float32)             # #5F5D5C: the link wire
+
+
+def sizzler(c, img):
+    """The sizzler, in place of the rod and sleeve while the chain is on (the six presets with a
+    chain), approved by the owner on 2026-12-05 from the project session's mockup
+    UI_mockup_sizzler.png: a round plastic housing 1.44" across and 0.55" tall on its felt (0.08"
+    thick, 0.96 x the housing's radius) on the bell top, a ring at 0.86 x its radius round its top, a
+    0.25" hole through it, and the chain's clip on its side toward the chain (at 118 degrees): a box
+    0.22" wide from 0.95 x the housing's radius to 0.30" beyond its side, 0.10" to 0.40" above the
+    felt. At BELL_HARDWARE_SCALE, as the other hardware; no lettering. Returns img with the sizzler
+    (its silhouette, the housing's from the bell top up, clears the cymbal lines behind it to 0.08;
+    its own lines are drawn over all, as bell_hardware's) and the chain's start, the clip's tip
+    (x, y, z in the cymbal's frame)."""
+    lay = np.zeros_like(img); proj = c.project
+    inch = BELL_HARDWARE_SCALE / c.c['R']; z0 = float(c.height(0.0))
+    hr, fh, hh = 0.72 * inch, 0.08 * inch, 0.55 * inch      # the housing's radius, the felt, the housing
+    zt = z0 + fh + hh
+    hh_draw_cyl(lay, proj, 0, 0, z0, z0 + fh, hr * 0.96, SIZZLER_FELT, n=64, th=1)
+    hh_draw_cyl(lay, proj, 0, 0, z0 + fh, zt, hr, HOUSING, n=64, th=1)
+    t = np.linspace(0, 2 * np.pi, 65)
+    for rr, col in ((hr * 0.86, HOUSING_TOP), (0.125 * inch, HOUSING)):   # the top's ring, the hole
+        px, py, _ = proj(rr * np.cos(t), rr * np.sin(t), np.full_like(t, zt))
+        cv2.polylines(lay, [np.stack([px * 4, py * 4], 1).astype(np.int32)], False, tuple(float(v) for v in col), 1, cv2.LINE_AA, shift=2)
+    # the clip: its outline at its bottom and top, then its four upright edges
+    ca, sa = math.cos(CHAIN_THETA), math.sin(CHAIN_THETA); w2 = 0.11 * inch
+    r0, r1 = hr * 0.95, hr + 0.30 * inch
+    za, zb = z0 + fh + 0.10 * inch, z0 + fh + 0.40 * inch
+    corners = [(r * ca - w * sa, r * sa + w * ca) for r in (r0, r1) for w in (-w2, w2)]
+    for z in (za, zb):
+        pts = [corners[k] for k in (0, 1, 3, 2, 0)]
+        px, py, _ = proj(np.array([p[0] for p in pts]), np.array([p[1] for p in pts]), np.full(5, z))
+        cv2.polylines(lay, [np.stack([px * 4, py * 4], 1).astype(np.int32)], False, tuple(float(v) for v in HOUSING), 1, cv2.LINE_AA, shift=2)
+    for p in corners:
+        px, py, _ = proj(np.array([p[0]] * 2), np.array([p[1]] * 2), np.array([za, zb]))
+        cv2.line(lay, (int(px[0] * 4), int(py[0] * 4)), (int(px[1] * 4), int(py[1] * 4)), tuple(float(v) for v in HOUSING), 1, cv2.LINE_AA, shift=2)
+    # the silhouette: the housing's end circles (49 points each, as the other hardware's)
+    sil = np.zeros(img.shape[:2], np.uint8); t2 = np.linspace(0, 2 * np.pi, 49)
+    pa = proj(hr * np.cos(t2), hr * np.sin(t2), np.full_like(t2, z0)); pb = proj(hr * np.cos(t2), hr * np.sin(t2), np.full_like(t2, zt))
+    hull = cv2.convexHull(np.stack([np.concatenate([pa[0], pb[0]]), np.concatenate([pa[1], pb[1]])], 1).astype(np.float32) * 4).astype(np.int32)
+    cv2.fillPoly(sil, [hull], 255, cv2.LINE_AA, shift=2)
+    img = img * (1 - sil[..., None] / 255.0 * 0.92)
+    return np.maximum(img, lay), (r1 * ca, r1 * sa, 0.5 * (za + zb))
+
+
+def chain_strand(c, img, start):
+    """The sizzle chain at rest (UI spec section 11, "Sizzle chain beads"; approved by the owner on
+    2026-11-26, its start at the sizzler's clip since 2026-12-05, mockup UI_mockup_sizzler.png). The
+    path: from the clip's tip `start` straight to the surface at 1.9 x the housing's drawn radius,
+    then on the surface (its dents included), raised by the bead's radius, out to r = 0.62 along
+    theta(r) = 118 degrees + 0.06 sin(9r) r + 0.03 sin(23r) r. Beads 1/8" across (at true size), one
+    every 0.16" along the path from its start; each a circle outline with a highlight dot up-left of
+    its centre (0.35 x its radius out on each axis, 0.3 x its radius in radius), a link wire from bead
+    to bead; the beads clear what is behind them to 0.08. The plugin moves each bead with the sound
+    (its lift; the spec). Returns img and the beads' centres (x, y, z in the cymbal's frame)."""
+    R = c.c['R']; proj = c.project; br = 0.0625 / R; step = 0.16 / R
+    land = 1.9 * 0.72 * BELL_HARDWARE_SCALE / R
+    r = np.linspace(land, 0.62, 4001)
+    th = CHAIN_THETA + 0.06 * np.sin(9 * r) * r + 0.03 * np.sin(23 * r) * r
+    X, Y = r * np.cos(th), r * np.sin(th)
+    Z = c.height(r) + (c._dz(X, Y) if hasattr(c, '_dz') else 0.0) + br
+    P = np.concatenate([np.array([start]), np.stack([X, Y, Z], 1)])
+    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    at = np.arange(0.0, s[-1], step)
+    B = np.stack([np.interp(at, s, P[:, k]) for k in range(3)], 1)
+    px, py, zv = proj(B[:, 0], B[:, 1], B[:, 2])
+    rad = c.SCALE * br * c.CAMD / (c.CAMD - zv)
+    lay = np.zeros_like(img)
+    cv2.polylines(lay, [np.stack([px * 4, py * 4], 1).astype(np.int32)], False, tuple(float(v) for v in LINK), 1, cv2.LINE_AA, shift=2)
+    img = np.maximum(img, lay)
+    disc = np.zeros(img.shape[:2], np.uint8); lay = np.zeros_like(img)
+    for x, y, q in zip(px, py, rad):
+        cv2.circle(disc, (int(x * 4), int(y * 4)), int(q * 4), 255, -1, cv2.LINE_AA, shift=2)
+        cv2.circle(lay, (int(x * 4), int(y * 4)), int(q * 4), tuple(float(v) for v in BEAD), 1, cv2.LINE_AA, shift=2)
+        cv2.circle(lay, (int((x - 0.35 * q) * 4), int((y - 0.35 * q) * 4)), max(1, int(0.3 * q * 4)), tuple(float(v) for v in BEAD_HI), -1, cv2.LINE_AA, shift=2)
+    img = img * (1 - disc[..., None] / 255.0 * 0.92)
+    return np.maximum(img, lay), B
+
+
+def cymbal_hardware(c, img, chain=False):
     """The hardware on a cymbal's bell, by its shape's `hardware` (2026-12-04): 'rod_sleeve' the rod
-    and sleeve (20" THIN FLAT RIDE), otherwise the felt stack (bell_hardware). The hi-hat keeps its
-    clutch and rod (hihat_draw)."""
+    and sleeve (20" THIN FLAT RIDE; every ride since 2026-12-05), otherwise the felt stack
+    (bell_hardware: the crashes). The hi-hat keeps its clutch and rod (hihat_draw). chain=True (the
+    chain on, on the six presets with a chain, since 2026-12-05): the sizzler and the chain from its
+    clip (sizzler, chain_strand) in place of the rod and sleeve."""
+    if chain:
+        img, start = sizzler(c, img)
+        return chain_strand(c, img, start)[0]
     return rod_and_sleeve(c, img) if c.c.get('hardware') == 'rod_sleeve' else bell_hardware(c, img)
 
 
-def hihat_pedal(openness=0.0, x0=58, y0=735, length=230):
+def hihat_pedal(openness=0.0, x0=58, y0=735, length=230, size=HIHAT_SCALE / 270):
     """The pedal in side profile, a simple wireframe (BGR float image, design units): base plate,
     heel plate and hinge, the footboard (its toe rising with the opening: 4 deg closed, 20 deg open),
     the front frame with the spring, and the strap from the toe over the sprocket. Not joined to the
-    cymbals."""
+    cymbals. Drawn at `size` of the sizes below about the base plate's bottom left corner (x0 - 6,
+    y0): since 2026-12-05 the hats' own change of scale (HIHAT_SCALE / 270, 0.745), its lines 1 wide
+    as before."""
     img = np.zeros((1024, 1536, 3), np.float32)
     col = np.array([118, 121, 127], np.float32)    # grey
     hi = np.array([170, 173, 178], np.float32)     # silver
     dim = col * 0.55
+    ax, ay = x0 - 6, y0                            # the anchor of `size`
+    def S(p):
+        return (ax + (p[0] - ax) * size, ay + (p[1] - ay) * size)
     def L(p, q, c=col, th=1):
+        p, q = S(p), S(q)
         cv2.line(img, (int(p[0] * 4), int(p[1] * 4)), (int(q[0] * 4), int(q[1] * 4)), tuple(float(v) for v in c), th,
                  cv2.LINE_AA, shift=2)
     def C(p, r, c=col):
-        cv2.circle(img, (int(p[0] * 4), int(p[1] * 4)), int(r * 4), tuple(float(v) for v in c), 1, cv2.LINE_AA, shift=2)
+        p = S(p)
+        cv2.circle(img, (int(p[0] * 4), int(p[1] * 4)), int(r * size * 4), tuple(float(v) for v in c), 1, cv2.LINE_AA, shift=2)
     dx, dy = 12, -8                                # depth: the far side, offset up and right
     def box(p0, p1, p2, p3, c=col, back=True):
         pts = [p0, p1, p2, p3]

@@ -1,14 +1,15 @@
 #pragma once
 
 // The sizzle chain on the cymbal (docs/UI_SPEC.md section 11, "The sizzle chain"; approved by the
-// owner on 2026-11-26, mockup 3A_chain_one_strand.png): one silver strand of beads from under the
-// wing nut's washer out across the bow, on the six presets with a chain (20" MEDIUM NOVA RIDE,
-// 20" THIN FLAT RIDE, 20" PAPERTHIN RIDE, 22" SWISH, RAVEN and 24" EXTRA PAPERTHIN RIDE), drawn
-// while the chain is on. A drawing piece of its own, as the felt, washer and
-// wing nut are (CymbalHardware.h): plain C++ (no JUCE, no OpenGL), built once per preset in the
-// cymbal's frame, so it tilts and spins with the cymbal when it is struck; per frame only each
-// bead's lift changes (chainLifts), with the sound's chain envelope. CymbalView draws it; the
-// shared wireframe renderer planned for the kit can draw it the same way.
+// owner on 2026-11-26, mockup 3A_chain_one_strand.png; from the sizzler's clip since 2026-12-05,
+// mockup UI_mockup_sizzler.png): one silver strand of beads from the sizzler's clip out across the
+// bow, on the six presets with a chain (20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPER-THIN
+// RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE and 24" EXTRA PAPER-THIN RIDE), drawn while the chain
+// is on, with the sizzler (CymbalHardware.h) in place of the rod and sleeve. A drawing piece of its
+// own, as the hardware is: plain C++ (no JUCE, no OpenGL), built once per preset in the cymbal's
+// frame, so it tilts and spins with the cymbal when it is struck; per frame only each bead's lift
+// changes (chainLifts), with the sound's chain envelope. CymbalView draws it; the shared wireframe
+// renderer planned for the kit can draw it the same way.
 //
 // Units: the cymbal's radius is 1; sizes in inches are divided by the cymbal's radius in inches.
 
@@ -44,7 +45,7 @@ struct ChainDrawing
     {
         double r, theta, z;
     };
-    // From under the washer outward, one every 0.16" along the path.
+    // From the sizzler's clip outward, one every 0.16" along the path.
     std::vector<Bead> beads;
     double beadRadius = 0.0; // 1/16" (1/8" across)
     double maxLift = 0.0;    // 0.12": a bead's lift at envelope 1 and n_b 1
@@ -53,12 +54,11 @@ struct ChainDrawing
     std::uint64_t seed = 0;
 };
 
-// The chain on a cymbal of radius `radiusInches` (its R), with the felt and washer of
-// CymbalHardware.h on its bell top. The path: from under the washer, at 1.05 x the felt's
-// radius, out to r = 0.62 along theta (r) = 118 degrees + 0.06 sin (9 r) r + 0.03 sin (23 r) r
-// (radians for the wander); on the surface with its dents (Geometry::surfaceHeight), raised by
-// the bead's radius, except out to 1.9 x the felt's radius, where it hangs straight from the
-// washer's mid-height down onto the surface.
+// The chain on a cymbal of radius `radiusInches` (its R), with the sizzler of CymbalHardware.h on
+// its bell top. The path: from the sizzler's clip's tip (sizzlerChainStart) straight down to the
+// surface at 1.9 x the housing's drawn radius (sizzlerRadius), then on the surface with its dents
+// (Geometry::surfaceHeight), raised by the bead's radius, out to r = 0.62 along theta (r) =
+// 118 degrees + 0.06 sin (9 r) r + 0.03 sin (23 r) r (radians for the wander).
 ChainDrawing chainDrawing (const Geometry& g, double radiusInches);
 
 // n_b (t): bead b's smooth random value, 0 to 1, at `seconds` (value noise at its rate, its
