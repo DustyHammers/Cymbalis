@@ -19,11 +19,11 @@
 //                           the cost of the meters moving)
 //
 // Each case runs three times, the cases in turn, and the editor closed once more at the end.
-// Then the three cases run once more with 20" PAPERTHIN RIDE selected, and once each with 22"
-// SWISH, RAVEN, 24" EXTRA PAPERTHIN RIDE, CRASH 16" and CRASH 18", the heaviest
+// Then the three cases run once more with 20" PAPER-THIN RIDE selected, and once each with 22"
+// SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE, 16" THIN CRASH and 18" MEDIUM-THIN CRASH, the heaviest
 // cymbals to draw (their dented meshes), 20" THIN FLAT RIDE (since 2026-12-04, so that its drawing
-// time is reported), and HI-HAT (two dented cymbals, its clutch and rod), at normal priority with
-// 256-sample blocks. On HI-HAT the
+// time is reported), and 14" HI HATS (two dented cymbals, its clutch and rod), at normal priority with
+// 256-sample blocks. On 14" HI HATS the
 // notes are its own (42 and 46) and its pedal CC sweeps from closed to open and back every 2 s, so
 // the hats and the pedal drawing move as well. Then once more with each of the six presets with a
 // sizzle chain, the chain on (docs/UI_SPEC.md, "Sizzle chain beads"): the chain's beads drawn,

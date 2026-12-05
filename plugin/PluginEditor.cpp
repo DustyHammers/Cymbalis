@@ -22,6 +22,11 @@ constexpr float kBoxValueLeft = 12.0f;     // a box value's ink inset when it do
 constexpr float kStickValueSpacing = 2.0f; // stick boxes
 constexpr float kNoteValueSpacing = 1.0f;  // note boxes
 constexpr float kPopupSpacing = 2.5f;
+// The preset names, one size smaller than the other values (2026-12-05), the same for every preset:
+// the largest sizes at which the longest, 22" RAVEN MEDIUM-THIN RIDE, fits in the CYMBAL box (at
+// its tightest letter spacing) and in its open list, margins as they are (docs/UI_SPEC.md section 4).
+constexpr float kPresetNameSize = 16.1f; // the CYMBAL box (kHeaderSize elsewhere)
+constexpr float kPresetRowSize = 14.7f;  // its list (kRowSize elsewhere)
 
 // Row box tops (BELL, BOW, EDGE, BELL2, BOW2), UI_SPEC section 3.
 constexpr std::array<int, kNumSlots> kRowTop { 140, 220, 300, 380, 460 };
@@ -295,7 +300,8 @@ void DropdownBox::paint (juce::Graphics& g)
     drawBoxOutline (g, getLocalBounds(), outline);
     drawTriangle (g, arrow);
     auto area = getLocalBounds().toFloat();
-    auto font = assets.font (kHeaderSize, kBoxValueSpacing);
+    const float size = textSize > 0.0f ? textSize : kHeaderSize;
+    auto font = assets.font (size, kBoxValueSpacing);
     if (align == Align::left)
     {
         drawValueLeft (g, font, text, area.withTrimmedLeft (kBoxValueLeft), palette::label);
@@ -309,7 +315,7 @@ void DropdownBox::paint (juce::Graphics& g)
         area = area.withLeft (kBoxValueLeft).withRight (right);
         for (float spacing = kBoxValueSpacing - 0.25f; spacing >= 0.5f && inkBounds (font, text).getWidth() > area.getWidth();
              spacing -= 0.25f)
-            font = assets.font (kHeaderSize, spacing);
+            font = assets.font (size, spacing);
     }
     drawValue (g, font, text, area, palette::label);
 }
@@ -666,7 +672,7 @@ void PopupPanel::paint (juce::Graphics& g)
 {
     g.fillAll (palette::popup);
     drawBoxOutline (g, getLocalBounds(), palette::boxOutline);
-    const auto f = assets.font (kRowSize, kPopupSpacing);
+    const auto f = assets.font (textSize > 0.0f ? textSize : kRowSize, kPopupSpacing);
     for (int i = 0; i < items.size(); ++i)
     {
         const auto r = itemBounds (i);
@@ -787,6 +793,7 @@ Content::Content (CymbalisProcessor& p)
     }
 
     presetBox.setBounds (kPresetBox);
+    presetBox.setTextSize (kPresetNameSize);
     presetBox.setText (processor.presetName());
     presetBox.onClick = [this] { openPresetMenu(); };
     addAndMakeVisible (presetBox);
@@ -1141,6 +1148,7 @@ void Content::openPresetMenu()
         names.add (preset.name);
     auto panel = std::make_unique<PopupPanel> (assets, names, processor.presetIndex(), 1,
                                                juce::Point<int> { kPresetBox.getWidth() - 2 * (PopupPanel::border + PopupPanel::padding), 40 });
+    panel->setTextSize (kPresetRowSize);
     panel->onChoose = [this] (int i) {
         processor.setPreset (i);
         closePopup();

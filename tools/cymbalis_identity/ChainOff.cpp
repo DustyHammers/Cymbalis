@@ -46,7 +46,7 @@
 //      8.686 x (DAMPING (f / 4 kHz) ^ 1.5 + DAMPING) x the band's median mode rate ln 1000 / T60 x
 //      that time, in dB (the aged control, since the bounce damping: the envelope strikes keep what
 //      their E lost, which ringing shorter does not model); the largest of the three, with 3.5 dB
-//      for the aged control's band and gate approximations (RAVEN's residual stands up to 2.8 dB
+//      for the aged control's band and gate approximations (22" RAVEN MEDIUM-THIN RIDE's residual stands up to 2.8 dB
 //      over it; on the other five a control is within 0.5 dB). Each control is as long as the case, so they
 //      run only as far as needed: the aged first, then the ring and the band ones while none is met.
 //      A fourth control, every articulation 1 dB lower, is reported when none is. The task's own
@@ -70,7 +70,7 @@
 //   C  the chain's values changed with setTuning while off, during the playing -> bit-identical
 //   E1 chain on for X, the playing; to another chain preset Y and back; chain off; the playing
 //                                                          -> bit-identical from the switch to Y
-//   E2 chain on for X, the playing; to CRASH 18" (id crash18, no chain; DARK CRASH 18" until it
+//   E2 chain on for X, the playing; to 18" MEDIUM-THIN CRASH (id crash18, no chain; DARK CRASH 18" until it
 //      was removed on 2026-12-05), the playing; back to X with the chain off; the playing
 //                                                          -> bit-identical from the switch to it
 //   F1 chain on, saved, restored into a new processor, switched off; the playing -> bit-identical
@@ -88,7 +88,7 @@
 // of the last ring); a strike's first sample is exactly 0 under ZERO START, so the state's sign
 // shows there, once (the first sample that is not 0 clears it).
 //
-// Without --full: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 20" PAPERTHIN RIDE, 48 kHz, 512-sample
+// Without --full: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 20" PAPER-THIN RIDE, 48 kHz, 512-sample
 // blocks, HIT VARIATION on, the bake's switches (every pull request). --full: the six presets with a
 // chain, 44.1, 48 and 96 kHz, 64- and 512-sample blocks, HIT VARIATION on and off, with the bake's
 // switches; and at 48 kHz, 512-sample blocks, HIT VARIATION on, again with ZERO START on, with MERGE
@@ -725,7 +725,7 @@ constexpr double kResidualLimitDb = -45.0;
 
 // Above the limit, how far the residual may stand over the largest no-chain control: the aged control
 // takes each band's median mode rate and the gate open throughout, which models the chain's loss to
-// within this on the presets with a chain (RAVEN up to 2.8 dB under its residual, the other five within
+// within this on the presets with a chain (22" RAVEN MEDIUM-THIN RIDE up to 2.8 dB under its residual, the other five within
 // 0.5 dB; docs/PORT_MAP.md, "Sizzle chain", "Off is off", case D).
 constexpr double kControlToleranceDb = 3.5;
 
@@ -913,7 +913,7 @@ DResult dCase (const std::shared_ptr<const BakeData>& bake, double sr, int block
             a.levelDb -= 1.0;
         // The ring and aged controls take the chain's damping at the full share (s = 1), not each strike's
         // share by position (FastEngine::chainScale): case D's residual doesn't fall in proportion to the
-        // share (RAVEN at 48 kHz / 512, the share 1, 0.5 and 0.05 everywhere: -37.4, -38.3 and -48.5 dB),
+        // share (22" RAVEN MEDIUM-THIN RIDE at 48 kHz / 512, the share 1, 0.5 and 0.05 everywhere: -37.4, -38.3 and -48.5 dB),
         // so controls scaled by it understate it (docs/PORT_MAP.md, "Sizzle chain", "Criteria changed").
         // The ring control: each band's T60 / (1 + DAMPING (f / 4 kHz) ^ 1.5 + DAMPING), the chain's
         // divisor with the gate open at the band's centre, for the strikes before the switch.

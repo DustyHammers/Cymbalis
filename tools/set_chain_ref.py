@@ -2,8 +2,8 @@
 """Give a baked preset its sizzle chain, or store its measured reference level.
 
 The sizzle chain (docs/PORT_MAP.md, "Sizzle chain"; the owner, 2026-11-26) is on six presets
-only, 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPERTHIN RIDE, 22" SWISH, RAVEN and 24" EXTRA
-PAPERTHIN RIDE: a bake has one when it has a "chain" block. Two steps, as #76's skip thresholds:
+only, 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPER-THIN RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE and 24" EXTRA
+PAPER-THIN RIDE: a bake has one when it has a "chain" block. Two steps, as #76's skip thresholds:
 
     python tools/set_chain_ref.py resources/presets/stine_flat_ride.bake.json --init
     cymbalis_trims --bake resources/presets/stine_flat_ride.bake.json --chain-ref --json chain.json

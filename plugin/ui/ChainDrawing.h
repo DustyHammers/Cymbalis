@@ -3,7 +3,7 @@
 // The sizzle chain on the cymbal (docs/UI_SPEC.md section 11, "The sizzle chain"; approved by the
 // owner on 2026-11-26, mockup 3A_chain_one_strand.png): one silver strand of beads from under the
 // wing nut's washer out across the bow, on the six presets with a chain (20" MEDIUM NOVA RIDE,
-// 20" THIN FLAT RIDE, 20" PAPERTHIN RIDE, 22" SWISH, RAVEN and 24" EXTRA PAPERTHIN RIDE), drawn
+// 20" THIN FLAT RIDE, 20" PAPER-THIN RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE and 24" EXTRA PAPER-THIN RIDE), drawn
 // while the chain is on. A drawing piece of its own, as the felt, washer and
 // wing nut are (CymbalHardware.h): plain C++ (no JUCE, no OpenGL), built once per preset in the
 // cymbal's frame, so it tilts and spins with the cymbal when it is struck; per frame only each

@@ -1,7 +1,7 @@
 """Approved reference for the wireframe cymbal (docs/UI_SPEC.md section 11). Documentation
 only: Python (numpy, scipy, OpenCV), not built, not run in CI. Colours are OpenCV BGR;
-coordinates are 1536x1024 design units. Keys: nova = 20" MEDIUM NOVA RIDE, hammered = 20" PAPERTHIN
-RIDE, smoke = SMOKE FLAT RIDE, swish = 22" SWISH, raven = RAVEN.
+coordinates are 1536x1024 design units. Keys: nova = 20" MEDIUM NOVA RIDE, hammered = 20" PAPER-THIN
+RIDE, smoke = SMOKE FLAT RIDE, swish = 22" SWISH, raven = 22" RAVEN MEDIUM-THIN RIDE.
 
 History:
 - 2026-10-27: shapes, lathe zones and hammering approved by Kris (PR #44).
@@ -67,6 +67,9 @@ History:
   the rim band at full brightness (0.6 before). Bell 0.19, the dents and the photo table unchanged.
 - 2026-12-05: DARK CRASH 18" (konstan) removed from the plugin with its preset; its entry and
   KONSTAN_PHOTO_LUM stay here as history (removed: no preset draws them).
+- 2026-12-05: six presets renamed in the plugin (keys unchanged): raven = 22" RAVEN MEDIUM-THIN RIDE,
+  hammered = 20" PAPER-THIN RIDE, paperthin = 24" EXTRA PAPER-THIN RIDE, azcrash = 16" THIN CRASH,
+  crash18 = 18" MEDIUM-THIN CRASH, the hi-hat = 14" HI HATS; their titles here follow.
 """
 import math
 import numpy as np
@@ -124,7 +127,7 @@ CYMBALS = {
     # edge lines only at 0.405 and 0.90, the rim band at full brightness. Until then: profile
     # (0.0, 1.50), (0.5, 1.47), (1.0, 1.36), (1.4, 1.14), (1.7, 0.88), (1.9, 0.75), (2.0, 0.71), then as
     # now from (2.3, 0.68) on; gold [(0.025, 0.405), (0.90, 1.0, 0.6)], no copper, the zones' edges.
-    'hammered': dict(title='20" PAPERTHIN RIDE', R=10.0, bell=0.19, hammer='dimple', hammer_zone=(0.43, 0.92),
+    'hammered': dict(title='20" PAPER-THIN RIDE', R=10.0, bell=0.19, hammer='dimple', hammer_zone=(0.43, 0.92),
                      profile=[(0.0, 1.06), (0.6, 1.055), (1.0, 1.03), (1.3, 0.98), (1.55, 0.91), (1.75, 0.83),
                               (1.9, 0.76), (2.0, 0.72), (2.3, 0.68), (4.0, 0.58), (5.5, 0.48), (7.5, 0.30),
                               (9.3, 0.10), (10.0, 0.0)],
@@ -184,7 +187,7 @@ CYMBALS = {
     # mesh along a spiral (Cymbal2, dent_spiral), running along the radius and growing toward the edge,
     # in a regular pattern with only slight variation, as a power hammer leaves (Kris 2026-10-28);
     # at the rim a narrow bright lathed ring, a dark groove and a lathed band.
-    'raven': dict(title='RAVEN', R=10.0, bell=0.22, hammer=None, hammer_zone=(0.235, 0.935),
+    'raven': dict(title='22" RAVEN MEDIUM-THIN RIDE', R=10.0, bell=0.22, hammer=None, hammer_zone=(0.235, 0.935),
                   profile=[(0.0, 1.22), (0.5, 1.20), (1.3, 1.06), (1.85, 0.86), (2.1, 0.76), (2.3, 0.73),
                            (5.0, 0.58), (7.0, 0.40), (9.0, 0.14), (10.0, 0.0)],
                   lathe=[], fine_lathe=[], gold=[(0.039, 0.073), (0.170, 0.22), (0.945, 0.965), (0.975, 1.0)],
@@ -218,7 +221,7 @@ CYMBALS = {
     # edge at 2.4" and 1.83" high, then a near-straight cone to the rim.
     # Edge bands from the top-down photo: dark 0.945-0.975 R, a thin bright ring 0.975-0.982 R, dark
     # 0.982 R to the rim.
-    'paperthin': dict(title='EXTRA PAPER THIN 24"', R=12.0, bell=0.20, hammer=None, hammer_zone=(0.04, 0.94),
+    'paperthin': dict(title='24" EXTRA PAPER-THIN RIDE', R=12.0, bell=0.20, hammer=None, hammer_zone=(0.04, 0.94),
                   profile=[(0.0, 2.60), (0.5, 2.50), (1.0, 2.31), (1.5, 2.11), (2.0, 1.94), (2.6, 1.79), (3.2, 1.70),
                            (4.8, 1.45), (6.6, 1.15), (8.4, 0.78), (10.2, 0.37), (11.4, 0.12), (12.0, 0.0)],
                   lathe=[], fine_lathe=[], gold=[(0.02, 0.945), (0.975, 0.982)], gold_step=0.022,
@@ -236,7 +239,7 @@ CYMBALS = {
     # Drawn at its true size (Kris 2026-11-22): draw_scale 0.8 = 16/20 of the common on-screen radius.
     # The groove band dark bronze (copper, copper_k 0.5) with its grooves in the band's colour, the
     # bell, the inner bow and the outer band an even light gold (Kris 2026-11-22).
-    'azcrash': dict(title='CRASH 16"', R=8.0, bell=0.25, hammer=None, hammer_zone=(0.28, 0.70), draw_scale=0.8,
+    'azcrash': dict(title='16" THIN CRASH', R=8.0, bell=0.25, hammer=None, hammer_zone=(0.28, 0.70), draw_scale=0.8,
                   profile=[(0.0, 1.60), (0.5, 1.56), (1.0, 1.42), (1.5, 1.14), (2.0, 0.88), (2.6, 0.78),
                            (4.0, 0.60), (5.5, 0.40), (7.0, 0.17), (8.0, 0.0)],
                   lathe=[], fine_lathe=[], gold=[(0.02, 0.725), (0.915, 1.0)], gold_step=0.02,
@@ -251,7 +254,7 @@ CYMBALS = {
     # bow lathed all over in gold and hand-hammered all over, the lathe lines through the dents. Rings
     # measured from 1678_stamp_big with its rim ellipse made round (rim 18"): the hole 0.03 R, the bell
     # 0.088-0.278 R, the bright ring 0.278-0.292 R, the groove 0.292-0.302 R, the bow from 0.302 R.
-    'crash18': dict(title='CRASH 18"', R=9.0, bell=0.28, hammer=None, hammer_zone=(0.30, 0.97),
+    'crash18': dict(title='18" MEDIUM-THIN CRASH', R=9.0, bell=0.28, hammer=None, hammer_zone=(0.30, 0.97),
                   profile=[(0.0, 1.60), (0.5, 1.56), (1.2, 1.38), (1.8, 1.06), (2.3, 0.80), (2.55, 0.72),
                            (3.5, 0.60), (5.5, 0.38), (7.5, 0.16), (9.0, 0.0)],
                   lathe=[], fine_lathe=[], gold=[(0.302, 1.0)], gold_step=0.022,
@@ -972,7 +975,7 @@ R_IN = 7.0     # 14" hats
 PROFILE = [(0.0, 1.10), (0.5, 1.07), (1.2, 0.95), (1.9, 0.72), (2.4, 0.52), (2.6, 0.47), (3.0, 0.44),
            (4.5, 0.30), (6.0, 0.12), (7.0, 0.0)]
 CYMBALS['hh_top'] = dict(
-    title='HI-HAT TOP', R=R_IN, bell=0.37, hammer=None, hammer_zone=(0, 0), profile=PROFILE,
+    title='14" HI HATS TOP', R=R_IN, bell=0.37, hammer=None, hammer_zone=(0, 0), profile=PROFILE,
     # measured from Kris's top photo (rim 457 px): a lathed disc around the hole to 0.15 R, a lathed
     # ring at the bell's edge 0.355-0.385 R, a narrow lathed ring 0.80-0.82 R and a wider one
     # 0.85-0.93 R, an unlathed dark band to the rim; heavy hammering on the bell and the bow
@@ -982,7 +985,7 @@ CYMBALS['hh_top'] = dict(
     dent_zones=[(0.16, 0.35, 90, (0.022, 0.030), (0.6, 0.95), 1.0),
                 (0.40, 0.79, 420, (0.028, 0.042), (0.55, 0.95), 1.1)])
 CYMBALS['hh_bottom'] = dict(
-    title='HI-HAT BOTTOM', R=R_IN, bell=0.37, hammer=None, hammer_zone=(0, 0), profile=PROFILE,
+    title='14" HI HATS BOTTOM', R=R_IN, bell=0.37, hammer=None, hammer_zone=(0, 0), profile=PROFILE,
     # lathed all over with the hammering showing through, an unlathed band at the rim (0.93-1.0 R)
     lathe=[], fine_lathe=[], gold=[(0.03, 0.93)], gold_step=0.03, bell_line=False, zone_edges=False,
     ring_step=5, dent_depth=1.2, dent_contrast=6.0, lines_follow_dents=True,

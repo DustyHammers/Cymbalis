@@ -204,7 +204,7 @@ Camera::Camera (const CymbalShape& shape) : Camera()
 {
     cx = shape.cx;
     cy = shape.cy;
-    // drawScale (CRASH 16" 0.8): the on-screen radius scaled, the distance in radii by its
+    // drawScale (16" THIN CRASH 0.8): the on-screen radius scaled, the distance in radii by its
     // inverse, so the cymbal is drawn smaller in the same place, seen from the same camera.
     scale = shape.scale * shape.drawScale;
     distance = 5.0 / shape.drawScale;
@@ -375,7 +375,7 @@ Metal Geometry::metalAt (double r, double& factor) const noexcept
     for (int k = 0; k < shape.numCopper; ++k)
         if (shape.copper[(size_t) k].from <= r && r <= shape.copper[(size_t) k].to)
         {
-            factor = shape.copperK; // copper_k: its colour scaled (1 but on 24" EXTRA PAPERTHIN RIDE)
+            factor = shape.copperK; // copper_k: its colour scaled (1 but on 24" EXTRA PAPER-THIN RIDE)
             return Metal::copper;
         }
     if (shape.hasTint && shape.tint.from <= r && r <= shape.tint.to)
@@ -506,7 +506,7 @@ void Geometry::buildDentedMesh()
     const auto apart = [&dents] (double x, double y, double a, double gap) {
         return std::none_of (dents.begin(), dents.end(), [&] (const Dent& d) { return std::hypot (x - d.x, y - d.y) < gap * (a + d.a); });
     };
-    // Power-hammer dents along a spiral (RAVEN): a regular pattern with slight variation, each
+    // Power-hammer dents along a spiral (22" RAVEN MEDIUM-THIN RIDE): a regular pattern with slight variation, each
     // dent's a axis along the radius, growing toward the edge.
     if (D.hasSpiral)
     {
@@ -795,8 +795,8 @@ void Geometry::buildSurface()
         for (double r : at)
             fullRing (r, SurfaceKind::edge, strengthAt (r));
     };
-    // RAVEN's deep lathe grooves on the bell: irregular spacing, bold, in a paler gold. A groove
-    // in a copper zone (CRASH 16"'s groove band) takes the zone's colour (copperGroove).
+    // 22" RAVEN MEDIUM-THIN RIDE's deep lathe grooves on the bell: irregular spacing, bold, in a paler gold. A groove
+    // in a copper zone (16" THIN CRASH's groove band) takes the zone's colour (copperGroove).
     const auto inCopper = [this] (double r) {
         for (int k = 0; k < shape.numCopper; ++k)
             if (shape.copper[(size_t) k].from <= r && r <= shape.copper[(size_t) k].to)

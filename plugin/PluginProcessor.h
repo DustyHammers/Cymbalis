@@ -83,7 +83,7 @@ public:
     float pedalOpenness() const noexcept { return pedalShown.load(); }
 
     // The sizzle chain (docs/PORT_MAP.md, "Sizzle chain"): on the presets whose bake has one
-    // (20" THIN FLAT RIDE, 20" PAPERTHIN RIDE, 22" SWISH, RAVEN, 24" EXTRA PAPERTHIN RIDE and 20"
+    // (20" THIN FLAT RIDE, 20" PAPER-THIN RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE and 20"
     // MEDIUM NOVA RIDE), a switch per preset, kept for each and saved with the session
     // (chain_<preset id> 1, written only when on; none: off); not a parameter. It acts at once:
     // the sizzle fades in or out over 50 ms, the strikes from the next one are damped. The

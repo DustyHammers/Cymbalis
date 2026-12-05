@@ -265,7 +265,7 @@ struct HitTiming::Run
         if (preset >= 0 && chain)
             processor.setChainOn (preset, true);
         // The notes of the rows the preset has, in row order (the default notes: BELL, BOW, EDGE,
-        // BELL2 and BOW2 60, 62, 64, 61, 63; HI-HAT's BOW and EDGE 42, 46), and its pedal.
+        // BELL2 and BOW2 60, 62, 64, 61, 63; 14" HI HATS' BOW and EDGE 42, 46), and its pedal.
         const int shownPreset = preset >= 0 ? preset : 0;
         for (int s = 0; s < cymbalis::kNumSlots; ++s)
             if (cymbalis::rowPlays (shownPreset, s))
@@ -411,9 +411,9 @@ HitTiming::HitTiming (std::function<void (int)> f) : finished (std::move (f))
                     steps.push_back ({ e, block, realtime, e == Editor::hits && round == 0 && ! realtime && block == kBlocks[0] });
             steps.push_back ({ Editor::none, block, realtime, false });
         }
-    // Once more with 20" PAPERTHIN RIDE selected, and once each with 22" SWISH, RAVEN, 24" EXTRA
-    // PAPERTHIN RIDE, CRASH 16", CRASH 18", 20" THIN FLAT RIDE (the dented meshes;
-    // 20" THIN FLAT RIDE's with its rod and sleeve) and HI-HAT (two dented cymbals, its clutch and
+    // Once more with 20" PAPER-THIN RIDE selected, and once each with 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA
+    // PAPER-THIN RIDE, 16" THIN CRASH, 18" MEDIUM-THIN CRASH, 20" THIN FLAT RIDE (the dented meshes;
+    // 20" THIN FLAT RIDE's with its rod and sleeve) and 14" HI HATS (two dented cymbals, its clutch and
     // rod, the pedal moving).
     for (const auto* shape : { &cymbalis::ui::kHammeredShape, &cymbalis::ui::kSwishShape, &cymbalis::ui::kRavenShape,
                                &cymbalis::ui::kPaperThinShape, &cymbalis::ui::kAzCrashShape,
@@ -590,7 +590,7 @@ void HitTiming::finishRun()
 
 void HitTiming::report()
 {
-    std::printf ("hits: a strike every %.0f ms at velocity 0.9 (notes 60-64; HI-HAT 42 and 46, its pedal CC sweeping 0-127-0 every %.0f s), "
+    std::printf ("hits: a strike every %.0f ms at velocity 0.9 (notes 60-64; 14\" HI HATS 42 and 46, its pedal CC sweeping 0-127-0 every %.0f s), "
                  "%.1f kHz, editor 1536 x 1024, %d runs of %.0f s per case\n",
                  1000.0 * kHitEverySeconds, kPedalPeriodSeconds, kRate / 1000.0, kRounds, kTimedSeconds);
     std::printf ("  CPU: %s\n", cpuSummary().toRawUTF8());

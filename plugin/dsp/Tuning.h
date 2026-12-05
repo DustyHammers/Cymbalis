@@ -142,7 +142,7 @@ struct CymbalTuning : ChainSettings
     bool mergeFade = false;
     double hitPositionSpread = 0.04;   // position units (0 edge, 0.5 bow, 1 bell), 0 .. 0.15
     double hitVelocitySpreadPct = 3.0; // %, 0 .. 15
-    // HI-HAT (docs/TUNING.md; bakes with a hihat block), at a strike's openness o at its note-on:
+    // 14" HI HATS (docs/TUNING.md; bakes with a hihat block), at a strike's openness o at its note-on:
     // TIP OPEN LEVEL, how much of the closed tip/edge level difference an open TIP strike drops
     // at full opening ((1 - value x o) x the difference, %, 0 .. 100); TIP OPEN TICK, the TIP's
     // stick click raised by value x o (dB, 0 .. 12); RING FLOOR, each band's decay rate at least
@@ -150,14 +150,14 @@ struct CymbalTuning : ChainSettings
     double hhTipOpenLevel = 0.0;
     double hhTipOpenTickDb = 0.0;
     double hhRingFloor = 100.0;
-    // HI-HAT open-hat options (docs/TUNING.md; all off by default): FREE RING, the fully open knot
+    // 14" HI HATS open-hat options (docs/TUNING.md; all off by default): FREE RING, the fully open knot
     // as a single free cymbal (its free weights and smoothed envelope); TIP MODES, how far an open
     // TIP knot's mode weights lean towards the modes a tip strike favours (dB, 0 .. 20, 0: off);
     // MAX OPEN, the openness the pedal reaches at CC 127 (%, 75 .. 100).
     bool hhFreeRing = false;
     double hhTipModesDb = 0.0;
     double hhMaxOpen = 100.0;
-    // HI-HAT foot splash (docs/TUNING.md; Kris, 2026-11-25): after a FOOT, a SPLASH strike when
+    // 14" HI HATS foot splash (docs/TUNING.md; Kris, 2026-11-25): after a FOOT, a SPLASH strike when
     // the pedal's smoothed openness reaches SPLASH REOPEN (%, 5 .. 80) within SPLASH WINDOW (ms,
     // 50 .. 400) of it. From the next FOOT on.
     double hhSplashWindowMs = 150.0;

@@ -5,7 +5,7 @@
 // and hammering approved by Kris on 2026-10-27; NOVA RIDE, HAMMERED THIN RIDE and SMOKE FLAT
 // RIDE changed on 2026-10-28 (gold lathing measured from the photos, Nova's new bell and bow,
 // Hammered's dents, Smoke's lighter gold), SWISH the same day (round 3: gold lathing, a
-// copper bell and band, shallow dents in three zones), RAVEN (round 4: measured lathing,
+// copper bell and band, shallow dents in three zones), 22" RAVEN MEDIUM-THIN RIDE (round 4: measured lathing,
 // power-hammer dents along a spiral) and the new KONSTAN CRASH 18" (fully lathed, shallow
 // hand-hammered dents; DARK CRASH 18" from 2026-11-29; removed with its preset on 2026-12-05, the
 // reference keeps it as history). 20" THIN FLAT RIDE's own drawing (kStineShape,
@@ -62,7 +62,7 @@ struct DentZone
     double aMin, aMax, ratioMin, ratioMax, depthScale;
 };
 
-// Power-hammer dents along a spiral (the reference's dent_spiral, RAVEN). From r = zone.from,
+// Power-hammer dents along a spiral (the reference's dent_spiral, 22" RAVEN MEDIUM-THIN RIDE). From r = zone.from,
 // angle 0, while r < zone.to: the size factor k runs linearly from k0 to k1 across the zone; the
 // step along the spiral is spacing x k / max(r, 0.05); each step places a dent (unless U < skip) at
 // angle + U(-1, 1) x jitterAlong x step and radius + U(-1, 1) x jitterAcross x pitch x k, its
@@ -82,7 +82,7 @@ struct DentSpiral
 };
 
 // The hammering pressed into the mesh as dents (the reference's Cymbal2, its approved defaults;
-// SWISH and RAVEN set their own depth, contrast, ring step and dents).
+// SWISH and 22" RAVEN MEDIUM-THIN RIDE set their own depth, contrast, ring step and dents).
 struct Dents
 {
     int radial = 197;        // radial samples from 0.02 to 1.0, 0.005 R apart
@@ -160,7 +160,7 @@ inline constexpr std::array<double, 200> kSwishPhotoLum { {
     114.3, 115.3, 127.6, 56.2,
 } };
 
-// RAVEN's from Raven.png (rim 353.75 px = 10"), remapped to the wireframe: the photo's bell (edge
+// 22" RAVEN MEDIUM-THIN RIDE's from Raven.png (rim 353.75 px = 10"), remapped to the wireframe: the photo's bell (edge
 // 2.85") scaled onto the wireframe's smaller bell (edge 2.2"), the bow and edge kept (the
 // reference's RAVEN_PHOTO_LUM, used as it is).
 inline constexpr std::array<double, 200> kRavenPhotoLum { {
@@ -215,7 +215,7 @@ struct CymbalShape
     bool dented = false;             // the hammering pressed into the mesh (Dents)
     Dents dents {};
 
-    // 2026-11-20 (HI-HAT)
+    // 2026-11-20 (14" HI HATS)
     // The camera's centre and scale, design units per radius (the reference's cx, cy, scale):
     // 787, 400, 345 for the cymbals, 787, 430, 270 for the hi-hat (hihat_draw).
     double cx = 787.0, cy = 400.0, scale = 345.0;
@@ -229,7 +229,7 @@ struct CymbalShape
     bool hasEdgeLines = false;
     std::array<double, 2> edgeLines {};
     int numEdgeLines = 0;
-    // 2026-11-22 (CRASH 16"): drawn at drawScale x the common on-screen radius (draw_scale), the
+    // 2026-11-22 (16" THIN CRASH): drawn at drawScale x the common on-screen radius (draw_scale), the
     // camera distance in radii divided by it, so the cymbal is drawn smaller in the same place, seen
     // from the same camera (Camera; the reference's Cymbal2.__init__). 1: every other preset.
     double drawScale = 1.0;
@@ -270,7 +270,7 @@ inline constexpr CymbalShape kNovaShape = [] {
     return s;
 }();
 
-// 20" PAPERTHIN RIDE (HAMMERED THIN RIDE until 2026-12-04; a 20" paper-thin ride): a rounded bell,
+// 20" PAPER-THIN RIDE (HAMMERED THIN RIDE until 2026-12-04; a 20" paper-thin ride): a rounded bell,
 // a low, gently falling bow with large irregular hammer dents pressed into the mesh (2026-10-28);
 // gold lathing measured from its photo: one area from the hole to 4.05", a band at the rim from
 // 9.0". Since 2026-12-04 (approved from the project session's mockups, Cymbal_UI_final_mockup.png;
@@ -339,7 +339,7 @@ inline constexpr CymbalShape kSwishShape = [] {
     return s;
 }();
 
-// RAVEN (20" dry ride; round 4, 2026-10-28): a small bell, a moderately high bow. Lathing
+// 22" RAVEN MEDIUM-THIN RIDE (20" dry ride; round 4, 2026-10-28): a small bell, a moderately high bow. Lathing
 // measured from Raven.png, the bell's zones scaled onto the wireframe's smaller bell: a dark ring
 // at the hole, a smooth gold lathed ring, deep wavy lathe grooves, a smooth lathed flange to the
 // bell's edge; at the rim a narrow bright lathed ring, a dark groove and a lathed band. The bow is
@@ -418,7 +418,7 @@ inline constexpr CymbalShape kPaperThinShape = [] {
     return s;
 }();
 
-// CRASH 16" (2026-11-22, approved by Kris from the project session's mockups, round 2; the
+// 16" THIN CRASH (2026-11-22, approved by Kris from the project session's mockups, round 2; the
 // reference's azcrash, from his photos): a medium bell (its edge 2.0" and 0.88" high, its top 1.6"
 // above the rim), a gently falling bow; drawn at its true size, 16/20 of the common radius
 // (drawScale 0.8). Lathed all over in an even light gold (the flat brightness table), a few faint,
@@ -459,7 +459,7 @@ inline constexpr CymbalShape kAzCrashShape = [] {
     return s;
 }();
 
-// CRASH 18" (2026-11-29, approved from the project session's mockup CRASH18_ui_mockup.png; the
+// 18" MEDIUM-THIN CRASH (2026-11-29, approved from the project session's mockup CRASH18_ui_mockup.png; the
 // reference's crash18, from the photos 1678_hole_big, 1678_stamp_big and 1678_top_big; an 18"
 // crash): a bell to 2.55" (its edge
 // 0.72" high, its top 1.6" above the rim), a gently falling bow; drawn at the common radius
@@ -543,7 +543,7 @@ inline constexpr CymbalShape kStineShape = [] {
     return s;
 }();
 
-// HI-HAT (2026-11-20, approved by Kris from mockups; the reference's hihat_draw): 14" hats, R 7",
+// 14" HI HATS (2026-11-20, approved by Kris from mockups; the reference's hihat_draw): 14" hats, R 7",
 // both on one profile (a bell to 2.6", its top 1.1"), drawn at centre 787,430 and 270 design
 // units per radius. No photo tables. Hammered in dents in the mesh, the lathe lines following them.
 inline constexpr std::array<ProfilePoint, 10> kHiHatProfile { {

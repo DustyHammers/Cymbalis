@@ -6,8 +6,8 @@
 // plugin (the owner, 2026-11-26). They are tuning values (the tuning block, tuning files,
 // tools/apply_tuning.py); the chain's on/off switch is not here: it is session state, per preset
 // (CymbalisProcessor), not a host parameter. The same defaults on every preset; only the presets
-// whose bake has a chain block (20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPERTHIN RIDE,
-// 22" SWISH, RAVEN and 24" EXTRA PAPERTHIN RIDE) have a chain.
+// whose bake has a chain block (20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPER-THIN RIDE,
+// 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE and 24" EXTRA PAPER-THIN RIDE) have a chain.
 
 #include <array>
 
