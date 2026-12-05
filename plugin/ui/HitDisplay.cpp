@@ -117,7 +117,7 @@ void HitTracker::addHit (const CymbalisProcessor::HitEvent& e, double now)
     // 4 to 5 o'clock: 45 degrees clockwise from 3 o'clock, +-12 degrees at random.
     const double angle = juce::degreesToRadians (45.0 + 24.0 * (random.nextDouble() - 0.5));
     const double velocity = juce::jlimit (0.0, 1.0, (double) e.velocity);
-    hits[(size_t) numHits++] = wire::makeHit (*geometry, now, e.position, velocity, e.stick == (std::int8_t) Stick::shoulder, angle);
+    hits[(size_t) numHits++] = wire::makeHit (*geometry, now, e.position, velocity, e.stick == (std::int8_t) Stick::shoulder, angle, e.rim);
     litUntilMs[(size_t) e.slot] = now + 1000.0 * wire::flashSeconds (velocity);
 }
 

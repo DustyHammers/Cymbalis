@@ -28,12 +28,22 @@ constexpr float kPopupSpacing = 2.5f;
 constexpr float kPresetNameSize = 16.1f; // the CYMBAL box (kHeaderSize elsewhere)
 constexpr float kPresetRowSize = 14.7f;  // its list (kRowSize elsewhere)
 
-// Row box tops (BELL, BOW, EDGE, BELL2, BOW2), UI_SPEC section 3.
-constexpr std::array<int, kNumSlots> kRowTop { 140, 220, 300, 380, 460 };
-constexpr std::array<float, kNumSlots> kRowLabelY { 148.0f, 228.0f, 307.0f, 387.0f, 468.0f };
-constexpr std::array<float, kNumSlots> kRowLabelSpacing { 3.33f, 2.88f, 2.83f, 3.50f, 3.25f };
+// Row box tops (BELL, BOW, EDGE, BELL2, BOW2; the sixth, RIM, not on a five-row preset), UI_SPEC
+// section 3.
+constexpr std::array<int, kNumSlots> kRowTop { 140, 220, 300, 380, 460, 0 };
+// A preset with the sixth row (20" THIN FLAT RIDE, since 2026-12-05): its six rows 64 apart in the
+// five's space, RIM fourth: CENTER 140, BOW 204, EDGE 268, RIM 332, CENTER2 396, BOW2 460.
+constexpr std::array<int, kNumSlots> kSixRowTop { 140, 204, 268, 396, 460, 332 };
+// A row label's ink top below its box top (BELL's label at 148 for its box at 140); RIM's as BELL's.
+constexpr std::array<float, kNumSlots> kRowLabelBelowTop { 8.0f, 8.0f, 7.0f, 7.0f, 8.0f, 8.0f };
+constexpr std::array<float, kNumSlots> kRowLabelSpacing { 3.33f, 2.88f, 2.83f, 3.50f, 3.25f, 3.0f };
 const juce::Rectangle<int> kStickBox (1265, 0, 99, 25);
 const juce::Rectangle<int> kNoteBox (1424, 0, 66, 25);
+// A row's box top in a preset: six rows where it has the sixth (rowPlays), else five.
+int rowTop (int preset, int slot) noexcept
+{
+    return (rowPlays (preset, kRimSlot) ? kSixRowTop : kRowTop)[(size_t) slot];
+}
 // The hi-hat's PEDAL row (UI_SPEC section 3), below its five rows (BOW2 at y 460, since 2026-11-29):
 // its label and its box, drawn like a row's label and stick box.
 const juce::Rectangle<int> kPedalBox (1265, 540, 99, 25);
@@ -827,7 +837,7 @@ Content::Content (CymbalisProcessor& p)
     for (int s = 0; s < kNumSlots; ++s)
     {
         auto box = std::make_unique<NoteBox> (assets);
-        box->setBounds (kNoteBox.withY (kRowTop[(size_t) s]));
+        box->setBounds (kNoteBox.withY (rowTop (processor.presetIndex(), s))); // applyPage places it per preset
         box->onNoteDragged = [this, s] (int n) {
             processor.setSlotNote (s, n);
             refresh();
@@ -841,7 +851,7 @@ Content::Content (CymbalisProcessor& p)
     for (int s = 0; s < kNumSlots; ++s)
     {
         auto box = std::make_unique<StickBox> (assets);
-        box->setBounds (kStickBox.withY (kRowTop[(size_t) s]));
+        box->setBounds (kStickBox.withY (rowTop (processor.presetIndex(), s)));
         box->onClick = [this, s] { openStickMenu (s); };
         addAndMakeVisible (*box);
         stickBoxes[(size_t) s] = std::move (box);
@@ -958,7 +968,8 @@ void Content::refresh()
 }
 
 // The open page's components, and the preset's: the CYMBAL page shows the cymbal, the rows the
-// preset has (the hi-hat has two; the others' boxes are hidden), the knobs (the Blend Position
+// preset has (the hi-hat has two, 20" THIN FLAT RIDE six, placed by rowTop; the others' boxes are
+// hidden), the knobs (the Blend Position
 // knobs only where they move the rows: not on the hi-hat, where they are hidden and their
 // parameters keep their values) and the pedal and its row where the preset has one. The
 // TUNING page hides them all and shows the panel.
@@ -970,6 +981,8 @@ void Content::applyPage()
     cymbalView->setVisible (cymbal);
     for (int s = 0; s < kNumSlots; ++s)
     {
+        noteBoxes[(size_t) s]->setBounds (kNoteBox.withY (rowTop (preset, s)));
+        stickBoxes[(size_t) s]->setBounds (kStickBox.withY (rowTop (preset, s)));
         noteBoxes[(size_t) s]->setVisible (cymbal && rowPlays (preset, s));
         stickBoxes[(size_t) s]->setVisible (cymbal && rowPlays (preset, s));
     }
@@ -1362,7 +1375,8 @@ void Content::paintRows (juce::Graphics& g)
         const auto& ps = preset.slots[s];
         const float spacing = ps.label != nullptr ? ps.labelSpacing : kRowLabelSpacing[s];
         drawInkText (g, assets.font (kRowSize, spacing), rowLabel (processor.presetIndex(), (int) s),
-                     { 1201.0f, kRowLabelY[s] }, hitTracker->rowLit ((int) s) ? palette::openOutline : palette::secondary);
+                     { 1201.0f, (float) rowTop (processor.presetIndex(), (int) s) + kRowLabelBelowTop[s] },
+                     hitTracker->rowLit ((int) s) ? palette::openOutline : palette::secondary);
     }
     // The hi-hat's PEDAL row, below its rows: its label, drawn like theirs (it plays no hit).
     if (preset.pedal)
@@ -1372,7 +1386,7 @@ void Content::paintRows (juce::Graphics& g)
 // A row's label, which the hit display lights.
 juce::Rectangle<int> Content::rowLabelArea (int slot) const
 {
-    return { 1196, kRowTop[(size_t) slot] - 2, 68, 29 };
+    return { 1196, rowTop (processor.presetIndex(), slot) - 2, 68, 29 };
 }
 
 } // namespace cymbalis::ui

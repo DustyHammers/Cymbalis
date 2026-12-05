@@ -191,18 +191,18 @@ void CymbalisProcessor::parsePresets()
             if (data == nullptr)
                 throw cymbalis::BakeError (std::string ("the ") + info.name + " preset is missing from the plugin");
             auto bake = cymbalis::loadBakeFromJson (cymbalis::packed::unpack (data, (size_t) size, info.name), info.name);
-            auto entryFor = [&] (const char* name) {
+            auto entryFor = [&] (const char* name, bool mayBeMissing) {
                 if (*name == 0)
                     return -1; // a silent row
                 const int e = bake->slotIndex (name);
-                if (e < 0)
+                if (e < 0 && ! mayBeMissing)
                     throw cymbalis::BakeError (std::string ("the ") + info.name + " preset has no " + name + " entry");
-                return e;
+                return e; // -1: a row its bake may lack (PresetSlot::mayBeMissing) plays nothing
             };
             for (size_t s = 0; s < preset.entry.size(); ++s)
             {
-                preset.entry[s][0] = entryFor (info.slots[s].tipEntry);
-                preset.entry[s][1] = entryFor (info.slots[s].shoulderEntry);
+                preset.entry[s][0] = entryFor (info.slots[s].tipEntry, info.slots[s].mayBeMissing);
+                preset.entry[s][1] = entryFor (info.slots[s].shoulderEntry, info.slots[s].mayBeMissing);
             }
             // Doublets: the bake with its twins built, for a cymbal with DOUBLETS above 0 (built once, here).
             if (bake->doublets.present)
@@ -578,7 +578,8 @@ void CymbalisProcessor::pushHit (int slot, cymbalis::Stick stick, double positio
 {
     const auto scope = hitFifo.write (1);
     if (scope.blockSize1 > 0)
-        hitBuffer[(size_t) scope.startIndex1] = { (std::int8_t) slot, (std::int8_t) stick, (float) position, (float) velocity };
+        hitBuffer[(size_t) scope.startIndex1] = { (std::int8_t) slot, (std::int8_t) stick, slot == cymbalis::kRimSlot, (float) position,
+                                                  (float) velocity };
 }
 
 // Message thread, the editor only.

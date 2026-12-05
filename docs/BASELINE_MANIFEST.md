@@ -370,3 +370,14 @@ Made in the project session (scripts in the project, `claude/Doublets_Build_Scri
 - **Band movement** (per one-third-octave band, 0.4–4 s after the strike, 10 ms RMS in dB, quadratic decay removed, 0.4–8 Hz, RMS): `bands` gives, per band, the captures' median (`recordings_db`), the plugin as on `main` (`now_db`) and with every twin at its ratio (`doublets_db`).
 - **Captures.** STINE: bow V1–V3. HAMMERED THIN RIDE: bow V1–V3 (these captures' bow and bell match its bank best; its edge captures less clearly). EXTRA PAPER THIN: bow V1–V3.
 - **Approval.** STINE and EXTRA PAPER THIN chosen by ear by the owner from the session's renders (2026-11-30, "measured with fill"); HAMMERED THIN made the same way the same day.
+
+# Strike data (2026-12-05)
+
+Made in the project session (the package "Stine rim strike", data version 1; not in this repo) from three rim strikes in a playing recording of a flat ride of the same model, on the preset's own modes; its velocity response is designed, not measured. Format `cymbalis-strike-1`. Written into the bake by `tools/add_strike_data.py` as an entry of its own (`docs/BUILDS.md`, "Strike data"; `docs/PORT_MAP.md`, "Rim strike", and live-engine decision 35). Added only: no existing file changes. SPEAR files excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+
+| File | Preset | Entry | Modes listed | MD5 |
+|---|---|---|---|---|
+| `presets/stine/data/stine_flat_ride_rim_strike.json` | STINE FLAT RIDE | RIM (`rim`) | 62 of 900 (32 main, 30 ring) | `e939d77389bf8978753f11d51de127dd` |
+
+- **What it holds.** Each listed mode's index (the bake's mode order), its frequency (to check it, within 1e-3 Hz of the bake's), its role and its weight at the reference velocity 0.6; the ring modes' own ring times; the main modes' ring time at 0.6 and its velocity rule; the velocity rules on the weights and the strike's level. Every mode it does not list is silent in the strike.
+- **Approval.** The owner's choice by ear from the session's scratch prototype (its version 5 with the velocity response, 2026-12-04), as a starting place; the RIM row, hit display and TUNING values approved on 2026-12-05.

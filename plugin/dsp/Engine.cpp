@@ -74,6 +74,8 @@ Engine::Engine(std::shared_ptr<const BakeData> bake, EngineConfig config)
                 missing += " attack band gains (slot " + s.name + ")";
             if (s.articulation.stickGain > 0.0)
                 missing += " stick click (slot " + s.name + ")";
+            if (s.ownModes.present)
+                missing += " an entry's own modes (slot " + s.name + ")";
         }
         if (!missing.empty())
             throw BakeError("Engine does not implement:" + missing + "; use FastEngine");

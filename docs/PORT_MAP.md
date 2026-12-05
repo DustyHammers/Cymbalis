@@ -831,6 +831,13 @@ Not a decision: a test switch (2026-12-01; `docs/TUNING.md`, "Zero start (test)"
     - **The data.** Each of the six bakes has a `chain` block, the seed and `ref_ms`, re-measured on today's bakes (`docs/BUILDS.md`, "Sizzle chain"). A bake without the block builds no chain: every other preset, and every preset with the block taken out, plays bit for bit as before (`tools/cymbalis_identity/run.sh` against `main`, 20" MEDIUM NOVA RIDE included).
     - **With today's engine.** SHARED BLOOM is gone (decision 33) and its paths are not ported. The damping follows the switch (#81) and fits decisions 29–31, `mergeComponents`' energy-weighted rates, MERGE FADE's spares and DOUBLETS' twins (each in "The port onto today's engine", below). Decision 32 makes off off on 20" MEDIUM NOVA RIDE too.
     - **Three check criteria changed** (case D's no-chain control, the fade window's right channel at small blocks, and a right-channel +0 against −0 counted as the same value; "Off is off", below): the owner to confirm.
+35. **An entry's own mode weights and ring times** (2026-12-05, the owner's decision "A" for 20" THIN FLAT RIDE's rim strike; "Rim strike" below has the data, the route and the checks). An entry may carry `own_modes`: some of the bank's modes and, per velocity row, each one's coupling weight and ring time. A strike on such an entry couples only those modes, each with its own weight in place of the bank's excitation (`excNorm`), and rings each at its own time in place of the bank's T60. Between two rows the weights interpolate in dB and the ring times in log; outside the rows the end row holds. Everything else of the entry acts as on any strike: its velocity law, position weight, level trim, velocity curve, brightness, excitation band gains, attack band gains, onset shift and stick click. Only `FastEngine` has it (`ownWeights`, `ownDecay`, `ownChain`); the loader reads the block (`OwnModes`, `Bake.h`).
+    - **The ring lengths act on it.** `ring_length` and `ring_length_bands` scale the own times as they scale the bank's. Each listed mode's factor on the bank's decay rate, T60 before the ring lengths / own time, sits in the strike's per-mode decay (`epsK`), so a ring-length change while it rings (`applyDecay`, `setDecay`) keeps its own rates and never resets them to the bank's. A twin (DOUBLETS) rings at its parent's own time.
+    - **So do the dampings.** The re-hit damping, the loud-band damping, the cascade, the sizzle chain's damping and a forced merge act on it as on any strike. The chain's step uses the lanes' own rates (`ownChain`).
+    - **Why not envelope data (decision 25).** An envelope gives every mode of a band one level curve. The rim strike's main modes die in 0.6 s at velocity 0.6, while ring modes in the same bands ring 1.4–6 s, so under one curve per band the main modes rang on the slow tail. Its seven reference strikes missed by up to +7.7 dB in a band, against a limit of 0.5 dB. With its own modes they pass at 0.00 dB.
+    - **Off is off.** The new code runs only for an entry with the block, outside the existing loops: one pointer chosen before the coupling loop, one loop after the strike's decay is set, one after the chain's step. Every other entry and preset plays bit for bit (`tools/cymbalis_identity/run.sh` against `main`), 20" THIN FLAT RIDE's other entries included. On arm64 the compiled strike keeps main's floating-point operations in the same order (clang 18, the plugin's flags, generic and Apple M1).
+    - **Cost.** None while it rings. A strike on such an entry costs two `exp` per listed mode (62 on the rim strike).
+    - **Merge impact.** The kit's engine and loader must carry an entry's own mode weights and ring times: the optional `own_modes` block, read per entry, and the three steps above in the strike.
 
 ### Implementation notes for these decisions
 
@@ -1708,14 +1715,14 @@ Added 2026-11-23. STINE FLAT RIDE (now 20" THIN FLAT RIDE) takes SMOKE FLAT RIDE
 
 ### Bake and plugin
 
-- **Bake** (`tools/bake_preset.py --preset stine`; `tools/ab_common.py` `PRESETS`): SMOKE FLAT RIDE's layout. `BOW` (0.5) and `EDGE` (0.0), no articulation folder, and the copies `CENTER` (`center`, from `BOW`, at 1.0), `BOW_SHOULDER` (`bow_shoulder`, from `BOW`, at 0.5) and `CENTER_SHOULDER` (`center_shoulder`, from `CENTER`, at 1.0) (`COPIED_ENTRIES`), exactly as `'602'` has them. No `ENVELOPE_ON` entry: the trigger file switches the envelope on (`edge_npz.envelope_active` true, `onset_s` 30.0). Its T60s are baked without V19's cap (`T60_UNCAPPED` = {konstan, paperthin, azcrash, stine}; decision 4). Every entry has the same calibration scalar, 0.11862169212183724 (0.11956305757274611 with the capped T60s). 5 slots, 900 modes; every locked file matches the manifest.
+- **Bake** (`tools/bake_preset.py --preset stine`; `tools/ab_common.py` `PRESETS`): SMOKE FLAT RIDE's layout. `BOW` (0.5) and `EDGE` (0.0), no articulation folder, and the copies `CENTER` (`center`, from `BOW`, at 1.0), `BOW_SHOULDER` (`bow_shoulder`, from `BOW`, at 0.5) and `CENTER_SHOULDER` (`center_shoulder`, from `CENTER`, at 1.0) (`COPIED_ENTRIES`), exactly as `'602'` has them. Since 2026-12-05 a sixth entry, `RIM` (`rim`), the rim strike, added after the doublets block by `tools/add_strike_data.py` ("Rim strike" below). No `ENVELOPE_ON` entry: the trigger file switches the envelope on (`edge_npz.envelope_active` true, `onset_s` 30.0). Its T60s are baked without V19's cap (`T60_UNCAPPED` = {konstan, paperthin, azcrash, stine}; decision 4). Every entry has the same calibration scalar, 0.11862169212183724 (0.11956305757274611 with the capped T60s). 5 slots, 900 modes; every locked file matches the manifest.
 - **Preset** 20" THIN FLAT RIDE, id `stine_flat_ride`, second in the CYMBAL list, in SMOKE FLAT RIDE's place (`plugin/SlotTable.h`): SMOKE FLAT RIDE's five rows, sticks, labels (CENTER, CENTER2, and CENTER · BOW under Blend 1) and notes (`docs/UI_SPEC.md` section 8); its wireframe cymbal SMOKE FLAT RIDE's `kSmokeShape`, unchanged ("Same wireframe render as smoke"; section 11), until 2026-12-04, then its own, `kStineShape`, with a rod and sleeve on the bell (approved by the owner on 2026-12-04 from the project session's mockups, `Cymbal_UI_final_mockup.png`; UI only, `docs/UI_SPEC.md` section 11). CMake packs `stine_flat_ride` in `smoke_flat_ride`'s place.
 - **SMOKE FLAT RIDE is kept.** Its data, `presets/602/`, stays as it is, locked. Its bake moved unchanged (`git mv`, the same bytes) to `resources/presets/archive/smoke_flat_ride.bake.json`; nothing builds, packs or tests the archive (CMake packs a list of names, and `tools/cymbalis_identity` and the other tools read `resources/presets/*.bake.json`, which does not descend into `archive/`). The `'602'` entries stay in `tools/ab_common.py` and `tools/bake_preset.py`, so `--preset 602` still re-bakes it (`docs/BUILDS.md`). The plugin as it was, SMOKE FLAT RIDE included, is on the branch `backup/smoke-flat-ride-602` (main at `81c1620`).
 - **Saved sessions** (`plugin/PluginProcessor.cpp`, `kFormerPresets`). A session saved with preset `smoke_flat_ride` opens on 20" THIN FLAT RIDE with that preset's stick choices and notes: a missing `stick_stine_flat_ride_*` key is read from `stick_smoke_flat_ride_*` (and a prefixed note key the same way; SMOKE FLAT RIDE's notes were the shared `note_*` keys, which STINE reads as they are). Its SMOKE tuning is not applied: the session's Tuning child for `smoke_flat_ride` names another preset and is ignored, so STINE starts at its bake's values, and a tuning file for `smoke_flat_ride` is refused like any file for another preset (`docs/TUNING.md`).
 
 ### Live-engine decisions for Stine
 
-1. **Slots.** As SMOKE FLAT RIDE: BOW and BOW2 play `bow` (TIP) or `bow_shoulder` (SHOULDER); BELL and BELL2, labelled CENTER and CENTER2, play `center` (TIP) or `center_shoulder` (SHOULDER); EDGE plays `edge` (SHOULDER, fixed) (`docs/UI_SPEC.md` section 8). The copies are tip data, to be tuned by ear (`docs/TUNING.md`; the shoulders have the NOVA SHOULDER PROFILE button, with the bow profile).
+1. **Slots.** As SMOKE FLAT RIDE: BOW and BOW2 play `bow` (TIP) or `bow_shoulder` (SHOULDER); BELL and BELL2, labelled CENTER and CENTER2, play `center` (TIP) or `center_shoulder` (SHOULDER); EDGE plays `edge` (SHOULDER, fixed) (`docs/UI_SPEC.md` section 8). Since 2026-12-05 a sixth row, RIM, plays `rim` (no stick choice; note 67; "Rim strike" below). The copies are tip data, to be tuned by ear (`docs/TUNING.md`; the shoulders have the NOVA SHOULDER PROFILE button, with the bow profile).
 2. **Level trims**, as for Raven and the presets after it: velocity 1.0, the mean level of the first 500 ms, measured after the tuning block was applied (`--peak-limit 0.25365`, `docs/BUILDS.md`). BOW is matched to Nova BOW (tip) and never capped; CENTER (no SPEAR target) is matched to it too and gets BOW's trim; the shoulder copies take their sources'. EDGE goes to its SPEAR target, +19.25 dB above BOW (Edge V3 against Bow V3, `data/stine_build_info.json`), capped where one hit (99th percentile of 1024 hits) would peak above 0.9 before the output gain: `tools/cymbalis_trims --reference resources/presets/nova_ride.bake.json --velocity 1.0 --window 0.5 --spear-target EDGE=19.25 --peak-limit 0.25365`. The values are the project session's.
 
    | Entry | Target vs BOW | Trim | Level vs BOW | Peak of one hit with trim (99th percentile), after the output gain | Capped |
@@ -1750,6 +1757,76 @@ Its CPU cost (`cymbalis_bench`, 60 s, every slot, EDGE hits included, this conta
 - **BOW peaks at 0.280 at velocity 1.0** after the output gain (99th percentile, with its trim), above the 0.254 limit: BOW is never capped, by the rule.
 - **`data/stine_build_info.json` has no `t60_refit` record** (null); the refit's numbers are in the manifest only. Its `edge_envelope_frames` and `edge_band_env_onset_s` are the builder's (586, 12.2 s), not the preset's (1500, 30 s).
 - **The pk_t ramps have no effect** with the envelope on (as for the other NPZ presets), and **the calibration does not see the envelope**; the trims make up for the level.
+
+## Rim strike (20" THIN FLAT RIDE)
+
+Added 2026-12-05 (the owner's decisions of the day; the project session's package "Stine rim strike", data version 1). A strike on the rim itself, the stick meeting the outer edge in the plane of the cymbal: a short, sparse, hollow tock with two or three high pings and a faint ring. The project session built it from three such strikes in a playing recording of a flat ride of the same model, on this preset's own modes; its velocity response is designed, not measured, and the owner approved the scratch prototype by ear as a starting place. Only 20" THIN FLAT RIDE has it: a sixth row, RIM, note G3 (67) by default (`docs/UI_SPEC.md` sections 3 and 8), its own hit display (UI_SPEC sections 10 and 11) and its own TUNING values (`docs/TUNING.md`). Every other preset, and every other entry of this one, plays bit for bit as before.
+
+### The data
+
+`presets/stine/data/stine_flat_ride_rim_strike.json` (format `cymbalis-strike-1`, MD5 in `docs/BASELINE_MANIFEST.md`, "Strike data"): 62 of the bank's 900 modes, each with its index, frequency and weight at the reference velocity 0.6. 32 are main modes, ringing 0.6 × 2^(2d) s to −60 dB (d = velocity − 0.6), and 30 are ring modes with their own times, 1.45–6.0 s. Its velocity rules, in dB: the ring modes' weights + 18 d, every listed mode at or above 1131 Hz + 12 d, and the whole strike −13.291 + 8 d, on top of the BOW slot's own velocity law. Not modelled: the stick's own tick, strike-to-strike variation (which tone leads) and anything above 9 kHz; every tone is this preset's own mode, 2.4 % above the recorded cymbal's.
+
+The prototype played it on a copy of main's BOW (position 0.5, BOW's velocity law and attack, BOW's velocity curve `vel_0.6_db` 4.437 and `vel_0.3_db` 10.458, no attack band gains), with the listed weights in place of the bank's excitation (every other mode silent) and the listed ring times in place of the bank's. Its reference figures are lone strikes at 0.2, 0.35, 0.5, 0.6, 0.65, 0.8 and 1.0 (`refcheck.py`: peak and level within 0.2 dB, each band within 0.5 dB, HIT VARIATION off).
+
+### The route
+
+The handoff expected RIM to carry its own envelope data, as NOVA RIDE's BOW2 does (live-engine decision 25). Built that way from the data (weights per velocity, rows every 0.025, each band's envelope its main and ring modes together, a 6.5 s window, BOW's velocity curve as RIM's own), it loaded and played on main without an engine change, but all seven reference strikes failed:
+
+| Velocity | Peak | Level | 0–0.3 s | 0.3–1 s | 1–3 s | 3–6 s |
+|---|---|---|---|---|---|---|
+| 0.2 | +0.54 | +0.37 | +2.2 | +2.8 | +7.6 | +1.8 |
+| 0.5 | +0.50 | +0.48 | +2.3 | +2.8 | +7.6 | +1.8 |
+| 0.8 | +0.18 | +0.71 | +2.2 | +2.8 | +7.7 | +1.8 |
+| 1.0 | −0.01 | +0.89 | +2.0 | +2.7 | +7.7 | +1.8 |
+
+(dB against the reference; the window columns give the largest band difference.) An envelope gives every mode of a band one level curve, and RIM's main modes share bands with ring modes that ring five to ten times longer. The worst case, the strongest main mode at 358.6 Hz just above a band edge, rang on its band's slow tail and added 7.6 dB to the band below between 1 and 3 s. The engine's 22 bands are fixed, so no layout of the data avoids it. Keeping the ring modes as modes of their own missed by the same amounts. The owner chose the engine change instead ("A"): live-engine decision 35, an entry's own mode weights and ring times.
+
+### The build step (`tools/add_strike_data.py`)
+
+`python3 tools/add_strike_data.py resources/presets/stine_flat_ride.bake.json presets/stine/data/stine_flat_ride_rim_strike.json` writes the strike as an entry of its own at the end of `slots`, named from the data's `working_name` (RIM, articulation id `rim`):
+
+- **A copy of BOW's entry** (`copy_of: BOW`, a label): its position 0.5, calibration, level trim (−8.83 dB), velocity law and onset gains, without BOW's tuned band gains, onset shifts and attack band gains. RIM starts with none of its own.
+- **`own_modes`:** the 62 indices and, per velocity row (0.0 to 1.0 in steps of 0.1), each mode's weight and ring time. Each weight is the data's weight with its velocity rules and the strike's level folded in; BOW's velocity law stays the engine's. Each rule is linear in dB, or in log, in the velocity, so the engine's interpolation reproduces the data exactly between rows. 62 indices, 11 velocities and 2 × 682 values.
+- **RIM's own starting tuning values,** `tuning.articulations.rim`: BOW's velocity curve the reference was made with (`vel_0.6_db` 4.437, `vel_0.3_db` 10.458), so a later change to BOW's tuning doesn't reach RIM.
+
+The tool checks the data first (its format, bake id, mode count and frequencies within 1e-3 Hz of the bake's, each listed mode, no repeats) and that nothing else in the bake changes: the bake parsed before and after is equal outside the entry and its tuning, every checksum the same. Run again, it replaces both in place. Then RIM's skip threshold is measured (`tools/cymbalis_trims --skip-thresholds`, then `tools/set_skip_thresholds.py --only RIM`): 8.765e-7, its full hit peaking 18.86 dB above its level (BOW: 6.105e-7, 15.71 dB). The level trim stays BOW's: the data's level was set against BOW at the bake's own trims.
+
+**Sizes.** The bake grows from 1,043,787 to 1,071,593 bytes (+27,806), its packed copy in the plugin from 454,666 to 460,744 bytes (+6,078). The plugin (the Linux VST3 build, Release, with the Tuning window) grows from 12,710,720 to 12,744,472 bytes (+33,752: the packed bake, the engine's own modes, the sixth row and the rim flash).
+
+### The engine and the chain
+
+RIM plays through decision 35 and nothing else new. For the sizzle chain RIM counts as the edge (`chainCountsAsEdge`, by its articulation id, as `chainCountsAsBow` does for CENTER): its drive weight and its damping scale take position 0.0, whatever its own position (0.5). There is no RIM DRIVE of its own. The chain block stays in the bake. The sizzle at the defaults, 0.3–0.8 s after a lone strike (`run.sh --chain`; dB against full scale after the output gain):
+
+| Row | 0.9 | 0.5 |
+|---|---|---|
+| EDGE | −43.1 | −49.8 |
+| BOW | −48.3 | −54.6 |
+| CENTER | −46.4 | −52.8 |
+| RIM | −47.7 | −54.2 |
+
+With the chain on, RIM's own output 0.3–0.8 s (damped) is −46.4 dB at 0.9 and −62.2 dB at 0.5; the chain's gate shuts 3.62 s and 3.00 s after the strike.
+
+### Checks (in memory or in scratch, 2026-12-05; nothing rendered is kept)
+
+- **The seven reference strikes** (HIT VARIATION off): 0.00 dB in peak, level and every band window at 0.2, 0.35, 0.5, 0.6, 0.65, 0.8 and 1.0.
+- **Velocity sweep** 0.20–1.00 in steps of 0.04, against the prototype's method at every step: peak and level within 0.000 dB, bands within 0.003 dB. Level steps above 1.5 dB (the prototype's own, BOW's velocity law and curve): +2.23 dB at 0.24, +1.99 at 0.28, +1.82 at 0.32, +1.69 at 0.36, +1.59 at 0.40 and +1.51 at 0.44 (peak +2.09 to +1.31). From 0.48 every step is at most 1.45 dB. Levels (RMS over the first 500 ms, after the output gain): −53.15 dBFS at 0.2, −36.74 at 0.6, −23.43 at 1.0.
+- **Ring lengths:** RIM at 0.3, 0.6 and 0.9 with `ring_length` 1.7 and per-band ring lengths, fixed and with a per-band change at 1.0 s while it rings, against the prototype's method with the same settings: 0.00 dB in peak, level and every band window.
+- **The other entries:** BOW, EDGE, CENTER and both shoulders, lone at 0.3, 0.6, 0.9 and 1.0, the rows in turn and EDGE then BOW, HIT VARIATION off and on: 22 of 22 cases bit for bit with main's engine and bake.
+- **Every other preset** bit for bit (`tools/cymbalis_identity/run.sh` against `main`, 44.1 and 96 kHz, 128 and 64 blocks, the default tuning and the mechanisms on). On arm64, the compiled strike keeps main's floating-point operations in the same order (decision 35).
+- **Rings into the same cymbal.** RIM 0.8 or 0.5 struck 0.5 s after BOW 0.8, and BOW 0.8 0.5 s after RIM 0.8 or 0.5: the earlier strike's ring carries on in every case. Inside the two strikes it differs from the strike alone by up to +0.95 dB (BOW then RIM 0.8), +0.90 dB (RIM 0.8 then BOW) and +4.3 dB (RIM 0.5 then BOW 0.8, a strike about 26 dB louder after a quiet one), fading over the next seconds. That is the cymbal-wide LF and MF build-up (live-engine decision 6), as between any two strikes: with both depths at 0 in a scratch bake every window is 0.00 dB, and BOW 0.8 then BOW 0.8 differs by the same amounts (+0.87 to +0.10 dB).
+- **Note 67 and sessions** (`CymbalisProcessor` of `main` and of this branch): 27 sessions saved on main (every preset as chosen; with the chain on, slot 0 SHOULDER and its note 77; with BOW on 67) open on the branch with the same preset, chain, sticks and notes, RIM on 67; saved again they equal main's apart from `note_RIM`. On every preset a note on BOW's note, and on BOW moved to 67, gives the same output bits as on main; on every other preset note 67 stays silent with no hit event, and with BOW on 67 only BOW plays. On 20" THIN FLAT RIDE note 67 plays RIM, with one hit event (row 5, rim); with BOW also on 67 both play, with two hit events.
+- **Two rows on one note.** Today every row whose note matches plays (`strikeSlots`), each with its own hit event and row highlight; RIM does the same. No new rule.
+- **The archived bake** (`resources/presets/archive/stine_flat_ride_2026-12-05.bake.json`, no RIM entry) in place of today's: the RIM row draws and plays nothing (its entry may be missing, `PresetSlot::mayBeMissing`), note 67 plays nothing, the editor opens, and `tools/cymbalis_identity` is bit for bit with main.
+
+### Merge impact
+
+- **Engine and loader:** live-engine decision 35 (an entry's own mode weights and ring times). The kit's engine and loader must carry it.
+- **Bake:** one more entry on 20" THIN FLAT RIDE, with its `own_modes` block, its tuning entry and its skip threshold; `tools/add_strike_data.py` runs in the bake pipeline after the doublets block, then RIM's skip threshold, then the chain block (`docs/BUILDS.md`).
+- **Chain:** RIM counts as the edge (`chainCountsAsEdge`).
+- **MIDI and UI:** a sixth row on one preset, with its own note (default 67). The kit's MIDI map and row layout must carry a per-preset row count.
+- **Saved state:** RIM's note key, `note_RIM` (absent: 67), and `rim`'s tuning values in tuning files.
+- **Hit display:** a rim zone (its arc flash, wobble and flex), carried by the kit's wireframe renderer.
+- **Host parameters:** none.
 
 ## Hi-hat
 

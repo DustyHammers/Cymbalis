@@ -32,6 +32,10 @@
 # Likewise a bake with a slot's own envelope data ("envelope_npz", decision 25) whose copy at REF
 # has none: REF's engine plays that slot on the bow path (--nova-bow-shoulder-v2 covers NOVA RIDE).
 #
+# An entry with its own modes ("own_modes", decision 35; 20" THIN FLAT RIDE's RIM) is left out of every
+# sequence (check.cpp's playedSlots): REF's engine, without them, plays it on the bow path. The tool appends
+# such entries after the preset's own, so the sequences strike the slots they struck before.
+#
 # On a Mac, --arch x86_64 checks the Intel slice (under Rosetta on Apple Silicon).
 set -euo pipefail
 

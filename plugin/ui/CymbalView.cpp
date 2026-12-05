@@ -372,13 +372,69 @@ void main()
 }
 )";
 
+// A rim strike's flash (wire::Frame::rimStrip): a strip on screen along the rim, each vertex its
+// position (design units) and aLine: across (design units from the r = 1.0 curve, along its
+// normal), the r = 0.992 curve's offset on that normal, and the brightness.
+const char* const kRimVertex = R"(in vec2 aPos;
+in vec3 aLine;
+uniform vec2 uOrigin;
+uniform float uPx;
+uniform vec2 uViewPx;
+out vec3 vLine;
+void main()
+{
+    vLine = aLine;
+    vec2 q = (aPos - uOrigin) * uPx;
+    gl_Position = vec4 (q.x / uViewPx.x * 2.0 - 1.0, 1.0 - q.y / uViewPx.y * 2.0, 0.0, 1.0);
+}
+)";
+// The two lines across the strip, as the reference draws them into a layer: r = 1.0, then r = 0.992
+// at uRim.w over it (where they overlap, the second shows), each covering a pixel by its share of
+// it; the layer at uGain.x, plus its Gaussian blur (sigma uRim.z) at uGain.y, the blur taken across
+// the lines (along them the brightness changes far more slowly than sigma).
+const char* const kRimFragment = R"(in vec3 vLine;
+uniform vec3 uColour;
+uniform float uPixel; // design units per pixel
+uniform vec4 uRim;    // the outer and inner lines' half widths, the blur's sigma (design units), the inner line's weight
+uniform vec2 uGain;   // the lines' and the blur's
+out vec4 fragColour;
+// The share of the pixel at d covered by the band lo .. hi.
+float cover (float lo, float hi, float d)
+{
+    return clamp ((min (hi, d + 0.5 * uPixel) - max (lo, d - 0.5 * uPixel)) / uPixel, 0.0, 1.0);
+}
+// erf (x), Abramowitz and Stegun 7.1.26 (error below 1.5e-7).
+float erfApprox (float x)
+{
+    float t = 1.0 / (1.0 + 0.3275911 * abs (x));
+    float y = 1.0 - ((((1.061405429 * t - 1.453152027) * t + 1.421413741) * t - 0.284496736) * t + 0.254829592) * t * exp (-x * x);
+    return x < 0.0 ? -y : y;
+}
+// The band lo .. hi at 1, blurred, at d.
+float blurred (float lo, float hi, float d)
+{
+    float s = 0.70710678 / uRim.z;
+    return hi > lo ? 0.5 * (erfApprox ((hi - d) * s) - erfApprox ((lo - d) * s)) : 0.0;
+}
+void main()
+{
+    float d = vLine.x, c = vLine.y;
+    float outer = cover (-uRim.x, uRim.x, d), inner = cover (c - uRim.y, c + uRim.y, d);
+    float lines = outer * (1.0 - inner) + uRim.w * inner;
+    float glow = blurred (-uRim.x, uRim.x, d) - blurred (max (-uRim.x, c - uRim.y), min (uRim.x, c + uRim.y), d)
+                 + uRim.w * blurred (c - uRim.y, c + uRim.y, d);
+    fragColour = vec4 (uColour * (vLine.z * (uGain.x * lines + uGain.y * glow)), 1.0);
+}
+)";
+
 } // namespace
 
 //==============================================================================
 struct CymbalView::Gpu
 {
-    std::unique_ptr<juce::OpenGLShaderProgram> mesh, surface, back, flash, flat, fill, hardware, chainLink, chainRing, chainFill;
+    std::unique_ptr<juce::OpenGLShaderProgram> mesh, surface, back, flash, rim, flat, fill, hardware, chainLink, chainRing, chainFill;
     GLuint quadVao = 0, quadVbo = 0, flashVao = 0, flashVbo = 0;
+    GLuint rimVao = 0, rimVbo = 0; // the rim strikes' flashes, uploaded each frame they show
     GLuint texture = 0;
     // The hi-hat's clutch and rod (flat: lines already on screen), and the polygons that hide
     // what is behind its top cymbal and its clutch and rod (fill).
@@ -877,10 +933,10 @@ struct CymbalView::Gpu
         lowerLayer.release();
         for (auto& part : parts)
             part.release();
-        for (auto* vao : { &quadVao, &flashVao, &flatVao, &fillVao, &bellVao, &bellFillVao, &chainLinkVao, &chainRingVao, &chainFillVao })
+        for (auto* vao : { &quadVao, &flashVao, &rimVao, &flatVao, &fillVao, &bellVao, &bellFillVao, &chainLinkVao, &chainRingVao, &chainFillVao })
             if (*vao != 0)
                 glDeleteVertexArrays (1, vao);
-        for (auto* b : { &quadVbo, &flashVbo, &flatVbo, &flatIndex, &fillVbo, &bellVbo, &bellIndex, &bellFillVbo, &chainLinkVbo,
+        for (auto* b : { &quadVbo, &flashVbo, &rimVbo, &flatVbo, &flatIndex, &fillVbo, &bellVbo, &bellIndex, &bellFillVbo, &chainLinkVbo,
                          &chainLinkIndex, &chainRingVbo, &chainRingIndex, &chainFillVbo })
             if (*b != 0)
                 glDeleteBuffers (1, b);
@@ -890,6 +946,7 @@ struct CymbalView::Gpu
         surface.reset();
         back.reset();
         flash.reset();
+        rim.reset();
         flat.reset();
         fill.reset();
         hardware.reset();
@@ -1177,6 +1234,7 @@ void CymbalView::newOpenGLContextCreated()
     g->surface = Gpu::build (context, common + kSurfaceVertex, kLineFragment, { "aCorner", "aA", "aB", "aKind", "aWidth" });
     g->back = Gpu::build (context, kBackgroundVertex, kBackgroundFragment, { "aPos" });
     g->flash = Gpu::build (context, kFlashVertex, kFlashFragment, { "aPos" });
+    g->rim = Gpu::build (context, kRimVertex, kRimFragment, { "aPos", "aLine" });
     g->flat = Gpu::build (context, juce::String (kQuadGlsl) + kFlatVertex, kLineFragment, { "aCorner", "aA", "aB", "aColour" });
     g->fill = Gpu::build (context, kFillVertex, kFillFragment, { "aPos" });
     g->hardware = Gpu::build (context, juce::String (kProjectGlsl) + kQuadGlsl + kHardwareVertex, kLineFragment, { "aCorner", "aA", "aB", "aColour" });
@@ -1184,7 +1242,8 @@ void CymbalView::newOpenGLContextCreated()
     g->chainRing = Gpu::build (context, juce::String (kProjectGlsl) + kQuadGlsl + chainGlsl() + kChainRingVertex, kLineFragment,
                                { "aCorner", "aBead", "aAngles" });
     g->chainFill = Gpu::build (context, juce::String (kProjectGlsl) + chainGlsl() + kChainFillVertex, kFillFragment, { "aBead", "aShape" });
-    if (g->mesh == nullptr || g->surface == nullptr || g->back == nullptr || g->flash == nullptr || g->flat == nullptr || g->fill == nullptr
+    if (g->mesh == nullptr || g->surface == nullptr || g->back == nullptr || g->flash == nullptr || g->rim == nullptr || g->flat == nullptr
+        || g->fill == nullptr
         || g->hardware == nullptr || g->chainLink == nullptr || g->chainRing == nullptr || g->chainFill == nullptr)
     {
         g->release();
@@ -1194,10 +1253,10 @@ void CymbalView::newOpenGLContextCreated()
 
     for (auto& part : g->parts)
         part.create();
-    for (auto* vao : { &g->quadVao, &g->flashVao, &g->flatVao, &g->fillVao, &g->bellVao, &g->bellFillVao, &g->chainLinkVao, &g->chainRingVao,
-                       &g->chainFillVao })
+    for (auto* vao : { &g->quadVao, &g->flashVao, &g->rimVao, &g->flatVao, &g->fillVao, &g->bellVao, &g->bellFillVao, &g->chainLinkVao,
+                       &g->chainRingVao, &g->chainFillVao })
         glGenVertexArrays (1, vao);
-    for (auto* b : { &g->quadVbo, &g->flashVbo, &g->flatVbo, &g->flatIndex, &g->fillVbo, &g->bellVbo, &g->bellIndex, &g->bellFillVbo,
+    for (auto* b : { &g->quadVbo, &g->flashVbo, &g->rimVbo, &g->flatVbo, &g->flatIndex, &g->fillVbo, &g->bellVbo, &g->bellIndex, &g->bellFillVbo,
                      &g->chainLinkVbo, &g->chainLinkIndex, &g->chainRingVbo, &g->chainRingIndex, &g->chainFillVbo })
         glGenBuffers (1, b);
 
@@ -1213,9 +1272,21 @@ void CymbalView::newOpenGLContextCreated()
     glBufferData (GL_ARRAY_BUFFER, sizeof (centred), centred, GL_STATIC_DRAW);
     glEnableVertexAttribArray (0);
     glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+    glBindVertexArray (g->rimVao);
+    glBindBuffer (GL_ARRAY_BUFFER, g->rimVbo);
+    const auto rimStride = (GLsizei) (wire::kRimVertexFloats * sizeof (float));
+    glEnableVertexAttribArray (0);
+    glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, rimStride, nullptr);
+    glEnableVertexAttribArray (1);
+    glVertexAttribPointer (1, 3, GL_FLOAT, GL_FALSE, rimStride, (const void*) (2 * sizeof (float)));
     glBindVertexArray (0);
     g->flash->use();
     glUniform1fv (Gpu::at (*g->flash, "uProfile"), wire::kFlashProfileSize, wire::flashProfile().data());
+    g->rim->use();
+    glUniform3f (Gpu::at (*g->rim, "uColour"), wire::colour::flash.r, wire::colour::flash.g, wire::colour::flash.b);
+    glUniform4f (Gpu::at (*g->rim, "uRim"), (float) (0.5 * wire::kRimOuterWidth), (float) (0.5 * wire::kRimInnerWidth),
+                 (float) wire::kRimBlurSigma, (float) wire::kRimInnerWeight);
+    glUniform2f (Gpu::at (*g->rim, "uGain"), (float) wire::kRimLineGain, (float) wire::kRimBlurGain);
     glUseProgram (0);
 
     // The area's part of the background, top row first.
@@ -1780,6 +1851,21 @@ void CymbalView::renderOpenGL()
                              wire::colour::flash.b * fl.intensity);
                 glDrawArrays (GL_TRIANGLE_STRIP, 0, 4);
             }
+        }
+        // A rim strike's flash on the rim, added (wire::Frame::rimStrip).
+        if (f.numRimArcs > 0)
+        {
+            g.rim->use();
+            glBindVertexArray (g.rimVao);
+            glBindBuffer (GL_ARRAY_BUFFER, g.rimVbo);
+            glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) ((size_t) f.numRimArcs * wire::kRimStripFloats * sizeof (float)), f.rimStrip.data(),
+                          GL_STREAM_DRAW);
+            glUniform2f (Gpu::at (*g.rim, "uOrigin"), origin.x, origin.y);
+            glUniform1f (Gpu::at (*g.rim, "uPx"), px);
+            glUniform2f (Gpu::at (*g.rim, "uViewPx"), viewW, viewH);
+            glUniform1f (Gpu::at (*g.rim, "uPixel"), 1.0f / px);
+            for (int k = 0; k < f.numRimArcs; ++k)
+                glDrawArrays (GL_TRIANGLE_STRIP, k * wire::kRimStripVertices, wire::kRimStripVertices);
         }
         glDisable (GL_BLEND);
     }

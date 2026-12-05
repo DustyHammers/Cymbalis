@@ -227,6 +227,23 @@ void render(E& e, const std::vector<Hit>& hits, int64_t total, int block, std::v
     }
 }
 
+// The slots a sequence strikes: every entry up to the first with its own modes (own_modes, live-engine decision
+// 35), which REF's engine, without them, plays on the bow path. tools/add_strike_data.py appends such entries
+// after the preset's own, so a sequence strikes the slots it struck before them.
+int playedSlots(const cymbalis::BakeData& b)
+{
+    int n = 0;
+    while (n < int(b.slots.size()) && ! b.slots[size_t(n)].ownModes.present)
+        ++n;
+    for (size_t s = size_t(n); s < b.slots.size(); ++s)
+        if (! b.slots[s].ownModes.present)
+        {
+            std::fprintf(stderr, "check: entry %s comes after an entry with its own modes\n", b.slots[s].name.c_str());
+            std::exit(2);
+        }
+    return n;
+}
+
 int identity(const std::vector<std::string>& bakes, bool mechanisms)
 {
     bool same = true;
@@ -234,7 +251,7 @@ int identity(const std::vector<std::string>& bakes, bool mechanisms)
     for (const auto& path : bakes)
     {
         auto bake = cymbalis::loadBake(path);
-        const int slots = int(bake->slots.size());
+        const int slots = playedSlots(*bake);
         cymbalis::Tuning t = bake->tuning;
         t.cymbal.cascadeAmount = 0.8;
         t.cymbal.cascadeThresholdDb = -40.0;
@@ -392,7 +409,7 @@ BoundRow boundFor(const std::string& path)
     noDenormals(); // a new thread may not have the main thread's mode
     BoundRow out;
     auto bake = cymbalis::loadBake(path);
-    const int slots = int(bake->slots.size());
+    const int slots = playedSlots(*bake);
     int refSlot = bake->slotIndex("BOW");
     if (refSlot < 0)
         refSlot = bake->slotIndex("TIP");
@@ -933,7 +950,7 @@ int splash(const std::vector<std::string>& bakes)
 // The block sequence of a run: the strikes in order, a strike every 24 ms or flams.
 std::vector<Hit> strikesFor(const cymbalis::BakeData& bake, double sr, int block, bool flams)
 {
-    const int slots = int(bake.slots.size());
+    const int slots = playedSlots(bake);
     const int gap = std::min(int(std::lround(0.001 * sr)), block / 2);
     std::vector<Hit> hits;
     for (int k = 0; k * 0.024 < 5.0; ++k)
@@ -1291,7 +1308,8 @@ int chain(const std::vector<std::string>& bakes)
         std::printf("|---|---|---|---|---|---|---|---|\n");
         std::vector<std::pair<std::string, std::array<double, 2>>> levels;
         std::vector<bool> asBow; // a center row counts as the bow for the chain (Bake.h, chainCountsAsBow)
-        for (const char* row : { "EDGE", "BOW", "BELL", "CENTER" })
+        std::vector<bool> asEdge; // the rim strike counts as the edge (chainCountsAsEdge): reported only
+        for (const char* row : { "EDGE", "BOW", "BELL", "CENTER", "RIM" })
         {
             const int slot = base->slotIndex(row);
             if (slot < 0)
@@ -1332,6 +1350,7 @@ int chain(const std::vector<std::string>& bakes)
                                         "amplitudes, decays more slowly after 0.5 s)");
             levels.push_back({ row, lv });
             asBow.push_back(cymbalis::chainCountsAsBow(base->slots[size_t(slot)].id));
+            asEdge.push_back(cymbalis::chainCountsAsEdge(base->slots[size_t(slot)].id));
         }
         // EDGE above BOW above BELL. A row that counts as the bow (20" THIN FLAT RIDE's CENTER; the owner,
         // 2026-12-05: it sizzles as its bow) takes BOW DRIVE's weight on its own strike: within 3 dB of BOW
@@ -1341,6 +1360,8 @@ int chain(const std::vector<std::string>& bakes)
             for (size_t r = 1; r < levels.size(); ++r)
             {
                 const char* vel = k == 0 ? "0.9" : "0.5";
+                if (asEdge[r]) // 20" THIN FLAT RIDE's RIM (the owner, 2026-12-05): its level beside EDGE's and BOW's, reported
+                    continue;
                 if (asBow[r])
                 {
                     for (size_t b = 0; b < levels.size(); ++b)
@@ -2646,7 +2667,7 @@ int edgeRingCheck(const std::vector<std::string>& bakes)
     for (const auto& path : bakes)
     {
         auto bake = cymbalis::loadBake(path);
-        const int slots = int(bake->slots.size());
+        const int slots = playedSlots(*bake);
         double worst = 0.0;
         int cases = 0, same = 0;
         for (const bool hv : {false, true})
@@ -2861,7 +2882,7 @@ int edgeClickCheck(const std::vector<std::string>& bakes)
     for (const auto& path : bakes)
     {
         auto bake = cymbalis::loadBake(path);
-        const int slots = int(bake->slots.size());
+        const int slots = playedSlots(*bake);
         double worst = 0.0;
         int cases = 0, same = 0;
         for (const bool hv : {false, true})

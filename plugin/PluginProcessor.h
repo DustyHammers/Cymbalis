@@ -128,8 +128,9 @@ public:
     // The editor, the only reader, takes them on its timer.
     struct HitEvent
     {
-        std::int8_t slot;   // row, 0..4 (cymbalis::kSlots)
+        std::int8_t slot;   // row, 0..5 (cymbalis::kSlots)
         std::int8_t stick;  // cymbalis::Stick: TIP or SHOULDER, as the row's stick box shows it
+        bool rim;           // a rim strike (the RIM row, cymbalis::kRimSlot): the hit display's rim zone
         float position;     // 0 edge, 0.5 bow, 1 bell, after the blend knobs
         float velocity;     // engine velocity, after Velocity Sensitivity
     };

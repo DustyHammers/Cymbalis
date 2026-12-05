@@ -1,10 +1,11 @@
 #pragma once
 
-// The five articulation rows (docs/UI_SPEC.md sections 7-8) and the nine presets
-// (UI_SPEC section 8, docs/PORT_MAP.md "Live-engine decisions"). Each preset maps every
-// row to the bake entries it plays with TIP and with SHOULDER (by entry name in the
-// preset's bake, tools/bake_preset.py or tools/bake_hihat.py), or to none, says how its stick
-// box shows and, where it offers both sticks, which one a row starts with.
+// The articulation rows (docs/UI_SPEC.md sections 7-8): five on every preset, and a sixth, the rim
+// strike's, that only 20" THIN FLAT RIDE plays; and the nine presets (UI_SPEC section 8,
+// docs/PORT_MAP.md "Live-engine decisions"). Each preset maps every row to the bake entries it plays
+// with TIP and with SHOULDER (by entry name in the preset's bake, tools/bake_preset.py or
+// tools/bake_hihat.py), or to none, says how its stick box shows and, where it offers both sticks,
+// which one a row starts with.
 
 #include "ui/CymbalShapes.h"
 
@@ -37,7 +38,18 @@ struct SlotInfo
     double basePosition;         // 0 edge, 0.5 bow, 1 bell
 };
 
-constexpr int kNumSlots = 5;
+constexpr int kNumSlots = 6;
+
+// The rim strike's row (docs/PORT_MAP.md, "Rim strike"; live-engine decision 35): the sixth, after the
+// five every preset has, so that their indices, notes and session keys stay as they were. Only 20" THIN
+// FLAT RIDE plays it; it is struck at 0.5, where its data was fitted, and the blend knobs don't move it.
+// Its note is the cymbals' shared G3 (67), saved as note_RIM.
+constexpr int kRimSlot = 5;
+
+// The rim strike's working name (the owner hasn't chosen one): the row's label on 20" THIN FLAT RIDE and
+// its bake entry there (tools/add_strike_data.py names the entry from its data file's working_name). Its
+// session key stays note_RIM whatever it is called.
+constexpr const char* kRimName = "RIM";
 
 constexpr std::array<SlotInfo, kNumSlots> kSlots {{
     { "BELL", 60, Blend::bellToBow, 1.0 },
@@ -45,6 +57,7 @@ constexpr std::array<SlotInfo, kNumSlots> kSlots {{
     { "EDGE", 64, Blend::none, 0.0 },
     { "BELL2", 61, Blend::bellToBow, 1.0 },
     { "BOW2", 63, Blend::bowToEdge, 0.5 },
+    { "RIM", 67, Blend::none, 0.5 },
 }};
 
 // How a row's stick box shows in a preset.
@@ -67,7 +80,14 @@ struct PresetSlot
     const char* label = nullptr; // the row's label in this preset (nullptr: the row's own, SlotInfo::label)
     float labelSpacing = 0.0f;   // its letter spacing in design units (UI_SPEC section 4)
     int defaultNote = kRowNote;  // a preset with notes of its own (PresetInfo::ownNotes): this row's default
+    // The bake may lack its entries (a bake from before them, as the archived 20" THIN FLAT RIDE bake,
+    // resources/presets/archive/): the row then draws as usual and plays nothing. Otherwise a missing
+    // entry is the preset's load error.
+    bool mayBeMissing = false;
 };
+
+// The row a preset doesn't have (every preset's sixth but 20" THIN FLAT RIDE's).
+constexpr PresetSlot kNoRow { "", "", StickDisplay::dash, Stick::none };
 
 struct PresetInfo
 {
@@ -100,19 +120,23 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL2", "BELL", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW2", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
     }} },
     // 20" THIN FLAT RIDE (STINE FLAT RIDE until 2026-12-04; since 2026-11-23 in SMOKE FLAT RIDE's
     // place, with its rows; drawn with SMOKE's shape until 2026-12-04, then its own, kStineShape,
     // with a rod and sleeve on the bell): no bell. The bell rows play center (a
     // copy of the bow, tuned on its own) and are labelled CENTER and CENTER2, tighter than the
     // other labels so that they end clear of the stick box. The shoulder entries are copies of the
-    // tip ones, tuned on their own.
+    // tip ones, tuned on their own. Since 2026-12-05 a sixth row, RIM (kRimName), plays the rim strike:
+    // its stick box a dash, its label spaced 3.0 as the PEDAL label; the editor draws this preset's
+    // six rows 64 apart (UI_SPEC section 3).
     { "stine_flat_ride", "20\" THIN FLAT RIDE", "stine_flat_ride.bake.json", &ui::kStineShape, {{
         { "CENTER", "CENTER_SHOULDER", StickDisplay::choice, Stick::tip, "CENTER", 1.5f },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "CENTER", "CENTER_SHOULDER", StickDisplay::choice, Stick::shoulder, "CENTER2", 0.0f },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        { kRimName, kRimName, StickDisplay::dash, Stick::none, kRimName, 3.0f, kRowNote, true },
     }}, "CENTER" },
     // 20" PAPER-THIN RIDE (HAMMERED THIN RIDE until 2026-12-04): no overlays; one entry per
     // position, and the shoulder copies of the bell and bow.
@@ -122,6 +146,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
     }} },
     // 22" SWISH (SWISH until 2026-12-04): BELL the base preset at the bell (TIP) and BELL_SHOULDER
     // its copy; BOW and BOW_SHOULDER the bow_tip and bow_shoulder overlays; EDGE the base preset at
@@ -132,6 +157,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
     }} },
     // Raven (20" dry ride): as Bettis, no overlays; one entry per position, and the shoulder
     // copies of the bell and bow.
@@ -141,6 +167,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
     }} },
     // 24" EXTRA PAPER-THIN RIDE (EXTRA PAPER THIN 24" until 2026-12-04): as Raven, no overlays; one
     // entry per position, and the shoulder copies of the bell and bow.
@@ -150,6 +177,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
     }} },
     // Crash 16": as Extra Paper Thin, no overlays; one entry per position, and the
     // shoulder copies of the bell and bow.
@@ -159,6 +187,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
     }} },
     // Crash 18" (an 18" crash; 2026-11-29): as Crash 16", no overlays; one entry per position, and the shoulder copies of the bell and bow.
     { "crash18", "18\" MEDIUM-THIN CRASH", "crash18.bake.json", &ui::kCrash18Shape, {{
@@ -167,6 +196,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
     }} },
     // 14" HI HATS (GF A60, 14"; docs/PORT_MAP.md, "Hi-hat"; a placeholder name until it is named): the
     // cymbals' five rows (2026-11-29). The BELL rows play BELL (the inferred bell on the TIP path) or
@@ -181,6 +211,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
+        kNoRow,
     }}, "BELL", true, false, true },
 }};
 
