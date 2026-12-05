@@ -55,7 +55,7 @@ Since 2026-11-26 CI is lean while the presets are being developed (Kris: "we are
   - the edge attack check (`tools/cymbalis_edgeclick`, about 15 seconds; `docs/PORT_MAP.md`, "An envelope strike's contact plays at its envelope level"), on EDGE and on any slot with envelope data of its own (20" MEDIUM NOVA RIDE's BOW2);
   - the brightness unit test (`tools/cymbalis_brightness`, well under a second; `docs/PORT_MAP.md`, live-engine decision 26): below velocity 0.3 brightness never raises a mode above its gain at the 0.3 tilt, and at 0.3 and above it is the old law, bit for bit;
   - the CPU benchmark (about 2 minutes, about 3 with the sizzle chain's runs: the six presets with a chain, with it on, `--chain`; the 3× real-time check in `CLAUDE.md`);
-  - the sizzle chain off, its reduced set (`CymbalisChainOff`: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 20" PAPERTHIN RIDE at 48 kHz, 512-sample blocks, HIT VARIATION on; 66 cases, about a minute on the Linux build machine; `docs/PORT_MAP.md`, "Sizzle chain", "Off is off");
+  - the sizzle chain off, its reduced set (`CymbalisChainOff`: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 20" PAPERTHIN RIDE at 48 kHz, 512-sample blocks, HIT VARIATION on; 66 cases, about two minutes on the Linux build machine, as case D's no-chain controls run on all three since the bounce damping; `docs/PORT_MAP.md`, "Sizzle chain", "Off is off");
   - the bundle checks: both architectures, minimum macOS 11.0, no AVX in the Intel slice, the JUCE splash screen off;
   - ad-hoc code signing;
   - pluginval and auval (native and Rosetta);
@@ -67,10 +67,10 @@ Since 2026-11-26 CI is lean while the presets are being developed (Kris: "we are
   - the kit benchmark (about 14 minutes);
   - the editor mouse test (about 7 minutes; with the sizzle chain's steps: its switch and two values on 20" THIN FLAT RIDE, in the session and a tuning file, and none on HI-HAT);
   - the hit display timing (about 9 minutes; about 1.5 more with the six presets with a sizzle chain, the chain on and its beads drawn);
-  - the sizzle chain off, its full set (87 configurations, 1,914 cases; 23 minutes on the Linux build machine's 4 cores), in a job of its own (`chain-off-full`) on its own runner alongside the build job, which it would otherwise take past its 60-minute limit;
+  - the sizzle chain off, its full set (87 configurations, 1,914 cases; 26 minutes on the Linux build machine's 4 cores), in a job of its own (`chain-off-full`) on its own runner alongside the build job, which it would otherwise take past its 75-minute limit;
   - the NOVA RIDE bow shoulder v2 check (`tools/cymbalis_identity/run.sh --nova-bow-shoulder-v2` against the commit before live-engine decision 25, about 3 minutes on the Linux build machine; `docs/PORT_MAP.md`, "NOVA RIDE bow shoulder v2").
 
-  Their steps and timeouts are as they were; only when they run has changed (`if:` on each: a manual run with `full_tests`, or a `v*` tag). The sizzle chain's additions raised two timeouts: the dense block times to 18 minutes, the hit display timing to 15.
+  Their steps and timeouts are as they were; only when they run has changed (`if:` on each: a manual run with `full_tests`, or a `v*` tag). The sizzle chain's additions raised two timeouts: the dense block times to 18 minutes, the hit display timing to 15. The bounce damping raised the build job's own, 60 → 75 minutes: with `full_tests` it took 59.9 minutes on the chain's first run, and its reduced off-is-off set now takes about a minute more.
 - **To run the full tests:** Actions → "Build macOS (VST3 + AU)" → Run workflow → pick the branch → tick "full tests".
 - **A release tag** (`v*`) runs everything, then publishes the release.
 - **Build time:** about 6 minutes for the lean build (6 min 6 s in this change's own run: the build 2.8 minutes, the CPU benchmark 2.3, the rest under a minute), against about 46 minutes with everything.

@@ -35,7 +35,8 @@ jobs:
   build:
     # macos-14 is retired on 2026-11-02 (brownouts before that); macos-15 replaces it.
     runs-on: macos-15
-    timeout-minutes: 60
+    # 75 minutes: with full_tests the job took 59.9 minutes on #105's first head (docs/BUILDS.md).
+    timeout-minutes: 75
     env:
       # The Xcode the plugin is built with, pinned so that a new image default (26.x) doesn't
       # change the build: Xcode 16.4, macOS 15.5 SDK.
@@ -156,8 +157,8 @@ jobs:
       # The sizzle chain cannot change the sound once it is off (tools/cymbalis_identity/ChainOff.cpp;
       # docs/PORT_MAP.md, "Sizzle chain", "Off is off"): its reduced set, 20" MEDIUM NOVA RIDE, 20" THIN
       # FLAT RIDE and 20" PAPERTHIN RIDE at 48 kHz, 512-sample blocks, HIT VARIATION on, each case
-      # against the same playing with the chain never on, sample by sample, in memory (about a minute
-      # on the Linux build machine). Every run; the full set runs in the chain-off-full job below with
+      # against the same playing with the chain never on, sample by sample, in memory (about two
+      # minutes on the Linux build machine). Every run; the full set runs in the chain-off-full job below with
       # full_tests. Printed to the log and the job summary; a failed case fails the job.
       - name: Sizzle chain off (reduced set)
         timeout-minutes: 8
@@ -465,7 +466,7 @@ jobs:
   # "Sizzle chain", "Off is off"): the six presets with a chain at 44.1, 48 and 96 kHz, 64- and
   # 512-sample blocks, HIT VARIATION on and off, and with ZERO START, MERGE FADE and DOUBLETS 100 %
   # each on at 48 kHz / 512 (87 configurations, 22 cases each, on the runner's cores). A job of its
-  # own, on its own runner, alongside the build job: there it would take the 60-minute job past its
+  # own, on its own runner, alongside the build job: there it would take the 75-minute job past its
   # limit with the other long tests. arm64 only (the tool's cases do not depend on the slice). On
   # request (full_tests) or on a v* tag, as the long tests. Printed to the log and the job summary.
   chain-off-full:
