@@ -524,7 +524,7 @@ Added 2026-12-04 (`docs/PORT_MAP.md`, "Sizzle chain", and live-engine decision 3
   - **VELOCITY EFFECT:** the drive × (velocity / 0.9) to this power.
   - **STOPS AT:** the gate closes over the 6 dB under this, in dB below a full hit's drive 0.5 s after it (BOW at 0.9 stops 3.5 s after the hit on 20" MEDIUM NOVA RIDE, 4.2 s on 20" PAPERTHIN RIDE and 5.9 s on 20" THIN FLAT RIDE and 22" SWISH).
   - **SWING:** how much the sizzle follows the plate's motion (0: a steady sizzle). It changes the flicker, not the level: the swing is scaled to keep the sizzle's power.
-  - **DAMPING:** with the chain on, every mode's t60 / (1 + this × (f / 4 kHz)^1.5), on every ringing strike: a change reaches them at the next strike or control point (within 3 ms).
+  - **DAMPING:** with the chain on, every mode's t60 / (1 + this × (f / 4 kHz)^1.5 + this × g), on every ringing strike. The first term damps the top; the second damps every band alike while the beads bounce, g being the chain's gate (1 while it sizzles, falling to 0 as it stops), so the ring shortens most early on and the extra damping goes as the sizzle stops. A change of DAMPING reaches every ringing strike at the next strike or control point (within 3 ms); the gate's term moves in steps of 0.02. Envelope strikes (EDGE, and BOW2 on 20" MEDIUM NOVA RIDE) take it through their level, and keep what they lost when the chain is switched off. 0: no damping at all (`docs/PORT_MAP.md`, "Sizzle chain", "The bounce damping").
 
   The values live in one small struct with its own keys (`plugin/dsp/ChainSettings.h`), apart from the TUNING page's code, so that they can move as they are to the combined kit plugin.
 
