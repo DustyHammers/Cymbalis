@@ -1,9 +1,11 @@
 #pragma once
 
-// Cymbal hardware: the felt, washer and wing nut on top of a cymbal's bell, or on 20" THIN FLAT
-// RIDE a plastic sleeve and a threaded rod (since 2026-12-04; CymbalShape::hardware) (docs/UI_SPEC.md
-// section 11; the approved reference is docs/ui/wireframe_reference.py, bell_hardware and
-// rod_and_sleeve). Every preset but the hi-hat, which keeps its clutch and rod (CymbalModel.h). Drawing-only geometry,
+// Cymbal hardware: the felt, washer and wing nut on top of a cymbal's bell, or on the rides a
+// plastic sleeve and a threaded rod (20" THIN FLAT RIDE since 2026-12-04, every ride since
+// 2026-12-05; CymbalShape::hardware), and while the chain is on the sizzler in its place
+// (2026-12-05) (docs/UI_SPEC.md section 11; the approved reference is
+// docs/ui/wireframe_reference.py, bell_hardware, rod_and_sleeve and sizzler). Every preset but the
+// hi-hat, which keeps its clutch and rod (CymbalModel.h). Drawing-only geometry,
 // plain C++ (no JUCE, no OpenGL), apart from the cymbal's mesh: built once per cymbal, in the
 // cymbal's frame, it tilts and spins with the cymbal when it is struck. CymbalView draws it; the
 // shared wireframe renderer planned for the kit (Cymbalis + Tympanis) can draw it the same way,
@@ -23,8 +25,8 @@ namespace cymbalis::ui::wire
 
 // The felt, washer and wing nut are drawn at 75 % of their true size: every size and offset
 // (2026-11-28; at true size the stack covered much of the bell and made the cymbals look smaller
-// than they are). The reference's BELL_HARDWARE_SCALE. The sizzle chain hangs from the washer as
-// drawn (ChainDrawing.cpp).
+// than they are). The reference's BELL_HARDWARE_SCALE; the sizzler's too. The sizzle chain hangs
+// from the sizzler's clip as drawn (ChainDrawing.cpp).
 constexpr double kBellHardwareScale = 0.75;
 
 struct CymbalHardware
@@ -50,6 +52,24 @@ CymbalHardware bellHardware (double radiusInches, double bellTop);
 // lines: the sleeve (its two end circles, its side lines), the rod, then the thread's strokes;
 // its solids: the sleeve (from the surface) and the rod.
 CymbalHardware rodAndSleeve (double radiusInches, double bellTop);
+
+// The sizzler (2026-12-05; the reference's sizzler), in place of the rod and sleeve while the
+// chain is on (the six presets with a chain), on the same bell top: a round plastic housing 1.44"
+// across and 0.55" tall on its felt (0.08" thick, 0.96 x the housing's radius), a ring at 0.86 x its
+// radius round its top, a 0.25" hole through it, and the chain's clip on its side at 118 degrees (a
+// box 0.22" wide from 0.95 x the housing's radius to 0.30" beyond its side, 0.10" to 0.40" above
+// the felt), drawn at kBellHardwareScale. Its lines: the felt (its two end circles, its side
+// lines), the housing, the ring, the hole, then the clip (its bottom and top outlines, its four
+// upright edges); its solid: the housing from the bell top up.
+CymbalHardware sizzler (double radiusInches, double bellTop);
+
+// Where the chain starts on the sizzler: the clip's tip (x, y, z in the cymbal's frame), 0.30"
+// beyond the housing's side at 118 degrees, halfway up the clip.
+std::array<double, 3> sizzlerChainStart (double radiusInches, double bellTop);
+
+// The sizzler's housing's radius as drawn (0.72" at kBellHardwareScale, in R): the chain reaches
+// the surface at 1.9 x it.
+double sizzlerRadius (double radiusInches);
 
 // The hardware a shape has on its bell (CymbalShape::hardware): the felt stack or the rod and sleeve.
 CymbalHardware hardwareFor (const CymbalShape& shape, double bellTop);

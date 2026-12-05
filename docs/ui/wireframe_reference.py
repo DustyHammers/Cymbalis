@@ -73,6 +73,9 @@ History:
 - 2026-12-05, approved by the owner (UI_mockup_sizes_rods.png): every ride on the rod and sleeve
   (hardware='rod_sleeve' on nova, hammered, swish, raven and paperthin, as stine); the crashes keep
   the felt stack, the hi-hat its clutch.
+- 2026-12-05, approved by the owner (UI_mockup_sizzler.png): while the chain is on, the sizzler
+  (felt, plastic housing, the chain's clip) in place of the rod and sleeve, and the chain from the
+  clip's tip (sizzler, chain_strand; cymbal_hardware(..., chain=True)).
 """
 import math
 import numpy as np
@@ -1196,10 +1199,100 @@ def rod_and_sleeve(c, img):
     return np.maximum(img, lay)
 
 
-def cymbal_hardware(c, img):
+SIZZLER_FELT = np.array([176, 178, 182], np.float32)  # BGR of #B6B2B0: the sizzler's felt (2026-12-05)
+HOUSING = np.array([112, 112, 120], np.float32)       # #787070: its plastic housing
+HOUSING_TOP = np.array([150, 150, 160], np.float32)   # #A09696: the ring round the housing's top
+CHAIN_THETA = math.radians(118)                       # the clip and the chain, toward the front left
+BEAD = np.array([168, 170, 174], np.float32)          # #AEAAA8: a bead's outline (UI spec section 11)
+BEAD_HI = np.array([202, 204, 208], np.float32)       # #D0CCCA: its highlight dot
+LINK = np.array([92, 93, 95], np.float32)             # #5F5D5C: the link wire
+
+
+def sizzler(c, img):
+    """The sizzler, in place of the rod and sleeve while the chain is on (the six presets with a
+    chain), approved by the owner on 2026-12-05 from the project session's mockup
+    UI_mockup_sizzler.png: a round plastic housing 1.44" across and 0.55" tall on its felt (0.08"
+    thick, 0.96 x the housing's radius) on the bell top, a ring at 0.86 x its radius round its top, a
+    0.25" hole through it, and the chain's clip on its side toward the chain (at 118 degrees): a box
+    0.22" wide from 0.95 x the housing's radius to 0.30" beyond its side, 0.10" to 0.40" above the
+    felt. At BELL_HARDWARE_SCALE, as the other hardware; no lettering. Returns img with the sizzler
+    (its silhouette, the housing's from the bell top up, clears the cymbal lines behind it to 0.08;
+    its own lines are drawn over all, as bell_hardware's) and the chain's start, the clip's tip
+    (x, y, z in the cymbal's frame)."""
+    lay = np.zeros_like(img); proj = c.project
+    inch = BELL_HARDWARE_SCALE / c.c['R']; z0 = float(c.height(0.0))
+    hr, fh, hh = 0.72 * inch, 0.08 * inch, 0.55 * inch      # the housing's radius, the felt, the housing
+    zt = z0 + fh + hh
+    hh_draw_cyl(lay, proj, 0, 0, z0, z0 + fh, hr * 0.96, SIZZLER_FELT, n=64, th=1)
+    hh_draw_cyl(lay, proj, 0, 0, z0 + fh, zt, hr, HOUSING, n=64, th=1)
+    t = np.linspace(0, 2 * np.pi, 65)
+    for rr, col in ((hr * 0.86, HOUSING_TOP), (0.125 * inch, HOUSING)):   # the top's ring, the hole
+        px, py, _ = proj(rr * np.cos(t), rr * np.sin(t), np.full_like(t, zt))
+        cv2.polylines(lay, [np.stack([px * 4, py * 4], 1).astype(np.int32)], False, tuple(float(v) for v in col), 1, cv2.LINE_AA, shift=2)
+    # the clip: its outline at its bottom and top, then its four upright edges
+    ca, sa = math.cos(CHAIN_THETA), math.sin(CHAIN_THETA); w2 = 0.11 * inch
+    r0, r1 = hr * 0.95, hr + 0.30 * inch
+    za, zb = z0 + fh + 0.10 * inch, z0 + fh + 0.40 * inch
+    corners = [(r * ca - w * sa, r * sa + w * ca) for r in (r0, r1) for w in (-w2, w2)]
+    for z in (za, zb):
+        pts = [corners[k] for k in (0, 1, 3, 2, 0)]
+        px, py, _ = proj(np.array([p[0] for p in pts]), np.array([p[1] for p in pts]), np.full(5, z))
+        cv2.polylines(lay, [np.stack([px * 4, py * 4], 1).astype(np.int32)], False, tuple(float(v) for v in HOUSING), 1, cv2.LINE_AA, shift=2)
+    for p in corners:
+        px, py, _ = proj(np.array([p[0]] * 2), np.array([p[1]] * 2), np.array([za, zb]))
+        cv2.line(lay, (int(px[0] * 4), int(py[0] * 4)), (int(px[1] * 4), int(py[1] * 4)), tuple(float(v) for v in HOUSING), 1, cv2.LINE_AA, shift=2)
+    # the silhouette: the housing's end circles (49 points each, as the other hardware's)
+    sil = np.zeros(img.shape[:2], np.uint8); t2 = np.linspace(0, 2 * np.pi, 49)
+    pa = proj(hr * np.cos(t2), hr * np.sin(t2), np.full_like(t2, z0)); pb = proj(hr * np.cos(t2), hr * np.sin(t2), np.full_like(t2, zt))
+    hull = cv2.convexHull(np.stack([np.concatenate([pa[0], pb[0]]), np.concatenate([pa[1], pb[1]])], 1).astype(np.float32) * 4).astype(np.int32)
+    cv2.fillPoly(sil, [hull], 255, cv2.LINE_AA, shift=2)
+    img = img * (1 - sil[..., None] / 255.0 * 0.92)
+    return np.maximum(img, lay), (r1 * ca, r1 * sa, 0.5 * (za + zb))
+
+
+def chain_strand(c, img, start):
+    """The sizzle chain at rest (UI spec section 11, "Sizzle chain beads"; approved by the owner on
+    2026-11-26, its start at the sizzler's clip since 2026-12-05, mockup UI_mockup_sizzler.png). The
+    path: from the clip's tip `start` straight to the surface at 1.9 x the housing's drawn radius,
+    then on the surface (its dents included), raised by the bead's radius, out to r = 0.62 along
+    theta(r) = 118 degrees + 0.06 sin(9r) r + 0.03 sin(23r) r. Beads 1/8" across (at true size), one
+    every 0.16" along the path from its start; each a circle outline with a highlight dot up-left of
+    its centre (0.35 x its radius out on each axis, 0.3 x its radius in radius), a link wire from bead
+    to bead; the beads clear what is behind them to 0.08. The plugin moves each bead with the sound
+    (its lift; the spec). Returns img and the beads' centres (x, y, z in the cymbal's frame)."""
+    R = c.c['R']; proj = c.project; br = 0.0625 / R; step = 0.16 / R
+    land = 1.9 * 0.72 * BELL_HARDWARE_SCALE / R
+    r = np.linspace(land, 0.62, 4001)
+    th = CHAIN_THETA + 0.06 * np.sin(9 * r) * r + 0.03 * np.sin(23 * r) * r
+    X, Y = r * np.cos(th), r * np.sin(th)
+    Z = c.height(r) + (c._dz(X, Y) if hasattr(c, '_dz') else 0.0) + br
+    P = np.concatenate([np.array([start]), np.stack([X, Y, Z], 1)])
+    s = np.concatenate([[0.0], np.cumsum(np.linalg.norm(np.diff(P, axis=0), axis=1))])
+    at = np.arange(0.0, s[-1], step)
+    B = np.stack([np.interp(at, s, P[:, k]) for k in range(3)], 1)
+    px, py, zv = proj(B[:, 0], B[:, 1], B[:, 2])
+    rad = c.SCALE * br * c.CAMD / (c.CAMD - zv)
+    lay = np.zeros_like(img)
+    cv2.polylines(lay, [np.stack([px * 4, py * 4], 1).astype(np.int32)], False, tuple(float(v) for v in LINK), 1, cv2.LINE_AA, shift=2)
+    img = np.maximum(img, lay)
+    disc = np.zeros(img.shape[:2], np.uint8); lay = np.zeros_like(img)
+    for x, y, q in zip(px, py, rad):
+        cv2.circle(disc, (int(x * 4), int(y * 4)), int(q * 4), 255, -1, cv2.LINE_AA, shift=2)
+        cv2.circle(lay, (int(x * 4), int(y * 4)), int(q * 4), tuple(float(v) for v in BEAD), 1, cv2.LINE_AA, shift=2)
+        cv2.circle(lay, (int((x - 0.35 * q) * 4), int((y - 0.35 * q) * 4)), max(1, int(0.3 * q * 4)), tuple(float(v) for v in BEAD_HI), -1, cv2.LINE_AA, shift=2)
+    img = img * (1 - disc[..., None] / 255.0 * 0.92)
+    return np.maximum(img, lay), B
+
+
+def cymbal_hardware(c, img, chain=False):
     """The hardware on a cymbal's bell, by its shape's `hardware` (2026-12-04): 'rod_sleeve' the rod
     and sleeve (20" THIN FLAT RIDE; every ride since 2026-12-05), otherwise the felt stack
-    (bell_hardware: the crashes). The hi-hat keeps its clutch and rod (hihat_draw)."""
+    (bell_hardware: the crashes). The hi-hat keeps its clutch and rod (hihat_draw). chain=True (the
+    chain on, on the six presets with a chain, since 2026-12-05): the sizzler and the chain from its
+    clip (sizzler, chain_strand) in place of the rod and sleeve."""
+    if chain:
+        img, start = sizzler(c, img)
+        return chain_strand(c, img, start)[0]
     return rod_and_sleeve(c, img) if c.c.get('hardware') == 'rod_sleeve' else bell_hardware(c, img)
 
 

@@ -31,41 +31,40 @@ ChainDrawing chainDrawing (const Geometry& g, double radiusInches)
 {
     ChainDrawing c;
     const double inch = 1.0 / radiusInches;
-    // The felt and washer as drawn (CymbalHardware.h, at kBellHardwareScale): the felt 1.5" across
-    // and 0.55" tall on the bell top, the washer 0.07" thick on it. The beads keep their own size.
-    const double drawn = kBellHardwareScale * inch;
-    const double feltR = 0.75 * drawn, feltH = 0.55 * drawn, washerH = 0.07 * drawn;
-    const double washerMid = g.restHeight (0.0) + feltH + 0.5 * washerH;
+    // The sizzler as drawn (CymbalHardware.h, at kBellHardwareScale; since 2026-12-05): the chain
+    // starts at its clip's tip. The beads keep their own size.
+    const auto start = sizzlerChainStart (radiusInches, g.restHeight (0.0));
     c.beadRadius = inch / 16.0;
     c.maxLift = 0.12 * inch;
     const double spacing = 0.16 * inch;
-    const double r0 = 1.05 * feltR, rLand = 1.9 * feltR, r1 = 0.62;
+    const double rLand = 1.9 * sizzlerRadius (radiusInches), r1 = 0.62;
     const auto theta = [] (double r) { return 118.0 * pi / 180.0 + 0.06 * std::sin (9.0 * r) * r + 0.03 * std::sin (23.0 * r) * r; };
     const auto onSurface = [&] (double r) { return g.surfaceHeight (r, theta (r)) + c.beadRadius; };
-    const double zLand = onSurface (rLand);
 
-    // The path, finely: r from r0 to r1, its points and its length along it.
+    // The path: from the clip's tip straight to the surface at rLand (its first point), then on the
+    // surface finely, r from rLand to r1; its points and its length along it.
     constexpr int n = 4000;
-    std::vector<double> x (n + 1), y (n + 1), z (n + 1), s (n + 1, 0.0);
+    std::vector<double> x (n + 2), y (n + 2), z (n + 2), s (n + 2, 0.0);
+    x[0] = start[0];
+    y[0] = start[1];
+    z[0] = start[2];
     for (int i = 0; i <= n; ++i)
     {
-        const double r = r0 + (r1 - r0) * i / n, t = theta (r);
-        x[(size_t) i] = r * std::cos (t);
-        y[(size_t) i] = r * std::sin (t);
-        z[(size_t) i] = r < rLand ? washerMid + (zLand - washerMid) * (r - r0) / (rLand - r0) : onSurface (r);
-        if (i > 0)
-            s[(size_t) i] = s[(size_t) i - 1]
-                            + std::sqrt ((x[(size_t) i] - x[(size_t) i - 1]) * (x[(size_t) i] - x[(size_t) i - 1])
-                                         + (y[(size_t) i] - y[(size_t) i - 1]) * (y[(size_t) i] - y[(size_t) i - 1])
-                                         + (z[(size_t) i] - z[(size_t) i - 1]) * (z[(size_t) i] - z[(size_t) i - 1]));
+        const double r = rLand + (r1 - rLand) * i / n, t = theta (r);
+        const auto j = (size_t) i + 1;
+        x[j] = r * std::cos (t);
+        y[j] = r * std::sin (t);
+        z[j] = onSurface (r);
+        s[j] = s[j - 1] + std::sqrt ((x[j] - x[j - 1]) * (x[j] - x[j - 1]) + (y[j] - y[j - 1]) * (y[j] - y[j - 1]) + (z[j] - z[j - 1]) * (z[j] - z[j - 1]));
     }
     // A bead every 0.16" along it, from its start.
+    constexpr int last = n + 1;
     for (int i = 1, k = 0; k < kMaxChainBeads; ++k)
     {
         const double at = k * spacing;
-        if (at > s[(size_t) n])
+        if (at > s[(size_t) last])
             break;
-        while (i < n && s[(size_t) i] < at)
+        while (i < last && s[(size_t) i] < at)
             ++i;
         const double f = s[(size_t) i] > s[(size_t) i - 1] ? (at - s[(size_t) i - 1]) / (s[(size_t) i] - s[(size_t) i - 1]) : 0.0;
         const double bx = x[(size_t) i - 1] + f * (x[(size_t) i] - x[(size_t) i - 1]);
