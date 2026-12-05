@@ -81,6 +81,9 @@ History:
   18" 0.75, 16" 0.667, was 0.8), the undented Cymbal taking draw_scale as Cymbal2; RAVEN 22" (R 11,
   its profile's radii x 1.1); the hi-hat at HIHAT_SCALE = 345 x 7 / 12 (was 270), its pedal drawn at
   the same ratio. The centres stay.
+- 2026-12-05, approved by the owner (STINE_rim_band_mockup.png): 20" THIN FLAT RIDE's rim zone
+  (0.970-1.0 R) at a copper level of 0.33, the same dark brown as its edge band (the band 0.6): a
+  copper zone (a, b, k) takes k in place of copper_k, as gold zones take their third value.
 """
 import math
 import numpy as np
@@ -173,7 +176,7 @@ CYMBALS = {
                   photo_lum=[0.0] * 4 + [100.0] * 196, lum_gamma=1.0, bell_line=False, zone_edges=False,
                   ring_step=3, dent_depth=1.8, dent_contrast=11.0, lines_follow_dents=True,
                   dent_zones=[(0.045, 0.85, 560, (0.016, 0.022), (0.85, 1.0), 1.0)],
-                  copper=[(0.858, 0.877), (0.893, 0.957), (0.970, 1.0)], copper_k=0.6,
+                  copper=[(0.858, 0.877), (0.893, 0.957), (0.970, 1.0, 0.33)], copper_k=0.6,
                   edge_lines=[0.885, 0.9635],
                   hardware='rod_sleeve',
                  draw_scale=10 / 12),
@@ -922,7 +925,11 @@ class Cymbal2:
         Cg = C * 0.25 + GOLD * ((0.42 + 0.48 * light) * self.lumR)[..., None]
         C = np.where(self.gold_mask[..., None], Cg, C)
         # copper_k (EXTRA PAPER THIN 0.6): a darker patina than SWISH's copper
-        Cc = np.minimum(COPPER * self.c.get('copper_k', 1.0) * (0.95 + 0.55 * light)[..., None], 255)
+        # a copper zone (a, b, k) takes k in place of copper_k (20" THIN FLAT RIDE's rim, 2026-12-05)
+        kk = np.full(self.RR.shape, self.c.get('copper_k', 1.0))
+        for z in self.c.get('copper', []):
+            if len(z) > 2: kk = np.where((self.RR >= z[0]) & (self.RR <= z[1]), z[2], kk)
+        Cc = np.minimum(COPPER * kk[..., None] * (0.95 + 0.55 * light)[..., None], 255)
         C = np.where(self.copper_mask[..., None], Cc, C)
         # dent walls: shadowed sides fade, lit sides brighten toward the highlight
         f = np.clip(1 + self.dent_contrast * dshade, 0.25, 1.9)[..., None]
@@ -956,9 +963,11 @@ class Cymbal2:
             yt = 1 - (py - ytop) / max(ybot - ytop, 1)
             for q in range(0, len(px) - 1):
                 fq = 0.5 * (frl[q] + frl[q + 1]) if kind != 'E' else 1.0   # zone edges stay whole
-                if kind == 'g' and any(z[0] <= r <= z[1] for z in self.c.get('copper', [])):
+                zk = [z for z in self.c.get('copper', []) if z[0] <= r <= z[1]]
+                if kind == 'g' and zk:
                     # grooves in a copper (dark) zone take the zone's colour (16" CRASH)
-                    c = COPPER * self.c.get('copper_k', 1.0) * (0.45 + 0.35 * yt[q]) * inten; th = 2
+                    k = zk[-1][2] if len(zk[-1]) > 2 else self.c.get('copper_k', 1.0)
+                    c = COPPER * k * (0.45 + 0.35 * yt[q]) * inten; th = 2
                 elif kind == 'g':
                     c = GOLD * (0.30 + 0.32 * yt[q]) * inten; th = 2
                 elif kind == 'G':

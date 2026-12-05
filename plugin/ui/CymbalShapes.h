@@ -54,6 +54,13 @@ struct GoldZone
     double from, to, strength;
 };
 
+// A copper zone: its bounds and its own copper level (copper zone (a, b, k), 2026-12-05); k 0 takes
+// the shape's copperK.
+struct CopperZone
+{
+    double from, to, k = 0.0;
+};
+
 // A zone of dents packed at random without overlap (the reference's dent_zones, SWISH): from,
 // to (fractions of R), how many to place, the range of a (along) and of b/a, and a depth scale.
 struct DentZone
@@ -207,7 +214,7 @@ struct CymbalShape
     int numGoldLines = 0;
     bool zoneEdges = true;           // edge lines at the gold zones' bounds
     double goldStep = 0.012;         // lathe line spacing in the gold zones
-    std::array<Zone, 3> copper {};   // copper patina (replaces the bronze or gold colour; dented mesh)
+    std::array<CopperZone, 3> copper {}; // copper patina (replaces the bronze or gold colour; dented mesh)
     int numCopper = 0;
     const std::array<double, 200>* photoLum = nullptr; // the photo's brightness by radius
     int lumSmooth = 9;               // its moving-average window
@@ -531,7 +538,8 @@ inline constexpr CymbalShape kCrash18Shape = [] {
 // lathed in an even gold (the flat brightness table) from the hole to the edge band and
 // hand-hammered there in small dents pressed into the mesh, the lathe lines following them; at the
 // edge three dark patina bands (copper, copperK 0.6) with two narrow gold rings between them, a
-// bright edge line in each. A plastic sleeve and a threaded rod on the bell (Hardware::rodSleeve)
+// bright edge line in each; the rim zone (0.970-1.0 R) at its own copper level 0.33, the same dark
+// brown as the edge band (2026-12-05, STINE_rim_band_mockup.png). A plastic sleeve and a threaded rod on the bell (Hardware::rodSleeve)
 // in place of the felt stack.
 inline constexpr CymbalShape kStineShape = [] {
     CymbalShape s {};
@@ -547,7 +555,7 @@ inline constexpr CymbalShape kStineShape = [] {
     s.numGold = 3;
     s.zoneEdges = false;
     s.goldStep = 0.022;
-    s.copper = { { { 0.858, 0.877 }, { 0.893, 0.957 }, { 0.970, 1.0 } } }; // the three dark bands at the edge
+    s.copper = { { { 0.858, 0.877 }, { 0.893, 0.957 }, { 0.970, 1.0, 0.33 } } }; // the three dark bands at the edge; the rim darker
     s.numCopper = 3;
     s.copperK = 0.6;
     s.hasEdgeLines = true;

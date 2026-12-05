@@ -376,7 +376,8 @@ Metal Geometry::metalAt (double r, double& factor) const noexcept
     for (int k = 0; k < shape.numCopper; ++k)
         if (shape.copper[(size_t) k].from <= r && r <= shape.copper[(size_t) k].to)
         {
-            factor = shape.copperK; // copper_k: its colour scaled (1 but on 24" EXTRA PAPER-THIN RIDE)
+            // copper_k: its colour scaled; a zone's own level in place of it (20" THIN FLAT RIDE's rim)
+            factor = shape.copper[(size_t) k].k > 0.0 ? shape.copper[(size_t) k].k : shape.copperK;
             return Metal::copper;
         }
     if (shape.hasTint && shape.tint.from <= r && r <= shape.tint.to)
