@@ -7,6 +7,8 @@
 // not implement yet (anything after stage 2). Every problem throws BakeError.
 #pragma once
 
+#include <cstdint>
+
 #include "Json.h"
 #include "Pcg64.h"
 #include "Tuning.h"
@@ -164,6 +166,10 @@ inline bool hiHatTipPath(const std::string& id) noexcept
     return id == "tip" || id == "bell" || id == "bell_shoulder" || id == "bow_shoulder";
 }
 inline bool hiHatBellGains(const std::string& id) noexcept { return id == "bell" || id == "bell_shoulder"; }
+// The center rows (20" THIN FLAT RIDE's bell rows, which play its centre) count as the bow for the sizzle
+// chain only (the owner, 2026-12-05: they need both its damping and its sizzle): its drive weight and its
+// damping scale take position 0.5. Everything else about them keeps their own position.
+inline bool chainCountsAsBow(const std::string& id) noexcept { return id == "center" || id == "center_shoulder"; }
 
 struct SlotData
 {
@@ -321,6 +327,18 @@ struct BakeData
     {
         return twinsBuilt && i >= size_t(numBaseModes) ? freqHz[i] + doublets.splitHz[i - size_t(numBaseModes)] : freqHz[i];
     }
+    // The sizzle chain (docs/PORT_MAP.md, "Sizzle chain"; SizzleChain.h): the presets whose bake has
+    // a chain block (20" THIN FLAT RIDE, 20" PAPERTHIN RIDE, 22" SWISH, RAVEN, 24" EXTRA PAPERTHIN
+    // RIDE and 20" MEDIUM NOVA RIDE) have a chain. refMs: the mean square of the output's 40-1000 Hz
+    // band 0.3-1.0 s after a lone BOW strike at velocity 0.9, the chain's damping on, before the
+    // output gain (tools/cymbalis_trims --chain-ref, stored by tools/set_chain_ref.py; 0: not
+    // measured, no sizzle); seed: its random generator's, per preset.
+    struct ChainData
+    {
+        bool present = false;
+        double refMs = 0.0;
+        std::uint64_t seed = 0;
+    } chain;
 
     EngineParams params;
 

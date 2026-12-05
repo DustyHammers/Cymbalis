@@ -29,11 +29,6 @@ Rgb times (Rgb c, float k) { return { c.r * k, c.g * k, c.b * k }; }
 // Points of a hull: the felt, washer and boss have 98, each wing 120.
 constexpr size_t kMaxSolidPoints = 128;
 
-// The felt, washer and wing nut are drawn at 75 % of their true size: every size and offset below
-// (2026-11-28; at true size the stack covered much of the bell and made the cymbals look smaller
-// than they are). The reference's BELL_HARDWARE_SCALE.
-constexpr double kBellHardwareScale = 0.75;
-
 // hh_draw_cyl, 1 unit wide: a vertical cylinder on the axis from za to zb of radius r, its lower
 // circle at 0.8 x its colour, its upper circle, any rings at 0.6 x, each n segments around; and
 // its two side lines (at x -r and +r).

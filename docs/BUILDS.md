@@ -54,21 +54,23 @@ Since 2026-11-26 CI is lean while the presets are being developed (Kris: "we are
   - the edge ring check (`tools/cymbalis_edgering`, a few seconds; `docs/PORT_MAP.md`, "An envelope strike keeps its ring when another strike follows");
   - the edge attack check (`tools/cymbalis_edgeclick`, about 15 seconds; `docs/PORT_MAP.md`, "An envelope strike's contact plays at its envelope level"), on EDGE and on any slot with envelope data of its own (20" MEDIUM NOVA RIDE's BOW2);
   - the brightness unit test (`tools/cymbalis_brightness`, well under a second; `docs/PORT_MAP.md`, live-engine decision 26): below velocity 0.3 brightness never raises a mode above its gain at the 0.3 tilt, and at 0.3 and above it is the old law, bit for bit;
-  - the CPU benchmark (about 2 minutes; the 3× real-time check in `CLAUDE.md`);
+  - the CPU benchmark (about 2 minutes, about 3 with the sizzle chain's runs: the six presets with a chain, with it on, `--chain`; the 3× real-time check in `CLAUDE.md`);
+  - the sizzle chain off, its reduced set (`CymbalisChainOff`: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 20" PAPERTHIN RIDE at 48 kHz, 512-sample blocks, HIT VARIATION on; 66 cases, about two minutes on the Linux build machine, as case D's no-chain controls run on all three since the bounce damping; `docs/PORT_MAP.md`, "Sizzle chain", "Off is off");
   - the bundle checks: both architectures, minimum macOS 11.0, no AVX in the Intel slice, the JUCE splash screen off;
   - ad-hoc code signing;
   - pluginval and auval (native and Rosetta);
   - the two zips, packaged and uploaded as before.
-- **The test tools are still built every time** (`dhpool_selftest`, `CymbalisUiTest`, the bench), so a broken one is still a build error. They compile alongside the plugin and finish before its link, so they add well under a minute to the build (2.3–2.8 minutes in all with the compiler cache).
+- **The test tools are still built every time** (`dhpool_selftest`, `CymbalisUiTest`, the bench, `CymbalisChainOff`), so a broken one is still a build error. They compile alongside the plugin and finish before its link, so they add well under a minute to the build (2.3–2.8 minutes in all with the compiler cache).
 - **On request only, or on a `v*` release tag:**
   - the job pool self-test (dhpool);
-  - the engine block times in dense playing (about 11 minutes);
+  - the engine block times in dense playing (about 11 minutes; more with the sizzle chain's cases, the six presets with it on, `--dense --chain`);
   - the kit benchmark (about 14 minutes);
-  - the editor mouse test (about 7 minutes);
-  - the hit display timing (about 9 minutes);
+  - the editor mouse test (about 7 minutes; with the sizzle chain's steps: its switch and two values on 20" THIN FLAT RIDE, in the session and a tuning file, and none on HI-HAT);
+  - the hit display timing (about 9 minutes; about 1.5 more with the six presets with a sizzle chain, the chain on and its beads drawn);
+  - the sizzle chain off, its full set (87 configurations, 1,914 cases; 26 minutes on the Linux build machine's 4 cores), in a job of its own (`chain-off-full`) on its own runner alongside the build job, which it would otherwise take past its 75-minute limit;
   - the NOVA RIDE bow shoulder v2 check (`tools/cymbalis_identity/run.sh --nova-bow-shoulder-v2` against the commit before live-engine decision 25, about 3 minutes on the Linux build machine; `docs/PORT_MAP.md`, "NOVA RIDE bow shoulder v2").
 
-  Their steps and timeouts are as they were; only when they run has changed (`if:` on each: a manual run with `full_tests`, or a `v*` tag).
+  Their steps and timeouts are as they were; only when they run has changed (`if:` on each: a manual run with `full_tests`, or a `v*` tag). The sizzle chain's additions raised two timeouts: the dense block times to 18 minutes, the hit display timing to 15. The bounce damping raised the build job's own, 60 → 75 minutes: with `full_tests` it took 59.9 minutes on the chain's first run, and its reduced off-is-off set now takes about a minute more.
 - **To run the full tests:** Actions → "Build macOS (VST3 + AU)" → Run workflow → pick the branch → tick "full tests".
 - **A release tag** (`v*`) runs everything, then publishes the release.
 - **Build time:** about 6 minutes for the lean build (6 min 6 s in this change's own run: the build 2.8 minutes, the CPU benchmark 2.3, the rest under a minute), against about 46 minutes with everything.
@@ -221,6 +223,19 @@ python tools/add_doublets_data.py resources/presets/stine_flat_ride.bake.json pr
 python tools/add_doublets_data.py resources/presets/hammered_thin_ride.bake.json presets/bettis/data/hammered_thin_ride_doublets.json
 python tools/add_doublets_data.py resources/presets/paperthin.bake.json presets/paperthin/data/paperthin_doublets.json
 ```
+
+**Sizzle chain** (2026-12-04; `docs/PORT_MAP.md`, "Sizzle chain", and live-engine decision 34; its values in `docs/TUNING.md`). The six presets with a sizzle chain, 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPERTHIN RIDE, 22" SWISH, RAVEN and 24" EXTRA PAPERTHIN RIDE, carry a top-level `chain` block: its random generator's seed and `ref_ms`, the reference level the sizzle is calibrated to (the output's 40–1000 Hz band 0.3–1.0 s after a lone BOW hit at velocity 0.9, with the chain's damping on and HIT VARIATION off, before the output gain). Without the block a preset has no chain: the engine builds none and plays bit for bit as before. `tools/set_chain_ref.py --init` adds the block (the seed, from the preset id; `ref_ms` null: no sizzle until measured), `cymbalis_trims --chain-ref` measures `ref_ms` with the plugin's engine, and the second step stores it with a record of the measurement:
+
+```
+python tools/set_chain_ref.py resources/presets/stine_flat_ride.bake.json --init
+build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/stine_flat_ride.bake.json --chain-ref --json chain.json
+python tools/set_chain_ref.py resources/presets/stine_flat_ride.bake.json chain.json
+```
+
+- **The rebuild rule:** the block is the last step of a preset's bake, after everything that sets its sound: `tools/bake_preset.py`, the tuning block, the trims, the refit (`tools/apply_refit.py`) where the preset has one, the skip thresholds, the doublets block where it has one, then the chain block. 20" MEDIUM NOVA RIDE's: `bake_preset.py`, edge v2, bow shoulder v2, the trims, the skip thresholds, then the chain block. A re-bake drops it, as it drops the trims, so add it again (`--init`, then measure). The seed comes from the preset id, so it is the same every time.
+- **When to measure again:** `ref_ms` is stored, not recomputed. Measure it again after any change to the bake that moves BOW's low band at velocity 0.9 (a re-bake, new data, a refit, BOW's trim or velocity curve); without that, the sizzle keeps the level it had. A tuning file applied later (`tools/apply_tuning.py`) leaves the block as it is.
+- Every tool that rewrites a bake in place keeps the block, as it keeps `doublets` and `edge_tail`; `tools/apply_tuning.py` writes the chain's eight values into the tuning block and refuses them for a bake without a `chain` block.
+- The block's presets are listed in `tools/set_chain_ref.py` (`CHAIN_PRESETS`); `--init` refuses any other.
 
 A new preset gets its tuning block (the output gain below, and any velocity curve) before its trims are measured: the trims tool measures the reference, Nova, with its −11 dB, so a bake without it would come out 11 dB too quiet once the block is added (Raven, `docs/PORT_MAP.md`, "Raven"; Dark Crash 18, "Dark Crash 18""; Paper Thin, "Extra Paper Thin Ride 24""; Crash 16, "Crash 16""; Stine, "Stine Flat Ride"; Crash 18, "Crash 18"").
 
