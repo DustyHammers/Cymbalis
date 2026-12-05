@@ -2078,9 +2078,19 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
         fadeOut0_ = 1.0f - fadeIn0_;
         fadeOut1_ = 1.0f - fadeIn1_;
         if (rhoAny_)
-            sumBlock<true, true>(t0, t1, nS, nO, nR, nE);
+        {
+            if (chainEnvOn_)
+                sumBlock<true, true, true>(t0, t1, nS, nO, nR, nE);
+            else
+                sumBlock<true, true, false>(t0, t1, nS, nO, nR, nE);
+        }
         else
-            sumBlock<false, true>(t0, t1, nS, nO, nR, nE);
+        {
+            if (chainEnvOn_)
+                sumBlock<false, true, true>(t0, t1, nS, nO, nR, nE);
+            else
+                sumBlock<false, true, false>(t0, t1, nS, nO, nR, nE);
+        }
         if (++fadeAt_ >= fadeBlocks_)
         {
             for (auto& c : components_)
@@ -2093,9 +2103,19 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
         }
     }
     else if (rhoAny_)
-        sumBlock<true, false>(t0, t1, nS, nO, nR, nE);
+    {
+        if (chainEnvOn_)
+            sumBlock<true, false, true>(t0, t1, nS, nO, nR, nE);
+        else
+            sumBlock<true, false, false>(t0, t1, nS, nO, nR, nE);
+    }
     else
-        sumBlock<false, false>(t0, t1, nS, nO, nR, nE);
+    {
+        if (chainEnvOn_)
+            sumBlock<false, false, true>(t0, t1, nS, nO, nR, nE);
+        else
+            sumBlock<false, false, false>(t0, t1, nS, nO, nR, nE);
+    }
     for (int q = 0; q < nE; ++q)
         --envList_[size_t(q)]->frameBlocksLeft;
 
@@ -2131,7 +2151,10 @@ void FastEngine::cancelFade() noexcept
 
 // Fade (MERGE FADE's blocks): a spare's contribution (fadeOut) is weighted by fadeOut0_ and fadeOut1_ at the block's
 // ends, the merged component's (fadeIn) by fadeIn0_ and fadeIn1_; a spare's ramp corner is not rendered per sample.
-template <bool Rho, bool Fade>
+// Chain (the sizzle chain on): the envelope strikes' block ends take the chain's extra decay. A template
+// argument, not a test in the loop: with a test there the compiler (arm64, -ffp-contract=fast) no longer fused
+// the sums' multiply-adds and the chain off was no longer bit for bit as before.
+template <bool Rho, bool Fade, bool Chain>
 void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) noexcept
 {
     float* __restrict a0rP = A0r_.data();
@@ -2302,7 +2325,7 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
         }
         // With the sizzle chain on, the block's end also takes its extra decay over the block (E takes
         // it at the next control point, chainEnvAdvance), so the level falls through the block.
-        const float* cx = chainEnvOn_ ? chainEnvX_.data() + o : nullptr;
+        [[maybe_unused]] const float* cx = Chain ? chainEnvX_.data() + o : nullptr;
         for (int q = 0; q < nE; ++q)
         {
             // |coupling| x band envelope x in-frame decay (x onset gains): lines 886-894.
@@ -2343,7 +2366,7 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
                 const v4f g = ld(gm + 4 * h);
                 v4f x0 = ld(m0 + 4 * h) * f0 * (one + g * e0);
                 v4f x1 = ld(m1 + 4 * h) * f1 * (one + g * e1);
-                if (cx != nullptr)
+                if constexpr (Chain)
                     x1 *= ld(cx + 4 * h);
                 if constexpr (Rho)
                 {
@@ -2490,7 +2513,12 @@ void FastEngine::rebaseComponents() noexcept
                 st(c.Ei.data() + o, ld(c.Ei.data() + o) * rv);
             }
         if (envShare)
-            addEnvelopeShare(c, j, frac);
+        {
+            if (chainEnvOn_ && freePos_ > 0)
+                addEnvelopeShare<true>(c, j, frac);
+            else
+                addEnvelopeShare<false>(c, j, frac);
+        }
     }
     if (chainEnvOn_)
         chainEnvAdvance();
@@ -2508,7 +2536,9 @@ void FastEngine::rebaseComponents() noexcept
 // sumBlock gives it: x0 = em0 f0 (1 + gm1 env0) at the block's start and x1 = em1 f1 (1 + gm1 env1)
 // at its end, linear between them as the kernel renders it; x1 at a control point. With no block
 // since the free phase started at this sample, the envelope here (the next block's start). With the
-// sizzle chain on, x1 takes the block's extra decay, as sumBlock gives it.
+// sizzle chain on (Chain, a template argument as in sumBlock), x1 takes the block's extra decay, as
+// sumBlock gives it.
+template <bool Chain>
 void FastEngine::addEnvelopeShare(Component& c, int j, float frac) noexcept
 {
     if (j == 0 && freePos_ == 0)
@@ -2528,12 +2558,12 @@ void FastEngine::addEnvelopeShare(Component& c, int j, float frac) noexcept
     const float* __restrict inv = c.invDmul.data();
     const float* __restrict m0 = c.em0.data();
     const float* __restrict m1 = c.em1.data();
-    const float* cx = chainEnvOn_ && freePos_ > 0 ? chainEnvX_.data() : nullptr;
+    [[maybe_unused]] const float* cx = Chain ? chainEnvX_.data() : nullptr;
     for (int o = 0; o < nPad_; o += 4)
     {
         const v4f g = ld(gm + o), f1 = ld(f + o);
         v4f x = ld(m1 + o) * f1 * (one + g * e1);
-        if (cx != nullptr)
+        if constexpr (Chain)
             x *= ld(cx + o);
         if (j != 0)
         {

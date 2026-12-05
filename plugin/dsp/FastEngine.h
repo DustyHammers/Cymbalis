@@ -373,7 +373,7 @@ private:
     void renderFree(float* left, float* right, int n) noexcept;
     void beginControlBlock() noexcept;
     void sumComponents(double t0, double t1) noexcept;
-    template <bool Rho, bool Fade>
+    template <bool Rho, bool Fade, bool Chain>
     void sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) noexcept;
     void cancelFade() noexcept;
     double rhoAt(const Component& c, double t) const noexcept;
@@ -383,6 +383,7 @@ private:
     template <int G, bool Ramp>
     void kernel(int m) noexcept;
     void rebaseComponents() noexcept;
+    template <bool Chain>
     void addEnvelopeShare(Component& c, int j, float frac) noexcept;
     void multiplyAmplitudes(Component& c, const float* ur, const float* ui) noexcept;
     void multiplyAmplitudes(float* re, float* im, const float* ur, const float* ui) noexcept;
