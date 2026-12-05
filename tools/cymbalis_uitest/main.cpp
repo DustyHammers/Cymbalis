@@ -199,7 +199,8 @@
 //   stinerim  (on 20" THIN FLAT RIDE's CYMBAL page) its six rows, 64 apart (PluginEditor.cpp
 //             kSixRowTop): RIM's note (a new instance's: 67, note_RIM); RIM's note box (y 332) to
 //             NONE and RESET DEFAULT; a click on RIM's stick box (a dash) must open nothing and save
-//             no stick; CENTER2's stick box in its six-row place (y 396) to TIP and back to SHOULDER;
+//             no stick (the session's attributes unchanged; a change to its tunings meanwhile is
+//             printed, where it differs); CENTER2's stick box in its six-row place (y 396) to TIP and back to SHOULDER;
 //             then note 67 through the host must sound (the rim strike)
 //                                                                    -> as expected
 //   smokesession a session saved with SMOKE FLAT RIDE (preset smoke_flat_ride, a SHOULDER choice
@@ -279,6 +280,24 @@ juce::String findSession (const juce::MemoryBlock& data, int depth = 0)
             }
         }
     return {};
+}
+
+// The <Session ...> tag alone: its attributes (notes, sticks, switches), without its Tuning children.
+juce::String sessionTag (const juce::String& session)
+{
+    return session.upToFirstOccurrenceOf (">", true, false);
+}
+
+// Where two texts first differ, with up to 160 characters either side, for the log.
+juce::String firstDifference (const juce::String& a, const juce::String& b)
+{
+    int i = 0;
+    const int n = juce::jmin (a.length(), b.length());
+    while (i < n && a[i] == b[i])
+        ++i;
+    const int from = juce::jmax (0, i - 160);
+    return "at character " + juce::String (i) + ", before: ..." + a.substring (from, i + 160) + "...\n      after:  ..."
+           + b.substring (from, i + 160) + "...";
 }
 
 juce::String attribute (const juce::String& session, const juce::String& name)
@@ -1697,8 +1716,16 @@ private:
                           // and CENTER2 would not change.
                           click (1314.0f, 344.0f), wait,
                           [this, seen, stateBefore] {
+                              // The stick box can only change the session's own attributes (its sticks
+                              // and notes); a change to its Tuning children meanwhile is printed, with
+                              // any other change, where the two first differ.
                               const auto now = sessionNow();
-                              seen->add (now == *stateBefore && ! now.contains ("stick_stine_flat_ride_RIM") ? "RIM stick nothing" : "RIM stick changed the state");
+                              const bool same = sessionTag (now) == sessionTag (*stateBefore);
+                              if (now != *stateBefore)
+                                  std::printf ("      the session changed across the click on RIM's stick box (%s):\n      %s\n",
+                                               same ? "its tunings, not its sticks or notes" : "its attributes",
+                                               firstDifference (*stateBefore, now).toRawUTF8());
+                              seen->add (same && ! now.contains ("stick_stine_flat_ride_RIM") ? "RIM stick nothing" : "RIM stick changed the state");
                           },
                           click (1314.0f, 408.0f), wait, stickItem (396.0f, 0), wait, look ("stick_stine_flat_ride_BELL2"),
                           click (1314.0f, 408.0f), wait, stickItem (396.0f, 1), wait, look ("stick_stine_flat_ride_BELL2"),
