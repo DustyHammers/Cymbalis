@@ -70,6 +70,9 @@ History:
 - 2026-12-05: six presets renamed in the plugin (keys unchanged): raven = 22" RAVEN MEDIUM-THIN RIDE,
   hammered = 20" PAPER-THIN RIDE, paperthin = 24" EXTRA PAPER-THIN RIDE, azcrash = 16" THIN CRASH,
   crash18 = 18" MEDIUM-THIN CRASH, the hi-hat = 14" HI HATS; their titles here follow.
+- 2026-12-05, approved by the owner (UI_mockup_sizes_rods.png): every ride on the rod and sleeve
+  (hardware='rod_sleeve' on nova, hammered, swish, raven and paperthin, as stine); the crashes keep
+  the felt stack, the hi-hat its clutch.
 """
 import math
 import numpy as np
@@ -117,7 +120,8 @@ CYMBALS = {
                  lathe=[], fine_lathe=[], gold=[(0.025, 0.355), (0.373, 0.397), (0.958, 1.0)],
                  gold_step=0.006, photo_lum=NOVA_PHOTO_LUM, bell_line=False,
                  # (2026-11-27, "Darker 2": the rose bronze's two ends scaled by rose_k, #452E24 to #8A6D5D.)
-                 rose_k=0.62),
+                 rose_k=0.62,
+                 hardware='rod_sleeve'),
     # (Kris: the bell is the darker centre, about 4" across; the bright lathed disc around it, to 4",
     # is the bow's lathed inner zone.)
     # Lathing measured from HammeredThinRide.png (hole centre, rim 354.5 px = 10"): one lathed area
@@ -133,7 +137,8 @@ CYMBALS = {
                               (9.3, 0.10), (10.0, 0.0)],
                      lathe=[], fine_lathe=[], gold=[(0.025, 0.205), (0.230, 0.405), (0.90, 1.0, 1.0)],
                      copper=[(0.205, 0.230)], copper_k=0.28, edge_lines=[0.405, 0.90],
-                     gold_step=0.006, photo_lum=HAMMERED_PHOTO_LUM, bell_line=False),
+                     gold_step=0.006, photo_lum=HAMMERED_PHOTO_LUM, bell_line=False,
+                 hardware='rod_sleeve'),
     # 602 flat ride, 20": no bell, a very low profile, dense radial hammering, a lathed edge band
     # set off by two rings.
     # Lathing measured from SmokeFlatRide.png (hole centre, rim 356.5 px = 10"): hammered all the
@@ -178,7 +183,8 @@ CYMBALS = {
                   # dents: (from, to, how many to try to place, size range a, b/a range, depth scale)
                   dent_zones=[(0.04, 0.185, 60, (0.017, 0.024), (0.6, 0.95), 1.0),     # the bell
                               (0.525, 0.74, 400, (0.019, 0.027), (0.55, 0.95), 1.0),   # the dark band
-                              (0.83, 0.985, 160, (0.022, 0.034), (0.45, 0.8), 0.8)]),  # near the rim
+                              (0.83, 0.985, 160, (0.022, 0.034), (0.45, 0.8), 0.8)],
+                 hardware='rod_sleeve'),  # near the rim
     # (Kris: smaller, shorter bell with its own deep lathing; larger hammer scales running in a
     # spiral around the surface.)
     # Lathing measured 2026-10-28 from Raven.png (rim centre), the bell's zones scaled onto the
@@ -198,7 +204,8 @@ CYMBALS = {
                   # rotation, b/a and an occasional skipped dent
                   dent_spiral=dict(zone=(0.24, 0.93), k=(0.6, 1.5), a=0.032, b=0.018, spacing=0.05, pitch=0.065,
                                    jitter_along=0.06, jitter_across=0.04, size=(0.95, 1.05), rot=0.05, skip=0.0,
-                                   step_var=0.02, depth_var=0.05)),
+                                   step_var=0.02, depth_var=0.05),
+                 hardware='rod_sleeve'),
     # DARK CRASH 18" (named KONSTAN CRASH 18" until 2026-11-29; Kris 2026-10-28, from his reference
     # photo; REMOVED from the plugin with its preset on 2026-12-05, kept here as history): fully lathed, a small rounded
     # bell (edge 2.25"), a gently falling bow; hand-hammered all over the bow in shallow, random dents
@@ -230,7 +237,8 @@ CYMBALS = {
                   copper=[(0.945, 0.975), (0.982, 1.0)], copper_k=0.6, edge_lines=[0.9785],
                   dent_zones=[(0.05, 0.18, 25, (0.014, 0.020), (0.55, 0.9), 0.8),      # a few on the bell
                               (0.22, 0.60, 120, (0.020, 0.030), (0.5, 0.85), 1.0),
-                              (0.60, 0.93, 170, (0.024, 0.036), (0.45, 0.8), 1.0)]),
+                              (0.60, 0.93, 170, (0.024, 0.036), (0.45, 0.8), 1.0)],
+                 hardware='rod_sleeve'),
     # 16" CRASH (Kris 2026-11-22, from his photos 950_top_big, 950_profile_big and 950_dc_big): a
     # medium bell (edge 2.0"), a gently falling bow; lathed all over in bright gold, a few faint shallow
     # hammer marks in the bow; a wide band of deep, bold lathe grooves from 5.8" to 7.3"; a smooth
@@ -1190,8 +1198,8 @@ def rod_and_sleeve(c, img):
 
 def cymbal_hardware(c, img):
     """The hardware on a cymbal's bell, by its shape's `hardware` (2026-12-04): 'rod_sleeve' the rod
-    and sleeve (20" THIN FLAT RIDE), otherwise the felt stack (bell_hardware). The hi-hat keeps its
-    clutch and rod (hihat_draw)."""
+    and sleeve (20" THIN FLAT RIDE; every ride since 2026-12-05), otherwise the felt stack
+    (bell_hardware: the crashes). The hi-hat keeps its clutch and rod (hihat_draw)."""
     return rod_and_sleeve(c, img) if c.c.get('hardware') == 'rod_sleeve' else bell_hardware(c, img)
 
 

@@ -29,7 +29,8 @@ enum class Hammer
 
 // What stands on the bell (2026-12-04; the reference's `hardware`): the felt, washer and wing nut
 // (bell_hardware, every preset's but the hi-hat's), or a plastic sleeve with a threaded rod
-// (rod_and_sleeve, 20" THIN FLAT RIDE). CymbalHardware builds either (wire::hardwareFor).
+// (rod_and_sleeve: every ride since 2026-12-05, 20" THIN FLAT RIDE since 2026-12-04). CymbalHardware
+// builds either (wire::hardwareFor).
 enum class Hardware
 {
     feltStack, // the felt, washer and wing nut
@@ -267,6 +268,7 @@ inline constexpr CymbalShape kNovaShape = [] {
     s.photoLum = &kNovaPhotoLum;
     s.bellLine = false;
     s.roseK = 0.62; // 2026-11-27: a darker rose bronze, #452E24 to #8A6D5D
+    s.hardware = Hardware::rodSleeve; // every ride since 2026-12-05
     return s;
 }();
 
@@ -301,6 +303,7 @@ inline constexpr CymbalShape kHammeredShape = [] {
     s.photoLum = &kHammeredPhotoLum;
     s.bellLine = false;
     s.dented = true;
+    s.hardware = Hardware::rodSleeve; // every ride since 2026-12-05
     return s;
 }();
 
@@ -336,6 +339,7 @@ inline constexpr CymbalShape kSwishShape = [] {
                         { 0.83, 0.985, 160, 0.022, 0.034, 0.45, 0.8, 0.8 } } }; // near the rim
     s.dents.numZones = 3;
     s.dents.linesFollowDents = true;
+    s.hardware = Hardware::rodSleeve; // every ride since 2026-12-05
     return s;
 }();
 
@@ -368,6 +372,7 @@ inline constexpr CymbalShape kRavenShape = [] {
     s.dents.contrast = 12.0;
     s.dents.hasSpiral = true;
     s.dents.spiral = { 0.24, 0.93, 0.6, 1.5, 0.032, 0.018, 0.05, 0.065, 0.06, 0.04, 0.95, 1.05, 0.05, 0.0, 0.02, 0.05 };
+    s.hardware = Hardware::rodSleeve; // every ride since 2026-12-05
     return s;
 }();
 
@@ -415,6 +420,7 @@ inline constexpr CymbalShape kPaperThinShape = [] {
                         { 0.60, 0.93, 170, 0.024, 0.036, 0.45, 0.8, 1.0 } } };
     s.dents.numZones = 3;
     s.dents.linesFollowDents = true;
+    s.hardware = Hardware::rodSleeve; // every ride since 2026-12-05
     return s;
 }();
 
