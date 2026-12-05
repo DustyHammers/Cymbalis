@@ -344,7 +344,6 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         chainDamp_.assign(chain_.dampingFactor(), chain_.dampingFactor() + b.numModes);
         chainTarget_.assign(size_t(n_), 0.0);
         chainEnvLn_.assign(size_t(n_), 0.0);
-        chainEnvX_.assign(size_t(nPad_), 1.0f);
         chainEnvStep_.assign(size_t(nPad_), 1.0f);
     }
     {
@@ -526,6 +525,12 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         c.rc0.assign(np, 1.0f);
         for (auto* v : {&c.epsK, &c.pt})
             v->assign(np, 0.0);
+        if (chain_.built())
+        {
+            c.chainS.assign(np, kChainScaleBow);
+            if (envBake_)
+                c.chainX.assign(np, 1.0f);
+        }
         if (envBake_)
         {
             for (auto* v : {&c.Er, &c.Ei, &c.fd, &c.em0, &c.em1, &c.emax})
@@ -2323,14 +2328,14 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
                 a1i[h] += m * x1;
             }
         }
-        // With the sizzle chain on, the block's end also takes its extra decay over the block (E takes
-        // it at the next control point, chainEnvAdvance), so the level falls through the block.
-        [[maybe_unused]] const float* cx = Chain ? chainEnvX_.data() + o : nullptr;
         for (int q = 0; q < nE; ++q)
         {
             // |coupling| x band envelope x in-frame decay (x onset gains): lines 886-894.
             // D keeps stepping for the ring after the window.
             Component& c = *envList_[size_t(q)];
+            // With the sizzle chain on, the block's end also takes the strike's extra decay over the block
+            // (E takes it at the next control point, chainEnvAdvance), so the level falls through the block.
+            [[maybe_unused]] const float* cx = Chain ? c.chainX.data() + o : nullptr;
             [[maybe_unused]] const v4f q0 = splat(c.rho0), q1 = splat(c.rho1);
             [[maybe_unused]] v4f w0 = one, w1 = one;
             if constexpr (Fade)
@@ -2558,7 +2563,7 @@ void FastEngine::addEnvelopeShare(Component& c, int j, float frac) noexcept
     const float* __restrict inv = c.invDmul.data();
     const float* __restrict m0 = c.em0.data();
     const float* __restrict m1 = c.em1.data();
-    [[maybe_unused]] const float* cx = Chain ? chainEnvX_.data() : nullptr;
+    [[maybe_unused]] const float* cx = Chain ? c.chainX.data() : nullptr;
     for (int o = 0; o < nPad_; o += 4)
     {
         const v4f g = ld(gm + o), f1 = ld(f + o);
@@ -2617,11 +2622,12 @@ void FastEngine::setDecayAll(Component& c) noexcept
 }
 
 // The sizzle chain's damping follows the switch (the owner, 2026-11-27; docs/PORT_MAP.md, "Sizzle
-// chain") and, while on, the gate (2026-12-05): component c's modes take t60 / damp[i] when on and
-// lose it when off, a rate change only. Its total rate factor (oscWash_ + epsK) is divided by the
-// factors it carried and multiplied by the new ones: epsK_on = (oscWash_ + epsK) x damp - oscWash_,
-// epsK_off = (oscWash_ + epsK_on) / damp - oscWash_. Its decay restarts from its next block (the
-// caller is at a control point or after a rebase, where the decay so far is in its amplitudes or D).
+// chain") and, while on, the gate (2026-12-05): component c's modes take t60 / (1 + s (damp[i] - 1))
+// when on, s its own scale (chainS, by where it was struck), and lose it when off, a rate change only.
+// Its total rate factor (oscWash_ + epsK) is divided by the factor it carried and multiplied by the
+// new one: epsK_on = (oscWash_ + epsK) x (1 + s (damp - 1)) - oscWash_, epsK_off = (oscWash_ + epsK_on)
+// / (1 + s (damp - 1)) - oscWash_. Its decay restarts from its next block (the caller is at a control
+// point or after a rebase, where the decay so far is in its amplitudes or D).
 void FastEngine::chainDampComponent(Component& c, bool on, const double* factors, bool sameFactors) noexcept
 {
     if (c.chainDamped == on && (! on || sameFactors))
@@ -2630,10 +2636,11 @@ void FastEngine::chainDampComponent(Component& c, bool on, const double* factors
     for (size_t i = 0; i < n; ++i)
     {
         double total = oscWash_ + c.epsK[i];
+        const double si = c.chainS[i];
         if (c.chainDamped)
-            total /= chainDamp_[i];
+            total /= 1.0 + si * (chainDamp_[i] - 1.0);
         if (on)
-            total *= factors[i];
+            total *= 1.0 + si * (factors[i] - 1.0);
         c.epsK[i] = total - oscWash_;
     }
     c.chainDamped = on;
@@ -2643,9 +2650,9 @@ void FastEngine::chainDampComponent(Component& c, bool on, const double* factors
 
 // The divisor with the chain on: 1 + DAMPING (f / 4 kHz) ^ 1.5 (the chain's dampingFactor()) +
 // DAMPING g, g the gate now on its 0.02 grid (chainGate_): the second term a broadband share while the
-// beads bounce. Every ringing strike moves to it (chainDampComponent) and new strikes take it
-// (chainDamp_). Envelope strikes take the extra decay through E from here while on (chainEnvRates);
-// off, the rate damping comes off and what their E lost stays lost.
+// beads bounce. Every ringing strike moves to it, each at its own scale s (chainDampComponent), and new
+// strikes take it (chainDamp_). Envelope strikes take the extra decay through E from here while on
+// (chainEnvRates); off, the rate damping comes off and what their E lost stays lost.
 void FastEngine::applyChainDamping() noexcept
 {
     chainDampPending_ = false;
@@ -2705,8 +2712,9 @@ void FastEngine::chainCatchUp(int upTo) noexcept
     spanDone_ = upTo;
 }
 
-// Envelope strikes' extra decay per control block, mode k: exp(-(factor_k - 1) lambda_k K / SR),
-// lambda_k = -negLambda_[k] its own decay rate (the free ring's extra, as its rate takes the factor).
+// Envelope strikes' extra decay per control block, mode k: exp(-s_k (factor_k - 1) lambda_k K / SR),
+// lambda_k = -negLambda_[k] its own decay rate (the free ring's extra, as its rate takes the factor),
+// s_k the strike's scale; chainEnvLn_ holds it at scale 1.
 void FastEngine::chainEnvRates() noexcept
 {
     const double blk = static_cast<double>(K_) / sr_;
@@ -2714,43 +2722,46 @@ void FastEngine::chainEnvRates() noexcept
     {
         const size_t i = size_t(k);
         chainEnvLn_[i] = (chainDamp_[i] - 1.0) * negLambda_[i] * blk;
-        vmArg_[i] = chainEnvLn_[i];
     }
+    for (auto& c : components_)
+        if (c.used && c.envOn)
+            chainEnvComponent(c);
+}
+
+void FastEngine::chainEnvComponent(Component& c) noexcept
+{
+    for (int k = 0; k < n_; ++k)
+        vmArg_[size_t(k)] = c.chainS[size_t(k)] * chainEnvLn_[size_t(k)];
     vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
     for (int k = 0; k < n_; ++k)
-        chainEnvX_[size_t(k)] = static_cast<float>(vmExp_[size_t(k)]);
+        c.chainX[size_t(k)] = static_cast<float>(vmExp_[size_t(k)]);
 }
 
 // Every envelope strike's coupling E takes the extra decay from chainEnvAt_ to this sample: a whole
-// control block's (chainEnvX_) at a control point, otherwise its share for the samples since.
+// control block's (chainX) at a control point, otherwise its share for the samples since.
 void FastEngine::chainEnvAdvance() noexcept
 {
     const int64_t dt = sampleNow_ - chainEnvAt_;
     chainEnvAt_ = sampleNow_;
     if (dt <= 0)
         return;
-    bool any = false;
-    for (const auto& c : components_)
-        any = any || (c.used && c.envOn && ! c.pending);
-    if (! any)
-        return;
-    const float* x = chainEnvX_.data();
-    if (dt != K_)
-    {
-        const double r = static_cast<double>(dt) / static_cast<double>(K_);
-        for (int k = 0; k < n_; ++k)
-            vmArg_[size_t(k)] = chainEnvLn_[size_t(k)] * r;
-        vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
-        for (int k = 0; k < n_; ++k)
-            chainEnvStep_[size_t(k)] = static_cast<float>(vmExp_[size_t(k)]);
-        x = chainEnvStep_.data();
-    }
+    const double r = static_cast<double>(dt) / static_cast<double>(K_);
     // Pending strikes (in their contact) take E at their free start; MERGE FADE's spares and twins as
     // every lane.
     for (auto& c : components_)
     {
         if (! c.used || ! c.envOn || c.pending)
             continue;
+        const float* x = c.chainX.data();
+        if (dt != K_)
+        {
+            for (int k = 0; k < n_; ++k)
+                vmArg_[size_t(k)] = c.chainS[size_t(k)] * chainEnvLn_[size_t(k)] * r;
+            vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
+            for (int k = 0; k < n_; ++k)
+                chainEnvStep_[size_t(k)] = static_cast<float>(vmExp_[size_t(k)]);
+            x = chainEnvStep_.data();
+        }
         float* __restrict er = c.Er.data();
         float* __restrict ei = c.Ei.data();
         for (int o = 0; o < nPad_; o += 4)
@@ -2776,6 +2787,17 @@ void FastEngine::setChain(bool on) noexcept
 void FastEngine::mergeComponents(Component& into, Component& from, bool dropEnvelopes) noexcept
 {
     CYM_PROF_BEGIN(merge);
+    // The sizzle chain's damping scale, per mode, weighted by energy as epsK below (a loop of its own, so
+    // that the merge's own arithmetic is the code before it, instruction for instruction).
+    if (! into.chainS.empty())
+        for (int k = 0; k < n_; ++k)
+        {
+            const size_t s = size_t(k);
+            const double ea = double(into.Br[s]) * into.Br[s] + double(into.Bi[s]) * into.Bi[s];
+            const double eb = double(from.Br[s]) * from.Br[s] + double(from.Bi[s]) * from.Bi[s];
+            if (ea + eb > 0.0)
+                into.chainS[s] = (ea * into.chainS[s] + eb * from.chainS[s]) / (ea + eb);
+        }
     double eInto = 0.0, eFrom = 0.0;
     for (int k = 0; k < n_; ++k)
     {
@@ -4150,8 +4172,14 @@ FastEngine::Component* FastEngine::cascadeComponent() noexcept
     std::fill(c.Bi.begin(), c.Bi.end(), 0.0f);
     std::fill(c.D.begin(), c.D.end(), 1.0f);
     c.chainDamped = false;
-    if (chain_.built() && chain_.on()) // the sizzle chain's damping, as every ringing strike's
-        chainDampComponent(c, true, chainDamp_.data(), true);
+    if (chain_.built())
+    {
+        // The sizzle chain's damping, as every ringing strike's, at the bow's scale: the cascade's energy
+        // was struck nowhere in particular.
+        std::fill(c.chainS.begin(), c.chainS.end(), kChainScaleBow);
+        if (chain_.on())
+            chainDampComponent(c, true, chainDamp_.data(), true);
+    }
     setDecayAll(c);
     cascComp_ = static_cast<int>(slot - components_.data());
     return slot;
@@ -4892,10 +4920,14 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     comp.chainDamped = false;
     if (chain_.built())
     {
-        // The sizzle chain: with it on, this strike's modes take t60 / chainDamp_ as every ringing
-        // strike's do (1 + DAMPING (f / 4 kHz) ^ 1.5 + DAMPING g); its drive takes this strike, on or
-        // off, from its coupling and each mode's whole decay rate with the first term only (the
-        // drive and gate don't take the bounce term).
+        // The sizzle chain: with it on, this strike's modes take t60 / (1 + s (chainDamp_ - 1)) as every
+        // ringing strike's do (chainDamp_ = 1 + DAMPING (f / 4 kHz) ^ 1.5 + DAMPING g), s by where it was
+        // struck (chainScale; twins are its modes and take it too). Its drive takes this strike, on or off,
+        // from its coupling and each mode's whole decay rate with the first term only (the drive and gate
+        // don't take the bounce term), unscaled as before. A center row counts as the bow for both.
+        const double chainPos = chainCountsAsBow(s.id) ? 0.5 : pos;
+        const double sc = chainScale(chainPos);
+        std::fill(comp.chainS.begin(), comp.chainS.end(), sc);
         const double* damp = chain_.dampingFactor();
         const bool on = chain_.on();
         comp.chainDamped = on;
@@ -4904,9 +4936,9 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
             const double first = on ? (oscWash_ + comp.eps) * damp[i] - oscWash_ : comp.epsK[i];
             chainRate_[i] = -negLambda_[i] * (oscWash_ + first);
             if (on)
-                comp.epsK[i] = (oscWash_ + comp.eps) * chainDamp_[i] - oscWash_;
+                comp.epsK[i] = (oscWash_ + comp.eps) * (1.0 + sc * (chainDamp_[i] - 1.0)) - oscWash_;
         }
-        chain_.strike(pos, velocity, comp.Br.data(), comp.Bi.data(), chainRate_.data());
+        chain_.strike(chainPos, velocity, comp.Br.data(), comp.Bi.data(), chainRate_.data());
     }
     if (!comp.pending)
         setDecayAll(comp); // without a contact phase the decay starts now
@@ -4945,6 +4977,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     if (comp.envOn)
     {
         CYM_PROF_BEGIN(strikeEnvelope);
+        if (chainEnvOn_)
+            chainEnvComponent(comp); // its share of the chain's extra decay (chainS above)
         startEnvelope(comp, velocity);
         if (comp.envRing)
         {

@@ -166,6 +166,10 @@ inline bool hiHatTipPath(const std::string& id) noexcept
     return id == "tip" || id == "bell" || id == "bell_shoulder" || id == "bow_shoulder";
 }
 inline bool hiHatBellGains(const std::string& id) noexcept { return id == "bell" || id == "bell_shoulder"; }
+// The center rows (20" THIN FLAT RIDE's bell rows, which play its centre) count as the bow for the sizzle
+// chain only (the owner, 2026-12-05: they need both its damping and its sizzle): its drive weight and its
+// damping scale take position 0.5. Everything else about them keeps their own position.
+inline bool chainCountsAsBow(const std::string& id) noexcept { return id == "center" || id == "center_shoulder"; }
 
 struct SlotData
 {

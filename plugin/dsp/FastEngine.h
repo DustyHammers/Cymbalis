@@ -84,6 +84,7 @@
 #include "Pcg64.h"
 #include "SizzleChain.h"
 
+#include <algorithm>
 #include <array>
 #include <cstdint>
 #include <memory>
@@ -103,6 +104,17 @@ public:
     // for the blocks its level fades over. Never part of the pool's choices (free slot, merges, oldest).
     static constexpr int kFadeSpares = 2;
     static constexpr int kMaxEnvBandsTwins = 32; // envelope bands a bake with doublets may have (contactAtEnvelope)
+    // The sizzle chain's damping scaled by where the stick lands (the owner, 2026-12-05, after listening to
+    // the bounce damping: "Too much damping now"; the bow about half of it, the edge 75 % less): a strike's
+    // divisor is 1 + s (d - 1), d the chain's divisor, s 0.25 at the edge (position 0), rising linearly to
+    // 0.5 at the bow (0.5) and 0.5 from there to the bell (1), which takes the bow's half until the owner
+    // says otherwise (docs/PORT_MAP.md, "Sizzle chain").
+    static constexpr double kChainScaleEdge = 0.25, kChainScaleBow = 0.5;
+    static double chainScale(double position) noexcept
+    {
+        return position >= 0.5 ? kChainScaleBow
+                               : kChainScaleEdge + (kChainScaleBow - kChainScaleEdge) * std::max(position, 0.0) / 0.5;
+    }
 
     // Per-mode decay coefficients at one sample rate and control block: the decay rate
     // -ln(1000) / T60, the undamped per-sample step (contact phase), the shared oscillator's
@@ -237,7 +249,7 @@ private:
     {
         bool used = false;
         bool pending = false;     // its contact is still running; Br/Bi hold the coupling
-        bool chainDamped = false; // its epsK carry the sizzle chain's damping (chainDamp_)
+        bool chainDamped = false; // its epsK carry the sizzle chain's damping (chainDamp_, scaled by chainS)
         bool cascade = false;     // it holds the energy cascade's moved energy and nothing else
         uint64_t order = 0;       // creation order, for "oldest"
         int64_t contactStart = 0; // engine sample where its contact began
@@ -280,6 +292,12 @@ private:
         std::vector<float> gm1;         // onset gain - 1
         std::vector<float> rc0, rsl;    // ramp = clamp(rc0 + rsl * t, 0, 1): bf, (1 - bf) / pt (1, 0: none)
         std::vector<double> epsK;       // wash_damp - oscWash_ (merged components differ per mode)
+        // The sizzle chain (bakes with a chain block): the scale of its damping per mode, the strike's
+        // chainScale() (merged components differ per mode, weighted by energy as epsK), and for envelope
+        // strikes what one control block of the chain's extra decay leaves of E, exp(chainS x chainEnvLn_)
+        // (chainEnvComponent; padded with 1).
+        std::vector<double> chainS;
+        std::vector<float> chainX;
         std::vector<double> pt;         // ramp peak time (0 = none)
         // Re-hit damping: a later strike scales this one by rhoA + (rhoB - rhoA) x
         // smoothstep((t - rhoT0) / rhoT) (rhoT0 < 0: from the start of the next free phase),
@@ -570,10 +588,10 @@ private:
     std::vector<double> chainTarget_;
     // Envelope strikes (envOn) take the same extra decay through their coupling E while the chain is
     // on (chainEnvOn_): per mode (factor - 1) x negLambda_ x K / SR, the log of what one control block
-    // takes (chainEnvLn_), and its exp (chainEnvX_, padded with 1); chainEnvAt_, the sample their E
-    // has taken it to.
+    // takes at scale 1 (chainEnvLn_), each strike its own share of it (Component::chainX); chainEnvAt_,
+    // the sample their E has taken it to.
     std::vector<double> chainEnvLn_;
-    std::vector<float> chainEnvX_, chainEnvStep_; // chainEnvStep_: chainEnvAdvance's scratch for a part block
+    std::vector<float> chainEnvStep_; // chainEnvAdvance's scratch for a part block
     bool chainEnvOn_ = false;
     int64_t chainEnvAt_ = 0;
     // processSpan's span and how much of it the chain and the stick clicks have been added to: with
@@ -958,7 +976,8 @@ private:
     // `at` (this span's next sample), and a re-damping queued if the gate has moved a step.
     void chainGateStep(const float* at) noexcept;
     void chainCatchUp(int upTo) noexcept;
-    void chainEnvRates() noexcept;   // chainEnvLn_ and chainEnvX_ from chainDamp_ and negLambda_
+    void chainEnvRates() noexcept;   // chainEnvLn_ from chainDamp_ and negLambda_, and every envelope strike's chainX
+    void chainEnvComponent(Component& c) noexcept; // c.chainX from c.chainS and chainEnvLn_
     void chainEnvAdvance() noexcept; // every envelope strike's E to sampleNow_ (while chainEnvOn_)
 };
 
