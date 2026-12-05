@@ -20,7 +20,7 @@
 //
 // Each case runs three times, the cases in turn, and the editor closed once more at the end.
 // Then the three cases run once more with 20" PAPERTHIN RIDE selected, and once each with 22"
-// SWISH, RAVEN, 24" EXTRA PAPERTHIN RIDE, DARK CRASH 18", CRASH 16" and CRASH 18", the heaviest
+// SWISH, RAVEN, 24" EXTRA PAPERTHIN RIDE, CRASH 16" and CRASH 18", the heaviest
 // cymbals to draw (their dented meshes), 20" THIN FLAT RIDE (since 2026-12-04, so that its drawing
 // time is reported), and HI-HAT (two dented cymbals, its clutch and rod), at normal priority with
 // 256-sample blocks. On HI-HAT the

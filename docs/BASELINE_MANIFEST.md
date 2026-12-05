@@ -142,6 +142,8 @@ Built 2026-10-26 in the project session from Kris's SPEAR captures (Bell V1-V4, 
 
 # Konstan Crash 18"
 
+The preset (DARK CRASH 18" in the plugin) was removed from the plugin on 2026-12-05: its bake and wireframe are gone. The data below stays, locked, with its MD5s.
+
 Built 2026-10-28 in the project session from Kris's SPEAR captures (Bow V1-V6, Edge V1-V7; bow with the stick tip, edge with the shoulder; no bell captures) by `build_preset.py --infer-bell --bell-seed 3` (kept in the project with its documentation, `SPEAR_Preset_Builder.md`, not in this repo). SPEAR files excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
 
 | File | MD5 |

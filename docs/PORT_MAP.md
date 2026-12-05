@@ -923,7 +923,7 @@ Step 1 of the high-priority "multi-threaded rendering" item (Kris, 2026-11-25). 
   1. NOVA RIDE
   2. HI-HAT, its pedal moving as in `--dense`
   3. CRASH 16"
-  4. DARK CRASH 18"
+  4. CRASH 18" (DARK CRASH 18" until its removal, 2026-12-05)
   5. STINE FLAT RIDE
   6. RAVEN
   7. SWISH
@@ -935,7 +935,7 @@ Step 1 of the high-priority "multi-threaded rendering" item (Kris, 2026-11-25). 
     - The ride plays 8ths on BOW, one in four on BELL, at velocities 0.45–0.75.
     - The hi-hat plays 8ths on TIP.
     - Each other cymbal crashes on EDGE (0.8–1.0) once every 2 bars, cymbal k on beat k − 3 of the two bars.
-    - On bar 1 of every 4, the ride, CRASH 16" and DARK CRASH 18" hit on the same sample.
+    - On bar 1 of every 4, the ride, CRASH 16" and CRASH 18" hit on the same sample.
     - It starts one bar early (the lead, in which cymbals 7–10 crash). The timed part starts on bar 1.
   - **stress:** every cymbal is hit every 200 ms, on a random row at a random velocity (0.3–1.0). Every 4th hit lands on the same sample for all cymbals; the others are 20 ms apart from cymbal to cymbal. The lead is 0.8 s, and the timed part starts on a hit of every cymbal.
   - **quiet:** 10 cymbals, the ride playing its groove part and the nine others silent. They are never struck, which is the same state as rung out (`isSilent`). Against the ride alone it gives what a silent cymbal costs per block.
@@ -1451,7 +1451,7 @@ Every other key either has its default effect or is not read by the engine (`alp
 
 ## Dark Crash 18"
 
-(named KONSTAN CRASH 18" until 2026-11-29; id `konstan`)
+(named KONSTAN CRASH 18" until 2026-11-29; id `konstan`). **Removed from the plugin on 2026-12-05** with its preset: its SlotTable entry, bake, wireframe shape and its places in the tools. Its data under `presets/konstan/` and the bake tooling's entries stay. A session saved with it opens on the first preset, 20" MEDIUM NOVA RIDE (`docs/UI_SPEC.md`). This section is history.
 
 Added 2026-10-28. It was built from Kris's SPEAR captures (`docs/BASELINE_MANIFEST.md`, Konstan Crash 18") in the Bettis format, as Raven, and needs no new engine code: every mechanism it uses is one Raven already has. Its preset JSON differs from Raven's only in its data files, its edge envelope window (`edge_band_env_onset_s` 7.6 s, Raven 9.2 s) and its `edge_rms_correction`. It is baked with `nl_amount = 0`. 20" MEDIUM NOVA RIDE, SMOKE FLAT RIDE, 20" PAPERTHIN RIDE, 22" SWISH and RAVEN bake and play bit for bit as before (checked: re-baked with the new tools they are identical but for `created_utc` and the build machine's name, and `tools/cymbalis_identity` finds the engine's output identical to main's in memory for every preset, Konstan included).
 
@@ -1487,7 +1487,7 @@ Added 2026-10-28. It was built from Kris's SPEAR captures (`docs/BASELINE_MANIFE
 ### Bake and plugin
 
 - **Bake** (`tools/bake_preset.py --preset konstan`; `tools/ab_common.py` `PRESETS`): `BELL` (1.0), `BOW` (0.5) and `EDGE` (0.0), no overlays, and the copies `BELL_SHOULDER` (`bell_shoulder`, from `BELL`) and `BOW_SHOULDER` (`bow_shoulder`, from `BOW`) (`COPIED_ENTRIES`), as Raven. No `ENVELOPE_ON` entry: the trigger file switches the envelope on (`edge_npz.envelope_active` true). Its T60s are baked without V19's cap (`T60_UNCAPPED`, decision 5). Every entry has the same calibration scalar, 0.0662 (0.0692 before the T60 refit).
-- **Preset** DARK CRASH 18" (named KONSTAN CRASH 18" until 2026-11-29), id `konstan`, seventh, after 24" EXTRA PAPERTHIN RIDE (after RAVEN when it was added) (`plugin/SlotTable.h`): RAVEN's rows (`docs/UI_SPEC.md` section 8); its wireframe cymbal `kKonstanShape` (section 11), whose bell radius, 0.25, is the hit display's bell zone (section 10).
+- **Preset** DARK CRASH 18" (named KONSTAN CRASH 18" until 2026-11-29), id `konstan`, seventh, after 24" EXTRA PAPERTHIN RIDE (after RAVEN when it was added) (`plugin/SlotTable.h`): RAVEN's rows (`docs/UI_SPEC.md` section 8); its wireframe cymbal `kKonstanShape` (section 11), whose bell radius, 0.25, was the hit display's bell zone (section 10). Removed 2026-12-05.
 
 ### Live-engine decisions for Dark Crash 18
 
@@ -1556,7 +1556,7 @@ Added 2026-11-21. 24" EXTRA PAPERTHIN RIDE (named EXTRA PAPER THIN 24" until 202
 ### Bake and plugin
 
 - **Bake** (`tools/bake_preset.py --preset paperthin`; `tools/ab_common.py` `PRESETS`): `BELL` (1.0), `BOW` (0.5) and `EDGE` (0.0), no overlays, and the copies `BELL_SHOULDER` (`bell_shoulder`, from `BELL`) and `BOW_SHOULDER` (`bow_shoulder`, from `BOW`) (`COPIED_ENTRIES`), as Raven and Dark Crash 18. No `ENVELOPE_ON` entry: the trigger file switches the envelope on (`edge_npz.envelope_active` true). Its T60s are baked without V19's cap (`T60_UNCAPPED` = {konstan, paperthin}; below). Every entry has the same calibration scalar, 0.1006 (0.1011 with the capped T60s). 5 slots, 900 modes; every locked file matches the manifest.
-- **Preset** 24" EXTRA PAPERTHIN RIDE, id `paperthin`, after RAVEN and before DARK CRASH 18" (`plugin/SlotTable.h`): RAVEN's and DARK CRASH 18"'s rows (`docs/UI_SPEC.md` section 8); its wireframe cymbal `kPaperThinShape` (section 11), whose bell radius, 0.20, is the hit display's bell zone (section 10).
+- **Preset** 24" EXTRA PAPERTHIN RIDE, id `paperthin`, after RAVEN and before CRASH 16" (before DARK CRASH 18" until 2026-12-05) (`plugin/SlotTable.h`): RAVEN's and DARK CRASH 18"'s rows (`docs/UI_SPEC.md` section 8); its wireframe cymbal `kPaperThinShape` (section 11), whose bell radius, 0.20, is the hit display's bell zone (section 10).
 
 ### Live-engine decisions for Paper Thin
 
@@ -1638,7 +1638,7 @@ The edge's level against velocity, checked in memory (RMS of the first 500 ms, H
 ### Bake and plugin
 
 - **Bake** (`tools/bake_preset.py --preset azcrash`; `tools/ab_common.py` `PRESETS`): `BELL` (1.0), `BOW` (0.5) and `EDGE` (0.0), no overlays, and the copies `BELL_SHOULDER` (`bell_shoulder`, from `BELL`) and `BOW_SHOULDER` (`bow_shoulder`, from `BOW`) (`COPIED_ENTRIES`), as Extra Paper Thin. No `ENVELOPE_ON` entry: the trigger file switches the envelope on (`edge_npz.envelope_active` true). Its T60s are baked without V19's cap (`T60_UNCAPPED` = {konstan, paperthin, azcrash}; below). Every entry has the same calibration scalar, 0.083536 (0.083541 with the capped T60s). 5 slots, 900 modes; every locked file matches the manifest.
-- **Preset** CRASH 16", id `azcrash`, after DARK CRASH 18" and before HI-HAT (`plugin/SlotTable.h`): 24" EXTRA PAPERTHIN RIDE's rows (`docs/UI_SPEC.md` section 8); its wireframe cymbal `kAzCrashShape` (section 11), drawn at its true size (`drawScale` 0.8), whose bell radius, 0.25, is the hit display's bell zone (section 10).
+- **Preset** CRASH 16", id `azcrash`, after 24" EXTRA PAPERTHIN RIDE (after DARK CRASH 18" until 2026-12-05) (`plugin/SlotTable.h`): 24" EXTRA PAPERTHIN RIDE's rows (`docs/UI_SPEC.md` section 8); its wireframe cymbal `kAzCrashShape` (section 11), drawn at its true size (`drawScale` 0.8), whose bell radius, 0.25, is the hit display's bell zone (section 10).
 
 ### Live-engine decisions for Crash 16
 
@@ -2491,7 +2491,7 @@ Heard in #87's build, the owner chose two changes by ear from the project sessio
 
 ## Crash 18"
 
-Added 2026-11-29. CRASH 18" (an 18" crash; id `crash18`) is a preset of its own: DARK CRASH 18" (named KONSTAN CRASH 18" until 2026-11-29) stays as it is, and nothing maps one onto the other. It was built from the owner's SPEAR captures (`docs/BASELINE_MANIFEST.md`, Crash 18") in the Bettis format, as Raven, Dark Crash 18, Extra Paper Thin and Crash 16, by the documented builder and T60 refit only (`build_preset.py --low-wash`, then `refit_t60.py`, as `SPEAR_Preset_Builder.md` in the project describes; neither is in this repo), plus one change the owner asked for: the 260 Hz pair's decay (below). No calibration by rendering and no values from another preset. The owner chose it from the project session's plugin-engine renders. It needs no new engine code: every mechanism it uses is one Crash 16 and Extra Paper Thin already have, its uncapped T60s included. Its preset JSON differs from Crash 16's only in its data files, its edge envelope window (`edge_band_env_onset_s` 11.4 s) and its `edge_rms_correction`. It is baked with `nl_amount = 0`. Every other preset bakes and plays bit for bit as before: their bakes, re-baked on main and on this branch, are identical, and the engine is unchanged (`tools/cymbalis_identity`, every preset, 20" MEDIUM NOVA RIDE included).
+Added 2026-11-29. CRASH 18" (an 18" crash; id `crash18`) is a preset of its own: DARK CRASH 18" (named KONSTAN CRASH 18" until 2026-11-29) stays as it is, and nothing maps one onto the other (DARK CRASH 18" was removed on 2026-12-05; its sessions open on the first preset, never on CRASH 18"). It was built from the owner's SPEAR captures (`docs/BASELINE_MANIFEST.md`, Crash 18") in the Bettis format, as Raven, Dark Crash 18, Extra Paper Thin and Crash 16, by the documented builder and T60 refit only (`build_preset.py --low-wash`, then `refit_t60.py`, as `SPEAR_Preset_Builder.md` in the project describes; neither is in this repo), plus one change the owner asked for: the 260 Hz pair's decay (below). No calibration by rendering and no values from another preset. The owner chose it from the project session's plugin-engine renders. It needs no new engine code: every mechanism it uses is one Crash 16 and Extra Paper Thin already have, its uncapped T60s included. Its preset JSON differs from Crash 16's only in its data files, its edge envelope window (`edge_band_env_onset_s` 11.4 s) and its `edge_rms_correction`. It is baked with `nl_amount = 0`. Every other preset bakes and plays bit for bit as before: their bakes, re-baked on main and on this branch, are identical, and the engine is unchanged (`tools/cymbalis_identity`, every preset, 20" MEDIUM NOVA RIDE included).
 
 ### What Crash 18 uses
 

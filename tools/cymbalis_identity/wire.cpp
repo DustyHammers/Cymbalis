@@ -56,7 +56,6 @@ const Named kShapes[] = {
 #endif
     { &kSwishShape, "22\" SWISH" },
     { &kRavenShape, "RAVEN" },
-    { &kKonstanShape, "DARK CRASH 18\"" },
     { &kPaperThinShape, "24\" EXTRA PAPERTHIN RIDE" },
     { &kAzCrashShape, "CRASH 16\"" },
     { &kHiHatTopShape, "HI-HAT top" },

@@ -24,10 +24,9 @@
 //   swish     click the CYMBAL box, then 22" SWISH (the fourth)      -> preset swish
 //   raven     click the CYMBAL box, then RAVEN (the fifth)           -> preset raven
 //   paperthin click the CYMBAL box, then 24" EXTRA PAPERTHIN RIDE (the sixth) -> preset paperthin
-//   konstan   click the CYMBAL box, then DARK CRASH 18" (the seventh)  -> preset konstan
-//   azcrash   click the CYMBAL box, then CRASH 16" (the eighth)       -> preset azcrash
-//   crash18   click the CYMBAL box, then CRASH 18" (the ninth)        -> preset crash18
-//   hihat     click the CYMBAL box, then HI-HAT (the tenth)            -> preset hihat
+//   azcrash   click the CYMBAL box, then CRASH 16" (the seventh)      -> preset azcrash
+//   crash18   click the CYMBAL box, then CRASH 18" (the eighth)       -> preset crash18
+//   hihat     click the CYMBAL box, then HI-HAT (the ninth)            -> preset hihat
 //   hihatplay (on HI-HAT) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
 //             the pedal open, 46 must ring on long after a closed one has gone; the pedal
@@ -200,6 +199,12 @@
 //             compiled into this tool: it opens on 20" THIN FLAT RIDE (id stine_flat_ride) with those
 //             sticks and that note, without the SMOKE tuning
 //                                                  -> on 20" THIN FLAT RIDE with its sticks and note
+//   darkcrashsession a session saved with DARK CRASH 18" (preset konstan, removed 2026-12-05: a
+//             SHOULDER choice on its BELL and BOW rows, note_BOW 70, a DARK CRASH 18" tuning, its
+//             chain_konstan switch) restored in a new processor compiled into this tool: it opens
+//             on the first preset, 20" MEDIUM NOVA RIDE (id nova_ride), at its own sticks, with that
+//             note (the notes the cymbals share), and saves nothing of DARK CRASH 18"'s
+//                                                  -> on 20" MEDIUM NOVA RIDE with the note
 //
 // Exit code 0 when every step passed.
 //
@@ -428,6 +433,54 @@ juce::String reopenSmokeSession()
     std::printf ("      a SMOKE FLAT RIDE session reopened: %s\n", got.toRawUTF8());
     return got == "preset stine_flat_ride, BELL SHOULDER, BOW SHOULDER, note_BOW 70, tunings []" ? juce::String ("on 20\" THIN FLAT RIDE with its sticks and note")
                                                                                                : got;
+}
+
+// darkcrashsession: a session saved with DARK CRASH 18" (preset konstan; the preset was removed on
+// 2026-12-05), with a SHOULDER choice on its BELL and BOW rows, note_BOW 70, its tuning and a chain
+// switch, given to a new processor (compiled into this tool): it must open on the first preset,
+// 20" MEDIUM NOVA RIDE, with its own sticks and that note, and save nothing of DARK CRASH 18"'s.
+juce::String reopenDarkCrashSession()
+{
+    CymbalisProcessor fresh;
+    juce::MemoryBlock state;
+    fresh.getStateInformation (state);
+    std::unique_ptr<juce::XmlElement> xml (juce::AudioProcessor::getXmlFromBinary (state.getData(), (int) state.getSize()));
+    auto* session = xml != nullptr ? xml->getChildByName ("Session") : nullptr;
+    if (session == nullptr)
+        return "no session in a new processor's state";
+    session->setAttribute ("preset", "konstan");
+    for (const char* row : { "BELL", "BOW", "BELL2", "BOW2" })
+        session->setAttribute (juce::String ("stick_konstan_") + row, "SHOULDER");
+    session->setAttribute ("note_BOW", 70);
+    session->setAttribute ("chain_konstan", 1);
+    auto* tuning = session->createNewChildElement ("Tuning");
+    tuning->setAttribute ("preset", "konstan");
+    tuning->addTextElement (R"({"format": "cymbalis-tuning", "version": 1, "preset": "konstan", "bake_format_version": 1,)"
+                            R"( "cymbal": {"output_gain_db": -3.0}})");
+    juce::MemoryBlock dark;
+    juce::AudioProcessor::copyXmlToBinary (*xml, dark);
+
+    CymbalisProcessor reopened;
+    reopened.setStateInformation (dark.getData(), (int) dark.getSize());
+    juce::MemoryBlock after;
+    reopened.getStateInformation (after);
+    const auto now = findSession (after);
+    std::unique_ptr<juce::XmlElement> s2 (juce::parseXML (now));
+    if (s2 == nullptr)
+        return "no session after reopening";
+    juce::StringArray tunings, kept;
+    for (auto* t : s2->getChildWithTagNameIterator ("Tuning"))
+        tunings.add (t->getStringAttribute ("preset"));
+    for (int i = 0; i < s2->getNumAttributes(); ++i)
+        if (s2->getAttributeName (i).containsIgnoreCase ("konstan"))
+            kept.add (s2->getAttributeName (i));
+    const auto got = "preset " + s2->getStringAttribute ("preset") + ", BELL " + s2->getStringAttribute ("stick_BELL") + ", BOW "
+                     + s2->getStringAttribute ("stick_BOW") + ", note_BOW " + s2->getStringAttribute ("note_BOW") + ", tunings ["
+                     + tunings.joinIntoString (" ") + "], konstan keys [" + kept.joinIntoString (" ") + "]";
+    std::printf ("      a DARK CRASH 18\" session reopened: %s\n", got.toRawUTF8());
+    return got == "preset nova_ride, BELL TIP, BOW TIP, note_BOW 70, tunings [], konstan keys []"
+               ? juce::String ("on 20\" MEDIUM NOVA RIDE with the note")
+               : got;
 }
 
 // hihatsession: a HI-HAT session saved before the bell (2026-11-29): no BELL, BELL2 or BOW2 notes and no
@@ -1479,8 +1532,8 @@ private:
         }
         else if (name == "hihat")
         {
-            // The same list; HI-HAT is its tenth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 9.0f * 40.0f + 20.0f), wait };
+            // The same list; HI-HAT is its ninth row.
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "hihat";
         }
@@ -1613,6 +1666,13 @@ private:
             s.key = "20\" THIN FLAT RIDE rows";
             s.expected = "played";
             s.probe = [] { return playStineRows(); };
+        }
+        else if (name == "darkcrashsession")
+        {
+            s.actions = { wait };
+            s.key = "DARK CRASH 18\" session";
+            s.expected = "on 20\" MEDIUM NOVA RIDE with the note";
+            s.probe = [] { return reopenDarkCrashSession(); };
         }
         else if (name == "smokesession")
         {
@@ -2234,24 +2294,17 @@ private:
             s.key = "preset";
             s.expected = "paperthin";
         }
-        else if (name == "konstan")
-        {
-            // The same list; DARK CRASH 18" (id konstan) is its seventh row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 6.0f * 40.0f + 20.0f), wait };
-            s.key = "preset";
-            s.expected = "konstan";
-        }
         else if (name == "azcrash")
         {
-            // The same list; CRASH 16" is its eighth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 7.0f * 40.0f + 20.0f), wait };
+            // The same list; CRASH 16" is its seventh row.
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 6.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "azcrash";
         }
         else if (name == "crash18")
         {
-            // The same list; CRASH 18" is its ninth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 40.0f + 20.0f), wait };
+            // The same list; CRASH 18" is its eighth row.
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 7.0f * 40.0f + 20.0f), wait };
             s.key = "preset";
             s.expected = "crash18";
         }

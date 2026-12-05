@@ -412,11 +412,11 @@ HitTiming::HitTiming (std::function<void (int)> f) : finished (std::move (f))
             steps.push_back ({ Editor::none, block, realtime, false });
         }
     // Once more with 20" PAPERTHIN RIDE selected, and once each with 22" SWISH, RAVEN, 24" EXTRA
-    // PAPERTHIN RIDE, DARK CRASH 18", CRASH 16", CRASH 18", 20" THIN FLAT RIDE (the dented meshes;
+    // PAPERTHIN RIDE, CRASH 16", CRASH 18", 20" THIN FLAT RIDE (the dented meshes;
     // 20" THIN FLAT RIDE's with its rod and sleeve) and HI-HAT (two dented cymbals, its clutch and
     // rod, the pedal moving).
     for (const auto* shape : { &cymbalis::ui::kHammeredShape, &cymbalis::ui::kSwishShape, &cymbalis::ui::kRavenShape,
-                               &cymbalis::ui::kPaperThinShape, &cymbalis::ui::kKonstanShape, &cymbalis::ui::kAzCrashShape,
+                               &cymbalis::ui::kPaperThinShape, &cymbalis::ui::kAzCrashShape,
                                &cymbalis::ui::kCrash18Shape, &cymbalis::ui::kStineShape, &cymbalis::ui::kHiHatTopShape })
         for (int p = 0; p < cymbalis::kNumPresets; ++p)
             if (cymbalis::kPresets[(size_t) p].shape == shape)

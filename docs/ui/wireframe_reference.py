@@ -65,6 +65,8 @@ History:
   (Cymbal_UI_final_mockup.png): a flatter bell, its top 1.06" (1.50" before); a dark band 0.205-0.230 R
   (copper, copper_k 0.28) with the gold split around it; edge lines only at 0.405 and 0.90 (edge_lines);
   the rim band at full brightness (0.6 before). Bell 0.19, the dents and the photo table unchanged.
+- 2026-12-05: DARK CRASH 18" (konstan) removed from the plugin with its preset; its entry and
+  KONSTAN_PHOTO_LUM stay here as history (removed: no preset draws them).
 """
 import math
 import numpy as np
@@ -195,7 +197,7 @@ CYMBALS = {
                                    jitter_along=0.06, jitter_across=0.04, size=(0.95, 1.05), rot=0.05, skip=0.0,
                                    step_var=0.02, depth_var=0.05)),
     # DARK CRASH 18" (named KONSTAN CRASH 18" until 2026-11-29; Kris 2026-10-28, from his reference
-    # photo): fully lathed, a small rounded
+    # photo; REMOVED from the plugin with its preset on 2026-12-05, kept here as history): fully lathed, a small rounded
     # bell (edge 2.25"), a gently falling bow; hand-hammered all over the bow in shallow, random dents
     # (shallower than HAMMERED THIN RIDE's), larger and more numerous towards the edge; the lathe
     # lines run through the dents.

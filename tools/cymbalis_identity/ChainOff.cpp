@@ -70,8 +70,9 @@
 //   C  the chain's values changed with setTuning while off, during the playing -> bit-identical
 //   E1 chain on for X, the playing; to another chain preset Y and back; chain off; the playing
 //                                                          -> bit-identical from the switch to Y
-//   E2 chain on for X, the playing; to DARK CRASH 18" (no chain), the playing; back to X with
-//      the chain off; the playing                          -> bit-identical from the switch to DARK CRASH
+//   E2 chain on for X, the playing; to CRASH 18" (id crash18, no chain; DARK CRASH 18" until it
+//      was removed on 2026-12-05), the playing; back to X with the chain off; the playing
+//                                                          -> bit-identical from the switch to it
 //   F1 chain on, saved, restored into a new processor, switched off; the playing -> bit-identical
 //   F2 chain on, the playing; saved and restored into the same processor (ringing); off; until
 //      both outputs are silent for 1 s; the playing        -> bit-identical from the first strike
@@ -1375,7 +1376,8 @@ ConfigOutput runConfig (const Config& c, int noChain, bool quiet)
     results.push_back (procA (c.preset, c.sr, c.block, c.hv, c.sw));
     results.push_back (procC (c.preset, c.sr, c.block, c.hv, c.sw));
     results.push_back (procE (c.preset, c.other, c.sr, c.block, c.hv, c.sw, "E1 (preset switch)"));
-    results.push_back (procE (c.preset, noChain, c.sr, c.block, c.hv, c.sw, "E2 (to DARK CRASH 18\" and back)"));
+    const std::string e2 = std::string ("E2 (to ") + cymbalis::kPresets[(size_t) noChain].name + " and back)";
+    results.push_back (procE (c.preset, noChain, c.sr, c.block, c.hv, c.sw, e2.c_str()));
     for (auto& f : procF (c.preset, c.sr, c.block, c.hv, c.sw))
         results.push_back (f);
     const auto t2 = std::chrono::steady_clock::now();
@@ -1484,7 +1486,7 @@ int main (int argc, char** argv)
     if (! onlyBlocks.empty())
         blocks = onlyBlocks;
     CymbalisProcessor bakes; // the plugin's own compiled-in bakes
-    const int noChain = presetIndex ("konstan"); // E2's preset without a chain (DARK CRASH 18")
+    const int noChain = presetIndex ("crash18"); // E2's preset without a chain
     int failures = 0, cases = 0, missing = 0; // missing: presets asked for whose bake has no chain block
     std::vector<Config> configs;
     for (const char* id : presets)

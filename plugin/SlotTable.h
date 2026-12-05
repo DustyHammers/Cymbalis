@@ -87,7 +87,7 @@ struct PresetInfo
     bool pedal = false;
 };
 
-constexpr int kNumPresets = 10;
+constexpr int kNumPresets = 9;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -151,16 +151,6 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
     }} },
-    // Dark Crash 18" (named KONSTAN CRASH 18" until 2026-11-29; id konstan): as Raven, no overlays;
-    // one entry per position (the bell inferred, not captured; its ratios scaled to the bow's
-    // energy since 2026-11-29), and the shoulder copies of the bell and bow.
-    { "konstan", "DARK CRASH 18\"", "konstan.bake.json", &ui::kKonstanShape, {{
-        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
-        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
-        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
-        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
-        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
-    }} },
     // Crash 16": as Extra Paper Thin, no overlays; one entry per position, and the
     // shoulder copies of the bell and bow.
     { "azcrash", "CRASH 16\"", "azcrash.bake.json", &ui::kAzCrashShape, {{
@@ -170,8 +160,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
     }} },
-    // Crash 18" (an 18" crash; 2026-11-29; a preset of its own, not DARK CRASH 18"):
-    // as Crash 16", no overlays; one entry per position, and the shoulder copies of the bell and bow.
+    // Crash 18" (an 18" crash; 2026-11-29): as Crash 16", no overlays; one entry per position, and the shoulder copies of the bell and bow.
     { "crash18", "CRASH 18\"", "crash18.bake.json", &ui::kCrash18Shape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
