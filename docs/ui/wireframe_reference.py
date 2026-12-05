@@ -76,6 +76,11 @@ History:
 - 2026-12-05, approved by the owner (UI_mockup_sizzler.png): while the chain is on, the sizzler
   (felt, plastic housing, the chain's clip) in place of the rod and sleeve, and the chain from the
   clip's tip (sizzler, chain_strand; cymbal_hardware(..., chain=True)).
+- 2026-12-05, approved by the owner (UI_mockup_sizes_rods.png): every cymbal at its true size against
+  the others: draw_scale = R / 12 on every entry (24" at the old common radius, 22" 0.917, 20" 0.833,
+  18" 0.75, 16" 0.667, was 0.8), the undented Cymbal taking draw_scale as Cymbal2; RAVEN 22" (R 11,
+  its profile's radii x 1.1); the hi-hat at HIHAT_SCALE = 345 x 7 / 12 (was 270), its pedal drawn at
+  the same ratio. The centres stay.
 """
 import math
 import numpy as np
@@ -124,7 +129,8 @@ CYMBALS = {
                  gold_step=0.006, photo_lum=NOVA_PHOTO_LUM, bell_line=False,
                  # (2026-11-27, "Darker 2": the rose bronze's two ends scaled by rose_k, #452E24 to #8A6D5D.)
                  rose_k=0.62,
-                 hardware='rod_sleeve'),
+                 hardware='rod_sleeve',
+                 draw_scale=10 / 12),
     # (Kris: the bell is the darker centre, about 4" across; the bright lathed disc around it, to 4",
     # is the bow's lathed inner zone.)
     # Lathing measured from HammeredThinRide.png (hole centre, rim 354.5 px = 10"): one lathed area
@@ -141,7 +147,8 @@ CYMBALS = {
                      lathe=[], fine_lathe=[], gold=[(0.025, 0.205), (0.230, 0.405), (0.90, 1.0, 1.0)],
                      copper=[(0.205, 0.230)], copper_k=0.28, edge_lines=[0.405, 0.90],
                      gold_step=0.006, photo_lum=HAMMERED_PHOTO_LUM, bell_line=False,
-                 hardware='rod_sleeve'),
+                 hardware='rod_sleeve',
+                 draw_scale=10 / 12),
     # 602 flat ride, 20": no bell, a very low profile, dense radial hammering, a lathed edge band
     # set off by two rings.
     # Lathing measured from SmokeFlatRide.png (hole centre, rim 356.5 px = 10"): hammered all the
@@ -168,7 +175,8 @@ CYMBALS = {
                   dent_zones=[(0.045, 0.85, 560, (0.016, 0.022), (0.85, 1.0), 1.0)],
                   copper=[(0.858, 0.877), (0.893, 0.957), (0.970, 1.0)], copper_k=0.6,
                   edge_lines=[0.885, 0.9635],
-                  hardware='rod_sleeve'),
+                  hardware='rod_sleeve',
+                 draw_scale=10 / 12),
     # 22" china: a small squat bell with steep sides, a straight bow sloping down, then the outer
     # flange (last ~2.5") turned up. Lathed all over, no hammering.
     # Lathing measured 2026-10-28 from Kris's new top-down photo (hole centre, horizontal radii,
@@ -186,8 +194,9 @@ CYMBALS = {
                   # dents: (from, to, how many to try to place, size range a, b/a range, depth scale)
                   dent_zones=[(0.04, 0.185, 60, (0.017, 0.024), (0.6, 0.95), 1.0),     # the bell
                               (0.525, 0.74, 400, (0.019, 0.027), (0.55, 0.95), 1.0),   # the dark band
-                              (0.83, 0.985, 160, (0.022, 0.034), (0.45, 0.8), 0.8)],
-                 hardware='rod_sleeve'),  # near the rim
+                              (0.83, 0.985, 160, (0.022, 0.034), (0.45, 0.8), 0.8)],  # near the rim
+                 hardware='rod_sleeve',
+                 draw_scale=11 / 12),
     # (Kris: smaller, shorter bell with its own deep lathing; larger hammer scales running in a
     # spiral around the surface.)
     # Lathing measured 2026-10-28 from Raven.png (rim centre), the bell's zones scaled onto the
@@ -196,9 +205,11 @@ CYMBALS = {
     # mesh along a spiral (Cymbal2, dent_spiral), running along the radius and growing toward the edge,
     # in a regular pattern with only slight variation, as a power hammer leaves (Kris 2026-10-28);
     # at the rim a narrow bright lathed ring, a dark groove and a lathed band.
-    'raven': dict(title='22" RAVEN MEDIUM-THIN RIDE', R=10.0, bell=0.22, hammer=None, hammer_zone=(0.235, 0.935),
-                  profile=[(0.0, 1.22), (0.5, 1.20), (1.3, 1.06), (1.85, 0.86), (2.1, 0.76), (2.3, 0.73),
-                           (5.0, 0.58), (7.0, 0.40), (9.0, 0.14), (10.0, 0.0)],
+    'raven': dict(title='22" RAVEN MEDIUM-THIN RIDE', R=11.0, bell=0.22, hammer=None, hammer_zone=(0.235, 0.935),
+                  # 22" since 2026-12-05: R 11 (was 10), the profile's radii x 1.1 (was 0.0, 0.5, 1.3, 1.85,
+                  # 2.1, 2.3, 5.0, 7.0, 9.0, 10.0), its heights as they were; dents and lathing in R as before
+                  profile=[(0.0, 1.22), (0.55, 1.20), (1.43, 1.06), (2.035, 0.86), (2.31, 0.76), (2.53, 0.73),
+                           (5.5, 0.58), (7.7, 0.40), (9.9, 0.14), (11.0, 0.0)],
                   lathe=[], fine_lathe=[], gold=[(0.039, 0.073), (0.170, 0.22), (0.945, 0.965), (0.975, 1.0)],
                   bell_grooves=(0.073, 0.166), gold_step=0.006, photo_lum=RAVEN_PHOTO_LUM, bell_line=False,
                   ring_step=4, dent_depth=1.2, dent_contrast=12.0,
@@ -208,7 +219,8 @@ CYMBALS = {
                   dent_spiral=dict(zone=(0.24, 0.93), k=(0.6, 1.5), a=0.032, b=0.018, spacing=0.05, pitch=0.065,
                                    jitter_along=0.06, jitter_across=0.04, size=(0.95, 1.05), rot=0.05, skip=0.0,
                                    step_var=0.02, depth_var=0.05),
-                 hardware='rod_sleeve'),
+                 hardware='rod_sleeve',
+                 draw_scale=11 / 12),
     # DARK CRASH 18" (named KONSTAN CRASH 18" until 2026-11-29; Kris 2026-10-28, from his reference
     # photo; REMOVED from the plugin with its preset on 2026-12-05, kept here as history): fully lathed, a small rounded
     # bell (edge 2.25"), a gently falling bow; hand-hammered all over the bow in shallow, random dents
@@ -241,16 +253,18 @@ CYMBALS = {
                   dent_zones=[(0.05, 0.18, 25, (0.014, 0.020), (0.55, 0.9), 0.8),      # a few on the bell
                               (0.22, 0.60, 120, (0.020, 0.030), (0.5, 0.85), 1.0),
                               (0.60, 0.93, 170, (0.024, 0.036), (0.45, 0.8), 1.0)],
-                 hardware='rod_sleeve'),
+                 hardware='rod_sleeve',
+                 draw_scale=12 / 12),
     # 16" CRASH (Kris 2026-11-22, from his photos 950_top_big, 950_profile_big and 950_dc_big): a
     # medium bell (edge 2.0"), a gently falling bow; lathed all over in bright gold, a few faint shallow
     # hammer marks in the bow; a wide band of deep, bold lathe grooves from 5.8" to 7.3"; a smooth
     # lathed band from there to the rim. Profile from the side photo (rim to rim 625 px = 16"): bell
     # top 1.6" above the rim, the bell's edge at 2.0" and 0.88" high.
-    # Drawn at its true size (Kris 2026-11-22): draw_scale 0.8 = 16/20 of the common on-screen radius.
+    # Drawn at its true size (Kris 2026-11-22): draw_scale 0.8 = 16/20 of the common on-screen radius;
+    # since 2026-12-05 8 / 12, as every preset at R / 12 (true sizes).
     # The groove band dark bronze (copper, copper_k 0.5) with its grooves in the band's colour, the
     # bell, the inner bow and the outer band an even light gold (Kris 2026-11-22).
-    'azcrash': dict(title='16" THIN CRASH', R=8.0, bell=0.25, hammer=None, hammer_zone=(0.28, 0.70), draw_scale=0.8,
+    'azcrash': dict(title='16" THIN CRASH', R=8.0, bell=0.25, hammer=None, hammer_zone=(0.28, 0.70), draw_scale=8 / 12,
                   profile=[(0.0, 1.60), (0.5, 1.56), (1.0, 1.42), (1.5, 1.14), (2.0, 0.88), (2.6, 0.78),
                            (4.0, 0.60), (5.5, 0.40), (7.0, 0.17), (8.0, 0.0)],
                   lathe=[], fine_lathe=[], gold=[(0.02, 0.725), (0.915, 1.0)], gold_step=0.02,
@@ -273,7 +287,8 @@ CYMBALS = {
                   photo_lum=[0.0] * 4 + [100.0] * 196, bell_line=False, zone_edges=False, ring_step=5,
                   dent_depth=1.4, dent_contrast=8.0, lum_gamma=1.0, lines_follow_dents=True,
                   dent_zones=[(0.10, 0.27, 70, (0.014, 0.020), (0.55, 0.9), 0.9),     # the hammered bell
-                              (0.31, 0.97, 420, (0.018, 0.030), (0.45, 0.85), 1.0)]),  # the bow
+                              (0.31, 0.97, 420, (0.018, 0.030), (0.45, 0.85), 1.0)],  # the bow
+                 draw_scale=9 / 12),
 }
 
 ROSE_DARK = np.array([58, 74, 112], np.float32)     # BGR: deep rose bronze
@@ -309,6 +324,7 @@ class Cymbal:
         th = np.linspace(0, 2 * np.pi, self.NT, endpoint=False)
         self.RR, self.TT = np.meshgrid(self.rings, th, indexing='ij')
         self.X0, self.Y0, self.Z0 = self.RR * np.cos(self.TT), self.RR * np.sin(self.TT), self.height(self.RR)
+        ds = c.get('draw_scale', 1.0); scale = scale * ds; camd = camd / ds   # as Cymbal2 (true sizes, 2026-12-05)
         self.ELEV = math.radians(elev_deg); self.CX, self.CY, self.SCALE, self.CAMD = cx, cy, scale, camd
         self.bell_ring = int(np.argmin(np.abs(self.rings - b)))
         self.pos_r = {'bell': 0.6 * b, 'bow': (b + 0.95) / 2, 'edge': 0.97}
@@ -609,9 +625,10 @@ class Cymbal2:
         self.bell_ring = int(np.argmin(np.abs(self.rf - b))); idx.add(self.bell_ring)
         self.ring_idx = sorted(idx)
         self.spoke_idx = list(range(0, nt, spoke_every))
-        # draw_scale (16" CRASH 0.8): the on-screen radius as a share of every other preset's; the
-        # camera distance, in cymbal radii, scaled by its inverse, so the cymbal is drawn smaller in the
-        # same place, seen from the same camera (default 1: as before)
+        # draw_scale (R / 12 since 2026-12-05, every preset at its true size; 16" CRASH 0.8 before): the
+        # on-screen radius as a share of the common one (scale); the camera distance, in cymbal radii,
+        # scaled by its inverse, so the cymbal is drawn smaller in the same place, seen from the same
+        # camera (default 1)
         ds = c.get('draw_scale', 1.0); scale = scale * ds; camd = camd / ds
         self.ELEV = math.radians(elev_deg); self.CX, self.CY, self.SCALE, self.CAMD = cx, cy, scale, camd
         self.pos_r = {'bell': 0.6 * b, 'bow': (b + 0.95) / 2, 'edge': 0.97}
@@ -1049,7 +1066,10 @@ def hh_draw_cyl(img, proj, x, y, z0, z1, r, col, n=48, rings=(), th=2):
                  tuple(float(v) for v in col), th, cv2.LINE_AA, shift=2)
 
 
-def hihat_draw(openness=0.0, cx=787, cy=430, scale=270, max_gap_in=0.7):
+HIHAT_SCALE = 345 * 7 / 12                         # 14" at R / 12 of the common scale (2026-12-05; 270 before)
+
+
+def hihat_draw(openness=0.0, cx=787, cy=430, scale=HIHAT_SCALE, max_gap_in=0.7):
     """The hi-hat at an opening (0 closed .. 1 fully open, from the pedal CC), as a BGR float image."""
     img = np.zeros((1024, 1536, 3), np.float32)
     bot, _ = hihat_cymbals(cx, cy, scale)
@@ -1296,20 +1316,27 @@ def cymbal_hardware(c, img, chain=False):
     return rod_and_sleeve(c, img) if c.c.get('hardware') == 'rod_sleeve' else bell_hardware(c, img)
 
 
-def hihat_pedal(openness=0.0, x0=58, y0=735, length=230):
+def hihat_pedal(openness=0.0, x0=58, y0=735, length=230, size=HIHAT_SCALE / 270):
     """The pedal in side profile, a simple wireframe (BGR float image, design units): base plate,
     heel plate and hinge, the footboard (its toe rising with the opening: 4 deg closed, 20 deg open),
     the front frame with the spring, and the strap from the toe over the sprocket. Not joined to the
-    cymbals."""
+    cymbals. Drawn at `size` of the sizes below about the base plate's bottom left corner (x0 - 6,
+    y0): since 2026-12-05 the hats' own change of scale (HIHAT_SCALE / 270, 0.745), its lines 1 wide
+    as before."""
     img = np.zeros((1024, 1536, 3), np.float32)
     col = np.array([118, 121, 127], np.float32)    # grey
     hi = np.array([170, 173, 178], np.float32)     # silver
     dim = col * 0.55
+    ax, ay = x0 - 6, y0                            # the anchor of `size`
+    def S(p):
+        return (ax + (p[0] - ax) * size, ay + (p[1] - ay) * size)
     def L(p, q, c=col, th=1):
+        p, q = S(p), S(q)
         cv2.line(img, (int(p[0] * 4), int(p[1] * 4)), (int(q[0] * 4), int(q[1] * 4)), tuple(float(v) for v in c), th,
                  cv2.LINE_AA, shift=2)
     def C(p, r, c=col):
-        cv2.circle(img, (int(p[0] * 4), int(p[1] * 4)), int(r * 4), tuple(float(v) for v in c), 1, cv2.LINE_AA, shift=2)
+        p = S(p)
+        cv2.circle(img, (int(p[0] * 4), int(p[1] * 4)), int(r * size * 4), tuple(float(v) for v in c), 1, cv2.LINE_AA, shift=2)
     dx, dy = 12, -8                                # depth: the far side, offset up and right
     def box(p0, p1, p2, p3, c=col, back=True):
         pts = [p0, p1, p2, p3]

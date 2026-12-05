@@ -14,6 +14,11 @@ namespace
 // length; the far side offset by dx, dy (up and right).
 constexpr float kX0 = 58.0f, kY0 = 735.0f, kLength = 230.0f;
 constexpr float kDx = 12.0f, kDy = -8.0f;
+// Drawn at kPedalSize of those sizes about the base plate's bottom left corner (x0 - 6, y0), its
+// lines 1 unit wide as before: since 2026-12-05 the hats' own change of scale (201.25 / 270, the
+// reference's hihat_pedal size, HIHAT_SCALE / 270), as the hats are drawn at their true size.
+constexpr float kPedalSize = (float) (345.0 * 7.0 / 12.0 / 270.0);
+constexpr float kAnchorX = kX0 - 6.0f, kAnchorY = kY0;
 } // namespace
 
 HiHatPedal::HiHatPedal()
@@ -40,12 +45,15 @@ void HiHatPedal::paint (juce::Graphics& g)
     g.addTransform (juce::AffineTransform::translation ((float) -area().getX(), (float) -area().getY()));
     const auto col = palette::pedalLine, hi = palette::pedalHighlight;
     const auto dim = juce::Colour::fromFloatRGBA (col.getFloatRed() * 0.55f, col.getFloatGreen() * 0.55f, col.getFloatBlue() * 0.55f, 1.0f);
-    const auto line = [&g] (P a, P b, juce::Colour c) {
+    const auto sized = [] (P p) { return P (kAnchorX + (p.x - kAnchorX) * kPedalSize, kAnchorY + (p.y - kAnchorY) * kPedalSize); };
+    const auto line = [&g, &sized] (P a, P b, juce::Colour c) {
         g.setColour (c);
-        g.drawLine ({ a, b }, 1.0f);
+        g.drawLine ({ sized (a), sized (b) }, 1.0f);
     };
-    const auto circle = [&g] (P c, float r, juce::Colour colour) {
+    const auto circle = [&g, &sized] (P c, float r, juce::Colour colour) {
         g.setColour (colour);
+        c = sized (c);
+        r *= kPedalSize;
         g.drawEllipse (c.x - r, c.y - r, 2.0f * r, 2.0f * r, 1.0f);
     };
     const P depth (kDx, kDy);

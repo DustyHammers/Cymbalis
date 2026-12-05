@@ -204,8 +204,9 @@ Camera::Camera (const CymbalShape& shape) : Camera()
 {
     cx = shape.cx;
     cy = shape.cy;
-    // drawScale (16" THIN CRASH 0.8): the on-screen radius scaled, the distance in radii by its
-    // inverse, so the cymbal is drawn smaller in the same place, seen from the same camera.
+    // drawScale (R / 12 since 2026-12-05, every cymbal at its true size; the hi-hat 1): the
+    // on-screen radius scaled, the distance in radii by its inverse, so the cymbal is drawn smaller
+    // in the same place, seen from the same camera.
     scale = shape.scale * shape.drawScale;
     distance = 5.0 / shape.drawScale;
 }
