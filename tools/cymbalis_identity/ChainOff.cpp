@@ -910,16 +910,19 @@ DResult dCase (const std::shared_ptr<const BakeData>& bake, double sr, int block
                     a.bandDb[size_t (j)] -= 3.0;
         for (auto& a : level.articulations)
             a.levelDb -= 1.0;
-        // The ring control: each band's T60 / (1 + DAMPING (f / 4 kHz) ^ 1.5 + DAMPING), the chain's
-        // divisor with the gate open at the band's centre, for the strikes before the switch.
+        // The ring control: each band's T60 / (1 + s (DAMPING (f / 4 kHz) ^ 1.5 + DAMPING)), the chain's
+        // divisor with the gate open at the band's centre at the bow's scale s (the largest a strike takes;
+        // the ring lengths are the cymbal's, not an articulation's), for the strikes before the switch.
         auto ring = bake->tuning;
         const double damping = bake->tuning.cymbal.chainDamping;
         for (int j = 0; j < cymbalis::kExcitationBands; ++j)
-            ring.cymbal.ringBand[size_t (j)] /= 1.0 + damping * std::pow (cymbalis::excitationBandCentre (j) / 4000.0, 1.5) + damping;
+            ring.cymbal.ringBand[size_t (j)] /=
+                1.0 + FastEngine::kChainScaleBow * (damping * std::pow (cymbalis::excitationBandCentre (j) / 4000.0, 1.5) + damping);
         // The aged control: each strike before the switch quieter in band j by what the chain's extra
-        // decay with the gate open takes in its time to the switch, 8.686 (DAMPING (f_j / 4 kHz) ^ 1.5 +
-        // DAMPING) x lambda_j x age dB (at most 120), lambda_j the median ln 1000 / T60 of the band's modes:
-        // as the envelope strikes' E and the other strikes' faster ring lose it, kept after the switch.
+        // decay with the gate open takes in its time to the switch, 8.686 s_a (DAMPING (f_j / 4 kHz) ^ 1.5
+        // + DAMPING) x lambda_j x age dB (at most 120), lambda_j the median ln 1000 / T60 of the band's modes
+        // and s_a the engine's scale at articulation a's position (a center row's the bow's): as the
+        // envelope strikes' E and the other strikes' faster ring lose it, kept after the switch.
         const size_t nm = bake->freqHz.size();
         std::vector<double> t60 (nm);
         cymbalis::tunedT60 (bake->tuning.cymbal, bake->pythonT60S.data(), bake->freqHz.data(), int (nm), t60.data());
@@ -936,11 +939,17 @@ DResult dCase (const std::shared_ptr<const BakeData>& bake, double sr, int block
             const double extra = damping * std::pow (cymbalis::excitationBandCentre (j) / 4000.0, 1.5) + damping;
             dbPerS[size_t (j)] = 20.0 / std::log (10.0) * extra * v[v.size() / 2];
         }
+        std::vector<double> scale (bake->slots.size());
+        for (size_t a = 0; a < scale.size(); ++a)
+        {
+            const auto& sl = bake->slots[a];
+            scale[a] = FastEngine::chainScale (cymbalis::chainCountsAsBow (sl.id) ? 0.5 : sl.position);
+        }
         const auto aged = [&] (double age) {
             auto t = bake->tuning;
-            for (auto& a : t.articulations)
+            for (size_t a = 0; a < scale.size() && a < t.articulations.size(); ++a)
                 for (int j = 0; j < cymbalis::kExcitationBands; ++j)
-                    a.bandDb[size_t (j)] -= std::min (dbPerS[size_t (j)] * age, 120.0);
+                    t.articulations[a].bandDb[size_t (j)] -= std::min (scale[a] * dbPerS[size_t (j)] * age, 120.0);
             return t;
         };
         // Run only as far as needed (each is as long as the case itself): the aged control, then the ring
