@@ -108,7 +108,7 @@ The JSON bakes are the source: `tools/bake_preset.py`, `tools/apply_tuning.py` a
 
 **20" THIN FLAT RIDE as it was on 2026-12-05 (the backup).** `resources/presets/archive/stine_flat_ride_2026-12-05.bake.json` is a byte-for-byte copy of 20" THIN FLAT RIDE's bake before its rim strike (RIM) and its bow update: main at `a92f6de`, MD5 `d8da762fd4e3e97b736bc2b60ac51fc3`, with refit data version 2, doublet data version 1 (DOUBLETS 0 %) and the chain block. Like the rest of `resources/presets/archive/`, nothing builds, packs or tests it. Three ways back to that sound:
 
-- **Revert** the bow update's commit, the rim strike's commit, or both. The bow update alone takes BOW, CENTER, EDGE and the shoulders back and keeps RIM; the rim strike's takes RIM away (its bake entry, row and hit display).
+- **Revert** the bow update's commit, the rim strike's commit, or both. The bow update alone takes BOW, CENTER, EDGE and the shoulders back and keeps RIM; the rim strike's takes RIM away (its bake entry, row and hit display). The rim strike's data version 2 (2026-12-06) is a commit of its own too: reverting it alone takes RIM back to data version 1.
 - **Copy** the archived bake over `resources/presets/stine_flat_ride.bake.json` and build. The plugin plays the old sound. The archived bake has no RIM entry, so note 67 and the RIM row play nothing.
 - **Rebuild** from the untouched files under `presets/stine/`, in the order the bake was made (the commands below): `tools/bake_preset.py --preset stine`, the tuning block, the trims, `tools/apply_refit.py` with `presets/stine/data/stine_flat_ride_refit.json` (refit data version 2), the skip thresholds, `tools/add_doublets_data.py` with `presets/stine/data/stine_flat_ride_doublets.json` (doublet data version 1), then the chain block last.
 
@@ -229,12 +229,13 @@ python tools/add_doublets_data.py resources/presets/paperthin.bake.json presets/
 
 **Strike data** (2026-12-05; `docs/PORT_MAP.md`, "Rim strike", and live-engine decision 35; `docs/BASELINE_MANIFEST.md`, "Strike data"). 20" THIN FLAT RIDE's rim strike, RIM, is an entry of its own with its own modes, written into the bake from its data file by `tools/add_strike_data.py BAKE.json STRIKE.json`: a copy of BOW's entry with an `own_modes` block (the listed modes' indices, their weights and ring times per velocity row) and RIM's own starting tuning values (`tuning.articulations.rim`). It checks the data (format, bake id, mode count, every listed mode's frequency within 1e-3 Hz of the bake's, no repeats) and that nothing else in the bake changes; run again, it replaces the entry and its tuning in place.
 
+- **Which data:** its latest strike data, version 2 (`presets/stine/data/v2/stine_flat_ride_rim_strike.json`, 676 listed modes, since 2026-12-06). Version 1 (`presets/stine/data/stine_flat_ride_rim_strike.json`, 62 modes) stays as it was: the same commands with its path give back the bake as it was before version 2, byte for byte (checked, RIM's skip threshold measured again included).
 - **Order:** after the doublets block, the refit and the skip thresholds, then RIM's skip threshold (measured for every slot, stored for RIM only), then the chain block. A re-bake drops the entry, so run all three again.
 - `tools/apply_tuning.py`, `tools/set_skip_thresholds.py`, `tools/apply_refit.py` and `tools/add_doublets_data.py` keep the entry as they keep any slot (checked: run on today's bake, the latter two leave it equal, RIM's entry and tuning included). The trims are measured before it exists; a later trims run would store RIM a trim of its own unless kept (`set_level_trims.py --keep`).
-- **20" THIN FLAT RIDE's full order** (since 2026-12-05): `tools/bake_preset.py --preset stine`, the tuning block, the trims, `tools/add_doublets_data.py` (its latest doublet data, version 2), `tools/apply_refit.py` (its latest refit data, version 3), the skip thresholds, `tools/add_strike_data.py` and RIM's skip threshold, then the chain block last.
+- **20" THIN FLAT RIDE's full order** (since 2026-12-05): `tools/bake_preset.py --preset stine`, the tuning block, the trims, `tools/add_doublets_data.py` (its latest doublet data, version 2), `tools/apply_refit.py` (its latest refit data, version 3), the skip thresholds, `tools/add_strike_data.py` (its latest strike data, version 2) and RIM's skip threshold, then the chain block last.
 
 ```
-python tools/add_strike_data.py resources/presets/stine_flat_ride.bake.json presets/stine/data/stine_flat_ride_rim_strike.json
+python tools/add_strike_data.py resources/presets/stine_flat_ride.bake.json presets/stine/data/v2/stine_flat_ride_rim_strike.json
 build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/stine_flat_ride.bake.json --skip-thresholds --json skip.json
 python tools/set_skip_thresholds.py resources/presets/stine_flat_ride.bake.json skip.json --only RIM
 ```
