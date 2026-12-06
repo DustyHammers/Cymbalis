@@ -379,9 +379,19 @@ Made in the project session (the package "Stine attack rim centre", its version 
 
 | File | Preset | Modes | Edge rows | MD5 | Replaces |
 |---|---|---|---|---|---|
-| `presets/stine/data/v6/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `f17a8be2840e9fb9051a0bd82058dc19` | `9d11bdfd4cdda8e7827b6078d8f0e4b3` (version 5) |
+| `presets/stine/data/v6/stine_flat_ride_refit.json` | STINE FLAT RIDE (2026-12-06; superseded by version 7, below) | 900 | 0.142 / 0.325 / 1 | `f17a8be2840e9fb9051a0bd82058dc19` | `9d11bdfd4cdda8e7827b6078d8f0e4b3` (version 5) |
 
 - **STINE FLAT RIDE** (2026-12-06; the owner's choice by ear, "CH2", from the project session's renders): the centre's highs. The centre (bow weights × `bell_weight`) was 8–13 dB brighter than the bow from 2.3 to 9 kHz against the low mids, its three strongest modes holding over half of each octave from 1.1 to 4.5 kHz. Only `centre.bell_weight` changes; everything else is version 5's, number for number. Per one-third-octave band from 1131 Hz up the centre's weights are compressed (weight^0.5, the band's power kept), then lowered by a tilt (0 dB at 1131 Hz, 8 dB from 2263 Hz up), then one factor (+6.23 dB on every mode) holds CENTER 0.8 at its level over its first 0.5 s. Against version 5: below 1131 Hz every bow-weighted mode +6.23 dB; 1131–2263 Hz −3.2 to +24.9 dB (median +11.0); from 2263 Hz −5.8 to +25.4 dB (median +4.5). Only CENTER and CENTER_SHOULDER change: `bell_weight` acts from position 0.5 up.
+
+## Refit data, version 7 (2026-12-06)
+
+Made in the project session (the package "Stine bow return", its version 1; not in this repo) on the plugin engine of pull request 107 at `8aee0e0` (its bake, MD5 `6bc1b3a1bebbb85409b859df04f23001`, in `fitted_on`). It replaces version 6. Same format (`cymbalis-refit-2`, `data_version` 7) and the same tool. The file it replaces stays in the repo and in the table above, marked superseded. The file sits in a `v7` folder under the preset's `data/`. Added only: no existing file changes. SPEAR files excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+
+| File | Preset | Modes | Edge rows | MD5 | Replaces |
+|---|---|---|---|---|---|
+| `presets/stine/data/v7/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `3246f06edbe5fbde7f79ed64dfdff8dc` | `f17a8be2840e9fb9051a0bd82058dc19` (version 6) |
+
+- **STINE FLAT RIDE** (2026-12-06; the owner's choice by ear, from the project session's renders): the bow back to version 3's, the centre and the edge matched to it. The owner compared the bow at each stage of pull request 107 and chose it as it was with version 3; the rim stays as it is. Four entries change; everything else is version 6's, number for number. `bow.exc_norm` and `bow.attack` (`gains_db` and `gains_db_soft`) are version 3's, number for number: version 4's fit of the low mids and version 5's change of the attack are out of the bow. `centre.bell_weight`: up to 1131 Hz the centre (bow weights × `bell_weight`) is version 3's centre; above it, version 6's change of the centre's highs is laid on per mode, against that change's median from 283 to 1131 Hz (+6.23 dB), faded in over 1131–2263 Hz; then every weight 3 dB up (not heard by itself yet). `edge_tail.ln_gain`: every mode and velocity row lowered by 0.67, 1.11, 1.91, 3.45 and 4.66 dB at the snapshots 0.5, 1.1, 2.5, 4.5 and 6.5 s, so that the edge's ring against the bow's is as on `main` before pull request 107 (the bow has rung 25 % shorter since version 3; the edge had kept its ring). `edge.velw` stays version 4's; the ring times, DOUBLETS (`doublets_tuning`) and the wander are as before.
 
 # Doublet data (2026-11-30)
 
