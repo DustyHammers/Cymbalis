@@ -84,6 +84,12 @@ History:
 - 2026-12-05, approved by the owner (STINE_rim_band_mockup.png): 20" THIN FLAT RIDE's rim zone
   (0.970-1.0 R) at a copper level of 0.33, the same dark brown as its edge band (the band 0.6): a
   copper zone (a, b, k) takes k in place of copper_k, as gold zones take their third value.
+- 2026-12-05, approved by the owner from the project session's mockups (RIM_hit_display_mockup.png,
+  RIM_vs_EDGE_wobble.mp4): the rim strike's zone, 'rim' (20" THIN FLAT RIDE's RIM row). "A rim strike
+  will light the very outer rim of the cymbal, and make it wobble much less than an edge hit." Its
+  wobble MOT['rim'] (a fifth of the edge's tilt, settling in less than half its time, a little spin);
+  its flex an edge hit's weights taken at r = RIM_FLEX_R (every mode is zero at r = 1.0) x RIM_FLEX,
+  with the bow's and bell's tau; no round flash: rim_flash lights the outermost rim instead.
 """
 import math
 import numpy as np
@@ -310,7 +316,37 @@ def rose(c):
     return ROSE_DARK * k, ROSE_LIGHT * k
 
 MODES = [(m, n, z) for m in range(0, 7) for n, z in enumerate(jn_zeros(m, 3))]
-MOT = {'edge': (0.025, 1.3, 1.4, 0.15), 'bow': (0.006, 0.5, 2.0, 0.0), 'bell': (0.002, 0.3, 2.6, 0.0)}
+MOT = {'edge': (0.025, 1.3, 1.4, 0.15), 'bow': (0.006, 0.5, 2.0, 0.0), 'bell': (0.002, 0.3, 2.6, 0.0),
+       'rim': (0.005, 0.6, 1.4, 0.03)}
+# The rim strike's flex (set_hits): the edge preference's weights at RIM_FLEX_R, x RIM_FLEX.
+RIM_FLEX_R, RIM_FLEX = 0.975, 0.3
+# The flash colour (BGR), as the round flash's.
+FLASH = np.array([230, 245, 255], np.float32)
+
+
+def rim_flash(c, img, t):
+    """A rim strike's flash (2026-12-05): no round flash; the outermost rim itself lights, at the cymbal's
+    rest position as the round flash, in an arc of +-40 degrees around where it was struck: along r = 1.0
+    (3 units wide) and r = 0.992 (2 units wide, at 0.45), each segment at exp(-(dtheta / 11 deg)^2 / 2) of the
+    flash colour, drawn at 0.8 with its Gaussian blur (sigma 3) added at 1.6, the whole x (0.4 + 0.6 v)
+    (1 - age / T)^2 for T = 0.25 + 0.25 v."""
+    for (th, art, v, ang, w) in c.pre:
+        age = t - th; T_ = 0.25 + 0.25 * v
+        if art != 'rim' or not (0 <= age < T_):
+            continue
+        kk = (1 - age / T_) ** 2
+        span = math.radians(40); sig = math.radians(11)
+        q = np.linspace(ang - span, ang + span, 121)
+        lay = np.zeros_like(img)
+        for rr, wgt, thick in ((1.0, 1.0, 3), (0.992, 0.45, 2)):
+            px, py, _ = c.project(rr * np.cos(q), rr * np.sin(q), c.height(np.full_like(q, rr)))
+            for i in range(len(q) - 1):
+                b = math.exp(-0.5 * ((0.5 * (q[i] + q[i + 1]) - ang) / sig) ** 2) * wgt
+                cv2.line(lay, (int(px[i] * 4), int(py[i] * 4)), (int(px[i + 1] * 4), int(py[i + 1] * 4)),
+                         tuple(float(x) for x in FLASH * b), thick, cv2.LINE_AA, shift=2)
+        glow = cv2.GaussianBlur(lay, (0, 0), 3.0) * 1.6 + lay * 0.8
+        img = img + glow * kk * (0.4 + 0.6 * v)
+    return img
 
 
 class Cymbal:
@@ -441,13 +477,14 @@ class Cymbal:
         self.hits = hits
         self.pre = []
         for (t, art, v) in hits:
-            a = ang + math.radians(rng.uniform(-12, 12)); r = self.pos_r[art]
+            a = ang + math.radians(rng.uniform(-12, 12)); r = RIM_FLEX_R if art == 'rim' else self.pos_r[art]
             w = []
             for (m, n, z) in MODES:
                 amp = abs(jv(m, z * r)) / max(np.abs(jv(m, z * np.linspace(0, 1, 50))).max(), 1e-6)
-                pref = {'bell': 1.0 / (1 + m), 'bow': 1.0 / (1 + abs(m - 2)), 'edge': (1 + m) / 7.0}[art]
+                pref = {'bell': 1.0 / (1 + m), 'bow': 1.0 / (1 + abs(m - 2)), 'edge': (1 + m) / 7.0}['edge' if art == 'rim' else art]
                 w.append(amp * pref * math.exp(-(m + 1.5 * n) / (2.0 + 6.0 * v)))
-            w = np.array(w); self.pre.append((t, art, v, a, w / w.max()))
+            w = np.array(w); w = w / w.max()
+            self.pre.append((t, art, v, a, w * RIM_FLEX if art == 'rim' else w))
 
     def modal(self, t):
         disp = np.zeros_like(self.RR)
@@ -571,12 +608,13 @@ class Cymbal:
         if animate and getattr(self, 'pre', None):
             for (th, art, v, ang, w) in self.pre:
                 age = t - th; T_ = 0.25 + 0.25 * v
-                if 0 <= age < T_:
+                if 0 <= age < T_ and art != 'rim':   # a rim strike: rim_flash, below
                     r = self.pos_r[art]
                     hx, hy, hz = self.project(np.array(r * math.cos(ang)), np.array(r * math.sin(ang)), self.height(np.array(r)))
                     kk = (1 - age / T_) ** 2; rad = int((10 + 22 * v) * (1 - 0.3 * age / T_))
                     spot = np.zeros_like(img); cv2.circle(spot, (int(hx), int(hy)), rad, (230, 245, 255), -1, cv2.LINE_AA)
                     img = img + cv2.GaussianBlur(spot, (0, 0), rad * 0.6) * kk * (0.4 + 0.6 * v)
+            img = rim_flash(self, img, t)
         return img
 
     def profile_strip(self, w=1100, h=230):
@@ -852,12 +890,13 @@ class Cymbal2:
     def set_hits(self, hits, seed=3):
         rng = np.random.default_rng(seed); ang = math.radians(45); self.pre = []
         for (t, art, v) in hits:
-            a = ang + math.radians(rng.uniform(-12, 12)); r = self.pos_r[art]; w = []
+            a = ang + math.radians(rng.uniform(-12, 12)); r = RIM_FLEX_R if art == 'rim' else self.pos_r[art]; w = []
             for k, (m, n, z) in enumerate(MODES):
                 amp = abs(jv(m, z * r)) / self.Jn[k] if hasattr(self, 'Jn') else 0
-                pref = {'bell': 1.0 / (1 + m), 'bow': 1.0 / (1 + abs(m - 2)), 'edge': (1 + m) / 7.0}[art]
+                pref = {'bell': 1.0 / (1 + m), 'bow': 1.0 / (1 + abs(m - 2)), 'edge': (1 + m) / 7.0}['edge' if art == 'rim' else art]
                 w.append(amp * pref * math.exp(-(m + 1.5 * n) / (2.0 + 6.0 * v)))
-            w = np.array(w); self.pre.append((t, art, v, a, w / w.max()))
+            w = np.array(w); w = w / w.max()
+            self.pre.append((t, art, v, a, w * RIM_FLEX if art == 'rim' else w))
 
     def modal(self, t):
         disp = np.zeros_like(self.RR)
@@ -985,12 +1024,13 @@ class Cymbal2:
         if live:
             for (th, art, v, ang, w) in self.pre:
                 age = t - th; T_ = 0.25 + 0.25 * v
-                if 0 <= age < T_:
+                if 0 <= age < T_ and art != 'rim':   # a rim strike: rim_flash, below
                     r = self.pos_r[art]
                     hx, hy, hz = self.project(np.array(r * math.cos(ang)), np.array(r * math.sin(ang)), self.height(np.array(r)))
                     kk = (1 - age / T_) ** 2; rad = int((10 + 22 * v) * (1 - 0.3 * age / T_))
                     spot = np.zeros_like(img); cv2.circle(spot, (int(hx), int(hy)), rad, (230, 245, 255), -1, cv2.LINE_AA)
                     img = img + cv2.GaussianBlur(spot, (0, 0), rad * 0.6) * kk * (0.4 + 0.6 * v)
+            img = rim_flash(self, img, t)
         return img
 
 

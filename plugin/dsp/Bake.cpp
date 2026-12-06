@@ -999,6 +999,55 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
                               (z.levelTableV.empty() ? std::string() : ", level table " + std::to_string(z.levelTableV.size()) + " points") + "; from " +
                               slot.envelopeSource);
             }
+            // Optional (plugin bake; docs/PORT_MAP.md, live-engine decision 35): the entry's own mode weights
+            // and ring times, written by a preset's build step (20" THIN FLAT RIDE's RIM: tools/add_strike_data.py).
+            if (const auto* own = s.find("own_modes"); own != nullptr && ! own->isNull())
+            {
+                const std::string name = "slots[" + slot.name + "].own_modes";
+                if (root.find("hihat") != nullptr && ! root.at("hihat").isNull())
+                    throw BakeError(name + ": the hi-hat bake has no entries with their own modes");
+                if (slot.envelopeNpz.present)
+                    throw BakeError(name + ": an entry with its own modes has no envelope data of its own");
+                // Its ring times replace each listed mode's whole decay: every strike must carry its whole
+                // decay (no share in the shared oscillator's), as with edge_npz (FastEngine::oscillatorWash).
+                if (! b.edgeNpz.present)
+                    throw BakeError(name + ": an entry's own ring times need the bake's edge_npz (each strike carries its whole decay)");
+                OwnModes& o = slot.ownModes;
+                const auto idx = readArray(own->at("indices"), name + ".indices", {0}, rep);
+                o.velocity = readArray(own->at("velocities"), name + ".velocities", {0}, rep);
+                const size_t m = idx.size(), nv = o.velocity.size();
+                if (m == 0 || nv < 2)
+                    throw BakeError(name + ": needs at least one mode and two velocity rows");
+                for (size_t k = 0; k < m; ++k)
+                {
+                    const double x = idx[k];
+                    if (!(x >= 0.0 && x < double(n)) || x != std::floor(x) || (k > 0 && !(x > idx[k - 1])))
+                        throw BakeError(name + ".indices: whole mode indices of the bank, rising");
+                    o.index.push_back(static_cast<int>(x));
+                }
+                for (size_t r = 0; r < nv; ++r)
+                    if (!(o.velocity[r] >= 0.0 && o.velocity[r] <= 1.0) || (r > 0 && !(o.velocity[r] > o.velocity[r - 1])))
+                        throw BakeError(name + ".velocities: must rise strictly within 0-1");
+                const auto w = readArray(own->at("weight"), name + ".weight", {nv, m}, rep);
+                const auto t = readArray(own->at("ring_time_s"), name + ".ring_time_s", {nv, m}, rep);
+                o.lnWeight.resize(nv * m);
+                o.lnRingS.resize(nv * m);
+                for (size_t k = 0; k < nv * m; ++k)
+                {
+                    if (!(w[k] > 0.0) || ! std::isfinite(w[k]))
+                        throw BakeError(name + ".weight: each weight must be finite and above 0");
+                    if (!(t[k] > 0.0) || ! std::isfinite(t[k]))
+                        throw BakeError(name + ".ring_time_s: each ring time must be finite and above 0");
+                    o.lnWeight[k] = std::log(w[k]);
+                    o.lnRingS[k] = std::log(t[k]);
+                }
+                const json::Value& src = own->at("source");
+                o.source = src.at("file").string() + " (md5 " + src.at("md5").string() + ")";
+                o.present = true;
+                rep.push_back("own modes    slot " + slot.name + ": " + std::to_string(m) + " modes x " + std::to_string(nv) +
+                              fmt(" velocity rows (%.2f", o.velocity.front()) + fmt(" to %.2f)", o.velocity.back()) +
+                              "; from " + o.source);
+            }
             // Optional (plugin bake): the level trim of this slot in dB, measured with
             // tools/cymbalis_trims and stored by tools/set_level_trims.py; editable by hand.
             if (const auto* trim = s.find("level_trim"); trim != nullptr && !trim->isNull())

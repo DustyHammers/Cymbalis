@@ -672,6 +672,18 @@ private:
     // its own exponent. A strike on such a slot with an edge fraction of 0.1 or less follows it.
     std::vector<const EdgeNpz*> slotNpz_;
     std::vector<std::vector<double>> slotRemap_;
+    // An entry's own mode weights and ring times (decision 35, OwnModes): ownExc_ stands in for the bank's
+    // excitation while such a strike couples (zero but for its listed modes, which are zeroed again after
+    // it); ownLane_ and ownBase_ hold the strike's lanes (its listed modes, then their twins) and each lane's
+    // decay factor before the chain, for the chain's step (ownChain). Sized at construction.
+    std::vector<double> ownExc_, ownBase_;
+    std::vector<size_t> ownLane_;
+    size_t ownLanes_ = 0;
+    // The row pair of an entry's own modes around velocity v (the end pair outside them) and the upper row's share.
+    static void ownRow(const OwnModes& o, double v, size_t& row, double& share) noexcept;
+    void ownWeights(const OwnModes& o, double v) noexcept;          // writes the listed modes' weights into ownExc_
+    void ownDecay(Component& c, const OwnModes& o, double v) noexcept; // the lanes' own decay factors (comp.epsK)
+    void ownChain(Component& c, double scale, const double* damp, bool on) noexcept; // the chain's step on the lanes
     // HIT VARIATION (docs/TUNING.md): on, each strike's position and velocity vary (varyHit)
     // by draws from hitRng_, a stream of its own (the strike phases draw from rng_ as before),
     // fixed per preset: a copy of the bake's render stream mixed with constants.

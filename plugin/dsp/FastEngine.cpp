@@ -594,6 +594,18 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     scratchBellVel_.resize(n);
     scratchPosW_.resize(n);
     scratchPkT_.resize(n);
+    {
+        size_t own = 0; // decision 35: the most listed modes of an entry (each may have a twin)
+        for (const auto& sl : b.slots)
+            if (sl.ownModes.present)
+                own = std::max(own, sl.ownModes.index.size());
+        if (own > 0)
+        {
+            ownExc_.assign(n, 0.0);
+            ownLane_.assign(2 * own, 0);
+            ownBase_.assign(2 * own, 0.0);
+        }
+    }
     phaseCos_.resize(n);
     phaseSin_.resize(n);
     zsCos_.resize(n);
@@ -4854,10 +4866,16 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     const bool tilt = brightnessGainLn(slotCurve_[size_t(slotIndex)], velocity, logF1k_.data(), n_, vmArg_.data());
     if (tilt)
         vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
+    // Decision 35: an entry with its own modes couples only them, each with its own weight at this velocity in
+    // place of the bank's excitation; the velocity law, the position weight and everything after act as on any strike.
+    const OwnModes& own = s.ownModes;
+    if (own.present)
+        ownWeights(own, clamp01(velocity));
+    const double* exc = own.present ? ownExc_.data() : b.excNorm.data();
     for (size_t i = 0; i < nb; ++i) // the bake's modes
     {
         double m = npzEdge || npzSlot ? scratchBellVel_[i] * npzLevel
-                                      : (b.excNorm[i] * numpyScalarPower(scratchVel_[i], s.velGainPower)) * scratchPosW_[i];
+                                      : (exc[i] * numpyScalarPower(scratchVel_[i], s.velGainPower)) * scratchPosW_[i];
         if (excGain != nullptr)
             m *= static_cast<double>(excGain[i]);
         if (tilt)
@@ -4904,6 +4922,9 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
             zi_[i] += ci;
         }
     }
+    if (own.present)
+        for (int k : own.index)
+            ownExc_[size_t(k)] = 0.0;
     CYM_PROF_END(strikeCoupling);
     // Lines 1114-1125: this strike sets the wander depth and rate scales. The wander phase is
     // integrated, so the change does not make it jump.
@@ -4917,6 +4938,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     comp.eps = std::max(washDamp - oscWash_, 0.0); // 0 only for a velocity outside 0..1
     for (size_t i = 0; i < n; ++i)
         comp.epsK[i] = comp.eps;
+    if (own.present)
+        ownDecay(comp, own, clamp01(velocity)); // decision 35: the listed modes (and their twins) at their own times
     comp.chainDamped = false;
     if (chain_.built())
     {
@@ -4924,8 +4947,9 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         // ringing strike's do (chainDamp_ = 1 + DAMPING (f / 4 kHz) ^ 1.5 + DAMPING g), s by where it was
         // struck (chainScale; twins are its modes and take it too). Its drive takes this strike, on or off,
         // from its coupling and each mode's whole decay rate with the first term only (the drive and gate
-        // don't take the bounce term), unscaled as before. A center row counts as the bow for both.
-        const double chainPos = chainCountsAsBow(s.id) ? 0.5 : pos;
+        // don't take the bounce term), unscaled as before. A center row counts as the bow for both, the rim
+        // strike as the edge.
+        const double chainPos = chainCountsAsBow(s.id) ? 0.5 : chainCountsAsEdge(s.id) ? 0.0 : pos;
         const double sc = chainScale(chainPos);
         std::fill(comp.chainS.begin(), comp.chainS.end(), sc);
         const double* damp = chain_.dampingFactor();
@@ -4938,6 +4962,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
             if (on)
                 comp.epsK[i] = (oscWash_ + comp.eps) * (1.0 + sc * (chainDamp_[i] - 1.0)) - oscWash_;
         }
+        if (own.present)
+            ownChain(comp, sc, damp, on); // decision 35: the same step from the lanes' own factors
         chain_.strike(chainPos, velocity, comp.Br.data(), comp.Bi.data(), chainRate_.data());
     }
     if (!comp.pending)
@@ -5220,6 +5246,92 @@ void FastEngine::startStick(int slot, double velocity, double position, double l
     v->order = ++stickOrder_;
     v->on = true;
     ++stickActive_;
+}
+
+// Decision 35 (OwnModes): the rows are velocities; between two rows the weights interpolate in dB and the ring
+// times in log (linear in their logs), and outside them the end row holds.
+void FastEngine::ownRow(const OwnModes& o, double v, size_t& row, double& share) noexcept
+{
+    const auto& vel = o.velocity;
+    const size_t last = vel.size() - 1;
+    if (!(v > vel.front()))
+    {
+        row = 0;
+        share = 0.0;
+        return;
+    }
+    if (!(v < vel[last]))
+    {
+        row = last - 1;
+        share = 1.0;
+        return;
+    }
+    size_t k = 1;
+    while (v > vel[k])
+        ++k;
+    row = k - 1;
+    share = (v - vel[k - 1]) / (vel[k] - vel[k - 1]);
+}
+
+void FastEngine::ownWeights(const OwnModes& o, double v) noexcept
+{
+    size_t row = 0;
+    double f = 0.0;
+    ownRow(o, v, row, f);
+    const size_t m = o.index.size();
+    const double* a = o.lnWeight.data() + row * m;
+    const double* c = a + m;
+    for (size_t j = 0; j < m; ++j)
+        ownExc_[size_t(o.index[j])] = std::exp(a[j] + f * (c[j] - a[j]));
+}
+
+// Each listed mode rings at its own time T: its factor on the bank's rate (-negLambda_ = ln 1000 / T60, the
+// bank's T60 with the ring length and the per-band ring lengths) is the strike's factor x T60_bake / T, with
+// T60_bake the bank's T60 before the ring lengths (pythonT60S). So the ring lengths scale the own times as
+// they scale the bank's, and a change while it rings (applyDecay, setDecay) keeps them: they live in epsK.
+// A twin lane takes its parent's time (its T60 is its parent's). The chain's step comes after (ownChain).
+void FastEngine::ownDecay(Component& c, const OwnModes& o, double v) noexcept
+{
+    size_t row = 0;
+    double f = 0.0;
+    ownRow(o, v, row, f);
+    const size_t m = o.index.size();
+    const double* a = o.lnRingS.data() + row * m;
+    const double* e = a + m;
+    const double* t60 = bake_->pythonT60S.data();
+    const double wash = oscWash_ + c.eps;
+    size_t lanes = 0;
+    auto lane = [&](size_t k, double ringS) {
+        const double base = std::max(wash * (t60[k] / ringS) - oscWash_, 0.0);
+        ownLane_[lanes] = k;
+        ownBase_[lanes++] = base;
+        c.epsK[k] = base;
+    };
+    for (size_t j = 0; j < m; ++j)
+    {
+        const size_t k = size_t(o.index[j]);
+        const double ringS = std::exp(a[j] + f * (e[j] - a[j]));
+        lane(k, ringS);
+        if (! twinOf_.empty())
+            if (const int tw = twinOf_[k]; tw >= 0)
+                lane(size_t(nBase_) + size_t(tw), ringS);
+    }
+    ownLanes_ = lanes;
+}
+
+// The chain's step of strike() on the lanes of an entry with its own modes, from their own factors (ownBase_)
+// where strike() took the strike's: the drive's rate (first term only) and, with the chain on, the damping.
+void FastEngine::ownChain(Component& c, double scale, const double* damp, bool on) noexcept
+{
+    for (size_t l = 0; l < ownLanes_; ++l)
+    {
+        const size_t i = ownLane_[l];
+        const double base = ownBase_[l];
+        const double first = on ? (oscWash_ + base) * damp[i] - oscWash_ : base;
+        chainRate_[i] = -negLambda_[i] * (oscWash_ + first);
+        if (on)
+            c.epsK[i] = (oscWash_ + base) * (1.0 + scale * (chainDamp_[i] - 1.0)) - oscWash_;
+    }
 }
 
 #if CYMBALIS_TUNING

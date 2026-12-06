@@ -154,7 +154,9 @@
 //                differs from the bake)
 //   doubletold   (after doubletset, savetuning, loadtuning) the saved file without DOUBLETS (a file
 //                from before it): RESET ALL, then LOAD... that file   -> every DOUBLETS 0 %, and the
-//                session's tuning has no doublets_pct anywhere (a build from before DOUBLETS loads it)
+//                session's tuning has no doublets_pct but a 0 on the articulations whose bake value is
+//                above 0 (20" THIN FLAT RIDE's bow since 2026-12-05; elsewhere none, so a build from
+//                before DOUBLETS loads it)
 //   chain        (on a preset with a sizzle chain: 20" THIN FLAT RIDE, 20" PAPER-THIN RIDE,
 //                22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE, 20" MEDIUM NOVA RIDE) click CHAIN ON in the SIZZLE CHAIN group's header,
 //                at the top of the list                              -> the session's
@@ -191,9 +193,16 @@
 //   nova      click the CYMBAL box, then 20" MEDIUM NOVA RIDE (the first) -> preset nova_ride
 //   stine     click the CYMBAL box, then 20" THIN FLAT RIDE (the second) -> preset stine_flat_ride
 //   stinerows Cymbalis's processor, compiled into this tool, on 20" THIN FLAT RIDE: every row's
-//             default note with the rows that have a choice on TIP, then on SHOULDER, each from
-//             silence (the processor prepared at another rate first); each hit must sound
-//                                                                    -> played
+//             default note (its six rows, RIM on 67) with the rows that have a choice on TIP, then on
+//             SHOULDER, each from silence (the processor prepared at another rate first); each hit
+//             must sound                                             -> played
+//   stinerim  (on 20" THIN FLAT RIDE's CYMBAL page) its six rows, 64 apart (PluginEditor.cpp
+//             kSixRowTop): RIM's note (a new instance's: 67, note_RIM); RIM's note box (y 332) to
+//             NONE and RESET DEFAULT; a click on RIM's stick box (a dash) must open nothing and save
+//             no stick (the session's attributes unchanged; a change to its tunings meanwhile is
+//             printed, where it differs); CENTER2's stick box in its six-row place (y 396) to TIP and back to SHOULDER;
+//             then note 67 through the host must sound (the rim strike)
+//                                                                    -> as expected
 //   smokesession a session saved with SMOKE FLAT RIDE (preset smoke_flat_ride, a SHOULDER choice
 //             on its BELL and BOW rows, note_BOW 70, a SMOKE tuning) restored in a new processor
 //             compiled into this tool: it opens on 20" THIN FLAT RIDE (id stine_flat_ride) with those
@@ -273,6 +282,24 @@ juce::String findSession (const juce::MemoryBlock& data, int depth = 0)
     return {};
 }
 
+// The <Session ...> tag alone: its attributes (notes, sticks, switches), without its Tuning children.
+juce::String sessionTag (const juce::String& session)
+{
+    return session.upToFirstOccurrenceOf (">", true, false);
+}
+
+// Where two texts first differ, with up to 160 characters either side, for the log.
+juce::String firstDifference (const juce::String& a, const juce::String& b)
+{
+    int i = 0;
+    const int n = juce::jmin (a.length(), b.length());
+    while (i < n && a[i] == b[i])
+        ++i;
+    const int from = juce::jmax (0, i - 160);
+    return "at character " + juce::String (i) + ", before: ..." + a.substring (from, i + 160) + "...\n      after:  ..."
+           + b.substring (from, i + 160) + "...";
+}
+
 juce::String attribute (const juce::String& session, const juce::String& name)
 {
     if (auto xml = juce::parseXML (session))
@@ -296,9 +323,19 @@ juce::var currentTuning (const juce::String& session)
 juce::String doubletArticulations (const juce::String& preset)
 {
     if (preset == "stine_flat_ride")
-        return "bow, edge, center, bow_shoulder, center_shoulder";
+        return "bow, edge, center, bow_shoulder, center_shoulder, rim";
     if (preset == "hammered_thin_ride" || preset == "paperthin")
         return "bell, bow, edge, bell_shoulder, bow_shoulder";
+    return {};
+}
+
+// The articulations whose DOUBLETS the preset's bake sets above 0 (20" THIN FLAT RIDE's bow at 100 % since
+// 2026-12-05, its refit data version 3; every other bake has 0 %), in bake order. Back at 0 % they differ from
+// the bake, so the writer saves `doublets_pct` 0 for them (docs/TUNING.md, "Tuning files").
+juce::String bakeDoubletArticulations (const juce::String& preset)
+{
+    if (preset == "stine_flat_ride")
+        return "bow";
     return {};
 }
 
@@ -318,7 +355,7 @@ int stineIndex()
 }
 
 // stinerows: Cymbalis's own processor (compiled into this tool, as for the hit timing), on
-// 20" THIN FLAT RIDE: each row's default note on MIDI channel 16 at velocity 127, with every row
+// 20" THIN FLAT RIDE: each row's default note (RIM's 67 among them) on MIDI channel 16 at velocity 127, with every row
 // that has a choice on TIP, then on SHOULDER. Before each hit the processor is prepared at the
 // other of 48 and 44.1 kHz, which silences the cymbal (its low modes ring up to 40 s), so each
 // hit starts from silence: its first 0.25 s must be finite and sound (RMS above 1e-9, and 60 dB
@@ -1052,7 +1089,7 @@ private:
             s.probe = [this] {
                 const auto preset = attribute (sessionNow(), "preset");
                 const auto page = pageNow();
-                const auto row = cymbalis::uitest::tuningShows (*editor, "Bow brightness vs velocity (tau_ref): BOW, CENTER, BOW_SHOULDER, CENTER_SHOULDER");
+                const auto row = cymbalis::uitest::tuningShows (*editor, "Bow brightness vs velocity (tau_ref): BOW, CENTER, BOW_SHOULDER, CENTER_SHOULDER, RIM");
                 std::printf ("      preset %s, %s, its CENTER row: %s\n", preset.toRawUTF8(), page.toRawUTF8(), row.toRawUTF8());
                 return preset == "stine_flat_ride" && page == "TUNING page" && row == "shown"
                            ? juce::String ("stine_flat_ride, TUNING page, its values")
@@ -1660,6 +1697,54 @@ private:
                            : seen->joinIntoString (", ") + " (before " + sizeBeforeText + ", saved " + sizeSavedText + ")";
             };
         }
+        else if (name == "stinerim")
+        {
+            // 20" THIN FLAT RIDE's six rows (PluginEditor.cpp kSixRowTop: CENTER 140, BOW 204, EDGE 268,
+            // RIM 332, CENTER2 396, BOW2 460): stick boxes at x 1314, note boxes at x 1457, each 12 below
+            // its row's top; popups as in hihatrows.
+            auto seen = std::make_shared<juce::StringArray>();
+            const auto look = [this, seen] (const char* key) {
+                return [this, seen, key] { seen->add (juce::String (key) + " " + attribute (sessionNow(), key)); };
+            };
+            const auto stickItem = [this] (float rowTop, int item) { return click (1314.0f, rowTop + 25.0f + 3.0f + 8.0f + 32.0f * (float) item + 16.0f); };
+            auto stateBefore = std::make_shared<juce::String>();
+            s.actions = { look ("note_RIM"),
+                          click (1457.0f, 344.0f), wait, click (1420.0f, menuItemY (357.0f, 2)), wait, look ("note_RIM"),
+                          click (1457.0f, 344.0f), wait, click (1420.0f, menuItemY (357.0f, 1)), wait, look ("note_RIM"),
+                          [this, stateBefore] { *stateBefore = sessionNow(); },
+                          // A popup opened here would take the next click (on CENTER2's stick box) to close it,
+                          // and CENTER2 would not change.
+                          click (1314.0f, 344.0f), wait,
+                          [this, seen, stateBefore] {
+                              // The stick box can only change the session's own attributes (its sticks
+                              // and notes); a change to its Tuning children meanwhile is printed, with
+                              // any other change, where the two first differ.
+                              const auto now = sessionNow();
+                              const bool same = sessionTag (now) == sessionTag (*stateBefore);
+                              if (now != *stateBefore)
+                                  std::printf ("      the session changed across the click on RIM's stick box (%s):\n      %s\n",
+                                               same ? "its tunings, not its sticks or notes" : "its attributes",
+                                               firstDifference (*stateBefore, now).toRawUTF8());
+                              seen->add (same && ! now.contains ("stick_stine_flat_ride_RIM") ? "RIM stick nothing" : "RIM stick changed the state");
+                          },
+                          click (1314.0f, 408.0f), wait, stickItem (396.0f, 0), wait, look ("stick_stine_flat_ride_BELL2"),
+                          click (1314.0f, 408.0f), wait, stickItem (396.0f, 1), wait, look ("stick_stine_flat_ride_BELL2"),
+                          [this, seen] {
+                              const double ms = playNote (67, 0.5);
+                              seen->add (ms > 1e-8 ? "RIM sounds" : "RIM silent");
+                              playNote (-1, 2.0);
+                          } };
+            s.key = "20\" THIN FLAT RIDE rows";
+            s.expected = "as expected";
+            s.probe = [seen] {
+                const auto got = seen->joinIntoString (", ");
+                std::printf ("      %s\n", got.toRawUTF8());
+                return got == "note_RIM 67, note_RIM -1, note_RIM 67, RIM stick nothing, stick_stine_flat_ride_BELL2 TIP, "
+                              "stick_stine_flat_ride_BELL2 SHOULDER, RIM sounds"
+                           ? juce::String ("as expected")
+                           : got;
+            };
+        }
         else if (name == "stinerows")
         {
             s.actions = { wait };
@@ -2099,8 +2184,9 @@ private:
         else if (name == "doubletset")
         {
             // The first DOUBLETS row (the preset's first articulation) halfway along; the session's tuning then
-            // holds the value on that articulation only, moved from 0 (the writer leaves DOUBLETS out at 0 % on a
-            // bake at 0 %, as the bakes have it).
+            // holds the value on that articulation only, moved from the bake's (0 %, but 100 % on 20" THIN FLAT
+            // RIDE's bow since 2026-12-05; on the runner the click gives 135.7 %): the writer leaves DOUBLETS out
+            // where it is 0 % and the bake's is too.
             s.actions = { [this] { actionError = cymbalis::uitest::clickTuningSlider (*editor, "DOUBLETS", 0.5f); }, wait, wait };
             s.key = "DOUBLETS";
             s.expected = "moved, on the first articulation only";
@@ -2134,7 +2220,8 @@ private:
         {
             // (after savetuning) the saved file without DOUBLETS, as a file from before it: RESET ALL, LOAD...,
             // every DOUBLETS back at 0 %, and none written in the session's tuning (as a build from before DOUBLETS
-            // reads it).
+            // reads it) but a 0 on an articulation whose bake value is above 0 (bakeDoubletArticulations): there
+            // 0 % differs from the bake, and the writer saves it.
             auto waited = std::make_shared<int> (0);
             const auto old = tuningFile().getSiblingFile ("ui_test_old.tuning.json");
             s.actions = { [this, old] {
@@ -2171,13 +2258,28 @@ private:
                 if (actionError.isNotEmpty())
                     return actionError;
                 const auto t = currentTuning (sessionNow());
-                if (auto* arts = t["effective"]["articulations"].getDynamicObject())
-                    for (const auto& p : arts->getProperties())
-                        if (const auto& v = p.value["doublets_pct"]; ! v.isVoid() && (double) v != 0.0)
-                            return p.name.toString() + " at " + v.toString() + " %";
-                if (juce::JSON::toString (t).contains ("doublets_pct"))
-                    return juce::String ("doublets_pct written at 0 %");
-                std::printf ("      after %d tick(s): %s\n", *waited, t.isVoid() ? "the bake's tuning (nothing else in the file)" : "the file's tuning, every DOUBLETS 0 %, no doublets_pct in it");
+                const auto preset = attribute (sessionNow(), "preset");
+                const auto atZero = juce::StringArray::fromTokens (bakeDoubletArticulations (preset), ",", "");
+                juce::StringArray written;
+                for (const auto* part : { "articulations", "effective" })
+                    if (auto* arts = (juce::String (part) == "effective" ? t["effective"]["articulations"] : t[part]).getDynamicObject())
+                        for (const auto& p : arts->getProperties())
+                            if (const auto& v = p.value["doublets_pct"]; ! v.isVoid())
+                            {
+                                if ((double) v != 0.0)
+                                    return p.name.toString() + " at " + v.toString() + " %";
+                                if (! atZero.contains (p.name.toString().trim()))
+                                    return juce::String ("doublets_pct written at 0 % on ") + p.name.toString();
+                                written.addIfNotAlreadyThere (p.name.toString());
+                            }
+                for (const auto& a : atZero)
+                    if (a.trim().isNotEmpty() && ! written.contains (a.trim()))
+                        return a.trim() + " at 0 % not written (its bake has it above 0)";
+                std::printf ("      after %d tick(s): %s\n", *waited,
+                             t.isVoid() ? "the bake's tuning (nothing else in the file)"
+                             : written.isEmpty() ? "the file's tuning, every DOUBLETS 0 %, no doublets_pct in it"
+                                                 : ("the file's tuning, every DOUBLETS 0 %, doublets_pct 0 written on " + written.joinIntoString (", ")
+                                                    + " only (above 0 in its bake)").toRawUTF8());
                 return juce::String ("0 %");
             };
         }

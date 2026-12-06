@@ -170,6 +170,26 @@ inline bool hiHatBellGains(const std::string& id) noexcept { return id == "bell"
 // chain only (the owner, 2026-12-05: they need both its damping and its sizzle): its drive weight and its
 // damping scale take position 0.5. Everything else about them keeps their own position.
 inline bool chainCountsAsBow(const std::string& id) noexcept { return id == "center" || id == "center_shoulder"; }
+// The rim strike (20" THIN FLAT RIDE's RIM, articulation id "rim") counts as the edge for the sizzle chain
+// (the owner, 2026-12-05): its drive weight and its damping scale take position 0.0, whatever its own.
+inline bool chainCountsAsEdge(const std::string& id) noexcept { return id == "rim"; }
+
+// An entry's own mode weights and ring times (docs/PORT_MAP.md, live-engine decision 35; the entry's
+// optional "own_modes" block, written by tools/add_strike_data.py): a strike on the entry couples only the
+// listed modes, each with its own weight in place of the bank's excitation, velocity law and position
+// weight, and rings each at its own time in place of the bank's. Rows are velocities; a strike between
+// two rows interpolates the weights in dB and the ring times in log, and takes the end row outside them.
+// The level, the tuning curves and every other value of the entry act as on any strike. present false:
+// none (every entry but 20" THIN FLAT RIDE's RIM).
+struct OwnModes
+{
+    bool present = false;
+    std::vector<int> index;        // the listed modes, the bake's mode order, rising
+    std::vector<double> velocity;  // the rows' velocities, rising within 0-1, at least two
+    std::vector<double> lnWeight;  // rows x modes, row-major: ln of each mode's coupling weight
+    std::vector<double> lnRingS;   // rows x modes, row-major: ln of each mode's ring time (s, to -60 dB)
+    std::string source;            // the data file and its MD5
+};
 
 struct SlotData
 {
@@ -187,6 +207,7 @@ struct SlotData
     // Nothing in it is shared with edge_npz. present false: none (every bake but NOVA RIDE).
     EdgeNpz envelopeNpz;
     std::string envelopeSource; // its "source": the file it was taken from and that file's MD5
+    OwnModes ownModes;          // optional: the entry's own mode weights and ring times
     double calibScalar = 1.0;  // the slot engine's _calib_scalar
     // Plugin tuning of this articulation (docs/TUNING.md): its velocity curve (level offsets
     // at velocity 0.6 and 0.3 on top of the level law) and its excitation band gains

@@ -89,7 +89,8 @@ enum class Zone : std::uint8_t
 {
     bell,
     bow,
-    edge
+    edge,
+    rim // a rim strike (20" THIN FLAT RIDE's RIM row, 2026-12-05): see makeHit and Frame::rimStrip
 };
 
 // A surface line vertex (pairs are segments). They follow the cymbal's tilt and spin, not its
@@ -237,8 +238,16 @@ struct Hit
 // 1.0 -> 0.6 bell, 0.5 -> (bell + 0.95) / 2, 0.0 -> 0.97, linear between them.
 double radiusFraction (double position, double bell) noexcept;
 
-// A hit at position p, velocity v and angle (radians), its zone and mode weights (set_hits).
-Hit makeHit (const Geometry& g, double startMs, double position, double velocity, bool shoulder, double angle);
+// A rim strike's flex (the reference's RIM_FLEX_R, RIM_FLEX): an edge hit's weights taken at this
+// radius (every mode is zero at r = 1.0), times this.
+constexpr double kRimFlexRadius = 0.975;
+constexpr double kRimFlex = 0.3;
+
+// A hit at position p, velocity v and angle (radians), its zone and mode weights (set_hits). A rim
+// strike (`rim`) ignores the position: zone rim, radius 1.0, the edge preference's weights at
+// kRimFlexRadius, each times kRimFlex.
+Hit makeHit (const Geometry& g, double startMs, double position, double velocity, bool shoulder, double angle,
+             bool rim = false);
 
 // The flash duration of a hit, T = 0.25 + 0.25 v seconds.
 inline double flashSeconds (double velocity) noexcept { return 0.25 + 0.25 * velocity; }
@@ -250,9 +259,31 @@ inline double flashSeconds (double velocity) noexcept { return 0.25 + 0.25 * vel
 constexpr int kFlashProfileSize = 49;
 const std::array<float, kFlashProfileSize>& flashProfile();
 
+// A rim strike's flash (the reference's rim_flash): no round flash; the outermost rim lights in an
+// arc of +-40 degrees around where it struck (kRimArcPoints angles), at the cymbal's rest position:
+// along r = 1.0 (3 units wide) and r = 0.992 (2 units wide, at 0.45), each at
+// exp(-(dtheta / 11 deg)^2 / 2) of the flash colour, drawn at 0.8 with its Gaussian blur (sigma 3
+// units) added at 1.6, the whole x (0.4 + 0.6 v) (1 - age / T)^2.
+//
+// It is drawn as a strip on screen along the r = 1.0 curve, kRimStripHalf units either side of it:
+// per angle two vertices (across -kRimStripHalf, then +kRimStripHalf), each of kRimVertexFloats
+// floats: x, y (design units), across (design units from the r = 1.0 curve, along its normal on
+// screen), the r = 0.992 curve's offset on that normal (design units), and the brightness there
+// (the intensity x exp(...)). The fragment shader makes the two lines and their blur from these.
+constexpr int kRimArcPoints = 121;
+constexpr double kRimArcSpanDeg = 40.0, kRimArcSigmaDeg = 11.0;
+constexpr double kRimInnerRadius = 0.992, kRimInnerWeight = 0.45;
+constexpr double kRimOuterWidth = 3.0, kRimInnerWidth = 2.0, kRimBlurSigma = 3.0; // design units
+constexpr double kRimLineGain = 0.8, kRimBlurGain = 1.6;
+constexpr double kRimStripHalf = 16.0; // design units: past 4 blur sigmas beyond either line
+constexpr int kRimVertexFloats = 5;
+constexpr int kRimStripVertices = 2 * kRimArcPoints;
+constexpr int kRimStripFloats = kRimStripVertices * kRimVertexFloats;
+
 // The cymbal at one moment: per mesh vertex its height (rest height and flex), the slope of the
 // smooth surface (profile and flex, no dents) along the radius and around (1/r d/dtheta) and its
-// glow; the tilt and spin; the top and bottom of the cymbal on screen; and the flashes.
+// glow; the tilt and spin; the top and bottom of the cymbal on screen; and the flashes (round, or a
+// rim strike's arc).
 struct Frame
 {
     std::vector<float> height, dzr, dzt, glow;
@@ -274,6 +305,10 @@ struct Frame
     };
     std::array<Flash, kMaxHits> flashes {};
     int numFlashes = 0;
+    // The rim strikes' flashes (see kRimArcPoints): numRimArcs strips of kRimStripFloats floats
+    // each, sized for kMaxHits by resize.
+    std::vector<float> rimStrip;
+    int numRimArcs = 0;
     bool moving = false; // some hit is younger than kHitLifeMs
 
     void resize (const Geometry& g);

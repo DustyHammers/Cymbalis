@@ -34,10 +34,12 @@ The tool writes, and changes nothing else:
     strike): start_s, times_s and ln_gain (rows x snapshots x modes), with the data file's path and MD5;
   * tuning values, in the bake's tuning block as tools/apply_tuning.py writes them (a value equal to the
     bake's own drops out of the block): the cymbal's wander (wander.tuning), the build-up weights
-    (buildup.tuning_cymbal) and the stick click (stick_click.tuning_articulations);
-  * the bell's attack band gains and attack time (bell.attack), into slots[].attack_band_gains of the
-    slots it names, as tools/apply_tuning.py stores them; a slot whose values are already these is left
-    as it is.
+    (buildup.tuning_cymbal), the stick click (stick_click.tuning_articulations) and DOUBLETS
+    (doublets_tuning.tuning_articulations, doublets_pct only; like tools/apply_tuning.py, only on a bake
+    with a doublets block, so tools/add_doublets_data.py runs first);
+  * the attack band gains and attack time of the bell (bell.attack, or centre.attack) and of the bow
+    (bow.attack), into slots[].attack_band_gains of the slots each names, as tools/apply_tuning.py stores
+    them; a slot whose values are already these is left as it is.
 
 The file's wander_more_top (an alternative the owner has not chosen) is never applied. The doublets
 block and every other field stay as they are: the tool checks that before writing (the bake parsed
@@ -356,8 +358,9 @@ def apply(bake, bake_id, data, data_path):
     cymbal_vals = dict(wander['tuning'])
     cymbal_vals.update((data.get('buildup') or {}).get('tuning_cymbal', {}))
     art_vals = (data.get('stick_click') or {}).get('tuning_articulations', {})
+    dbl_vals = (data.get('doublets_tuning') or {}).get('tuning_articulations', {})
     block = bake.get('tuning')
-    if (cymbal_vals or art_vals) and not block:
+    if (cymbal_vals or art_vals or dbl_vals) and not block:
         fail('the bake has no tuning block to keep these values in')
     for key, v in cymbal_vals.items():
         if key not in at.CYMBAL_KEYS:
@@ -387,31 +390,62 @@ def apply(bake, bake_id, data, data_path):
             written.append(f'tuning.articulations.{aid}.{key}')
         if not cur:
             arts.pop(aid)
+    # DOUBLETS per articulation (doublets_tuning), as tools/apply_tuning.py takes it: only on a bake with a
+    # doublets block (the plugin refuses the value without one), 0 % its own value.
+    if dbl_vals and not (bake.get('doublets') and not bake.get('hihat')):
+        fail('doublets_tuning: the bake has no doublets block (write it first: tools/add_doublets_data.py)')
+    for aid, vals in dbl_vals.items():
+        if aid not in ids:
+            fail(f'the bake has no articulation {aid!r} (it has {sorted(ids)})')
+        arts = block.setdefault('articulations', {})
+        cur = arts.setdefault(aid, {})
+        for key, v in vals.items():
+            if key != at.DOUBLETS_KEY:
+                fail(f'{aid}.{key}: only {at.DOUBLETS_KEY} is taken from doublets_tuning')
+            v = number(f'{aid}.{key}', v, 0.0, at.DOUBLETS_MAX)
+            if v == 0.0:
+                cur.pop(key, None)
+            else:
+                cur[key] = v
+            written.append(f'tuning.articulations.{aid}.{key}')
+        if not cur:
+            arts.pop(aid)
 
-    # The bell's attack band gains and time, with their slots.
-    attack = pos.get('attack')
-    if attack:
-        edges = [float(x) for x in attack['band_edges_hz']]
-        if len(edges) != at.N_BANDS + 1 or any(abs(a - b) > 1e-6 for a, b in zip(edges, at.BAND_EDGES_HZ)):
-            fail('bell.attack.band_edges_hz are not the tuning\'s 22 bands')
-        gains = [number('attack_band_gains_db', g, at.ATTACK_MIN_DB, at.ATTACK_MAX_DB) for g in attack['gains_db']]
-        soft = [number('attack_band_gains_db_soft', g, at.ATTACK_MIN_DB, at.ATTACK_MAX_DB) for g in attack['gains_db_soft']]
-        if len(gains) != at.N_BANDS or len(soft) != at.N_BANDS:
-            fail('bell.attack: 22 gains per layer')
-        ms = number('attack_time_ms', attack['time_ms'], at.ATTACK_MIN_MS, at.ATTACK_MAX_MS)
-        names = {s['name']: s for s in bake['slots']}
-        for name, aid in zip(attack['slots'], attack.get('articulations', attack['slots'])):
-            if name not in names or at.articulation_id(names[name]) != aid:
-                fail(f'bell.attack: no slot {name!r} with articulation {aid!r}')
-            slot = names[name]
-            old = slot.get(at.SLOT_ATTACK_KEY)
-            if old and old.get('band_edges_hz') == edges and old.get('gains_db') == gains \
-                    and old.get('gains_db_soft') == soft and old.get('time_ms') == ms:
-                continue  # these values already
-            slot[at.SLOT_ATTACK_KEY] = {'band_edges_hz': edges, 'gains_db': gains, 'gains_db_soft': soft,
-                                        'time_ms': ms, 'set_by': 'tools/apply_refit.py from ' + os.path.basename(data_path)}
-            written.append(f'slots.{name}.{at.SLOT_ATTACK_KEY}')
+    # The attack band gains and time of the bell (or centre) and of the bow, with their slots.
+    for label, attack in ((('bell' if 'bell' in data else 'centre') + '.attack', pos.get('attack')),
+                          ('bow.attack', data['bow'].get('attack'))):
+        if attack:
+            write_attack(bake, label, attack, data_path, written)
     return written
+
+
+def write_attack(bake, label, attack, data_path, written):
+    """One attack entry (bell.attack, centre.attack or bow.attack) into slots[].attack_band_gains of the
+    slots it names; its articulations, where it lists them, must be those slots'."""
+    edges = [float(x) for x in attack['band_edges_hz']]
+    if len(edges) != at.N_BANDS + 1 or any(abs(a - b) > 1e-6 for a, b in zip(edges, at.BAND_EDGES_HZ)):
+        fail(f'{label}.band_edges_hz are not the tuning\'s 22 bands')
+    gains = [number('attack_band_gains_db', g, at.ATTACK_MIN_DB, at.ATTACK_MAX_DB) for g in attack['gains_db']]
+    soft = [number('attack_band_gains_db_soft', g, at.ATTACK_MIN_DB, at.ATTACK_MAX_DB) for g in attack['gains_db_soft']]
+    if len(gains) != at.N_BANDS or len(soft) != at.N_BANDS:
+        fail(f'{label}: 22 gains per layer')
+    ms = number('attack_time_ms', attack['time_ms'], at.ATTACK_MIN_MS, at.ATTACK_MAX_MS)
+    names = {s['name']: s for s in bake['slots']}
+    aids = attack.get('articulations')
+    if aids is not None and len(aids) != len(attack['slots']):
+        fail(f'{label}: one articulation per slot')
+    for k, name in enumerate(attack['slots']):
+        aid = aids[k] if aids is not None else None
+        if name not in names or (aid is not None and at.articulation_id(names[name]) != aid):
+            fail(f'{label}: no slot {name!r}' + (f' with articulation {aid!r}' if aid is not None else ''))
+        slot = names[name]
+        old = slot.get(at.SLOT_ATTACK_KEY)
+        if old and old.get('band_edges_hz') == edges and old.get('gains_db') == gains \
+                and old.get('gains_db_soft') == soft and old.get('time_ms') == ms:
+            continue  # these values already
+        slot[at.SLOT_ATTACK_KEY] = {'band_edges_hz': edges, 'gains_db': gains, 'gains_db_soft': soft,
+                                    'time_ms': ms, 'set_by': 'tools/apply_refit.py from ' + os.path.basename(data_path)}
+        written.append(f'slots.{name}.{at.SLOT_ATTACK_KEY}')
 
 
 def main():

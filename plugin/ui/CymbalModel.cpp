@@ -21,10 +21,11 @@ struct Motion
 {
     double amplitude, tau, frequency, spin;
 };
-constexpr std::array<Motion, 3> kMotion { {
-    { 0.002, 0.3, 2.6, 0.0 },  // bell
-    { 0.006, 0.5, 2.0, 0.0 },  // bow
-    { 0.025, 1.3, 1.4, 0.15 }, // edge
+constexpr std::array<Motion, 4> kMotion { {
+    { 0.002, 0.3, 2.6, 0.0 },   // bell
+    { 0.006, 0.5, 2.0, 0.0 },   // bow
+    { 0.025, 1.3, 1.4, 0.15 },  // edge
+    { 0.005, 0.6, 1.4, 0.03 },  // rim (2026-12-05): a fifth of the edge's tilt, settled in less than half its time
 } };
 
 // numpy.linspace (start, stop, num): start + i * step, the last exactly stop.
@@ -999,16 +1000,17 @@ double radiusFraction (double position, double bell) noexcept
     const double atBell = 0.6 * bell, atBow = 0.5 * (bell + 0.95), atEdge = 0.97;
     return p >= 0.5 ? atBow + (atBell - atBow) * (p - 0.5) * 2.0 : atEdge + (atBow - atEdge) * p * 2.0;
 }
-Hit makeHit (const Geometry& g, double startMs, double position, double velocity, bool shoulder, double angle)
+Hit makeHit (const Geometry& g, double startMs, double position, double velocity, bool shoulder, double angle, bool rim)
 {
     Hit h;
     h.startMs = startMs;
     h.velocity = (float) std::clamp (velocity, 0.0, 1.0);
     h.shoulder = shoulder;
     h.angle = (float) angle;
-    const double r = radiusFraction (position, g.bell);
-    h.radius = (float) r;
-    h.zone = r < g.bell ? Zone::bell : r >= 0.9 ? Zone::edge : Zone::bow;
+    // A rim strike: on the rim, its weights the edge's at kRimFlexRadius (below).
+    const double r = rim ? kRimFlexRadius : radiusFraction (position, g.bell);
+    h.radius = rim ? 1.0f : (float) r;
+    h.zone = rim ? Zone::rim : r < g.bell ? Zone::bell : r >= 0.9 ? Zone::edge : Zone::bow;
     const double v = h.velocity;
     double top = 1.0e-12;
     std::array<double, kModes> w {};
@@ -1018,12 +1020,12 @@ Hit makeHit (const Geometry& g, double startMs, double position, double velocity
         const double amp = std::abs (besselJ (md.m, md.z * r)) / g.norm[(size_t) k];
         const double pref = h.zone == Zone::bell ? 1.0 / (1 + md.m)
                             : h.zone == Zone::bow ? 1.0 / (1 + std::abs (md.m - 2))
-                                                  : (1 + md.m) / 7.0;
+                                                  : (1 + md.m) / 7.0; // edge, and rim
         w[(size_t) k] = amp * pref * std::exp (-(md.m + 1.5 * md.n) / (2.0 + 6.0 * v));
         top = std::max (top, w[(size_t) k]);
     }
     for (int k = 0; k < kModes; ++k)
-        h.weight[(size_t) k] = (float) (w[(size_t) k] / top);
+        h.weight[(size_t) k] = rim ? (float) (w[(size_t) k] / top * kRimFlex) : (float) (w[(size_t) k] / top);
     return h;
 }
 
@@ -1033,7 +1035,51 @@ void Frame::resize (const Geometry& g)
     for (auto* v : { &height, &dzr, &dzt, &glow })
         v->assign (n, 0.0f);
     coef.assign (4 * (size_t) kM * g.fineR.size(), 0.0f);
+    rimStrip.assign ((size_t) kMaxHits * kRimStripFloats, 0.0f);
 }
+
+namespace
+{
+// A rim strike's flash (kRimArcPoints): its strip on screen into s (kRimStripFloats), the arc
+// around angle `ang` at the cymbal's rest position (raised by `lift`), its brightness times k.
+void rimArcStrip (const Geometry& g, double ang, double lift, double k, float* s) noexcept
+{
+    const Camera& cam = g.camera;
+    const double span = kRimArcSpanDeg * pi / 180.0, sigma = kRimArcSigmaDeg * pi / 180.0;
+    const double step = 2.0 * span / (double) (kRimArcPoints - 1);
+    const double zOuter = g.restHeight (1.0) + lift, zInner = g.restHeight (kRimInnerRadius) + lift;
+    std::array<double, kRimArcPoints> q {}, ox {}, oy {}, ix {}, iy {};
+    for (int i = 0; i < kRimArcPoints; ++i)
+    {
+        // numpy.linspace (ang - span, ang + span, kRimArcPoints)
+        const auto u = (size_t) i;
+        q[u] = i == kRimArcPoints - 1 ? ang + span : (double) i * step + (ang - span);
+        cam.project (std::cos (q[u]), std::sin (q[u]), zOuter, ox[u], oy[u]);
+        cam.project (kRimInnerRadius * std::cos (q[u]), kRimInnerRadius * std::sin (q[u]), zInner, ix[u], iy[u]);
+    }
+    for (int i = 0; i < kRimArcPoints; ++i)
+    {
+        // The outer curve's normal on screen (from its neighbours), the inner curve's offset along it.
+        const auto u = (size_t) i, a = (size_t) std::max (i - 1, 0), b = (size_t) std::min (i + 1, kRimArcPoints - 1);
+        const double tx = ox[b] - ox[a], ty = oy[b] - oy[a];
+        const double len = std::max (std::hypot (tx, ty), 1.0e-9);
+        const double nx = -ty / len, ny = tx / len;
+        const double inner = (ix[u] - ox[u]) * nx + (iy[u] - oy[u]) * ny;
+        const double d = (q[u] - ang) / sigma;
+        const double bright = k * std::exp (-0.5 * d * d);
+        for (int side = 0; side < 2; ++side)
+        {
+            const double across = side == 0 ? -kRimStripHalf : kRimStripHalf;
+            float* vtx = s + (size_t) (2 * i + side) * kRimVertexFloats;
+            vtx[0] = (float) (ox[u] + across * nx);
+            vtx[1] = (float) (oy[u] + across * ny);
+            vtx[2] = (float) across;
+            vtx[3] = (float) inner;
+            vtx[4] = (float) bright;
+        }
+    }
+}
+} // namespace
 
 void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Frame& out, std::vector<float>& disp) noexcept
 {
@@ -1051,6 +1097,7 @@ void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Fr
         std::fill (disp.begin(), disp.end(), 0.0f);
     double tx = 0.0, ty = 0.0, spin = 0.0;
     out.numFlashes = 0;
+    out.numRimArcs = 0;
     out.moving = false;
     const Camera& cam = g.camera;
     for (int h = 0; h < numHits; ++h)
@@ -1107,9 +1154,15 @@ void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Fr
         tx += mot.amplitude * v * ramp * (c * ux - 0.85 * s * uy);
         ty += mot.amplitude * v * ramp * (c * uy + 0.85 * s * ux);
         spin += mot.spin * v * ramp * c;
-        // The flash where it struck, at the cymbal's rest position.
+        // The flash where it struck, at the cymbal's rest position; a rim strike's on the rim.
         const double T = flashSeconds (v);
-        if (age < T)
+        if (age < T && hit.zone == Zone::rim)
+        {
+            if (out.rimStrip.size() >= (size_t) (out.numRimArcs + 1) * kRimStripFloats)
+                rimArcStrip (g, ang, out.lift, (0.4 + 0.6 * v) * (1.0 - age / T) * (1.0 - age / T),
+                             out.rimStrip.data() + (size_t) out.numRimArcs++ * kRimStripFloats);
+        }
+        else if (age < T)
         {
             double sx = 0.0, sy = 0.0;
             cam.project (hit.radius * std::cos (ang), hit.radius * std::sin (ang), g.restHeight (hit.radius) + out.lift, sx, sy);

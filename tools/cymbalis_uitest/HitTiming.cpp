@@ -265,7 +265,8 @@ struct HitTiming::Run
         if (preset >= 0 && chain)
             processor.setChainOn (preset, true);
         // The notes of the rows the preset has, in row order (the default notes: BELL, BOW, EDGE,
-        // BELL2 and BOW2 60, 62, 64, 61, 63; 14" HI HATS' BOW and EDGE 42, 46), and its pedal.
+        // BELL2 and BOW2 60, 62, 64, 61, 63, and on 20" THIN FLAT RIDE RIM 67, its rim strikes; 14" HI
+        // HATS' BOW and EDGE 42, 46), and its pedal.
         const int shownPreset = preset >= 0 ? preset : 0;
         for (int s = 0; s < cymbalis::kNumSlots; ++s)
             if (cymbalis::rowPlays (shownPreset, s))
