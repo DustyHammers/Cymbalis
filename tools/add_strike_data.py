@@ -26,9 +26,16 @@ This tool writes that strike as an entry of its own, at the end of `slots` (name
   * `tuning.articulations.<id>`: the velocity curve the reference renders were made with (BOW's then,
     `vel_0.6_db` 4.437, `vel_0.3_db` 10.458), as the strike's own starting values.
 
+The velocity rules, per unit of velocity above the data's reference velocity (d = velocity - reference):
+the strike's level + level_db_per_unit x d dB, the ring modes' weights + ring_db_per_unit x d dB, every
+listed mode at or above 1131 Hz + top_db_per_unit x d dB, and the main ring time x 2^(main_ring_octaves_per_unit
+x d). The data's optional `velocity_rules` entry gives them; a rule it leaves out, or a file without the entry
+(data versions 1 to 3 of the rim strike), takes the tool's own: 8, 18 and 12 dB and 2 octaves.
+
 The data is checked first: its format, its bake id, its mode count and frequencies (each within 1e-3 Hz of
 the bake's), each listed mode (an index of the bank, its frequency the bake's, a known role, a weight
-above 0, a ring time above 0 for a ring mode) and that no two are the same. Anything else is refused.
+above 0, a ring time above 0 for a ring mode) and that no two are the same, and its `velocity_rules` (an
+object, each of the four a finite number, no other key but `note`). Anything else is refused.
 
 Nothing else in the bake changes: the tool checks that the bake parsed before and after is equal, number
 for number, outside the entry and its tuning (every fnv1a64 the same). Run again, it replaces both in place.
@@ -54,6 +61,10 @@ DATA_FORMAT = 'cymbalis-strike-1'
 FREQ_TOL_HZ = 1e-3            # the data's frequencies against the bake's
 VELOCITIES = [round(0.1 * k, 10) for k in range(11)]  # the rows: 0.0 to 1.0
 TOP_HZ = 1131.0               # the top gain's modes: at or above this frequency
+# The velocity rules a data file without `velocity_rules` (or without one of them) takes: dB, or octaves of
+# the main ring time, per unit of velocity above the reference (data versions 1 to 3 were made with these).
+VELOCITY_RULES = {'level_db_per_unit': 8.0, 'ring_db_per_unit': 18.0, 'top_db_per_unit': 12.0,
+                  'main_ring_octaves_per_unit': 2.0}
 SOURCE_ENTRY = 'BOW'          # the entry the reference renders were made on
 # The velocity curve the reference renders were made with (BOW's then; docs/TUNING.md): the strike's own.
 VELOCITY_CURVE = {'vel_0.6_db': 4.437, 'vel_0.3_db': 10.458}
@@ -69,8 +80,25 @@ def number(x):
     return not isinstance(x, bool) and isinstance(x, (int, float)) and math.isfinite(x)
 
 
+def velocity_rules(data, data_path):
+    """The four velocity rules: the data's `velocity_rules` where it gives them, else the tool's own."""
+    vr = data.get('velocity_rules', {})
+    if not isinstance(vr, dict):
+        fail(f'{data_path}: velocity_rules is not an object')
+    other = sorted(k for k in vr if k not in VELOCITY_RULES and k != 'note')
+    if other:
+        fail(f'{data_path}: velocity_rules has unknown entries {other} (known: {sorted(VELOCITY_RULES)}, note)')
+    rules = dict(VELOCITY_RULES)
+    for k in VELOCITY_RULES:
+        if k in vr:
+            if not number(vr[k]):
+                fail(f'{data_path}: velocity_rules.{k} {vr[k]!r} is not a finite number')
+            rules[k] = float(vr[k])
+    return rules
+
+
 def rows(bake, data, data_path):
-    """The listed modes (rising) and their weights and ring times per velocity row."""
+    """The listed modes (rising) and their weights and ring times per velocity row, and the velocity rules."""
     if data.get('format') != DATA_FORMAT:
         fail(f'{data_path}: format {data.get("format")!r}, not {DATA_FORMAT!r}')
     n = int(bake['n_modes'])
@@ -104,24 +132,27 @@ def rows(bake, data, data_path):
         if m['role'] == 'ring' and not (number(m.get('ring_time_s')) and m['ring_time_s'] > 0.0):
             fail(f'{where}: ring_time_s {m.get("ring_time_s")!r} is not above 0')
         listed[i] = m
+    rules = velocity_rules(data, data_path)
+    level_db, ring_db, top_db, octaves = (rules['level_db_per_unit'], rules['ring_db_per_unit'],
+                                          rules['top_db_per_unit'], rules['main_ring_octaves_per_unit'])
     idx = sorted(listed)
     w = np.zeros((len(VELOCITIES), len(idx)))
     t = np.zeros((len(VELOCITIES), len(idx)))
     for r, v in enumerate(VELOCITIES):
         d = v - ref_v
-        level = 10.0 ** ((gain_db + 8.0 * d) / 20.0)  # the strike's level and its velocity rule
+        level = 10.0 ** ((gain_db + level_db * d) / 20.0)  # the strike's level and its velocity rule
         for j, i in enumerate(idx):
             m = listed[i]
             g = m['weight']
             if m['role'] == 'main':
-                t[r, j] = main_t * 2.0 ** (2.0 * d)
+                t[r, j] = main_t * 2.0 ** (octaves * d)
             else:
                 t[r, j] = m['ring_time_s']
-                g *= 10.0 ** (18.0 * d / 20.0)
+                g *= 10.0 ** (ring_db * d / 20.0)
             if freq[i] >= TOP_HZ:
-                g *= 10.0 ** (12.0 * d / 20.0)
+                g *= 10.0 ** (top_db * d / 20.0)
             w[r, j] = g * level
-    return idx, w, t, sum(1 for m in modes if m['role'] == 'main')
+    return idx, w, t, sum(1 for m in modes if m['role'] == 'main'), rules
 
 
 def main():
@@ -153,7 +184,7 @@ def main():
         fail(f'{args.data}: working_name {name!r} is not an entry name (capital letters)')
     aid = name.lower()
 
-    idx, w, t, n_main = rows(bake, data, args.data)
+    idx, w, t, n_main, rules = rows(bake, data, args.data)
     slots = bake['slots']
     src = [s for s in slots if s['name'] == SOURCE_ENTRY]
     if len(src) != 1:
@@ -214,9 +245,12 @@ def main():
         fail('refusing to write: another articulation\'s tuning would change')
     with open(args.bake, 'w') as f:
         f.write(text)
+    own = '' if 'velocity_rules' in data else " (the tool's own)"
     print(f'{base}: entry {name} ({aid}) {"replaced" if replaced else "added"}: {len(idx)} own modes ({n_main} main, '
           f'{len(idx) - n_main} ring) x {len(VELOCITIES)} velocity rows, a copy of {SOURCE_ENTRY} without its tuned band '
-          f'gains, onset shifts and attack gains; tuning.articulations.{aid} {VELOCITY_CURVE}; '
+          f'gains, onset shifts and attack gains; tuning.articulations.{aid} {VELOCITY_CURVE}; velocity rules per unit '
+          f'{rules["level_db_per_unit"]:g} dB level, {rules["ring_db_per_unit"]:g} dB ring, {rules["top_db_per_unit"]:g} dB '
+          f'top, {rules["main_ring_octaves_per_unit"]:g} octaves main ring time{own}; '
           f'{len(before_text)} -> {len(text)} bytes of JSON; everything else unchanged')
 
 
