@@ -359,9 +359,19 @@ Made in the project session (the package "Stine capture fit"; not in this repo) 
 
 | File | Preset | Modes | Edge rows | MD5 | Replaces |
 |---|---|---|---|---|---|
-| `presets/stine/data/v4/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `b30b640febe508f93dba35454d3231b8` | `68751dc0a412aa92ac6257994f6ddb6d` (version 3) |
+| `presets/stine/data/v4/stine_flat_ride_refit.json` | STINE FLAT RIDE (2026-12-06; superseded by version 5, below) | 900 | 0.142 / 0.325 / 1 | `b30b640febe508f93dba35454d3231b8` | `68751dc0a412aa92ac6257994f6ddb6d` (version 3) |
 
 - **STINE FLAT RIDE** (2026-12-06; the owner's choice by ear, "L2" with the centre taking half, from the project session's renders): the bow, centre and edge move toward the capture, with more low mids and the modes the capture does not have brought down. Three entries change, everything else is version 3's number for number. `bow.exc_norm`: a gain per mode (the capture's level in a narrow window round the mode minus the bow's, −15 to +20 dB), two thirds of it, then one factor (−1.63 dB) so BOW 0.8 keeps its level over the first 0.5 s; of the 746 modes with bow weight, 383 rise (111 by more than 6 dB, up to 13.2 dB) and 363 fall (49 by more than 6 dB, up to 9.9 dB, at 185 Hz), most of the cuts from 2.3 to 9 kHz. `centre.bell_weight`: the centre takes half of each mode's bow gain, then one factor holds CENTER 0.8 at its level. `edge.velw`: per velocity row only the raises, only as far as the row's one-third-octave balance sits under the capture's, 10 dB at most, then one factor (−1.95 dB) holds EDGE 0.8 at its level. Ring times, the attack gains, DOUBLETS (`doublets_tuning`, the bow at 100 %), the wander and the edge tail are version 3's. The shoulders take the new bank as the bow does; they were not rendered for the owner.
+
+## Refit data, version 5 (2026-12-06)
+
+Made in the project session (the package "Stine attack rim centre", its version 2; not in this repo) on the plugin engine of pull request 107 at `ba8785c` (its bake, MD5 `7065ec5de68da089b21487ef9ac7177a`, in `fitted_on`). It replaces version 4. Same format (`cymbalis-refit-2`, `data_version` 5) and the same tool. The file it replaces stays in the repo and in the table above, marked superseded. The file sits in a `v5` folder under the preset's `data/`. Added only: no existing file changes. SPEAR files excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+
+| File | Preset | Modes | Edge rows | MD5 | Replaces |
+|---|---|---|---|---|---|
+| `presets/stine/data/v5/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `9d11bdfd4cdda8e7827b6078d8f0e4b3` | `b30b640febe508f93dba35454d3231b8` (version 4) |
+
+- **STINE FLAT RIDE** (2026-12-06; the owner's choice by ear, "K4", from the project session's renders): the bow's attack, which the owner heard as "a bit much". Only the bow's attack band gains change (`bow.attack.gains_db` and `gains_db_soft`, BOW's first 60 ms); everything else is version 4's, number for number. Below 566 Hz the eight band gains that were above 0 (4.84, 7.08 and 6.82 dB) are 0: version 3 fitted that lift before the bow's weights carried the low mids, which version 4 gave them. From 9 kHz up the two bands are 6 dB lower (−0.98 → −6.98 and −5.71 → −11.71 dB). EDGE, CENTER, both shoulders and RIM are untouched: the attack gains are BOW's alone.
 
 # Doublet data (2026-11-30)
 

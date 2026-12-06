@@ -404,9 +404,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 6.11e-07,
+        "rel": 4.356e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 15.72,
+        "full_hit_peak_db_re_level": 12.78,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -416,8 +416,8 @@
       },
       "attack_band_gains": {
         "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
-        "gains_db": [4.84,4.84,4.84,4.84,4.84,4.84,7.08,6.82,2.08,0.75,-2.22,-4.25,0.51,-10.13,-6.04,-1.94,0.08,-6.44,-0.29,-4.21,-0.98,-5.71],
-        "gains_db_soft": [4.84,4.84,4.84,4.84,4.84,4.84,7.08,6.82,2.08,0.75,-2.22,-4.25,0.51,-10.13,-6.04,-1.94,0.08,-6.44,-0.29,-4.21,-0.98,-5.71],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,2.08,0.75,-2.22,-4.25,0.51,-10.13,-6.04,-1.94,0.08,-6.44,-0.29,-4.21,-6.98,-11.71],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,2.08,0.75,-2.22,-4.25,0.51,-10.13,-6.04,-1.94,0.08,-6.44,-0.29,-4.21,-6.98,-11.71],
         "time_ms": 60.0,
         "set_by": "tools/apply_refit.py from stine_flat_ride_refit.json"
       }
@@ -1504,8 +1504,8 @@
   "edge_tail": {
     "description": "The edge tail (docs/PORT_MAP.md, live-engine decision 29): per edge velocity row, snapshot and mode, ln of an amplitude gain on the band envelope of a strike that plays edge_npz. A row's value is 0 up to start_s, linear from 0 to its first snapshot and between snapshots, held after the last; a strike mixes its coupling's two velw rows, each row's gain with that row's weight.",
     "source": {
-      "path": "presets/stine/data/v4/stine_flat_ride_refit.json",
-      "md5": "b30b640febe508f93dba35454d3231b8"
+      "path": "presets/stine/data/v5/stine_flat_ride_refit.json",
+      "md5": "9d11bdfd4cdda8e7827b6078d8f0e4b3"
     },
     "start_s": 0.15,
     "times_s": {
