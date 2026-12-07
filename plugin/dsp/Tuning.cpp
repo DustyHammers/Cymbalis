@@ -531,6 +531,11 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
                 t.cymbal.mergeFade = kv.second.boolean();
                 continue;
             }
+            if (kv.first == kFixedPhasesKey)
+            {
+                t.cymbal.fixedPhases = kv.second.boolean();
+                continue;
+            }
             if (kv.first == kSpacedStereoKey)
             {
                 t.cymbal.spacedStereo = kv.second.boolean();

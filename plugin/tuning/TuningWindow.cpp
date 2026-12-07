@@ -681,6 +681,7 @@ void TuningPanel::rebuild()
     freeRingRow.reset();
     zeroStartRow.reset();
     mergeFadeRow.reset();
+    fixedPhasesRow.reset();
     spacedStereoRow.reset();
     chainHeader.reset();
     bandEq.reset();
@@ -870,7 +871,12 @@ void TuningPanel::rebuild()
                                                             "control block instead of at once, so the ring doesn't jump. Off = as before.)");
                 mergeFadeRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.mergeFade = v; }); };
                 place (*mergeFadeRow);
-                // SPACED STEREO (a test, docs/TUNING.md): after MERGE FADE.
+                // FIXED PHASES (a test, docs/TUNING.md): right after MERGE FADE.
+                fixedPhasesRow = std::make_unique<ToggleRow> ("FIXED PHASES (Test: every strike starts each mode at the same phase, so "
+                                                              "repeated hits keep their stereo image. Off = as before.)");
+                fixedPhasesRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.fixedPhases = v; }); };
+                place (*fixedPhasesRow);
+                // SPACED STEREO (a test, docs/TUNING.md): after FIXED PHASES.
                 spacedStereoRow = std::make_unique<ToggleRow> ("SPACED STEREO (Test: each tone gets a fixed left/right phase difference "
                                                                "set by the cymbal's size, as a spaced pair of mics hears it; levels stay. "
                                                                "Off = as before.)");
@@ -984,6 +990,8 @@ void TuningPanel::showValues()
         zeroStartRow->setValues (processor.tuning (preset).cymbal.zeroStart, bake->tuning.cymbal.zeroStart);
     if (mergeFadeRow != nullptr && bake != nullptr)
         mergeFadeRow->setValues (processor.tuning (preset).cymbal.mergeFade, bake->tuning.cymbal.mergeFade);
+    if (fixedPhasesRow != nullptr && bake != nullptr)
+        fixedPhasesRow->setValues (processor.tuning (preset).cymbal.fixedPhases, bake->tuning.cymbal.fixedPhases);
     if (spacedStereoRow != nullptr && bake != nullptr)
         spacedStereoRow->setValues (processor.tuning (preset).cymbal.spacedStereo, bake->tuning.cymbal.spacedStereo);
     if (chainHeader != nullptr)

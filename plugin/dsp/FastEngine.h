@@ -496,6 +496,7 @@ private:
     void computeEnvRing() noexcept;
     void varyHit(double& position, double& velocity) noexcept;
     void zeroStartPhases() noexcept;
+    void fixedStartPhases() noexcept;
     void restartFrames(Component& c, double elapsed) noexcept;
     void envelopeHandOver(Component& c, double t) noexcept; // an envelope strike at its window's end, or in a
                                                             // forced merge (decision 31)
@@ -705,6 +706,11 @@ private:
     // MERGE FADE (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"), from the next strike: a merge that drops
     // envelopes fades the pair's level to the merged one over fadeBlocks_ control blocks (1) instead of at once.
     bool mergeFade_ = false;
+    // FIXED PHASES (docs/TUNING.md; a test, docs/PORT_MAP.md "FIXED PHASES"), from the next strike: each strike's
+    // phase of every mode, the twin lanes too, at the mode's fixed phase in absolute terms (fixedStartPhases). fixCos_
+    // and fixSin_: each lane's fixed phase, drawn once when the bake loads from a stream of its own.
+    bool fixedPhases_ = false;
+    std::vector<double> fixCos_, fixSin_;
     int fadeBlocks_ = 1;     // blocks the fade takes (1; the checks also measure 2 and 4)
     int fadeAt_ = -1;        // the fade's block now (0 .. fadeBlocks_ - 1); -1: none armed
     int poolSlots_ = kMaxComponents; // the pool's own slots (the hi-hat's: kMaxPool); spares after them

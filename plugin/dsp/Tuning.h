@@ -140,6 +140,9 @@ struct CymbalTuning : ChainSettings
     // that still follow their envelopes must be merged, their level moves to the merged level over one control block
     // instead of at once. Off: as before.
     bool mergeFade = false;
+    // FIXED PHASES (docs/TUNING.md; a test, docs/PORT_MAP.md "FIXED PHASES"): on, every strike starts each mode (and
+    // each twin lane) at the same phase, fixed per preset, so repeated hits keep their stereo image. Off: as before.
+    bool fixedPhases = false;
     // SPACED STEREO (docs/TUNING.md, "Spaced stereo (test)"; a test, docs/PORT_MAP.md "SPACED STEREO"): on, each
     // tone keeps its level per side but drops its sign, and instead gets a fixed left/right phase difference set
     // by the cymbal's size, as a spaced pair of mics hears it (spacedStereoHalfAngles). Off: as before.
@@ -238,6 +241,7 @@ inline bool isRemovedCymbalKey(const std::string& key) noexcept
 }
 constexpr const char* kZeroStartKey = "zero_start"; // ZERO START on / off (a test); written only when on
 constexpr const char* kMergeFadeKey = "merge_fade"; // MERGE FADE on / off (a test); written only when on
+constexpr const char* kFixedPhasesKey = "fixed_phases"; // FIXED PHASES on / off (a test); written only when on
 constexpr const char* kSpacedStereoKey = "spaced_stereo"; // SPACED STEREO on / off (a test); written only when on
 constexpr const char* kHitPositionSpreadKey = "hit_position_spread";
 constexpr const char* kHitVelocitySpreadKey = "hit_velocity_spread_pct";

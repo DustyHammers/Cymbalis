@@ -326,6 +326,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     hitVar_ = b.tuning.cymbal.hitVariation;
     zeroStart_ = b.tuning.cymbal.zeroStart;
     mergeFade_ = b.tuning.cymbal.mergeFade;
+    fixedPhases_ = b.tuning.cymbal.fixedPhases;
     hitPosSpread_ = b.tuning.cymbal.hitPositionSpread;
     hitVelSpread_ = b.tuning.cymbal.hitVelocitySpreadPct * 0.01;
     hhTipOpenLevel_ = b.tuning.cymbal.hhTipOpenLevel * 0.01;
@@ -628,6 +629,21 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     phaseSin_.resize(n);
     zsCos_.resize(n);
     zsSin_.resize(n);
+    {
+        // FIXED PHASES (a test, docs/PORT_MAP.md "FIXED PHASES"): each lane's fixed phase, uniform over the bake's
+        // phase range, from a stream of its own: two outputs of a copy of the render stream (no stream a strike
+        // draws from is touched), mixed with constants of its own, as HIT VARIATION's stream is. The bake's modes
+        // first, in their order, then the twin lanes, each with one of its own. The same every time the bake loads.
+        Pcg64 g = b.renderStream;
+        const uint64_t hi = g.nextU64() ^ 0x4649584544504853ULL, lo = g.nextU64() ^ 0xD6E8FEB86659FD93ULL;
+        Pcg64 fixRng(Pcg64::make128(hi, lo), Pcg64::make128(0x2B992DDFA23249D6ULL, 0x3C6EF372FE94F82BULL | 1u));
+        std::vector<double> fixPhase(n);
+        for (size_t i = 0; i < n; ++i)
+            fixPhase[i] = fixRng.uniform(b.phaseLow, b.phaseHigh - b.phaseLow);
+        fixCos_.resize(n);
+        fixSin_.resize(n);
+        vecmath::sinCosArray(fixPhase.data(), fixSin_.data(), fixCos_.data(), n_);
+    }
     for (auto* v : {&vmArg_, &vmArg2_, &vmExp_, &vmSin_, &vmCos_, &vmSin2_, &vmCos2_})
         v->resize(n);
     rng_ = b.renderStream; // the strike-phase sequence starts from this preset's seed
@@ -4554,6 +4570,7 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
     envOn_ = envBake_ && c.edgeEnvelope; // from the next strike
     hitVar_ = c.hitVariation;               // HIT VARIATION, from the next strike
     zeroStart_ = c.zeroStart;               // ZERO START (a test), from the next strike
+    fixedPhases_ = c.fixedPhases;           // FIXED PHASES (a test), from the next strike
     mergeFade_ = c.mergeFade;               // MERGE FADE (a test), from the next merge
     hitPosSpread_ = c.hitPositionSpread;
     hitVelSpread_ = c.hitVelocitySpreadPct * 0.01;
@@ -4875,6 +4892,51 @@ void FastEngine::zeroStartPhases() noexcept
     }
 }
 
+// FIXED PHASES (docs/TUNING.md; a test, docs/PORT_MAP.md "FIXED PHASES"): this strike's phase of every mode, in
+// phaseCos_ and phaseSin_, replaced by the mode's fixed phase theta (fixCos_, fixSin_) in absolute terms. As
+// zeroStartPhases says, a strike's coupling c reaches the output at its first sample as Re(c exp(i W)) per mode, W the
+// mode's wander phase at the strike, so the strike takes theta - W: the mode's output at the strike sample is at theta
+// whatever W is there. With ZERO START on too, ZERO START's phase, s pi/2 - W, with s the side theta's sine is on, so
+// each mode's polarity is fixed as well. Twin lanes take their own. Every stream has drawn as before (only the phases
+// the coupling uses are replaced). Called where zeroStartPhases would be: after the strike's phases are drawn (the
+// NPZ second set and the twins' too) and cymbalWideAtStrike, before its coupling.
+void FastEngine::fixedStartPhases() noexcept
+{
+    const size_t n = size_t(n_);
+    vecmath::sinCosArray(W_.data(), zsSin_.data(), zsCos_.data(), n_);
+    if (zeroStart_)
+    {
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double s = fixSin_[i] < 0.0 ? -1.0 : 1.0;
+            if (W_[i] == 0.0)
+            {
+                phaseCos_[i] = 0.0; // exactly, as zeroStartPhases
+                phaseSin_[i] = s;
+            }
+            else
+            {
+                phaseCos_[i] = s * zsSin_[i];
+                phaseSin_[i] = s * zsCos_[i];
+            }
+        }
+        return;
+    }
+    for (size_t i = 0; i < n; ++i)
+    {
+        if (W_[i] == 0.0)
+        {
+            phaseCos_[i] = fixCos_[i]; // exactly theta
+            phaseSin_[i] = fixSin_[i];
+        }
+        else
+        {
+            phaseCos_[i] = fixCos_[i] * zsCos_[i] + fixSin_[i] * zsSin_[i]; // cos (theta - W)
+            phaseSin_[i] = fixSin_[i] * zsCos_[i] - fixCos_[i] * zsSin_[i]; // sin (theta - W)
+        }
+    }
+}
+
 void FastEngine::strike(int slotIndex, double velocity, double position) noexcept
 {
     if (!isPrepared() || slotIndex < 0 || slotIndex >= numSlots()) return;
@@ -5065,7 +5127,9 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
             drawTwinPhases();
         CYM_PROF_END(strikeNpz);
     }
-    if (zeroStart_)
+    if (fixedPhases_)
+        fixedStartPhases(); // FIXED PHASES (a test): every path's phases, the NPZ second set and the twins' too
+    else if (zeroStart_)
         zeroStartPhases(); // ZERO START (a test): every path's phases, the NPZ second set too
     CYM_PROF_BEGIN(strikeCoupling);
     // This articulation's excitation band gains (docs/TUNING.md) scale the energy the strike
@@ -6618,7 +6682,9 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     }
 
     // Coupling: weight x peak, with the band gains, brightness and bell gains, the phase and the level.
-    if (zeroStart_)
+    if (fixedPhases_)
+        fixedStartPhases(); // FIXED PHASES (a test): the hi-hat's strikes, FOOT and SPLASH included
+    else if (zeroStart_)
         zeroStartPhases(); // ZERO START (a test): the hi-hat's strikes, FOOT and SPLASH included
     const float* excGain = excGainOn_[size_t(slotIndex)] != 0 ? excGain_.data() + size_t(slotIndex) * n : nullptr;
     const bool tilt = brightnessGainLn(slotCurve_[size_t(slotIndex)], velocity, logF1k_.data(), n_, vmArg_.data());
