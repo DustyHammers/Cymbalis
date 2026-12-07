@@ -1,6 +1,6 @@
 // cymbalis_bench — CPU cost of FastEngine, the plugin's real-time engine.
 //
-//   cymbalis_bench --bake BAKE.json [--sample-rate 48000 ...] [--seconds 60] [--block 256] [--chain]
+//   cymbalis_bench --bake BAKE.json [--sample-rate 48000 ...] [--seconds 60] [--block 256] [--chain] [--spaced]
 //
 // Plays every slot of the bake on a busy pattern: a strike every 1/8 s cycling through
 // the slots at their default positions, velocities cycling 0.3 .. 1.0, plus a second,
@@ -17,6 +17,8 @@
 // the bakes have it, and no twin lanes are built.
 // --chain plays with the sizzle chain on (the six presets that have one; docs/PORT_MAP.md,
 // "Sizzle chain"); without it the chain is off, as the plugin starts.
+// --spaced plays with SPACED STEREO on (a test; docs/TUNING.md, "Spaced stereo (test)"): the bake's tuning with
+// the switch on, as the TUNING page turns it on; without it the switch is the bake's (off on every bake).
 //
 //   cymbalis_bench --dense --bake BAKE.json [--bake ...] [options]
 //
@@ -99,7 +101,7 @@ int main(int argc, char** argv)
     std::vector<double> rates;
     double seconds = 60.0, doubletsPct = -1.0;
     int block = 256;
-    bool chain = false;
+    bool chain = false, spaced = false;
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
@@ -113,10 +115,11 @@ int main(int argc, char** argv)
         else if (a == "--block") block = std::stoi(next());
         else if (a == "--doublets") doubletsPct = std::stod(next());
         else if (a == "--chain") chain = true;
+        else if (a == "--spaced") spaced = true;
         else
         {
             std::fprintf(stderr, "usage: cymbalis_bench --bake BAKE.json [--sample-rate SR ...] [--seconds S] [--block N] "
-                                 "[--doublets PCT] [--chain]\n");
+                                 "[--doublets PCT] [--chain] [--spaced]\n");
             return 2;
         }
     }
@@ -130,6 +133,13 @@ int main(int argc, char** argv)
             throw std::runtime_error(bakePath + " has no sizzle chain (--chain)");
         if (chain)
             std::printf("The sizzle chain on.\n\n");
+        if (spaced)
+        {
+            auto b = std::make_shared<cymbalis::BakeData>(*bake);
+            b->tuning.cymbal.spacedStereo = true;
+            bake = b;
+            std::printf("SPACED STEREO on (%g\" diameter).\n\n", bake->geometry.diameterIn);
+        }
         if (doubletsPct >= 0.0)
         {
             if (! (doubletsPct <= 200.0))

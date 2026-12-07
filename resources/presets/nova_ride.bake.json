@@ -1500,5 +1500,9 @@
     "band_hz": [40,1000],
     "window_s": [0.3,1],
     "output_gain_db": -11.0
+  },
+  "geometry": {
+    "diameter_in": 20,
+    "set_by": "tools/set_geometry.py"
   }
 }

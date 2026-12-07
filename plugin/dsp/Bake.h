@@ -360,6 +360,15 @@ struct BakeData
         double refMs = 0.0;
         std::uint64_t seed = 0;
     } chain;
+    // The cymbal's size (docs/TUNING.md, "Spaced stereo (test)"): the bake's optional top-level geometry
+    // block, written by tools/set_geometry.py; SPACED STEREO's spacing follows the diameter. Without the
+    // block (an archived bake) 20" is assumed and the report says so.
+    static constexpr double kAssumedDiameterIn = 20.0;
+    struct GeometryData
+    {
+        bool present = false;
+        double diameterIn = kAssumedDiameterIn;
+    } geometry;
 
     EngineParams params;
 

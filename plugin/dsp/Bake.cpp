@@ -911,6 +911,18 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
             rep.push_back("chain        sizzle chain, ref_ms " + (b.chain.refMs > 0.0 ? fmt("%.6g", b.chain.refMs) : std::string("not measured")) +
                           ", seed " + std::to_string(b.chain.seed));
         }
+        // The cymbal's size (tools/set_geometry.py): SPACED STEREO's spacing follows its diameter.
+        if (const json::Value* g = root.find("geometry"); g != nullptr && !g->isNull())
+        {
+            const double d = g->at("diameter_in").number();
+            if (!std::isfinite(d) || d < 6.0 || d > 30.0)
+                throw BakeError("geometry.diameter_in must be from 6 to 30 inches");
+            b.geometry.present = true;
+            b.geometry.diameterIn = d;
+            rep.push_back("geometry     diameter " + fmt("%g", d) + " in");
+        }
+        else
+            rep.push_back("geometry     no geometry block: " + fmt("%g", BakeData::kAssumedDiameterIn) + " in assumed");
         if (ep.mfDepth > 0.0)
         {
             if (sh.at("mf_bandpass").isNull())

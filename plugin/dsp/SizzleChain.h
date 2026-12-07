@@ -54,6 +54,7 @@ public:
     static constexpr int kSwingModes = 16; // the swing waveform's modes
     static constexpr double kFadeS = 0.05;
     static constexpr double kMaxT60S = 0.6;
+    static constexpr double kSpacedRampS = 0.003; // SPACED STEREO: the mix moves to new gains over this (setGains)
 
     // From the bake: the modes that drive the chain (under 1 kHz), those that ring (3.5 to 16 kHz),
     // the swing's modes and the seeded weights. `refMs`: the bake's ref_ms (0: not measured, no
@@ -70,6 +71,14 @@ public:
     const ChainSettings& settings() const noexcept { return settings_; }
     void setDecay (const double* negLambda) noexcept;           // the ring lengths changed
     void setGains (const double* gainL, const double* gainR) noexcept; // the stereo gains changed
+    // SPACED STEREO (docs/TUNING.md, "Spaced stereo (test)"): each mode's cos and sin of its half phase
+    // difference phi/2 (numModes values each, copied), or nullptr: off. Each resonator then plays its mode's
+    // level per side |gain| turned by +-phi/2, from two taps of its own output (its previous output gives the
+    // quadrature); the level calibration stays on the signed gains, as off. It applies from the next
+    // prepare() or setGains(), which FastEngine calls right after it: while the resonators ring, setGains()
+    // then moves the mix to the new gains linearly over kSpacedRampS (switching it on or off, or new stereo
+    // gains with it on), so that it doesn't click. Off, and staying off, is exactly as before (new gains at once).
+    void setSpaced (const double* halfCos, const double* halfSin) noexcept;
 
     // On: the sizzle fades in over 50 ms (the drive is always tracked); off: it fades out over
     // 50 ms with its envelope frozen at the switch (D g then), so nothing struck in the fade
@@ -139,6 +148,15 @@ private:
     int numRes_ = 0, numResPad_ = 0;
     std::vector<float> a1_, a2_, y1_, y2_, cl_, cr_;
     std::vector<double> gainL_, gainR_, negLambda_;
+    // SPACED STEREO: on, each mode's cos and sin of phi/2, and each resonator's taps on its previous output.
+    bool spaced_ = false;
+    bool spacedChanged_ = false; // setSpaced() switched it: the next setGains() ramps
+    std::vector<double> halfCos_, halfSin_;
+    std::vector<float> hl_, hr_;
+    // The ramp to new gains (setGains with SPACED STEREO on or just switched): the mix it starts from, and
+    // its samples left and length.
+    std::vector<float> cl0_, cr0_, hl0_, hr0_;
+    int rampLeft_ = 0, rampLen_ = 0;
     bool resonating_ = false; // the resonators' state is not all zero
     int quietBlocks_ = 0;     // blocks since the input was last above nothing
     // Its random generator (xorshift128+, seeded per preset).

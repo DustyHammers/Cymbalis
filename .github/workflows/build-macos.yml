@@ -170,7 +170,9 @@ jobs:
 
       # CPU cost of the real-time engine on this runner (Apple Silicon), every slot playing (on
       # 14" HI HATS with the pedal moving: cymbalis_bench), then the six presets with a sizzle chain
-      # with it on (--chain). Printed to the log and the job summary only; nothing is uploaded.
+      # with it on (--chain), then every preset with SPACED STEREO on (a test, --spaced) and the six with
+      # it and the chain on, at 44.1 and 96 kHz / 256. Printed to the log and the job summary only; nothing is
+      # uploaded.
       - name: CPU benchmark (fast engine, all slots playing)
         run: |
           CPU=$(sysctl -n machdep.cpu.brand_string)
@@ -194,6 +196,20 @@ jobs:
               "$BENCH" --bake "$BAKE" --seconds 60 --block 256 --chain
               echo
               "$BENCH" --bake "$BAKE" --seconds 60 --block 64 --sample-rate 48000 --chain
+            done
+            for PRESET in nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin azcrash crash18 hihat; do
+              BAKE="resources/presets/${PRESET}.bake.json"
+              echo
+              echo "#### ${PRESET}, SPACED STEREO on"
+              echo
+              "$BENCH" --bake "$BAKE" --seconds 60 --block 256 --sample-rate 44100 --sample-rate 96000 --spaced
+            done
+            for PRESET in nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin; do
+              BAKE="resources/presets/${PRESET}.bake.json"
+              echo
+              echo "#### ${PRESET}, SPACED STEREO and the sizzle chain on"
+              echo
+              "$BENCH" --bake "$BAKE" --seconds 60 --block 256 --sample-rate 44100 --sample-rate 96000 --chain --spaced
             done
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
@@ -412,7 +428,7 @@ jobs:
         timeout-minutes: 14
         run: |
           UITEST="build/CymbalisUiTest_artefacts/${BUILD_TYPE}/CymbalisUiTest.app/Contents/MacOS/CymbalisUiTest"
-          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues hihatopen hihatsplash hhprofile savetuning loadtuning tuningpreset tuningclose stinerim tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
+          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation spacedstereo savetuning loadtuning hihat hihattuning spacedstereo nodoublets nochain hihatvalues hihatopen hihatsplash hhprofile savetuning loadtuning tuningpreset tuningclose stinerim tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
           echo "--- VST3 ---"
           "$UITEST" "$PWD/$VST3" $STEPS
           echo "--- AU ---"
@@ -466,8 +482,8 @@ jobs:
 
   # The sizzle chain off, its full set (tools/cymbalis_identity/ChainOff.cpp; docs/PORT_MAP.md,
   # "Sizzle chain", "Off is off"): the six presets with a chain at 44.1, 48 and 96 kHz, 64- and
-  # 512-sample blocks, HIT VARIATION on and off, and with ZERO START, MERGE FADE and DOUBLETS 100 %
-  # each on at 48 kHz / 512 (87 configurations, 22 cases each, on the runner's cores). A job of its
+  # 512-sample blocks, HIT VARIATION on and off, and with ZERO START, MERGE FADE, SPACED STEREO and
+  # DOUBLETS 100 % each on at 48 kHz / 512 (93 configurations, 22 cases each, on the runner's cores). A job of its
   # own, on its own runner, alongside the build job: there it would take the 75-minute job past its
   # limit with the other long tests. arm64 only (the tool's cases do not depend on the slice). On
   # request (full_tests) or on a v* tag, as the long tests. Printed to the log and the job summary.

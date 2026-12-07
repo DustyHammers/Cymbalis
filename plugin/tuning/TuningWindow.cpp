@@ -681,6 +681,7 @@ void TuningPanel::rebuild()
     freeRingRow.reset();
     zeroStartRow.reset();
     mergeFadeRow.reset();
+    spacedStereoRow.reset();
     chainHeader.reset();
     bandEq.reset();
     cymbalBandRows.clear();
@@ -869,6 +870,12 @@ void TuningPanel::rebuild()
                                                             "control block instead of at once, so the ring doesn't jump. Off = as before.)");
                 mergeFadeRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.mergeFade = v; }); };
                 place (*mergeFadeRow);
+                // SPACED STEREO (a test, docs/TUNING.md): after MERGE FADE.
+                spacedStereoRow = std::make_unique<ToggleRow> ("SPACED STEREO (Test: each tone gets a fixed left/right phase difference "
+                                                               "set by the cymbal's size, as a spaced pair of mics hears it; levels stay. "
+                                                               "Off = as before.)");
+                spacedStereoRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.spacedStereo = v; }); };
+                place (*spacedStereoRow);
             }
             // HIT VARIATION: whether each strike's position and velocity vary (its spreads below).
             if (group == Group::hitVariation)
@@ -977,6 +984,8 @@ void TuningPanel::showValues()
         zeroStartRow->setValues (processor.tuning (preset).cymbal.zeroStart, bake->tuning.cymbal.zeroStart);
     if (mergeFadeRow != nullptr && bake != nullptr)
         mergeFadeRow->setValues (processor.tuning (preset).cymbal.mergeFade, bake->tuning.cymbal.mergeFade);
+    if (spacedStereoRow != nullptr && bake != nullptr)
+        spacedStereoRow->setValues (processor.tuning (preset).cymbal.spacedStereo, bake->tuning.cymbal.spacedStereo);
     if (chainHeader != nullptr)
         chainHeader->setOn (processor.chainOn (preset));
     modified = bake != nullptr && isModified (*bake, processor.tuning (preset));

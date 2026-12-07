@@ -140,6 +140,10 @@ struct CymbalTuning : ChainSettings
     // that still follow their envelopes must be merged, their level moves to the merged level over one control block
     // instead of at once. Off: as before.
     bool mergeFade = false;
+    // SPACED STEREO (docs/TUNING.md, "Spaced stereo (test)"; a test, docs/PORT_MAP.md "SPACED STEREO"): on, each
+    // tone keeps its level per side but drops its sign, and instead gets a fixed left/right phase difference set
+    // by the cymbal's size, as a spaced pair of mics hears it (spacedStereoHalfAngles). Off: as before.
+    bool spacedStereo = false;
     double hitPositionSpread = 0.04;   // position units (0 edge, 0.5 bow, 1 bell), 0 .. 0.15
     double hitVelocitySpreadPct = 3.0; // %, 0 .. 15
     // 14" HI HATS (docs/TUNING.md; bakes with a hihat block), at a strike's openness o at its note-on:
@@ -234,6 +238,7 @@ inline bool isRemovedCymbalKey(const std::string& key) noexcept
 }
 constexpr const char* kZeroStartKey = "zero_start"; // ZERO START on / off (a test); written only when on
 constexpr const char* kMergeFadeKey = "merge_fade"; // MERGE FADE on / off (a test); written only when on
+constexpr const char* kSpacedStereoKey = "spaced_stereo"; // SPACED STEREO on / off (a test); written only when on
 constexpr const char* kHitPositionSpreadKey = "hit_position_spread";
 constexpr const char* kHitVelocitySpreadKey = "hit_velocity_spread_pct";
 constexpr double kHitPositionSpreadMax = 0.15, kHitVelocitySpreadMax = 15.0;
@@ -346,6 +351,26 @@ bool hasStereo(const CymbalTuning& c) noexcept;
 // Does not allocate.
 void stereoGains(const CymbalTuning& c, const double* pickL, const double* pickR, const double* freqHz, int numModes,
                  double* outL, double* outR) noexcept;
+
+// SPACED STEREO (docs/TUNING.md, "Spaced stereo (test)"): the spaced pair's constants. tau_max = (s x D) / (2 x r x c),
+// D the cymbal's diameter (the bake's geometry block): a point on the plate x from its centre, heard by two mics s
+// apart at distance r, arrives with a time difference of about s x / (r c). 20" gives 592 us.
+constexpr double kSpacedPairSpacingM = 0.80;  // s, the pair's spacing
+constexpr double kSpacedPairDistanceM = 1.00; // r, its distance from the cymbal
+constexpr double kSpeedOfSoundMps = 343.0;    // c
+constexpr double kMetresPerInch = 0.0254;
+// tau_max in seconds for a cymbal of `diameterIn` inches.
+double spacedStereoTauMax(double diameterIn) noexcept;
+// Each lane's fixed delay unit u_k in [0, 1) (the prototype's hash): key the mode's index in the bake's order (a
+// twin's: its parent's). tau_k = (2 u_k - 1) x tau_max x w_k.
+double spacedStereoUnit(int key) noexcept;
+// Each lane's half phase difference phi_k / 2 as its cosine and sine (numModes values each: the bake's modes, added
+// modes, then the twins if they are built). phi_k = omega_k tau_k, omega_k = 2 pi x the lane's own oscillator
+// frequency (BakeData::oscFreqHz, a twin's own), tau_k = (2 u_k - 1) x tau_max x w_k, w_k = (the band width % / 100)
+// x (the overall width % / 100) of the lane's band (bands as for the band gains): the stereo width values scale the
+// spacing as well as the level spread. The engine plays each lane as gL Re(z e^{+i phi/2}) on the left and
+// gR Re(z e^{-i phi/2}) on the right, gL and gR its output gains without their signs. Does not allocate.
+void spacedStereoHalfAngles(const CymbalTuning& c, const BakeData& b, double* halfCos, double* halfSin) noexcept;
 
 // EDGE VOICE FROM BOW (docs/TUNING.md). Each mode's weight alpha: per envelope band, over
 // the band's modes with exc_norm > 0 (at least 2; else 0), clamp((log2(T60 / median T60) + 1)

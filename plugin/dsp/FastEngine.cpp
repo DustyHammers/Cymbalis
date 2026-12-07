@@ -392,13 +392,30 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     gainR_ = b.gainR.size() == n ? b.gainR : b.pickR;
     for (auto* v : {&pendL_, &pendR_, &rampL_, &rampR_})
         v->assign(n, 0.0);
+    // SPACED STEREO: the gains' imaginary parts (0 with it off), the stereo gains with their signs, and with the
+    // bake's tuning at on its gains (each lane's phase for the bake's width values).
+    for (auto* v : {&gainLi_, &gainRi_, &pendLi_, &pendRi_, &rampLi_, &rampRi_, &halfCos_, &halfSin_, &tgtL_, &tgtR_,
+                    &tgtLi_, &tgtRi_})
+        v->assign(n, 0.0);
+    stereoL_ = gainL_;
+    stereoR_ = gainR_;
+    spaced_ = b.tuning.cymbal.spacedStereo;
+    if (spaced_)
+    {
+        spacedStereoHalfAngles(b.tuning.cymbal, b, halfCos_.data(), halfSin_.data());
+        gainImag_ = outputTargets(stereoL_.data(), stereoR_.data(), true);
+        gainL_ = tgtL_;
+        gainR_ = tgtR_;
+        gainLi_ = tgtLi_;
+        gainRi_ = tgtRi_;
+    }
     hpOn_ = b.tuning.cymbal.highPassOn;
     hpHz_ = b.tuning.cymbal.highPassHz;
     hpMix_ = hpOn_ ? 1.0 : 0.0;
     cuLr_ = gainL_;
     cuRr_ = gainR_;
-    cuLi_.assign(n, 0.0);
-    cuRi_.assign(n, 0.0);
+    cuLi_ = gainLi_; // 0 but with SPACED STEREO on (the cymbal-wide factor is 1 until the first strike)
+    cuRi_ = gainRi_;
     // The shared oscillator's decay (see oscillatorWash).
     oscWash_ = oscillatorWash(b, p);
 
@@ -558,7 +575,8 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     actIdx_.assign(np, 0);
     actPos_.assign(n, -1);
     wanderSmall_.assign(np, 1);
-    for (auto* v : {&yr_, &yi_, &sr32_, &si32_, &ar_, &ai_, &dar_, &dai_, &pl32_, &pr32_, &dpl32_, &dpr32_})
+    for (auto* v : {&yr_, &yi_, &sr32_, &si32_, &ar_, &ai_, &dar_, &dai_, &pl32_, &pr32_, &dpl32_, &dpr32_, &ql32_, &qr32_,
+                    &dql32_, &dqr32_})
         v->assign(np, 0.0f);
     for (auto* v : {&Yr_, &Yi_, &cr_, &ci_, &qr_, &qi_, &phiW0_, &phiW_, &dW_, &gBound_})
         v->assign(np, 0.0);
@@ -889,6 +907,9 @@ void FastEngine::prepare(double sampleRate)
     {
         gainL_ = pendL_;
         gainR_ = pendR_;
+        gainLi_ = pendLi_;
+        gainRi_ = pendRi_;
+        gainImag_ = pendImag_;
         gainPending_ = false;
     }
     sampleNow_ = 0;
@@ -896,7 +917,10 @@ void FastEngine::prepare(double sampleRate)
     startFreePhase();
     if (chain_.built())
     {
-        chain_.prepare(sr_, negLambda_.data(), gainL_.data(), gainR_.data());
+        // Its level calibration takes the stereo gains with their signs (with SPACED STEREO off, the gains in use).
+        const bool sp = spaced_ || gainImag_;
+        chain_.setSpaced(spaced_ ? halfCos_.data() : nullptr, halfSin_.data());
+        chain_.prepare(sr_, negLambda_.data(), sp ? stereoL_.data() : gainL_.data(), sp ? stereoR_.data() : gainR_.data());
         std::copy(chain_.dampingFactor(), chain_.dampingFactor() + n_, chainDamp_.begin()); // nothing carries it
         chainDampPending_ = false;
         chainGate_ = 0.0; // the drive starts again from nothing
@@ -1155,8 +1179,9 @@ void FastEngine::renderContactSample(float* left, float* right) noexcept
         }
     }
     // Output Re(state x u) . pick (u = gain x exp(i W), 1 without the cymbal-wide factors),
-    // then one undamped step. Partial sums in two 2-lane vectors.
-    if (contactRot_)
+    // then one undamped step. Partial sums in two 2-lane vectors. SPACED STEREO's complex gains take the rotated
+    // path too (its factors are u x the complex gains, cymbalWideAtStrike).
+    if (contactRot_ || gainImag_)
     {
         renderContactRotated(left, right);
         return;
@@ -1197,7 +1222,8 @@ void FastEngine::renderContactSample(float* left, float* right) noexcept
     endContactSample();
 }
 
-// The same with the cymbal-wide factor u: out = Re(z) Re(u) pick - Im(z) Im(u) pick.
+// The same with the cymbal-wide factor u: out = Re(z) Re(u) pick - Im(z) Im(u) pick; with SPACED STEREO's complex
+// gains G, out = Re(z u G).
 void FastEngine::renderContactRotated(float* left, float* right) noexcept
 {
     const int n = n_;
@@ -1292,10 +1318,12 @@ void FastEngine::renderFree(float* left, float* right, int n) noexcept
         std::fill(accR_.begin(), accR_.begin() + 4 * m, 0.0f);
         if (nAct_ > 0)
         {
+            // SPACED STEREO: the quadrature term only while a gain in use or the ramp's target is complex.
+            const bool spaced = gainImag_ || (gainRamp_ && rampImag_);
             if (gainRamp_)
-                kernel<kVecPerGroup, true>(m);
+                spaced ? kernel<kVecPerGroup, true, true>(m) : kernel<kVecPerGroup, true, false>(m);
             else
-                kernel<kVecPerGroup, false>(m);
+                spaced ? kernel<kVecPerGroup, false, true>(m) : kernel<kVecPerGroup, false, false>(m);
         }
         for (int k = 0; k < m; ++k)
         {
@@ -1321,7 +1349,9 @@ void FastEngine::renderFree(float* left, float* right, int n) noexcept
 // mode and sample: out = Re(y * a);  L += out * gainL;  R += out * gainR;  y *= s;  a += da.
 // y is the shared oscillator (frequency, undamped decay, wander), a the components' sum.
 // With Ramp (a block after new output gains) the gains also move by their step per sample.
-template <int G, bool Ramp>
+// With Spaced (SPACED STEREO: a gain in use or the ramp's target is complex) the output is Re(y a G):
+// L += out * Re(GL) - Im(y * a) * Im(GL), the same for R; without it the kernel is exactly as before.
+template <int G, bool Ramp, bool Spaced>
 void FastEngine::kernel(int m) noexcept
 {
     const int groups = (nAct_ + 4 * G - 1) / (4 * G);
@@ -1331,7 +1361,7 @@ void FastEngine::kernel(int m) noexcept
     {
         const size_t o = size_t(g) * 4 * G;
         v4f yr[G], yi[G], sr[G], si[G], ar[G], ai[G], dr[G], di[G], pl[G], pr[G];
-        [[maybe_unused]] v4f dpl[G], dpr[G];
+        [[maybe_unused]] v4f dpl[G], dpr[G], ql[G], qr[G], dql[G], dqr[G];
         for (int q = 0; q < G; ++q)
         {
             const size_t k = o + size_t(4 * q);
@@ -1350,17 +1380,39 @@ void FastEngine::kernel(int m) noexcept
                 dpl[q] = ld(&dpl32_[k]);
                 dpr[q] = ld(&dpr32_[k]);
             }
+            if constexpr (Spaced)
+            {
+                ql[q] = ld(&ql32_[k]);
+                qr[q] = ld(&qr32_[k]);
+                if constexpr (Ramp)
+                {
+                    dql[q] = ld(&dql32_[k]);
+                    dqr[q] = ld(&dqr32_[k]);
+                }
+            }
         }
         for (int j = 0; j < m; ++j)
         {
             v4f out = yr[0] * ar[0] - yi[0] * ai[0];
             v4f al = out * pl[0];
             v4f aR = out * pr[0];
+            if constexpr (Spaced)
+            {
+                const v4f im = yr[0] * ai[0] + yi[0] * ar[0];
+                al -= im * ql[0];
+                aR -= im * qr[0];
+            }
             for (int q = 1; q < G; ++q)
             {
                 out = yr[q] * ar[q] - yi[q] * ai[q];
                 al += out * pl[q];
                 aR += out * pr[q];
+                if constexpr (Spaced)
+                {
+                    const v4f im = yr[q] * ai[q] + yi[q] * ar[q];
+                    al -= im * ql[q];
+                    aR -= im * qr[q];
+                }
             }
             st(accL + 4 * j, ld(accL + 4 * j) + al);
             st(accR + 4 * j, ld(accR + 4 * j) + aR);
@@ -1375,6 +1427,11 @@ void FastEngine::kernel(int m) noexcept
                 {
                     pl[q] += dpl[q];
                     pr[q] += dpr[q];
+                    if constexpr (Spaced)
+                    {
+                        ql[q] += dql[q];
+                        qr[q] += dqr[q];
+                    }
                 }
             }
         }
@@ -1389,6 +1446,11 @@ void FastEngine::kernel(int m) noexcept
             {
                 st(&pl32_[k], pl[q]);
                 st(&pr32_[k], pr[q]);
+                if constexpr (Spaced)
+                {
+                    st(&ql32_[k], ql[q]);
+                    st(&qr32_[k], qr[q]);
+                }
             }
         }
     }
@@ -1415,6 +1477,10 @@ void FastEngine::addKink(const Component& c, int mode, double d0, double te0) no
     km.pr = pr32_[sa];
     km.dpl = gainRamp_ ? dpl32_[sa] : 0.0;
     km.dpr = gainRamp_ ? dpr32_[sa] : 0.0;
+    km.ql = ql32_[sa]; // SPACED STEREO's imaginary parts (0 with it off)
+    km.qr = qr32_[sa];
+    km.dql = gainRamp_ ? dql32_[sa] : 0.0;
+    km.dqr = gainRamp_ ? dqr32_[sa] : 0.0;
     km.gm1 = c.onsetOn ? c.gm1[k] : 0.0;
     km.pt = c.pt[k];
     km.te0 = te0;
@@ -1443,6 +1509,28 @@ void FastEngine::renderKinks(float* left, float* right, int j0, int m) noexcept
         const double invPt = 1.0 / km.pt;
         const double sr = static_cast<double>(sr32_[size_t(km.sa)]) * km.dps;
         const double si = static_cast<double>(si32_[size_t(km.sa)]) * km.dps;
+        if (km.ql != 0.0 || km.qr != 0.0 || km.dql != 0.0 || km.dqr != 0.0)
+        {
+            // SPACED STEREO: the output Re(y G) with the complex gains (Re(y) Re(G) - Im(y) Im(G)).
+            for (int j = 0; j < m; ++j)
+            {
+                const int jb = j0 + j;
+                const double te = km.te0 + static_cast<double>(jb) / sr_;
+                double g = ramp(bf, te, invPt);
+                if (km.gm1 != 0.0)
+                    g *= 1.0 + km.gm1 * (km.env0 + (km.env1 - km.env0) * (static_cast<double>(jb) * invK));
+                g *= km.g0 + (km.g1 - km.g0) * (static_cast<double>(jb) * invK);
+                const double fj = static_cast<double>(jb);
+                left[j] += static_cast<float>((yr * (km.pl + km.dpl * fj) - yi * (km.ql + km.dql * fj)) * g);
+                right[j] += static_cast<float>((yr * (km.pr + km.dpr * fj) - yi * (km.qr + km.dqr * fj)) * g);
+                const double t = yr * sr - yi * si;
+                yi = yr * si + yi * sr;
+                yr = t;
+            }
+            km.yr = yr;
+            km.yi = yi;
+            continue;
+        }
         for (int j = 0; j < m; ++j)
         {
             const int jb = j0 + j;
@@ -1533,6 +1621,8 @@ void FastEngine::dropQuietModes() noexcept
                 (*v)[d] = (*v)[s];
             pl32_[d] = pl32_[s];
             pr32_[d] = pr32_[s];
+            ql32_[d] = ql32_[s];
+            qr32_[d] = qr32_[s];
         }
         actPos_[k] = w;
         ++w;
@@ -1543,6 +1633,7 @@ void FastEngine::dropQuietModes() noexcept
         const size_t s = size_t(k);
         yr_[s] = yi_[s] = sr32_[s] = si32_[s] = 0.0f;
         ar_[s] = ai_[s] = dar_[s] = dai_[s] = pl32_[s] = pr32_[s] = 0.0f;
+        ql32_[s] = qr32_[s] = 0.0f;
     }
     nAct_ = w;
 }
@@ -1893,16 +1984,39 @@ void FastEngine::cymbalWideAtStrike(double t) noexcept
     if (contactRot_)
     {
         vecmath::sinCosArray(W_.data(), vmSin_.data(), vmCos_.data(), n_);
-        for (size_t k = 0; k < n; ++k)
+        if (gainImag_)
         {
-            const double gain = modeGain(k, lfSm_, mfSm_);
-            const double ur = W_[k] != 0.0 ? gain * vmCos_[k] : gain;
-            const double ui = W_[k] != 0.0 ? gain * vmSin_[k] : 0.0;
-            cuLr_[k] = ur * gainL_[k];
-            cuLi_[k] = ui * gainL_[k];
-            cuRr_[k] = ur * gainR_[k];
-            cuRi_[k] = ui * gainR_[k];
+            // SPACED STEREO: u x the complex gains.
+            for (size_t k = 0; k < n; ++k)
+            {
+                const double gain = modeGain(k, lfSm_, mfSm_);
+                const double ur = W_[k] != 0.0 ? gain * vmCos_[k] : gain;
+                const double ui = W_[k] != 0.0 ? gain * vmSin_[k] : 0.0;
+                cuLr_[k] = ur * gainL_[k] - ui * gainLi_[k];
+                cuLi_[k] = ur * gainLi_[k] + ui * gainL_[k];
+                cuRr_[k] = ur * gainR_[k] - ui * gainRi_[k];
+                cuRi_[k] = ur * gainRi_[k] + ui * gainR_[k];
+            }
         }
+        else
+            for (size_t k = 0; k < n; ++k)
+            {
+                const double gain = modeGain(k, lfSm_, mfSm_);
+                const double ur = W_[k] != 0.0 ? gain * vmCos_[k] : gain;
+                const double ui = W_[k] != 0.0 ? gain * vmSin_[k] : 0.0;
+                cuLr_[k] = ur * gainL_[k];
+                cuLi_[k] = ui * gainL_[k];
+                cuRr_[k] = ur * gainR_[k];
+                cuRi_[k] = ui * gainR_[k];
+            }
+    }
+    else if (gainImag_)
+    {
+        // SPACED STEREO without the cymbal-wide factors: the contact plays the complex gains as they are.
+        std::copy(gainL_.begin(), gainL_.end(), cuLr_.begin());
+        std::copy(gainLi_.begin(), gainLi_.end(), cuLi_.begin());
+        std::copy(gainR_.begin(), gainR_.end(), cuRr_.begin());
+        std::copy(gainRi_.begin(), gainRi_.end(), cuRi_.begin());
     }
 }
 
@@ -3693,8 +3807,16 @@ void FastEngine::updateGainBounds() noexcept
 
 double FastEngine::outputBound(size_t k) const noexcept
 {
-    const double g = std::max(std::fabs(gainL_[k]), std::fabs(gainR_[k]));
-    return gainRamp_ ? std::max({g, std::fabs(rampL_[k]), std::fabs(rampR_[k])}) : g;
+    if (!gainImag_ && !(gainRamp_ && rampImag_))
+    {
+        // Real gains (SPACED STEREO off): as before it.
+        const double g = std::max(std::fabs(gainL_[k]), std::fabs(gainR_[k]));
+        return gainRamp_ ? std::max({g, std::fabs(rampL_[k]), std::fabs(rampR_[k])}) : g;
+    }
+    // A complex gain (SPACED STEREO) by its magnitude; a ramp between two gains stays within the larger.
+    const auto mag = [](double re, double im) noexcept { return im == 0.0 ? std::fabs(re) : std::hypot(re, im); };
+    const double g = std::max(mag(gainL_[k], gainLi_[k]), mag(gainR_[k], gainRi_[k]));
+    return gainRamp_ ? std::max({g, mag(rampL_[k], rampLi_[k]), mag(rampR_[k], rampRi_[k])}) : g;
 }
 
 // A control point of the free phase after a ramp block: the gains are the ramp's target,
@@ -3703,24 +3825,35 @@ void FastEngine::endGainRamp() noexcept
 {
     std::swap(gainL_, rampL_);
     std::swap(gainR_, rampR_);
+    std::swap(gainLi_, rampLi_);
+    std::swap(gainRi_, rampRi_);
+    gainImag_ = rampImag_;
     gainRamp_ = false;
     for (int a = 0; a < nAct_; ++a)
     {
         const size_t s = size_t(a), k = size_t(actIdx_[s]);
         pl32_[s] = static_cast<float>(gainL_[k]);
         pr32_[s] = static_cast<float>(gainR_[k]);
+        ql32_[s] = static_cast<float>(gainLi_[k]);
+        qr32_[s] = static_cast<float>(gainRi_[k]);
     }
     std::fill(dpl32_.begin(), dpl32_.end(), 0.0f);
     std::fill(dpr32_.begin(), dpr32_.end(), 0.0f);
+    std::fill(dql32_.begin(), dql32_.end(), 0.0f);
+    std::fill(dqr32_.begin(), dqr32_.end(), 0.0f);
     updateGainBounds();
 }
 
 // New output gains at a control point of the free phase: over this block every ringing
-// mode's gains go linearly from the gains in use to the new ones.
+// mode's gains go linearly from the gains in use to the new ones (with SPACED STEREO, their
+// real and imaginary parts).
 void FastEngine::startGainRamp() noexcept
 {
     std::swap(rampL_, pendL_);
     std::swap(rampR_, pendR_);
+    std::swap(rampLi_, pendLi_);
+    std::swap(rampRi_, pendRi_);
+    rampImag_ = pendImag_;
     gainPending_ = false;
     gainRamp_ = true;
     const float invK = 1.0f / static_cast<float>(K_);
@@ -3730,6 +3863,13 @@ void FastEngine::startGainRamp() noexcept
         dpl32_[s] = (static_cast<float>(rampL_[k]) - pl32_[s]) * invK;
         dpr32_[s] = (static_cast<float>(rampR_[k]) - pr32_[s]) * invK;
     }
+    if (rampImag_ || gainImag_)
+        for (int a = 0; a < nAct_; ++a)
+        {
+            const size_t s = size_t(a), k = size_t(actIdx_[s]);
+            dql32_[s] = (static_cast<float>(rampLi_[k]) - ql32_[s]) * invK;
+            dqr32_[s] = (static_cast<float>(rampRi_[k]) - qr32_[s]) * invK;
+        }
     updateGainBounds();
 }
 
@@ -3746,15 +3886,53 @@ void FastEngine::interruptGainRamp() noexcept
         gainL_[k] += (rampL_[k] - gainL_[k]) * f;
         gainR_[k] += (rampR_[k] - gainR_[k]) * f;
     }
+    if (gainImag_ || rampImag_)
+    {
+        for (size_t k = 0; k < size_t(n_); ++k)
+        {
+            gainLi_[k] += (rampLi_[k] - gainLi_[k]) * f;
+            gainRi_[k] += (rampRi_[k] - gainRi_[k]) * f;
+        }
+        gainImag_ = true;
+    }
     if (! gainPending_)
     {
         std::swap(pendL_, rampL_);
         std::swap(pendR_, rampR_);
+        std::swap(pendLi_, rampLi_);
+        std::swap(pendRi_, rampRi_);
+        pendImag_ = rampImag_;
         gainPending_ = true;
     }
     gainRamp_ = false;
     std::fill(dpl32_.begin(), dpl32_.end(), 0.0f);
     std::fill(dpr32_.begin(), dpr32_.end(), 0.0f);
+    std::fill(dql32_.begin(), dql32_.end(), 0.0f);
+    std::fill(dqr32_.begin(), dqr32_.end(), 0.0f);
+}
+
+bool FastEngine::outputTargets(const double* L, const double* R, bool spaced) noexcept
+{
+    const size_t n = size_t(n_);
+    if (! spaced)
+    {
+        std::copy(L, L + n, tgtL_.begin());
+        std::copy(R, R + n, tgtR_.begin());
+        std::fill(tgtLi_.begin(), tgtLi_.end(), 0.0);
+        std::fill(tgtRi_.begin(), tgtRi_.end(), 0.0);
+        return false;
+    }
+    bool imag = false;
+    for (size_t k = 0; k < n; ++k)
+    {
+        const double gl = std::fabs(L[k]), gr = std::fabs(R[k]);
+        tgtL_[k] = gl * halfCos_[k];
+        tgtLi_[k] = gl * halfSin_[k];
+        tgtR_[k] = gr * halfCos_[k];
+        tgtRi_[k] = -gr * halfSin_[k];
+        imag = imag || tgtLi_[k] != 0.0 || tgtRi_[k] != 0.0;
+    }
+    return imag;
 }
 
 void FastEngine::highPassTargets(double hz, double* coef) const noexcept
@@ -4298,7 +4476,7 @@ void FastEngine::clearBlockGains() noexcept
 
 #if CYMBALIS_TUNING
 void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecaySet* decay, const double* gainL,
-                           const double* gainR, const double* velw) noexcept
+                           const double* gainR, const double* velw, const double* spacedHalf) noexcept
 {
     const CymbalTuning& c = t.cymbal;
     const size_t n = size_t(n_);
@@ -4444,31 +4622,64 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
     outGainTarget_ = std::pow(10.0, c.outputGainDb / 20.0);
 
     // Output gains (stereo): new ones go to the next control point of the free phase and are
-    // ramped over its block; while nothing rings they apply at once.
+    // ramped over its block; while nothing rings they apply at once. With SPACED STEREO the
+    // gains are complex (each side's level |gain| turned by +-phi/2; outputTargets), and
+    // switching it, or a width change with it on, moves them the same way.
     {
         const double* L = gainL != nullptr ? gainL : bake_->gainL.data();
         const double* R = gainR != nullptr ? gainR : bake_->gainR.data();
+        const bool sp = c.spacedStereo;
+        if (sp)
+        {
+            if (spacedHalf != nullptr)
+            {
+                std::copy(spacedHalf, spacedHalf + n, halfCos_.begin());
+                std::copy(spacedHalf + n, spacedHalf + 2 * n, halfSin_.begin());
+            }
+            else
+                spacedStereoHalfAngles(c, *bake_, halfCos_.data(), halfSin_.data());
+        }
+        const bool imag = outputTargets(L, R, sp);
         const auto& toL = gainPending_ ? pendL_ : gainRamp_ ? rampL_ : gainL_;
         const auto& toR = gainPending_ ? pendR_ : gainRamp_ ? rampR_ : gainR_;
-        if (! std::equal(toL.begin(), toL.end(), L) || ! std::equal(toR.begin(), toR.end(), R))
+        const auto& toLi = gainPending_ ? pendLi_ : gainRamp_ ? rampLi_ : gainLi_;
+        const auto& toRi = gainPending_ ? pendRi_ : gainRamp_ ? rampRi_ : gainRi_;
+        const bool changed = toL != tgtL_ || toR != tgtR_ || toLi != tgtLi_ || toRi != tgtRi_;
+        if (changed)
         {
             if (! isPrepared() || isSilent())
             {
-                std::copy(L, L + n, gainL_.begin());
-                std::copy(R, R + n, gainR_.begin());
+                std::copy(tgtL_.begin(), tgtL_.end(), gainL_.begin());
+                std::copy(tgtR_.begin(), tgtR_.end(), gainR_.begin());
+                std::copy(tgtLi_.begin(), tgtLi_.end(), gainLi_.begin());
+                std::copy(tgtRi_.begin(), tgtRi_.end(), gainRi_.begin());
+                gainImag_ = imag;
                 gainPending_ = gainRamp_ = false;
                 std::fill(dpl32_.begin(), dpl32_.end(), 0.0f);
                 std::fill(dpr32_.begin(), dpr32_.end(), 0.0f);
+                std::fill(dql32_.begin(), dql32_.end(), 0.0f);
+                std::fill(dqr32_.begin(), dqr32_.end(), 0.0f);
             }
             else
             {
-                std::copy(L, L + n, pendL_.begin());
-                std::copy(R, R + n, pendR_.begin());
+                std::copy(tgtL_.begin(), tgtL_.end(), pendL_.begin());
+                std::copy(tgtR_.begin(), tgtR_.end(), pendR_.begin());
+                std::copy(tgtLi_.begin(), tgtLi_.end(), pendLi_.begin());
+                std::copy(tgtRi_.begin(), tgtRi_.end(), pendRi_.begin());
+                pendImag_ = imag;
                 gainPending_ = true;
             }
-            if (chain_.built())
-                chain_.setGains(L, R); // the sizzle sits where the cymbal does
         }
+        if (chain_.built() && (changed || sp != spaced_))
+        {
+            // The sizzle sits where the cymbal does: each resonator takes its mode's stereo gains
+            // (and with SPACED STEREO its phase difference).
+            chain_.setSpaced(sp ? halfCos_.data() : nullptr, halfSin_.data());
+            chain_.setGains(L, R);
+        }
+        std::copy(L, L + n, stereoL_.begin());
+        std::copy(R, R + n, stereoR_.begin());
+        spaced_ = sp;
     }
     // Right-channel high-pass: to the new settings over kHpRampS.
     if (c.highPassOn != hpOn_ || c.highPassHz != hpHz_)
@@ -5638,6 +5849,8 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
         Yi_[d] = rotI;
         pl32_[d] = static_cast<float>(gainL_[k]);
         pr32_[d] = static_cast<float>(gainR_[k]);
+        ql32_[d] = static_cast<float>(gainLi_[k]);
+        qr32_[d] = static_cast<float>(gainRi_[k]);
         gBound_[d] = modeGain(k, lfHi, mfHi) * std::max(1.0, 1.0 + gm1Max) * outputBound(k);
         ++a;
     }
@@ -5647,6 +5860,7 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
         const size_t s = size_t(k);
         yr_[s] = yi_[s] = sr32_[s] = si32_[s] = 0.0f;
         ar_[s] = ai_[s] = dar_[s] = dai_[s] = pl32_[s] = pr32_[s] = 0.0f;
+        ql32_[s] = qr32_[s] = 0.0f;
     }
     nAct_ = a;
     nKinks_ = 0;

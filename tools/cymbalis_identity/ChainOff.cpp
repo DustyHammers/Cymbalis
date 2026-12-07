@@ -358,13 +358,13 @@ std::shared_ptr<const BakeData> withHitVariation (const std::shared_ptr<const Ba
     return copy;
 }
 
-// The switches a configuration runs with: the bake's own, or one of ZERO START, MERGE FADE and DOUBLETS
-// (100 % on every articulation) on.
-enum Switch { bakeSwitches, zeroStartOn, mergeFadeOn, doublets100 };
+// The switches a configuration runs with: the bake's own, or one of ZERO START, MERGE FADE, SPACED STEREO and
+// DOUBLETS (100 % on every articulation) on.
+enum Switch { bakeSwitches, zeroStartOn, mergeFadeOn, spacedOn, doublets100 };
 
 const char* switchName (int sw)
 {
-    static const char* const names[] = { "bake's", "ZERO START", "MERGE FADE", "DOUBLETS 100 %" };
+    static const char* const names[] = { "bake's", "ZERO START", "MERGE FADE", "SPACED STEREO", "DOUBLETS 100 %" };
     return names[sw];
 }
 
@@ -379,6 +379,8 @@ std::shared_ptr<const BakeData> withSwitch (const std::shared_ptr<const BakeData
         copy->tuning.cymbal.zeroStart = true;
     else if (sw == mergeFadeOn)
         copy->tuning.cymbal.mergeFade = true;
+    else if (sw == spacedOn)
+        copy->tuning.cymbal.spacedStereo = true;
     else
     {
         for (size_t s = 0; s < copy->slots.size(); ++s)
@@ -1074,6 +1076,8 @@ struct ProcPair
                 t.cymbal.zeroStart = true;
             else if (sw == mergeFadeOn)
                 t.cymbal.mergeFade = true;
+            else if (sw == spacedOn)
+                t.cymbal.spacedStereo = true;
             else if (const auto b = p->presetBake (preset); sw == doublets100 && b != nullptr && b->doublets.present)
                 for (size_t k = 0; k < b->slots.size() && k < t.articulations.size(); ++k)
                     t.articulations[k].doubletsPct = 100.0;
@@ -1452,7 +1456,7 @@ int main (int argc, char** argv)
         else
         {
             std::fprintf (stderr, "usage: cymbalis_chain_off [--full] [--switches | --all-switches] [--preset ID]... [--rate SR]... [--block N]... [--quiet] [--threads N]\n"
-                                  "  --switches: also with ZERO START, MERGE FADE and DOUBLETS 100 %% each on, at 48 kHz, 512-sample blocks,\n"
+                                  "  --switches: also with ZERO START, MERGE FADE, SPACED STEREO and DOUBLETS 100 %% each on, at 48 kHz, 512-sample blocks,\n"
                                   "              HIT VARIATION on (--full does)\n"
                                   "  --all-switches: those at every configuration of the set\n"
                                   "  --preset: only these presets (of the six with a chain); --rate, --block: only these rates and block sizes\n");
@@ -1505,6 +1509,7 @@ int main (int argc, char** argv)
         {
             sws.push_back (zeroStartOn);
             sws.push_back (mergeFadeOn);
+            sws.push_back (spacedOn);
             if (bake->doublets.present)
                 sws.push_back (doublets100);
         }
@@ -1520,8 +1525,8 @@ int main (int argc, char** argv)
                  "time); each case against the same playing with the chain never on.\n\n",
                  full ? "the full" : "the reduced", presets.size(), rates.size(), blocks.size(), full ? "on and off" : "on",
                  ! switches ? "the bake's switches"
-                 : allSwitches ? "the bake's switches and each of ZERO START, MERGE FADE and DOUBLETS 100 % (presets with doublets) on"
-                               : "the bake's switches, and each of ZERO START, MERGE FADE and DOUBLETS 100 % (presets with doublets) on at 48 kHz / 512, HIT VARIATION on",
+                 : allSwitches ? "the bake's switches and each of ZERO START, MERGE FADE, SPACED STEREO and DOUBLETS 100 % (presets with doublets) on"
+                               : "the bake's switches, and each of ZERO START, MERGE FADE, SPACED STEREO and DOUBLETS 100 % (presets with doublets) on at 48 kHz / 512, HIT VARIATION on",
                  configs.size(), threads);
     // The configurations on `threads` threads (each case has engines and processors of its own);
     // printed in order once all have run.
@@ -1597,8 +1602,8 @@ int main (int argc, char** argv)
         w.first += outputs[i].cases;
         w.second += outputs[i].cases - outputs[i].failures;
     }
-    std::printf ("\nPassed, by preset:\n\n| Preset | Configurations | Cases | Passed | of them: bake's switches | ZERO START | MERGE FADE | DOUBLETS 100 %% |\n"
-                 "|---|---|---|---|---|---|---|---|\n");
+    std::printf ("\nPassed, by preset:\n\n| Preset | Configurations | Cases | Passed | of them: bake's switches | ZERO START | MERGE FADE | SPACED STEREO | DOUBLETS 100 %% |\n"
+                 "|---|---|---|---|---|---|---|---|---|\n");
     for (const char* id : presets)
     {
         const auto it = byPreset.find (id);

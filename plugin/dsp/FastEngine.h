@@ -220,8 +220,13 @@ public:
     // settings over 20 ms. velw is the NPZ velw table for t's EDGE VOICE FROM BOW
     // (edgeVoiceVelw), computed off the audio thread; nullptr: the table stays. Does not
     // allocate.
+    // spacedHalf: with SPACED STEREO on in `t`, each lane's cos (numModes values) then sin (numModes) of its half
+    // phase difference for t's width values (spacedStereoHalfAngles), computed off the audio thread; nullptr: they
+    // are computed here. Switching SPACED STEREO, or a width change with it on, moves the gains as a stereo
+    // change does.
     void setTuning(const Tuning& t, const float* modeGains, const DecaySet* decay = nullptr,
-                   const double* gainL = nullptr, const double* gainR = nullptr, const double* velw = nullptr) noexcept;
+                   const double* gainL = nullptr, const double* gainR = nullptr, const double* velw = nullptr,
+                   const double* spacedHalf = nullptr) noexcept;
     // When each one-third-octave band of the slot's last strike peaks, in ms after the strike
     // (-1: the band has no energy in it, or the slot has not been struck): per mode the end of
     // its onset ramp, or with a band envelope when its envelope band peaks (after the onset
@@ -381,6 +386,7 @@ private:
         double dps;     // the component's own decay per sample
         double pl, pr, gm1, pt, te0, env0, env1;
         double dpl, dpr; // the output gains' step per sample during a gain ramp, else 0
+        double ql, qr, dql, dqr; // SPACED STEREO: the output gains' imaginary parts and their steps (0 with it off)
         double g0, g1;  // cymbal-wide LF/MF gain at the block's ends
     };
 
@@ -398,7 +404,7 @@ private:
     void dropQuietModes() noexcept;
     void renderKinks(float* left, float* right, int j0, int m) noexcept;
     void addKink(const Component& c, int mode, double d0, double te0) noexcept;
-    template <int G, bool Ramp>
+    template <int G, bool Ramp, bool Spaced>
     void kernel(int m) noexcept;
     void rebaseComponents() noexcept;
     template <bool Chain>
@@ -450,6 +456,10 @@ private:
     void endGainRamp() noexcept;
     void startGainRamp() noexcept;
     void interruptGainRamp() noexcept;
+    // SPACED STEREO: the output gains for the stereo gains L, R (with their signs) into tgt*: with the switch on
+    // (`spaced`) gL e^{+i phi/2} and gR e^{-i phi/2} from halfCos_ and halfSin_, gL = |L|, gR = |R|; off, L and R
+    // as they are with no imaginary part. Returns whether an imaginary part is not 0.
+    bool outputTargets(const double* L, const double* R, bool spaced) noexcept;
     // The right-channel high-pass coefficients at a frequency and this rate, and a move to
     // the current settings (hpOn_, hpHz_) over kHpRampS.
     void highPassTargets(double hz, double* coef) const noexcept;
@@ -802,6 +812,21 @@ private:
     // then move by dpl32_, dpr32_ per sample.
     std::vector<double> gainL_, gainR_, pendL_, pendR_, rampL_, rampR_;
     bool gainPending_ = false, gainRamp_ = false;
+    // SPACED STEREO (docs/TUNING.md, "Spaced stereo (test)"; a test, docs/PORT_MAP.md "SPACED STEREO"): each lane's
+    // output gain per side is complex, and its output Re(z G) = Re(z) Re(G) - Im(z) Im(G). With the switch on
+    // G = gL e^{+i phi/2} on the left and gR e^{-i phi/2} on the right (gL, gR the stereo gains without their
+    // signs, phi the lane's fixed phase difference); off, the imaginary parts are 0 and every output path plays
+    // exactly as before. They take the real parts' path: in use (gainLi_, gainRi_), pending, the ramp's target;
+    // the float copies of the ringing lanes (ql32_, qr32_) and their steps (dql32_, dqr32_). *Imag_: whether those
+    // hold an imaginary part other than 0 (the kernel then adds the quadrature term). spaced_: the switch as the
+    // latest gains have it; stereoL_, stereoR_: the latest stereo gains with their signs (the sizzle chain's level
+    // calibration takes them); halfCos_, halfSin_: each lane's cos and sin of phi / 2 for the width values in use;
+    // tgt*: setTuning's new gains (scratch).
+    bool spaced_ = false;
+    bool gainImag_ = false, pendImag_ = false, rampImag_ = false;
+    std::vector<double> gainLi_, gainRi_, pendLi_, pendRi_, rampLi_, rampRi_;
+    std::vector<double> stereoL_, stereoR_, halfCos_, halfSin_;
+    std::vector<double> tgtL_, tgtR_, tgtLi_, tgtRi_;
 
     // Segment state.
     double segThreshold_ = 0.0;
@@ -817,6 +842,7 @@ private:
     // float oscillator and step; complex amplitude and its per-sample increment; output gains
     // and their step per sample during a gain ramp
     std::vector<float> yr_, yi_, sr32_, si32_, ar_, ai_, dar_, dai_, pl32_, pr32_, dpl32_, dpr32_;
+    std::vector<float> ql32_, qr32_, dql32_, dqr32_; // SPACED STEREO: the gains' imaginary parts (0 with it off)
     // double control-rate state per active mode
     std::vector<double> Yr_, Yi_;   // oscillator at the next control point (wander included)
     std::vector<double> gBound_;    // bound of the mode's output gains (dropping)

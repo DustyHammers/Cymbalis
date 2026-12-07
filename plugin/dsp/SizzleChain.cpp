@@ -118,6 +118,8 @@ void SizzleChain::build (const BakeData& b, std::uint64_t seed, double refMs)
     gainL_.assign ((size_t) n_, 0.0);
     gainR_.assign ((size_t) n_, 0.0);
     negLambda_.assign ((size_t) n_, -kLn1000);
+    halfCos_.assign ((size_t) n_, 1.0);
+    halfSin_.assign ((size_t) n_, 0.0);
 
     // The drive's modes: under 1 kHz, weighted 300 Hz / f.
     loIdx_.clear();
@@ -170,7 +172,7 @@ void SizzleChain::build (const BakeData& b, std::uint64_t seed, double refMs)
         }
     numRes_ = (int) resIdx_.size();
     numResPad_ = roundUp4 (std::max (numRes_, 1));
-    for (auto* v : { &a1_, &a2_, &y1_, &y2_, &cl_, &cr_ })
+    for (auto* v : { &a1_, &a2_, &y1_, &y2_, &cl_, &cr_, &hl_, &hr_, &cl0_, &cr0_, &hl0_, &hr0_ })
         v->assign ((size_t) numResPad_, 0.0f);
     built_ = true;
     setSettings (settings_);
@@ -255,6 +257,8 @@ void SizzleChain::prepare (double sampleRate, const double* negLambda, const dou
     env0_ = env1_ = 0.0;
     driveNow_ = gateNow_ = 0.0;
     lastEnv_ = 0.0f;
+    rampLeft_ = 0;
+    spacedChanged_ = false;
     computeResonators();
 }
 
@@ -290,8 +294,48 @@ void SizzleChain::setGains (const double* gainL, const double* gainR) noexcept
         return;
     std::copy (gainL, gainL + n_, gainL_.begin());
     std::copy (gainR, gainR + n_, gainR_.begin());
-    if (sr_ > 0.0)
-        computeResonators();
+    if (sr_ <= 0.0)
+        return;
+    // SPACED STEREO on, or just switched, while the resonators ring: from the mix in use (where a ramp has got
+    // to) to the new one over kSpacedRampS. Otherwise at once, as before.
+    const bool ramp = (spaced_ || spacedChanged_) && resonating_;
+    spacedChanged_ = false;
+    if (ramp)
+    {
+        const float f = rampLeft_ > 0 ? 1.0f - (float) rampLeft_ / (float) rampLen_ : 1.0f;
+        for (size_t r = 0; r < (size_t) numResPad_; ++r)
+        {
+            cl0_[r] += (cl_[r] - cl0_[r]) * f;
+            cr0_[r] += (cr_[r] - cr0_[r]) * f;
+            hl0_[r] += (hl_[r] - hl0_[r]) * f;
+            hr0_[r] += (hr_[r] - hr0_[r]) * f;
+        }
+        if (rampLeft_ == 0)
+        {
+            std::copy (cl_.begin(), cl_.end(), cl0_.begin());
+            std::copy (cr_.begin(), cr_.end(), cr0_.begin());
+            std::copy (hl_.begin(), hl_.end(), hl0_.begin());
+            std::copy (hr_.begin(), hr_.end(), hr0_.begin());
+        }
+    }
+    computeResonators();
+    if (ramp)
+        rampLeft_ = rampLen_ = std::max (1, (int) std::lround (kSpacedRampS * sr_));
+    else
+        rampLeft_ = 0;
+}
+
+void SizzleChain::setSpaced (const double* halfCos, const double* halfSin) noexcept
+{
+    if (! built_)
+        return;
+    spacedChanged_ = spacedChanged_ || spaced_ != (halfCos != nullptr);
+    spaced_ = halfCos != nullptr;
+    if (spaced_)
+    {
+        std::copy (halfCos, halfCos + n_, halfCos_.begin());
+        std::copy (halfSin, halfSin + n_, halfSin_.begin());
+    }
 }
 
 void SizzleChain::computeWeights() noexcept
@@ -307,6 +351,11 @@ void SizzleChain::computeWeights() noexcept
 // and weighted by their Rayleigh weights.
 void SizzleChain::computeResonators() noexcept
 {
+    if (! spaced_) // SPACED STEREO off: one tap
+    {
+        std::fill (hl_.begin(), hl_.end(), 0.0f);
+        std::fill (hr_.begin(), hr_.end(), 0.0f);
+    }
     std::array<double, kLastBand + 1> bandSum {};
     std::vector<double>& power = rateScratch_; // per resonator: its power for unit-variance white noise
     for (int r = 0; r < numRes_; ++r)
@@ -340,8 +389,31 @@ void SizzleChain::computeResonators() noexcept
         const int band = bandOf (f);
         const double shape = std::pow (10.0, (levelDbAt (f) - kBandDb[band - kFirstBand]) / 20.0);
         const double g = bandGain[(size_t) band] * resWeight_[(size_t) r] * shape;
-        cl_[(size_t) r] = (float) (g * gainL_[k]);
-        cr_[(size_t) r] = (float) (g * gainR_[k]);
+        if (! spaced_)
+        {
+            cl_[(size_t) r] = (float) (g * gainL_[k]);
+            cr_[(size_t) r] = (float) (g * gainR_[k]);
+            continue;
+        }
+        // SPACED STEREO: for a free ring y[n] = A rho^n cos(w n + theta) of this resonator (its own w and rho),
+        // [sin(w + a) y[n] - rho sin(a) y[n-1]] / sin w = A rho^n cos(w n + theta + a), with a = +phi/2 on the left
+        // and -phi/2 on the right, each side at its level |gain|. Where sin w is too small for that (a resonator
+        // within 0.8 % of the sample rate's DC or Nyquist: none at today's rates), one tap at cos(phi/2).
+        const double gl = g * std::fabs (gainL_[k]), gr = g * std::fabs (gainR_[k]);
+        const double hc = halfCos_[k], hs = halfSin_[k];
+        const double w = 2.0 * kPi * f / sr_, sw = std::sin (w), cw = std::cos (w);
+        const double rho = std::sqrt (-(double) a2_[(size_t) r]);
+        if (std::fabs (sw) < 0.05)
+        {
+            cl_[(size_t) r] = (float) (gl * hc);
+            cr_[(size_t) r] = (float) (gr * hc);
+            hl_[(size_t) r] = hr_[(size_t) r] = 0.0f;
+            continue;
+        }
+        cl_[(size_t) r] = (float) (gl * (sw * hc + cw * hs) / sw);
+        hl_[(size_t) r] = (float) (-gl * rho * hs / sw);
+        cr_[(size_t) r] = (float) (gr * (sw * hc - cw * hs) / sw);
+        hr_[(size_t) r] = (float) (gr * rho * hs / sw);
     }
 }
 
@@ -533,14 +605,48 @@ void SizzleChain::process (float* left, float* right, int n) noexcept
                 {
                     const v4f a1 = ld (a1_.data() + r), a2 = ld (a2_.data() + r), gl = ld (cl_.data() + r), gr = ld (cr_.data() + r);
                     v4f y1 = ld (y1_.data() + r), y2 = ld (y2_.data() + r);
-                    for (int i = 0; i < m; ++i)
+                    if (rampLeft_ > 0)
                     {
-                        const v4f y0 = a1 * y1 + a2 * y2 + splat (x[i]);
-                        y2 = y1;
-                        y1 = y0;
-                        accL[i] += gl * y0;
-                        accR[i] += gr * y0;
+                        // SPACED STEREO switched, or new gains with it on: both taps from the mix the ramp started
+                        // from to the new one, a step per sample (setGains).
+                        const v4f gl0 = ld (cl0_.data() + r), gr0 = ld (cr0_.data() + r);
+                        const v4f hl0 = ld (hl0_.data() + r), hr0 = ld (hr0_.data() + r);
+                        const v4f dgl = gl - gl0, dgr = gr - gr0;
+                        const v4f dhl = ld (hl_.data() + r) - hl0, dhr = ld (hr_.data() + r) - hr0;
+                        const float inv = 1.0f / (float) rampLen_;
+                        const int done0 = rampLen_ - rampLeft_;
+                        for (int i = 0; i < m; ++i)
+                        {
+                            const v4f t = splat (std::min (1.0f, (float) (done0 + i + 1) * inv));
+                            const v4f y0 = a1 * y1 + a2 * y2 + splat (x[i]);
+                            accL[i] += (gl0 + dgl * t) * y0 + (hl0 + dhl * t) * y1;
+                            accR[i] += (gr0 + dgr * t) * y0 + (hr0 + dhr * t) * y1;
+                            y2 = y1;
+                            y1 = y0;
+                        }
                     }
+                    else if (spaced_)
+                    {
+                        // SPACED STEREO: a second tap on the previous output per side (setSpaced).
+                        const v4f hl = ld (hl_.data() + r), hr = ld (hr_.data() + r);
+                        for (int i = 0; i < m; ++i)
+                        {
+                            const v4f y0 = a1 * y1 + a2 * y2 + splat (x[i]);
+                            accL[i] += gl * y0 + hl * y1;
+                            accR[i] += gr * y0 + hr * y1;
+                            y2 = y1;
+                            y1 = y0;
+                        }
+                    }
+                    else
+                        for (int i = 0; i < m; ++i)
+                        {
+                            const v4f y0 = a1 * y1 + a2 * y2 + splat (x[i]);
+                            y2 = y1;
+                            y1 = y0;
+                            accL[i] += gl * y0;
+                            accR[i] += gr * y0;
+                        }
                     st (y1_.data() + r, y1);
                     st (y2_.data() + r, y2);
                 }
@@ -553,6 +659,7 @@ void SizzleChain::process (float* left, float* right, int n) noexcept
             }
             quietBlocks_ = any ? 0 : quietBlocks_;
         }
+        rampLeft_ = std::max (0, rampLeft_ - m);
         blockLeft_ -= m;
         pos += m;
         if (blockLeft_ == 0 && resonating_)

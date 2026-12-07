@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
 
 namespace cymbalis
@@ -269,6 +270,38 @@ void stereoGains(const CymbalTuning& c, const double* pickL, const double* pickR
     }
 }
 
+double spacedStereoTauMax(double diameterIn) noexcept
+{
+    return (kSpacedPairSpacingM * diameterIn * kMetresPerInch) / (2.0 * kSpacedPairDistanceM * kSpeedOfSoundMps);
+}
+
+double spacedStereoUnit(int key) noexcept
+{
+    // The prototype's hash (Option_D_Spaced_Stereo_Prototype.md), so the sound is the one the owner heard.
+    std::uint64_t h = 0xD6E8FEB86659FD93ull * static_cast<std::uint64_t>(key + 11);
+    h ^= h >> 32;
+    h *= 0xD6E8FEB86659FD93ull;
+    h ^= h >> 32;
+    return static_cast<double>(h >> 11) * (1.0 / 9007199254740992.0);
+}
+
+void spacedStereoHalfAngles(const CymbalTuning& c, const BakeData& b, double* halfCos, double* halfSin) noexcept
+{
+    const double tauMax = spacedStereoTauMax(b.geometry.diameterIn);
+    const int n = b.numModes;
+    const int nBase = b.twinsBuilt ? b.numBaseModes : n;
+    for (int k = 0; k < n; ++k)
+    {
+        const int key = k < nBase ? k : b.doublets.parent[size_t(k - nBase)];
+        const size_t j = size_t(excitationBand(b.freqHz[size_t(k)]));
+        const double w = (c.widthBands[j] / 100.0) * (c.stereoWidth / 100.0);
+        const double tau = (2.0 * spacedStereoUnit(key) - 1.0) * tauMax * w;
+        const double half = 0.5 * b.twoPi * b.oscFreqHz(size_t(k)) * tau;
+        halfCos[k] = std::cos(half);
+        halfSin[k] = std::sin(half);
+    }
+}
+
 double velocityCurveDb(const ArticulationTuning& a, double v) noexcept
 {
     if (a.vel06Db == 0.0 && a.vel03Db == 0.0)
@@ -496,6 +529,11 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
             if (kv.first == kMergeFadeKey)
             {
                 t.cymbal.mergeFade = kv.second.boolean();
+                continue;
+            }
+            if (kv.first == kSpacedStereoKey)
+            {
+                t.cymbal.spacedStereo = kv.second.boolean();
                 continue;
             }
             if (kv.first == kHhFreeRingKey)

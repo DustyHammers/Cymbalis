@@ -252,7 +252,8 @@ private:
     std::vector<std::unique_ptr<ValueRow>> rows;
     std::vector<std::unique_ptr<ButtonRow>> buttonRows;
     std::vector<std::function<void()>> refreshers; // one per row: shows its current value
-    std::unique_ptr<ToggleRow> restartRow, envelopeRow, highPassRow, hitVariationRow, freeRingRow, zeroStartRow, mergeFadeRow;
+    std::unique_ptr<ToggleRow> restartRow, envelopeRow, highPassRow, hitVariationRow, freeRingRow, zeroStartRow, mergeFadeRow,
+        spacedStereoRow;
     std::unique_ptr<ChainHeader> chainHeader; // the presets with a sizzle chain only
     std::unique_ptr<BandEq> bandEq;
     TuningLookAndFeel bandLook; // the whole-cymbal band rows' numbers and labels
