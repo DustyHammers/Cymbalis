@@ -193,15 +193,15 @@
 //   nova      click the CYMBAL box, then 20" MEDIUM NOVA RIDE (the first) -> preset nova_ride
 //   stine     click the CYMBAL box, then 20" THIN FLAT RIDE (the second) -> preset stine_flat_ride
 //   stinerows Cymbalis's processor, compiled into this tool, on 20" THIN FLAT RIDE: every row's
-//             default note (its six rows, RIM on 67) with the rows that have a choice on TIP, then on
+//             default note (its six rows, RIM on 65) with the rows that have a choice on TIP, then on
 //             SHOULDER, each from silence (the processor prepared at another rate first); each hit
 //             must sound                                             -> played
 //   stinerim  (on 20" THIN FLAT RIDE's CYMBAL page) its six rows, 64 apart (PluginEditor.cpp
-//             kSixRowTop): RIM's note (a new instance's: 67, note_RIM); RIM's note box (y 332) to
-//             NONE and RESET DEFAULT; a click on RIM's stick box (a dash) must open nothing and save
+//             kSixRowTop): RIM's note (a new instance's: 65, note_RIM); RIM's note box (y 332) to
+//             NONE and RESET DEFAULT; a click on RIM's stick box (SHOULDER, fixed) must open nothing and save
 //             no stick (the session's attributes unchanged; a change to its tunings meanwhile is
 //             printed, where it differs); CENTER2's stick box in its six-row place (y 396) to TIP and back to SHOULDER;
-//             then note 67 through the host must sound (the rim strike)
+//             then note 65 through the host must sound (the rim strike)
 //                                                                    -> as expected
 //   smokesession a session saved with SMOKE FLAT RIDE (preset smoke_flat_ride, a SHOULDER choice
 //             on its BELL and BOW rows, note_BOW 70, a SMOKE tuning) restored in a new processor
@@ -355,7 +355,7 @@ int stineIndex()
 }
 
 // stinerows: Cymbalis's own processor (compiled into this tool, as for the hit timing), on
-// 20" THIN FLAT RIDE: each row's default note (RIM's 67 among them) on MIDI channel 16 at velocity 127, with every row
+// 20" THIN FLAT RIDE: each row's default note (RIM's 65 among them) on MIDI channel 16 at velocity 127, with every row
 // that has a choice on TIP, then on SHOULDER. Before each hit the processor is prepared at the
 // other of 48 and 44.1 kHz, which silences the cymbal (its low modes ring up to 40 s), so each
 // hit starts from silence: its first 0.25 s must be finite and sound (RMS above 1e-9, and 60 dB
@@ -1730,7 +1730,7 @@ private:
                           click (1314.0f, 408.0f), wait, stickItem (396.0f, 0), wait, look ("stick_stine_flat_ride_BELL2"),
                           click (1314.0f, 408.0f), wait, stickItem (396.0f, 1), wait, look ("stick_stine_flat_ride_BELL2"),
                           [this, seen] {
-                              const double ms = playNote (67, 0.5);
+                              const double ms = playNote (65, 0.5);
                               seen->add (ms > 1e-8 ? "RIM sounds" : "RIM silent");
                               playNote (-1, 2.0);
                           } };
@@ -1739,7 +1739,7 @@ private:
             s.probe = [seen] {
                 const auto got = seen->joinIntoString (", ");
                 std::printf ("      %s\n", got.toRawUTF8());
-                return got == "note_RIM 67, note_RIM -1, note_RIM 67, RIM stick nothing, stick_stine_flat_ride_BELL2 TIP, "
+                return got == "note_RIM 65, note_RIM -1, note_RIM 65, RIM stick nothing, stick_stine_flat_ride_BELL2 TIP, "
                               "stick_stine_flat_ride_BELL2 SHOULDER, RIM sounds"
                            ? juce::String ("as expected")
                            : got;

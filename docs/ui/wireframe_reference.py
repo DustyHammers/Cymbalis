@@ -176,11 +176,13 @@ CYMBALS = {
     # small, nearly round dents (Cymbal2), the lathe lines following them; at the edge three dark
     # patina bands (copper, copper_k 0.6) with two narrow gold rings between them, a bright edge line
     # in each. A rod and sleeve on the bell (rod_and_sleeve) in place of the felt stack.
+    # 2026-12-07: the hammering less deep, dent_depth 0.9 (1.8 until then), option B of the project
+    # session's mockup STINE_dents_mockup.png, chosen by the owner; contrast and the dents themselves unchanged.
     'stine': dict(title='20" THIN FLAT RIDE', R=10.0, bell=0.16, hammer=None, hammer_zone=(0.03, 0.855),
                   profile=[(0.0, 0.42), (1.0, 0.39), (3.0, 0.31), (6.0, 0.19), (8.8, 0.07), (9.4, 0.04), (10.0, 0.0)],
                   lathe=[], fine_lathe=[], gold=[(0.02, 0.858), (0.877, 0.893), (0.957, 0.970)], gold_step=0.022,
                   photo_lum=[0.0] * 4 + [100.0] * 196, lum_gamma=1.0, bell_line=False, zone_edges=False,
-                  ring_step=3, dent_depth=1.8, dent_contrast=11.0, lines_follow_dents=True,
+                  ring_step=3, dent_depth=0.9, dent_contrast=11.0, lines_follow_dents=True,
                   dent_zones=[(0.045, 0.85, 560, (0.016, 0.022), (0.85, 1.0), 1.0)],
                   copper=[(0.858, 0.877), (0.893, 0.957), (0.970, 1.0, 0.33)], copper_k=0.6,
                   edge_lines=[0.885, 0.9635],

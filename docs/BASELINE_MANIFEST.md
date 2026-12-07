@@ -399,9 +399,19 @@ Made in the project session (the package "Stine bow tones", its version 1; not i
 
 | File | Preset | Modes | Edge rows | MD5 | Replaces |
 |---|---|---|---|---|---|
-| `presets/stine/data/v8/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `dfe239199b0dd7c9578a760438ff91a2` | `3246f06edbe5fbde7f79ed64dfdff8dc` (version 7) |
+| `presets/stine/data/v8/stine_flat_ride_refit.json` | STINE FLAT RIDE (2026-12-06; superseded by version 9, below) | 900 | 0.142 / 0.325 / 1 | `dfe239199b0dd7c9578a760438ff91a2` | `3246f06edbe5fbde7f79ed64dfdff8dc` (version 7) |
 
 - **STINE FLAT RIDE** (2026-12-06; the owner's choice by ear, "1a", from the project session's renders on the pull request's engine): the bow's high tones. Version 7's bow had many tones of a similar level 15 to 50 Hz apart above 2.3 kHz, which the owner heard as a sizzle the real cymbal does not have. Two entries change; everything else is version 7's, number for number. `bow.exc_norm`: from 1131 Hz up each mode's weight moves in dB toward its weight on `main` (the archived bake of 2026-12-05) by a share that rises linearly in log frequency from 0 at 1131 Hz to one half from 2263 Hz up, then each one-third-octave band is scaled back to the power it had in version 7; 530 modes change, none below 1147 Hz, by −11.7 to +3.0 dB (3.8 dB rms above 2263 Hz). `centre.bell_weight`: version 7's divided by the same factor per mode, so the centre's strike weights (bow weight × `bell_weight`) are version 7's (within 2e-16) and the centre keeps its sound. Ring times, the attack gains, the edge (`edge.velw`, the edge tail), DOUBLETS (`doublets_tuning`, the bow at 100 %) and the wander are version 7's: the owner sets the bow's DOUBLETS and the wander by hand in the tuning.
+
+## Refit data, version 9 (2026-12-06)
+
+Made in the project session (the package "Stine late band", its revision 2; not in this repo) on the plugin engine of pull request 107 at `becf017`, whose preset data `main` carries unchanged since `6e85f46` (its bake, MD5 `0b333f8ba57c67ff25d25e3560095b2c`, in `fitted_on`). It replaces version 8. Same format (`cymbalis-refit-2`, `data_version` 9) and the same tool. The file it replaces stays in the repo and in the table above, marked superseded. The file sits in a `v9` folder under the preset's `data/`. Added only: no existing file changes. SPEAR files excluded. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+
+| File | Preset | Modes | Edge rows | MD5 | Replaces |
+|---|---|---|---|---|---|
+| `presets/stine/data/v9/stine_flat_ride_refit.json` | STINE FLAT RIDE | 900 | 0.142 / 0.325 / 1 | `56fe548325ff10537662f677b1dbc2ac` | `dfe239199b0dd7c9578a760438ff91a2` (version 8) |
+
+- **STINE FLAT RIDE** (2026-12-06; the edge's change confirmed by ear by the owner, the bow's taken in by the owner's choice): a band that hangs on late. The owner heard a short, high, sizzling sound coming up about 1.5 to 1.7 s after soft and medium-soft EDGE strikes, and something like it on BOW. Two entries change; everything else is version 8's, number for number. `edge.envelope_gain_db` (new in this preset's refit data; `tools/apply_refit.py` already takes it): a gain over time on one level curve, row `[1]` (the medium-soft capture, velocity 0.325) and band `[18]` (5712–7137 Hz), 1500 frames of 0.02 s: 0 dB up to 0.72 s and after 3.48 s, −23.81 to +1.12 dB between (−0.64, −5.21, −10.76, −7.52 and −7.69 dB at 1.0, 1.4, 1.6, 1.8 and 2.0 s). In that capture the band fell only 1.2 dB from 1.0 to 1.6 s while the bands beside it fell 10 and 12.6 dB, then dropped; the gain makes it fall like the mean of the two bands beside it from 0.7 s on. `bow.t60_s`: every mode from 1400 Hz up is limited to 1.3 times the median ring time of the modes within half an octave either side of it (the mode itself included); 117 of the 595 modes there are shortened, none below 1437.9 Hz, to 0.52–0.996 of their ring time (median 0.89). The modes below 1400 Hz, the bow's and the centre's weights, the attack gains, the wander, `edge.velw`, the edge tail and DOUBLETS (`doublets_tuning`, the bow at 100 %) are version 8's: the owner sets the bow's DOUBLETS and the wander by hand in the tuning.
 
 # Doublet data (2026-11-30)
 
@@ -433,7 +443,7 @@ Made in the project session (the package "Stine bow update"; not in this repo) w
 
 - **Which modes.** Every mode from 280 Hz to 11 kHz whose bow weight is within 45 dB of the largest gets one twin, fitted on the bow captures V2 and V3. **Measured:** the tone at the mode's frequency is clear in a capture; with its straight decay removed, the rate of its strongest rise and fall (1–9 Hz) is the split, and the ratio is the one at which two beating tones move as much as the tone does. **Drawn:** no clear tone; split and ratio drawn from the measured twins of the same octave. The sign of each split is random.
 - **Above 2.3 kHz** each ratio is lowered so its pair moves by k times what it did (k 1 at 2263 Hz down to 0.38 at 5.4 and 7.6 kHz, 0.4 at 10.8 kHz): the borrowed values moved the high tones up to twice as much as the captures and a playing recording. Ten twins moved to the other side of their parent, or 0.13 Hz further out, to keep 0.05 Hz clear of every other mode and twin.
-- **Where it plays.** The refit data version 3, and versions 4 to 8 after it, set the bow's DOUBLETS to 100 % in the bake (`docs/TUNING.md`, "DOUBLETS"); every other articulation stays at 0 %.
+- **Where it plays.** The refit data version 3, and versions 4 to 9 after it, set the bow's DOUBLETS to 100 % in the bake (`docs/TUNING.md`, "DOUBLETS"); every other articulation stays at 0 %.
 
 # Strike data (2026-12-05)
 
