@@ -43,7 +43,8 @@ constexpr int kNumSlots = 6;
 // The rim strike's row (docs/PORT_MAP.md, "Rim strike"; live-engine decision 35): the sixth, after the
 // five every preset has, so that their indices, notes and session keys stay as they were. Only 20" THIN
 // FLAT RIDE plays it; it is struck at 0.5, where its data was fitted, and the blend knobs don't move it.
-// Its note is the cymbals' shared G3 (67), saved as note_RIM.
+// Its note is a cymbal note (the notes the cymbals share), F3 (65) by default (G3, 67, until 2026-12-07),
+// saved as note_RIM.
 constexpr int kRimSlot = 5;
 
 // The rim strike's working name (the owner hasn't chosen one): the row's label on 20" THIN FLAT RIDE and
@@ -57,7 +58,7 @@ constexpr std::array<SlotInfo, kNumSlots> kSlots {{
     { "EDGE", 64, Blend::none, 0.0 },
     { "BELL2", 61, Blend::bellToBow, 1.0 },
     { "BOW2", 63, Blend::bowToEdge, 0.5 },
-    { "RIM", 67, Blend::none, 0.5 },
+    { "RIM", 65, Blend::none, 0.5 },
 }};
 
 // How a row's stick box shows in a preset.
@@ -128,15 +129,16 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // copy of the bow, tuned on its own) and are labelled CENTER and CENTER2, tighter than the
     // other labels so that they end clear of the stick box. The shoulder entries are copies of the
     // tip ones, tuned on their own. Since 2026-12-05 a sixth row, RIM (kRimName), plays the rim strike:
-    // its stick box a dash, its label spaced 3.0 as the PEDAL label; the editor draws this preset's
-    // six rows 64 apart (UI_SPEC section 3).
+    // its stick box SHOULDER, fixed, as EDGE's (a dash until 2026-12-07; the rim strike has no stick
+    // choice, and both its entries are RIM), its label spaced 3.0 as the PEDAL label; the editor draws
+    // this preset's six rows 64 apart (UI_SPEC section 3).
     { "stine_flat_ride", "20\" THIN FLAT RIDE", "stine_flat_ride.bake.json", &ui::kStineShape, {{
         { "CENTER", "CENTER_SHOULDER", StickDisplay::choice, Stick::tip, "CENTER", 1.5f },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
         { "CENTER", "CENTER_SHOULDER", StickDisplay::choice, Stick::shoulder, "CENTER2", 0.0f },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
-        { kRimName, kRimName, StickDisplay::dash, Stick::none, kRimName, 3.0f, kRowNote, true },
+        { kRimName, kRimName, StickDisplay::shoulder, Stick::none, kRimName, 3.0f, kRowNote, true },
     }}, "CENTER" },
     // 20" PAPER-THIN RIDE (HAMMERED THIN RIDE until 2026-12-04): no overlays; one entry per
     // position, and the shoulder copies of the bell and bow.
