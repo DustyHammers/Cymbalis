@@ -681,6 +681,7 @@ void TuningPanel::rebuild()
     freeRingRow.reset();
     zeroStartRow.reset();
     mergeFadeRow.reset();
+    fixedPhasesRow.reset();
     chainHeader.reset();
     bandEq.reset();
     cymbalBandRows.clear();
@@ -869,6 +870,11 @@ void TuningPanel::rebuild()
                                                             "control block instead of at once, so the ring doesn't jump. Off = as before.)");
                 mergeFadeRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.mergeFade = v; }); };
                 place (*mergeFadeRow);
+                // FIXED PHASES (a test, docs/TUNING.md): right after MERGE FADE.
+                fixedPhasesRow = std::make_unique<ToggleRow> ("FIXED PHASES (Test: every strike starts each mode at the same phase, so "
+                                                              "repeated hits keep their stereo image. Off = as before.)");
+                fixedPhasesRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.fixedPhases = v; }); };
+                place (*fixedPhasesRow);
             }
             // HIT VARIATION: whether each strike's position and velocity vary (its spreads below).
             if (group == Group::hitVariation)
@@ -977,6 +983,8 @@ void TuningPanel::showValues()
         zeroStartRow->setValues (processor.tuning (preset).cymbal.zeroStart, bake->tuning.cymbal.zeroStart);
     if (mergeFadeRow != nullptr && bake != nullptr)
         mergeFadeRow->setValues (processor.tuning (preset).cymbal.mergeFade, bake->tuning.cymbal.mergeFade);
+    if (fixedPhasesRow != nullptr && bake != nullptr)
+        fixedPhasesRow->setValues (processor.tuning (preset).cymbal.fixedPhases, bake->tuning.cymbal.fixedPhases);
     if (chainHeader != nullptr)
         chainHeader->setOn (processor.chainOn (preset));
     modified = bake != nullptr && isModified (*bake, processor.tuning (preset));

@@ -140,6 +140,9 @@ struct CymbalTuning : ChainSettings
     // that still follow their envelopes must be merged, their level moves to the merged level over one control block
     // instead of at once. Off: as before.
     bool mergeFade = false;
+    // FIXED PHASES (docs/TUNING.md; a test, docs/PORT_MAP.md "FIXED PHASES"): on, every strike starts each mode (and
+    // each twin lane) at the same phase, fixed per preset, so repeated hits keep their stereo image. Off: as before.
+    bool fixedPhases = false;
     double hitPositionSpread = 0.04;   // position units (0 edge, 0.5 bow, 1 bell), 0 .. 0.15
     double hitVelocitySpreadPct = 3.0; // %, 0 .. 15
     // 14" HI HATS (docs/TUNING.md; bakes with a hihat block), at a strike's openness o at its note-on:
@@ -234,6 +237,7 @@ inline bool isRemovedCymbalKey(const std::string& key) noexcept
 }
 constexpr const char* kZeroStartKey = "zero_start"; // ZERO START on / off (a test); written only when on
 constexpr const char* kMergeFadeKey = "merge_fade"; // MERGE FADE on / off (a test); written only when on
+constexpr const char* kFixedPhasesKey = "fixed_phases"; // FIXED PHASES on / off (a test); written only when on
 constexpr const char* kHitPositionSpreadKey = "hit_position_spread";
 constexpr const char* kHitVelocitySpreadKey = "hit_velocity_spread_pct";
 constexpr double kHitPositionSpreadMax = 0.15, kHitVelocitySpreadMax = 15.0;

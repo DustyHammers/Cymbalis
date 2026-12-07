@@ -498,6 +498,11 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
                 t.cymbal.mergeFade = kv.second.boolean();
                 continue;
             }
+            if (kv.first == kFixedPhasesKey)
+            {
+                t.cymbal.fixedPhases = kv.second.boolean();
+                continue;
+            }
             if (kv.first == kHhFreeRingKey)
             {
                 t.cymbal.hhFreeRing = kv.second.boolean();

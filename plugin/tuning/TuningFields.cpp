@@ -298,6 +298,8 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
         o->setProperty (kZeroStartKey, true);
     if (t.cymbal.mergeFade) // MERGE FADE (a test): the same rule
         o->setProperty (kMergeFadeKey, true);
+    if (t.cymbal.fixedPhases) // FIXED PHASES (a test): the same rule
+        o->setProperty (kFixedPhasesKey, true);
     if (applies (Needs::hihat, b) && (! onlyChanged || t.cymbal.hhFreeRing != b.tuning.cymbal.hhFreeRing))
         o->setProperty (kHhFreeRingKey, t.cymbal.hhFreeRing);
     // The per-band values: all 22 when any differs.
@@ -416,6 +418,7 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
         t.cymbal.edgeVoiceFromBow = 0.0;
     t.cymbal.zeroStart = false; // ZERO START is written only when on: a file without it has it off
     t.cymbal.mergeFade = false; // so is MERGE FADE
+    t.cymbal.fixedPhases = false; // and FIXED PHASES
     if (auto* c = root["cymbal"].getDynamicObject())
         for (const auto& p : c->getProperties())
         {
@@ -452,6 +455,11 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
             if (key == kMergeFadeKey)
             {
                 t.cymbal.mergeFade = (bool) p.value;
+                continue;
+            }
+            if (key == kFixedPhasesKey)
+            {
+                t.cymbal.fixedPhases = (bool) p.value;
                 continue;
             }
             if (key == kHhFreeRingKey)
@@ -602,7 +610,7 @@ bool isModified (const BakeData& b, const Tuning& t)
     if (t.cymbal.frameDecayRestart != b.tuning.cymbal.frameDecayRestart || t.cymbal.edgeEnvelope != b.tuning.cymbal.edgeEnvelope
         || t.cymbal.highPassOn != b.tuning.cymbal.highPassOn || t.cymbal.hitVariation != b.tuning.cymbal.hitVariation
         || t.cymbal.hhFreeRing != b.tuning.cymbal.hhFreeRing || t.cymbal.zeroStart != b.tuning.cymbal.zeroStart
-        || t.cymbal.mergeFade != b.tuning.cymbal.mergeFade)
+        || t.cymbal.mergeFade != b.tuning.cymbal.mergeFade || t.cymbal.fixedPhases != b.tuning.cymbal.fixedPhases)
         return true;
     if (! sameRehitWeights (b, t.cymbal, b.tuning.cymbal))
         return true;

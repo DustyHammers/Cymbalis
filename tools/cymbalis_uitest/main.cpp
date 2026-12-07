@@ -109,6 +109,9 @@
 //                sliders halfway along                               -> the switch flipped, the
 //                spreads moved (to above 0.06 and 6 %, from 0.04 and 3 %; the slider's
 //                frame holds its text box too, so halfway is about 0.6 of the range)
+//   fixedphases  click FIXED PHASES' switch, then click it again     -> fixed_phases absent from the
+//                preset's tuning, then true in both its cymbal and effective blocks, then absent again
+//                (it is written only when on)
 //   savetuning   click SAVE...; the save panel answers a file in a temporary folder
 //                                                                    -> the file holds the current tuning
 //   loadtuning   (after savetuning) click RESET ALL, then LOAD...; the open panel answers that file
@@ -1397,6 +1400,41 @@ private:
                 return moved ? juce::String ("moved") : values;
             };
         }
+        else if (name == "fixedphases")
+        {
+            // FIXED PHASES (a test): its key in the preset's tuning, both blocks: "absent", "on", or what each holds.
+            auto fixedNow = [this] {
+                const auto t = currentTuning (sessionNow());
+                const auto& c = t["cymbal"][cymbalis::kFixedPhasesKey];
+                const auto& e = t["effective"]["cymbal"][cymbalis::kFixedPhasesKey];
+                if (c.isVoid() && e.isVoid())
+                    return juce::String ("absent");
+                if (c.isBool() && (bool) c && e.isBool() && (bool) e)
+                    return juce::String ("on");
+                return "cymbal " + (c.isVoid() ? juce::String ("absent") : c.toString()) + " / effective "
+                       + (e.isVoid() ? juce::String ("absent") : e.toString());
+            };
+            static const juce::String row = "FIXED PHASES (Test: every strike starts each mode at the same phase, so repeated "
+                                            "hits keep their stereo image. Off = as before.)";
+            s.actions = { [this, fixedNow] {
+                             fixedSeen = fixedNow();
+                             actionError = cymbalis::uitest::clickTuningButton (*editor, row, true);
+                         },
+                          wait, wait,
+                          [this, fixedNow] {
+                              fixedSeen += ", " + fixedNow();
+                              if (actionError.isEmpty())
+                                  actionError = cymbalis::uitest::clickTuningButton (*editor, row, true);
+                          },
+                          wait, wait };
+            s.key = "fixed phases";
+            s.expected = "absent, on, absent";
+            s.probe = [this, fixedNow] {
+                if (actionError.isNotEmpty())
+                    return actionError;
+                return fixedSeen + ", " + fixedNow();
+            };
+        }
         else if (name == "profile")
         {
             s.actions = { [this] { actionError = cymbalis::uitest::clickTuningButton (*editor, "NOVA SHOULDER PROFILE", true); },
@@ -2489,6 +2527,7 @@ private:
     juce::String sizeBeforeText, sizeSavedText;
     bool hostIsAU = false; // the plugin is hosted as an AU (savedsize checks VST3 only)
     juce::var hitBefore;             // hitvariation: the switch before the click
+    juce::String fixedSeen;          // fixedphases: fixed_phases before and after the first click
     juce::StringArray failures;      // the failed steps, listed again at the end
 };
 
