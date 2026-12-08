@@ -24,6 +24,8 @@ option(CYMBALIS_WITH_TUNING "Build Cymbalis with the TUNING page" ON)
 # dhpool: the real-time job pool shared with Tympanis (shared/dhpool/README-pool.md)
 add_subdirectory(shared/dhpool)
 add_subdirectory(plugin/dsp)
+# cymbalis_instrument: the cymbal instrument layer, free of JUCE (docs/INSTRUMENT.md)
+add_subdirectory(shared/cymbal)
 add_subdirectory(tools/cymbalis_render)
 add_subdirectory(tools/cymbalis_bench)
 add_subdirectory(tools/cymbalis_trims)
@@ -95,6 +97,22 @@ target_link_libraries(CymbalisPackBake
         juce::juce_recommended_warning_flags
 )
 
+# cymbalis_unpack_check: the instrument layer's unpack (shared/cymbal/BakeUnpack.h, the system zlib) against
+# the JUCE unpack above, on every packed preset and damaged copies of each: the same tree or the same error
+# (docs/INSTRUMENT.md). CI runs it on the packed presets of every build.
+juce_add_console_app(CymbalisUnpackCheck PRODUCT_NAME "cymbalis_unpack_check")
+target_sources(CymbalisUnpackCheck PRIVATE tools/pack_bake/unpack_check.cpp plugin/PackedBake.cpp)
+target_include_directories(CymbalisUnpackCheck PRIVATE plugin)
+target_compile_definitions(CymbalisUnpackCheck PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(CymbalisUnpackCheck
+    PRIVATE
+        cymbalis_instrument
+        juce::juce_core
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
 set(CYMBALIS_PACKED_PRESETS)
 foreach(preset nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin azcrash crash18 hihat)
     set(json "${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/${preset}.bake.json")
@@ -135,7 +153,6 @@ set_target_properties(CymbalisBinaryData PROPERTIES POSITION_INDEPENDENT_CODE ON
 set(CYMBALIS_PLUGIN_SOURCES
     plugin/PluginProcessor.cpp
     plugin/PluginEditor.cpp
-    plugin/PackedBake.cpp
     plugin/ui/ChainDrawing.cpp
     plugin/ui/CymbalHardware.cpp
     plugin/ui/CymbalModel.cpp
@@ -177,6 +194,7 @@ endif()
 target_link_libraries(Cymbalis
     PRIVATE
         CymbalisBinaryData
+        cymbalis_instrument # before cymbalis_fast, which it links: one copy on the link line
         cymbalis_fast
         juce::juce_audio_utils
         juce::juce_audio_processors
@@ -206,6 +224,7 @@ endif()
 target_link_libraries(CymbalisSnapshot
     PRIVATE
         CymbalisBinaryData
+        cymbalis_instrument
         cymbalis_fast
         juce::juce_audio_utils
         juce::juce_audio_processors
@@ -237,6 +256,7 @@ if(CYMBALIS_WITH_TUNING)
     target_link_libraries(CymbalisChainOff
         PRIVATE
             CymbalisBinaryData
+            cymbalis_instrument
             cymbalis_fast
             juce::juce_audio_utils
             juce::juce_audio_processors
@@ -275,6 +295,7 @@ if(APPLE)
     target_link_libraries(CymbalisUiTest
         PRIVATE
             CymbalisBinaryData
+            cymbalis_instrument
             cymbalis_fast
             juce::juce_audio_utils
             juce::juce_audio_processors

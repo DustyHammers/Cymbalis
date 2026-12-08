@@ -102,10 +102,34 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick cymbalis_brightness dhpool_selftest CymbalisChainOff --parallel 2>&1 | tee build.log; then
+          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick cymbalis_brightness dhpool_selftest CymbalisChainOff CymbalisUnpackCheck --parallel 2>&1 | tee build.log; then
             .github/scripts/annotate_errors.sh build.log Build
             exit 1
           fi
+
+      # The cymbal instrument layer (shared/cymbal, docs/INSTRUMENT.md) builds without JUCE: a build of
+      # its own with CYMBALIS_BUILD_PLUGIN=OFF, both slices, which must not fetch JUCE. Then its test
+      # (shared/cymbal/test/instrument_test.cpp, a few seconds): the preset library, three cymbals
+      # sharing it, each bit for bit as alone, on one thread and on a dhpool job pool, the note map and
+      # the saved state. Every run; printed to the log and the job summary.
+      - name: Instrument layer without JUCE
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          cmake -B build-nojuce -G Ninja \
+            -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCYMBALIS_BUILD_PLUGIN=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache 2>&1 | tee configure-nojuce.log
+          if ! cmake --build build-nojuce --target cymbalis_instrument cymbalis_instrument_test --parallel 2>&1 | tee build-nojuce.log; then
+            .github/scripts/annotate_errors.sh build-nojuce.log "Instrument layer without JUCE"
+            exit 1
+          fi
+          if [ -d build-nojuce/_deps ]; then echo "::error::the JUCE-free build fetched dependencies"; exit 1; fi
+          build-nojuce/shared/cymbal/cymbalis_instrument_test resources/presets | tee instrument.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          { echo "### Instrument layer without JUCE"; echo; cat instrument.txt; } >> "$GITHUB_STEP_SUMMARY"
 
       # dhpool, the job pool shared with Tympanis (shared/dhpool/README-pool.md): its self-test,
       # dummy jobs at 1 to 4 threads. Every job must run exactly once per run, give the same bits
@@ -153,6 +177,18 @@ jobs:
           build/tools/cymbalis_brightness/cymbalis_brightness | tee brightness.txt
           test "${PIPESTATUS[0]}" -eq 0
           { echo "### Brightness vs velocity"; echo; cat brightness.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+      # The instrument layer's unpack of the packed presets (shared/cymbal/BakeUnpack.h, the system zlib,
+      # no JUCE) against the plugin's JUCE unpack (plugin/PackedBake.h), on every packed preset of this
+      # build and on damaged copies of each: the same JSON tree, bit for bit, or the same error text
+      # (tools/pack_bake/unpack_check.cpp, about two seconds). Every run; printed to the log and the job
+      # summary.
+      - name: Packed presets unpack the same without JUCE
+        timeout-minutes: 2
+        run: |
+          build/CymbalisUnpackCheck_artefacts/${BUILD_TYPE}/CymbalisUnpackCheck build/presets/*.bake.pack | tee unpack.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          { echo "### Packed presets unpack the same without JUCE"; echo; cat unpack.txt; } >> "$GITHUB_STEP_SUMMARY"
 
       # The sizzle chain cannot change the sound once it is off (tools/cymbalis_identity/ChainOff.cpp;
       # docs/PORT_MAP.md, "Sizzle chain", "Off is off"): its reduced set, 20" MEDIUM NOVA RIDE, 20" THIN
@@ -557,3 +593,69 @@ jobs:
           "$OFF" --full --quiet | tee chainoff.txt
           test "${PIPESTATUS[0]}" -eq 0
           { echo "### Sizzle chain off (full set)"; echo; cat chainoff.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+  # Cymbalis's processor at main against this tree's, in memory (tools/cymbalis_identity/processor/run.sh,
+  # main.cpp; docs/INSTRUMENT.md, "Checks"): both built as programs with the same driver, the same scripted
+  # sessions through processBlock (every preset and row, TIP/SHOULDER, velocities, Velocity Sensitivity, the
+  # blend knobs, the hi-hat pedal, FOOT and SPLASH, preset switches and the chain while ringing, MIDI learn,
+  # shared notes, other channels, prepareToPlay again; with the TUNING page its values, a ring-length
+  # rebuild, DOUBLETS, STICK SCATTER, SPACED STEREO and FIXED PHASES), main's saved sessions loaded and
+  # played, and a hash per case of every output sample's bits, of what the editor reads and of the session
+  # saved: the two must print the same. With the TUNING page and without (lean, no tuning cases), each on a
+  # runner of its own, arm64 only (both slices build the same sources). On pull requests and on request, not
+  # on a push (main against itself): the reduced set (44.1 kHz at 37- and 4096-sample blocks, 96 kHz at 128)
+  # on every pull request run, the full set (44.1 and 96 kHz, blocks of 1, 37, 64, 128 and 4096) with
+  # full_tests. Printed to the log and the job summary; no audio leaves memory.
+  processor-identity:
+    if: github.event_name != 'push'
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [tuning, lean]
+    env:
+      XCODE_VERSION: '16.4'
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch main
+        run: git fetch --no-tags --depth=1 origin main
+
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+
+      - name: Install Ninja
+        run: brew list ninja >/dev/null 2>&1 || brew install ninja
+
+      # JUCE's source only (the build job saves .deps; any earlier copy has the same pinned JUCE): each tree
+      # builds JUCE in a directory of its own. Without it, the working tree's build fetches JUCE.
+      - name: Restore JUCE source
+        uses: actions/cache/restore@v4
+        with:
+          path: .deps
+          key: deps-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('CMakeLists.txt') }}
+          restore-keys: deps-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-
+
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ runner.os }}-${{ env.BUILD_TYPE }}-identity-${{ matrix.build }}
+
+      - name: Processor identity against main (${{ matrix.build }})
+        timeout-minutes: 50
+        run: |
+          ARGS=(--ref FETCH_HEAD --work "${RUNNER_TEMP}/identity" -DCMAKE_OSX_ARCHITECTURES=arm64
+                -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+          if [ -d .deps/juce-src ]; then ARGS+=(--juce "${GITHUB_WORKSPACE}/.deps/juce-src"); fi
+          if [ "${{ matrix.build }}" = lean ]; then ARGS+=(--lean); fi
+          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.full_tests }}" = true ]; then ARGS+=(--full); fi
+          STATUS=0
+          tools/cymbalis_identity/processor/run.sh "${ARGS[@]}" > identity.txt || STATUS=$?
+          cat identity.txt
+          { echo "### Processor identity against main (${{ matrix.build }})"; echo; echo '```'; cat identity.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $STATUS

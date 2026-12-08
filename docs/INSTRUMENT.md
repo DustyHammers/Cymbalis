@@ -1,0 +1,210 @@
+# The cymbal instrument layer
+
+`shared/cymbal/` holds what a plugin needs to play one cymbal besides the engine itself (`plugin/dsp`): the presets, the cymbal that plays one of them, Cymbalis's way of turning MIDI into strikes, and the settings a session saves. It is plain C++17 with no JUCE: no JUCE header, type, thread or lock.
+
+- **The library.** It builds as the static library `cymbalis_instrument`, which links `cymbalis_fast` (the engine) and the system zlib (`find_package(ZLIB)`; it is in the macOS SDK).
+- **Cymbalis.** Its processor (`plugin/PluginProcessor.*`) is a JUCE shell around the layer (section 5).
+- **Modalis.** It uses the layer from Cymbalis as a git submodule, one instrument per cymbal of its kit, all sharing one preset library (plan step 3).
+
+The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset, row and setting plays bit for bit as it did, through the processor, and the saved session is byte for byte the same (section 8).
+
+## 1. The parts
+
+| File | What it is |
+|---|---|
+| `SlotTable.h` | The presets (`kPresets`), the rows (`kSlots`), their default notes and sticks, the note sets, the hi-hat's own notes. Moved from `plugin/`; the editor and the tools include it from here. |
+| `BakeUnpack.h` | A packed bake (format 1, `docs/BUILDS.md`, "The compiled-in presets") unpacked with the system zlib: the same JSON tree, and for damaged data the same error text, as the JUCE unpack in `plugin/PackedBake.h`. |
+| `PresetLibrary.h` | Every preset parsed once, then only read (section 1.1). |
+| `CymbalInstrument.h` | One cymbal playing one preset of a library (section 1.2). |
+| `NoteMap.h` | Cymbalis's note map: MIDI channel, notes per row, MIDI learn, pedal CC, sticks (section 1.3). |
+| `SessionState.h` | The settings a session saves, as plain data (section 1.4). |
+| `test/instrument_test.cpp` | The layer's own test, without JUCE (section 8). |
+
+### 1.1 The preset library
+
+`PresetLibrary::load (lookup)` parses every preset in `kPresets`:
+
+- it unpacks the preset's packed bake and loads it;
+- it finds each row's TIP and SHOULDER entries (-1: the row is silent, as a `mayBeMissing` row whose bake lacks it);
+- it builds the twin bake when the bake has doublets;
+- it keeps the error text of a preset that fails. That preset plays nothing, and `load` does not throw.
+
+**The packed bytes come from the owner.** `lookup` is a callback: given a packed name (`nova_ride.bake.pack`), it returns the bytes and their size, or null when the owner has none. Cymbalis's callback looks in its binary data. The bytes need only stay valid until `load` returns.
+
+**One library, many cymbals.** The library is held as `std::shared_ptr<const PresetLibrary>` and nothing in it changes after `load`. Any number of instruments may share it, on any threads; a kit of ten cymbals holds one copy of each bake. `load` allocates and takes a few hundred milliseconds: never on an audio thread.
+
+### 1.2 The cymbal instrument
+
+`CymbalInstrument` is one engine (`FastEngine`) playing one preset of a library. It is what Cymbalis's processor did for its cymbal, moved as it was.
+
+- **Cymbals built off the audio thread.** `setPreset` chooses a preset. The owner's background thread calls `loaderTick()`, which builds that preset's cymbal at the prepared rate and frees the one the audio thread retired. With `CYMBALIS_TUNING`, it also rebuilds the cymbal when its ring length changes, or when DOUBLETS leaves or reaches 0 everywhere.
+- **The swap.** The audio thread takes a new cymbal at the start of a block, without a lock. A ringing cymbal fades out over 30 ms (a raised cosine). The new cymbal continues the old one's engine clock, and the hi-hat takes the pedal where it is.
+- **`prepare (sampleRate)`.** It loads and prepares the chosen preset's cymbal. A new rate stops the ring; the same rate keeps it. The clock continues either way.
+- **Rows, not notes.** The core call is `strikeRow (row, stick, velocity, sample)`: strike row `row` at incoming velocity `velocity` (0..1, the MIDI velocity / 127) at sample `sample` of the block.
+  - The block is rendered up to that sample first.
+  - The row plays its preset's entry for `stick` where the preset offers a choice on it, else its fixed entry. A silent row does nothing.
+  - The position comes from the two Blend Position values where the preset has its blend knobs, else it is the row's base position.
+  - The engine velocity follows the Velocity Sensitivity law, vf + s (v − vf) with vf = 100/127 (section 6).
+- **The hi-hat's pedal.** `setPedal (value, sample)` takes 0 (closed) to 127 (open), from that sample on. `pedalOpenness()` is the engine's smoothed openness at the end of the last block, for the editor.
+- **The sizzle chain.** `setChainOn (preset, on)` is a switch per preset, which the cymbal of that preset takes at every block. `chainEnvelope()` gives its envelope for the editor.
+- **Hit events.** Each strike pushes a `HitEvent` (row, stick, rim, position, engine velocity) into a 64-event single-producer, single-consumer FIFO (`popHit`, `clearHits`). A full FIFO drops the event.
+- **Strike reports.** A `StrikeObserver` (`setStrikeObserver`) hears each strike's row, entry, engine velocity and sample, on the audio thread. Cymbalis's LAST HIT meter uses it.
+- **Tuning** (`CYMBALIS_TUNING`, `docs/TUNING.md`).
+  - `tuning (preset)` and `setTuning (preset, t)` hold a `Tuning` per preset. `setTuning` does its work off the audio thread: the excitation gains, stereo gains, SPACED STEREO's half angles, the EDGE VOICE FROM BOW table and the per-band decay coefficients. It hands them to the audio thread through a triple buffer, which the next block takes.
+  - `onsetPeaks` gives when each band of an entry's last strike peaked.
+  - The tuning file's text (`tuning::toJson` / `fromJson`) stays in Cymbalis's tuning code, which uses JUCE: the layer exchanges `Tuning` structs only.
+
+### 1.3 Cymbalis's note map
+
+`NoteMap` turns MIDI into rows of one instrument, the way Cymbalis does it:
+
+- **Channel.** Notes are read only on the MIDI channel (default 16).
+- **Notes.** The notes are kept per note set. The cymbals share theirs; a preset with notes of its own, the hi-hat, keeps its own (`noteSet`, `defaultNote`). Several rows on one note all strike, in row order.
+- **MIDI learn.** The next note-on on the channel goes to the learning row of the chosen preset.
+- **Pedal CC.** The hi-hat's pedal CC is read on every channel (default CC 1, the mod wheel).
+- **Sticks.** The stick chosen for each row of each preset.
+
+The owner parses its MIDI and hands over note-ons with a velocity above 0 (`noteOn`, any channel) and control changes (`controlChange`), between the instrument's `beginBlock` and `endBlock`. `beginBlock()` takes the channel and the pedal CC once per block.
+
+Another owner need not use it. Modalis maps its kit's notes its own way and calls `strikeRow` and `setPedal` itself.
+
+### 1.4 Saved state as plain data
+
+`SessionState` holds the cymbal settings a session saves:
+
+- the chosen preset;
+- the MIDI channel and the pedal CC;
+- the notes per note set and row;
+- the sticks per preset and row;
+- the chain switches;
+- with `CYMBALIS_TUNING`, each preset's tuning.
+
+The functions in `namespace session`:
+
+- **`capture`** reads the settings from an instrument and its note map.
+- **`apply`** sets them through the setters, in a fixed order (channel, pedal CC, notes, sticks, chain switches, preset, tuning). It is safe while the audio thread plays.
+- **`toAttributes`** gives the settings as the named text values Cymbalis writes on its session's `Session` element: the same names, values and order as before (`preset`, `midiChannel`, `pedalCc`, `note_...`, `stick_...`, `chain_<id>` only when on).
+- **`fromAttributes`** reads such values back, the first of a name counting, with the fall-backs sessions have always had:
+  - a missing value takes its default;
+  - numbers are read as JUCE reads them;
+  - a former preset id (`kFormerPresets`: `smoke_flat_ride`) opens the preset in its place, with the old id's notes and sticks;
+  - an unknown preset id (DARK CRASH 18"'s `konstan`) opens the first preset, its sticks and chain switch passed over and the shared notes kept;
+  - NOVA's stick keys from before the other presets had a choice (`stick_BELL`) are kept.
+
+The owner writes and reads the text. Cymbalis writes it as XML, and writes the tuning as tuning files, only where they differ from the bake.
+
+## 2. Threads
+
+The owner drives everything. The layer creates no thread and has nothing static or global: several instruments may live in one process, each rendering on whatever thread calls it.
+
+| Calls | Thread |
+|---|---|
+| `PresetLibrary::load` | Any thread but an audio thread (it allocates); once, before the instruments. |
+| `CymbalInstrument` constructor and destructor | Off the audio thread. Before the destructor, the owner has stopped calling `loaderTick` and the block calls. |
+| `loaderTick` | One background thread at a time (Cymbalis: its loader thread, every 10 ms). It allocates and may take a while. |
+| `prepare`, `setStrikeObserver` | While no block runs (Cymbalis: `prepareToPlay`). `prepare` allocates. |
+| `beginBlock`, `strikeRow`, `setPedal`, `endBlock`, `isPlaying`, `playingPreset`; `NoteMap::beginBlock`, `noteOn`, `controlChange` | One audio thread at a time, during a block. Nothing here allocates, frees or locks. |
+| `setPreset`, `presetIndex`, `setChainOn`, `chainOn`, `chainEnvelope`, `pedalOpenness`; the note map's settings | Any thread (atomics). |
+| `popHit`, `clearHits` | One reader (Cymbalis: the editor's message thread). |
+| `presetError` | Any thread but the audio thread (it returns a `std::string`). |
+| `tuning`, `setTuning` (`CYMBALIS_TUNING`) | Off the audio thread (Cymbalis: the message thread). `setTuning` takes a mutex that the audio thread never takes. |
+| `onsetPeaks` | Any thread (a reader may see two strikes' values mixed for a moment). |
+| `session::capture`, `session::apply`, `toAttributes`, `fromAttributes` | Off the audio thread (they allocate). |
+
+Inside the instrument, `std::mutex` guards only the loader against `prepare` (`buildLock`) and the tuning writer against the loader (`tuningLock`). The audio thread takes neither; it hands cymbals over through atomic pointers and tuning through the triple buffer.
+
+## 3. How an owner drives it
+
+```cpp
+auto library    = cymbalis::PresetLibrary::load (lookup);          // once, off the audio thread
+auto instrument = std::make_unique<cymbalis::CymbalInstrument> (library);
+auto noteMap    = std::make_unique<cymbalis::NoteMap> (*instrument); // if the owner plays Cymbalis's way
+
+// A background thread, until the instrument goes away:
+//     instrument->loaderTick();   then wait about 10 ms
+
+// prepareToPlay:
+instrument->prepare (sampleRate);
+
+// Each block (audio thread):
+instrument->beginBlock (left, right, numSamples, { velocitySensitivity, blend1, blend2 });
+noteMap->beginBlock();
+//     for each MIDI event, in order:
+//         note-on, velocity > 0:  noteMap->noteOn (channel, note, velocity, sample);
+//         control change:         noteMap->controlChange (controller, value, sample);
+//     or, without the note map:   instrument->strikeRow (row, stick, velocity / 127.0, sample);
+//                                 instrument->setPedal (value, sample);
+instrument->endBlock();          // left and right now hold the cymbal
+
+// The editor (message thread):
+//     while (instrument->popHit (e)) ...;   instrument->pedalOpenness();  instrument->chainEnvelope();
+
+// Saving and loading:
+auto attributes = cymbalis::session::toAttributes (cymbalis::session::capture (*instrument, *noteMap));
+//     ... write them; read them back ...
+cymbalis::session::apply (cymbalis::session::fromAttributes (attributes), *instrument, *noteMap);
+```
+
+- **Silent blocks.** `endBlock` writes the whole block. While no cymbal is built yet, or its preset failed, `isPlaying()` is false: strikes and the pedal do nothing, and the block holds silence (or the fade of the cymbal switched away from).
+- **Several cymbals.** Each instrument renders into its own buffer. An owner that renders several on a job pool (Modalis: dhpool) runs each instrument's block on one worker at a time.
+
+## 4. Per-block inputs
+
+The owner passes Velocity Sensitivity (0..1) and the two Blend Position values (0..1) at each `beginBlock`. Cymbalis reads them from its host parameters. The instrument reads nothing else from the owner during a block.
+
+## 5. What stays in a plugin's shell
+
+Cymbalis's processor keeps what is JUCE's or the plugin's own:
+
+- **The plugin itself.** The `juce::AudioProcessor`, the five host parameters (`createParameterLayout`, unchanged) and the bus layout.
+- **MIDI parsing.** The shell reads the `juce::MidiBuffer`'s raw bytes: no allocation, sysex skipped, note-ons with a velocity above 0 and control changes handed to the note map at their sample.
+- **The output stage.** Volume smoothing and the Pan law come last, as before. In Modalis the kit's mixer does level and pan.
+  - When no cymbal plays a block, the shell clears its buffer before `endBlock`, as the processor always did. JUCE then marks the buffer clear and skips the gain (section 9).
+- **The TUNING meters.** `meterBlock`, `startHitMeter` (fed by the instrument's strike observer) and `readMeters`.
+- **The loader thread.** A `juce::Thread` calling `loaderTick` every 10 ms.
+- **The resources.** The lookup of the packed bakes in the binary data.
+- **The editor.** Its size and page, and `createEditor`.
+- **The session XML.** The `Session` element's attributes from `toAttributes`, then `editorWidth`, `editorHeight` and `editorPage`, the `Tuning` children (tuning files' JSON, only where a preset differs from its bake), the parameters' state, and the missing-Pan fix for old sessions.
+- **The public methods.** Every method the editor and the TUNING page call stays, as a forward to the instrument, the note map or the library.
+
+## 6. The velocity map's place
+
+`CymbalInstrument::strikeRow` (`CymbalInstrument.cpp`) has a marked place, `VELOCITY MAP for cymbals`, just before the Velocity Sensitivity law. The incoming velocity will go through the preset's velocity map there (a later task, `Cymbalis_To_Dos.md`, "VELOCITY MAP for cymbals"). Nothing is there yet: the incoming velocity goes straight to the law.
+
+## 7. Building
+
+The root `CMakeLists.txt` adds `shared/dhpool`, `plugin/dsp` and `shared/cymbal` before anything that needs JUCE. So `cmake -DCYMBALIS_BUILD_PLUGIN=OFF` builds the layer and its test without fetching JUCE, which proves the layer is free of it.
+
+- **The rules.** The layer builds in C++17, with and without `CYMBALIS_TUNING` (a public definition of `cymbalis_fast`), and without AVX in the x86_64 slice, as the plugin.
+- **FP contraction.** It keeps the compiler's default FP contraction, as the processor's own code did, so the arithmetic that moved (the velocity law, the strike position, the fade) rounds as before.
+- **Another project.** A project using the layer from the submodule adds `shared/dhpool`, `plugin/dsp` and `shared/cymbal`, in that order as Cymbalis's root `CMakeLists.txt` does (`plugin/dsp`'s engine pool and the layer's test link `dhpool`), and links `cymbalis_instrument`.
+
+## 8. Checks
+
+- **The layer's own test.** `cymbalis_instrument_test <resources/presets>` runs without JUCE, a few seconds, in CI's JUCE-free build on every run (`docs/BUILDS.md`). It checks:
+  - every preset loads from its packed bake (a test packer using the system zlib);
+  - three instruments sharing one library each play bit for bit what they play alone, on one thread and with their blocks on a dhpool job pool of 2 and 3 threads;
+  - the note map's rules;
+  - the saved state's round trip and its fall-backs, numbers read as JUCE reads them included.
+- **The unpack check.** `CymbalisUnpackCheck` runs on every run: every packed preset, and damaged copies of each, unpacked by the layer and by the JUCE unpack, must give the same tree bit for bit or the same error text.
+- **The processor identity check.** `tools/cymbalis_identity/processor/run.sh` builds Cymbalis's processor at a REF (default `origin/main`) and at the working tree, as two programs with the same driver (`main.cpp`, `target.cmake`). Both run the same scripted sessions through `processBlock`. For each case they print a hash of every output sample's bits, of what the editor reads after each block, and of the session `getStateInformation` then saves (with each tuning file's save time masked). The two must print the same.
+  - **The cases:**
+    - every preset and row, TIP and SHOULDER, velocities across the range, Velocity Sensitivity at 100, 50 and 0 %, the blend knobs moving, Volume and Pan;
+    - 14" HI HATS with the pedal moving, FOOT, SPLASH, the pedal CC on another channel and a CC that is not the pedal's;
+    - preset switches while ringing and during a fade;
+    - the sizzle chain on, off and switched while ringing;
+    - MIDI learn, a note shared by two rows, notes and other messages on other channels;
+    - `prepareToPlay` again at the same rate and at another;
+    - the session after the same actions;
+    - REF's saved sessions loaded and played: a tuned preset, the chain on, NOVA's old stick keys, `smoke_flat_ride`, `konstan`, no Pan.
+  - **With the TUNING page:** a value changed live, a ring-length rebuild, DOUBLETS from 0 to above and back, STICK SCATTER on, SPACED STEREO and FIXED PHASES off.
+  - **The sets.** The reduced set runs 44.1 kHz at 37- and 4096-sample blocks and 96 kHz at 128 (99 cases with the TUNING page). The full set (`--full`) runs 44.1 and 96 kHz at blocks of 1, 37, 64, 128 and 4096.
+  - **Options.** `--lean` builds both without the TUNING page (no tuning cases). `--work DIR` keeps the builds for a second run.
+  - **In CI.** It runs on pull requests (`docs/BUILDS.md`).
+
+## 9. Known quirks (unchanged, reported 2026-12-08)
+
+Both were there before the move and are kept as they were. The task was no change to the sound.
+
+- **A session load and the current cymbal's tuning.** After a session load, Cymbalis publishes every preset's tuning through the triple buffer one after the other, and only the last message (14" HI HATS) reaches the audio thread. A cymbal that is playing one of the other presets keeps its old tuning until a new cymbal is built for that preset (a switch away and back, or a ring-length or DOUBLETS rebuild).
+- **A fade and a steady Volume.** When no cymbal plays a block while the cymbal switched away from fades, the shell clears the buffer first. JUCE's clear flag then makes `applyGain` skip that block, so the fade ignores a steady Volume.

@@ -1,0 +1,223 @@
+// CymbalisUnpackCheck (cymbalis_unpack_check) — the instrument layer's unpack (shared/cymbal/BakeUnpack.h, the system zlib,
+// no JUCE) against the JUCE unpack it replaces in the plugin (packed::unpack, plugin/PackedBake.h), on
+// every packed preset given and on damaged copies of each: every one must give the same JSON tree
+// (packed::identical: the same types, member order, strings and number bits) or the same error text.
+// Also every preset's packed name (packed::packName against packed::resourceName). In memory; prints a
+// line per preset; exit status 1 on any difference.
+//
+//   CymbalisUnpackCheck FILE.bake.pack ...
+//
+// The damaged copies: cut at 0, 8, 31, 32 and 33 bytes, at half its length, 4 and 1 bytes short (the
+// zlib stream's checksum cut) and one byte long; a byte flipped at the start, a quarter, half and three
+// quarters of the compressed data and in each of its last four bytes (the zlib checksum); the magic
+// changed; format version 2; the payload size one more, one less and above the limit; the payload
+// checksum changed.
+#include "BakeUnpack.h"
+#include "PackedBake.h"
+#include "SlotTable.h"
+
+#include "Bake.h"
+
+#include <cstdio>
+#include <cstring>
+#include <exception>
+#include <fstream>
+#include <iterator>
+#include <string>
+#include <vector>
+
+namespace
+{
+using Bytes = std::vector<unsigned char>;
+
+struct Outcome
+{
+    bool ok = false;
+    cymbalis::json::Value tree;
+    std::string error;
+};
+
+template <typename Unpack>
+Outcome run (Unpack&& unpack)
+{
+    Outcome o;
+    try
+    {
+        o.tree = unpack();
+        o.ok = true;
+    }
+    catch (const std::exception& e)
+    {
+        o.error = e.what();
+    }
+    return o;
+}
+
+bool same (const Outcome& a, const Outcome& b)
+{
+    if (a.ok != b.ok)
+        return false;
+    return a.ok ? cymbalis::packed::identical (a.tree, b.tree) : a.error == b.error;
+}
+
+void putLittleEndian64 (Bytes& b, size_t at, unsigned long long v)
+{
+    for (int i = 0; i < 8; ++i)
+        b[at + (size_t) i] = (unsigned char) (v >> (8 * i));
+}
+
+unsigned long long littleEndian64 (const Bytes& b, size_t at)
+{
+    unsigned long long v = 0;
+    for (int i = 7; i >= 0; --i)
+        v = (v << 8) | b[at + (size_t) i];
+    return v;
+}
+
+struct Damaged
+{
+    std::string what;
+    Bytes bytes;
+};
+
+std::vector<Damaged> damagedCopies (const Bytes& good)
+{
+    std::vector<Damaged> out;
+    const auto cut = [&] (size_t n, const std::string& what) {
+        if (n <= good.size())
+            out.push_back ({ what, Bytes (good.begin(), good.begin() + (long) n) });
+    };
+    cut (0, "cut at 0 bytes");
+    cut (8, "cut at 8 bytes");
+    cut (31, "cut at 31 bytes");
+    cut (32, "cut at 32 bytes");
+    cut (33, "cut at 33 bytes");
+    cut (good.size() / 2, "cut at half its length");
+    if (good.size() >= 4)
+        cut (good.size() - 4, "4 bytes short");
+    if (good.size() >= 1)
+        cut (good.size() - 1, "1 byte short");
+    {
+        Bytes b = good;
+        b.push_back (0x5a);
+        out.push_back ({ "1 byte long", b });
+    }
+    if (good.size() > 40)
+    {
+        const size_t start = 32, len = good.size() - start;
+        const size_t at[] = { start, start + len / 4, start + len / 2, start + 3 * len / 4,
+                              good.size() - 4, good.size() - 3, good.size() - 2, good.size() - 1 };
+        const char* names[] = { "start", "a quarter", "half", "three quarters", "zlib checksum byte 1",
+                                "zlib checksum byte 2", "zlib checksum byte 3", "zlib checksum byte 4" };
+        for (size_t i = 0; i < std::size (at); ++i)
+        {
+            Bytes b = good;
+            b[at[i]] ^= 0x41;
+            out.push_back ({ std::string ("a byte flipped: ") + names[i], b });
+        }
+    }
+    if (good.size() >= 32)
+    {
+        Bytes b = good;
+        b[0] = 'X';
+        out.push_back ({ "magic changed", b });
+        b = good;
+        b[8] = 2;
+        out.push_back ({ "format version 2", b });
+        const auto size = littleEndian64 (good, 16);
+        b = good;
+        putLittleEndian64 (b, 16, size + 1);
+        out.push_back ({ "payload size one more", b });
+        b = good;
+        putLittleEndian64 (b, 16, size - 1);
+        out.push_back ({ "payload size one less", b });
+        b = good;
+        putLittleEndian64 (b, 16, 512ull * 1024ull * 1024ull + 1ull);
+        out.push_back ({ "payload size above the limit", b });
+        b = good;
+        b[24] ^= 0x01;
+        out.push_back ({ "payload checksum changed", b });
+    }
+    return out;
+}
+} // namespace
+
+int main (int argc, char** argv)
+{
+    if (argc < 2)
+    {
+        std::fprintf (stderr, "usage: CymbalisUnpackCheck FILE.bake.pack ...\n");
+        return 2;
+    }
+    int failures = 0;
+
+    for (const auto& p : cymbalis::kPresets)
+    {
+        const auto a = cymbalis::packed::packName (p.bakeFile);
+        const auto b = cymbalis::packed::resourceName (p.bakeFile).toStdString();
+        if (a != b)
+        {
+            std::printf ("%s: packed name %s, the JUCE code's %s: DIFFERENT\n", p.name, a.c_str(), b.c_str());
+            ++failures;
+        }
+    }
+    for (const char* name : { "nova_ride.bake.json", "x.json.json", "no_extension", "" })
+        if (cymbalis::packed::packName (name) != cymbalis::packed::resourceName (name).toStdString())
+        {
+            std::printf ("packed name of \"%s\": DIFFERENT\n", name);
+            ++failures;
+        }
+
+    for (int i = 1; i < argc; ++i)
+    {
+        std::ifstream in (argv[i], std::ios::binary);
+        const Bytes good ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
+        if (! in.good() && ! in.eof())
+        {
+            std::printf ("%s: cannot be read\n", argv[i]);
+            ++failures;
+            continue;
+        }
+        std::string name = argv[i];
+        if (const auto slash = name.find_last_of ('/'); slash != std::string::npos)
+            name = name.substr (slash + 1);
+
+        const auto check = [&] (const Bytes& bytes, Outcome& layer) {
+            layer = run ([&] { return cymbalis::packed::read (bytes.data(), bytes.size(), name); });
+            const auto juce = run ([&] { return cymbalis::packed::unpack (bytes.data(), bytes.size(), name); });
+            return same (layer, juce);
+        };
+
+        Outcome layer;
+        const bool goodSame = check (good, layer);
+        int damagedSame = 0, damagedErrors = 0;
+        std::vector<std::string> different;
+        if (! goodSame)
+            different.push_back ("the packed preset itself");
+        const auto copies = damagedCopies (good);
+        for (const auto& d : copies)
+        {
+            Outcome o;
+            if (check (d.bytes, o))
+            {
+                ++damagedSame;
+                damagedErrors += o.ok ? 0 : 1;
+            }
+            else
+                different.push_back (d.what);
+        }
+        std::printf ("%s: %zu bytes, %s; %d of %zu damaged copies the same (%d errors, %d trees)%s\n", name.c_str(), good.size(),
+                     goodSame ? (layer.ok ? "the same tree" : ("the same error: " + layer.error).c_str()) : "DIFFERENT", damagedSame,
+                     copies.size(), damagedErrors, damagedSame - damagedErrors, different.empty() ? "" : ": DIFFERENT");
+        for (const auto& w : different)
+            std::printf ("  DIFFERENT: %s\n", w.c_str());
+        if (! layer.ok && goodSame)
+        {
+            std::printf ("  %s does not unpack\n", name.c_str());
+            ++failures;
+        }
+        failures += (int) different.size();
+    }
+    std::printf (failures == 0 ? "unpack check: every preset the same\n" : "unpack check: %d DIFFERENT\n", failures);
+    return failures == 0 ? 0 : 1;
+}

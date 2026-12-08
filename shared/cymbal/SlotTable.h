@@ -6,8 +6,11 @@
 // with TIP and with SHOULDER (by entry name in the preset's bake, tools/bake_preset.py or
 // tools/bake_hihat.py), or to none, says how its stick box shows and, where it offers both sticks,
 // which one a row starts with.
+//
+// Part of the cymbal instrument layer (shared/cymbal, docs/INSTRUMENT.md): plain C++, no JUCE. The
+// wireframe shapes it points to are the editor's data (plugin/ui/CymbalShapes.h, also plain C++).
 
-#include "ui/CymbalShapes.h"
+#include "../../plugin/ui/CymbalShapes.h"
 
 #include <array>
 
