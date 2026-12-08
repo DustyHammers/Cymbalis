@@ -23,6 +23,8 @@ Cymbalis is a physically modelled cymbal instrument (macOS VST3 + AU, JUCE 7.0.1
 | Path | Contents |
 |---|---|
 | `plugin/` | C++ plugin source (`plugin/tuning/`: the Tuning window, built with `CYMBALIS_WITH_TUNING`) |
+| `shared/cymbal/` | The cymbal instrument layer, `cymbalis_instrument`, no JUCE: preset library, instrument, note map, saved state, `SlotTable.h` (`docs/INSTRUMENT.md`) |
+| `shared/dhpool/` | dhpool, the real-time job pool shared with Tympanis (`shared/dhpool/README-pool.md`) |
 | `prototype/` | Python engine V19 (`engine/`), `load_preset.py`, `render_nova.py` — reference only |
 | `presets/nova/` | Nova Ride preset: `Nova_Baseline19.json`, `articulations/`, `data/` |
 | `resources/ui/` | UI bitmaps (background with logo, Nova photo, knob filmstrip) |
@@ -34,6 +36,7 @@ Cymbalis is a physically modelled cymbal instrument (macOS VST3 + AU, JUCE 7.0.1
 | `docs/BUILDS.md` | CI builds, installing a build, plugin identity |
 | `docs/UI_SPEC.md` | Approved UI spec, slots, the four parameters |
 | `docs/TUNING.md` | Tuning window, tuning files, `tools/apply_tuning.py` |
+| `docs/INSTRUMENT.md` | The cymbal instrument layer: its parts, threads, how an owner drives it, what stays in the plugin's shell |
 
 ## Python reference
 
