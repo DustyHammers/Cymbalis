@@ -593,3 +593,69 @@ jobs:
           "$OFF" --full --quiet | tee chainoff.txt
           test "${PIPESTATUS[0]}" -eq 0
           { echo "### Sizzle chain off (full set)"; echo; cat chainoff.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+  # Cymbalis's processor at main against this tree's, in memory (tools/cymbalis_identity/processor/run.sh,
+  # main.cpp; docs/INSTRUMENT.md, "Checks"): both built as programs with the same driver, the same scripted
+  # sessions through processBlock (every preset and row, TIP/SHOULDER, velocities, Velocity Sensitivity, the
+  # blend knobs, the hi-hat pedal, FOOT and SPLASH, preset switches and the chain while ringing, MIDI learn,
+  # shared notes, other channels, prepareToPlay again; with the TUNING page its values, a ring-length
+  # rebuild, DOUBLETS, STICK SCATTER, SPACED STEREO and FIXED PHASES), main's saved sessions loaded and
+  # played, and a hash per case of every output sample's bits, of what the editor reads and of the session
+  # saved: the two must print the same. With the TUNING page and without (lean, no tuning cases), each on a
+  # runner of its own, arm64 only (both slices build the same sources). On pull requests and on request, not
+  # on a push (main against itself): the reduced set (44.1 kHz at 37- and 4096-sample blocks, 96 kHz at 128)
+  # on every pull request run, the full set (44.1 and 96 kHz, blocks of 1, 37, 64, 128 and 4096) with
+  # full_tests. Printed to the log and the job summary; no audio leaves memory.
+  processor-identity:
+    if: github.event_name != 'push'
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [tuning, lean]
+    env:
+      XCODE_VERSION: '16.4'
+      MACOSX_DEPLOYMENT_TARGET: '11.0'
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Fetch main
+        run: git fetch --no-tags --depth=1 origin main
+
+      - name: Select Xcode ${{ env.XCODE_VERSION }}
+        run: |
+          sudo xcode-select -s "/Applications/Xcode_${XCODE_VERSION}.app"
+          xcodebuild -version
+
+      - name: Install Ninja
+        run: brew list ninja >/dev/null 2>&1 || brew install ninja
+
+      # JUCE's source only (the build job saves .deps; any earlier copy has the same pinned JUCE): each tree
+      # builds JUCE in a directory of its own. Without it, the working tree's build fetches JUCE.
+      - name: Restore JUCE source
+        uses: actions/cache/restore@v4
+        with:
+          path: .deps
+          key: deps-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('CMakeLists.txt') }}
+          restore-keys: deps-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-
+
+      - name: Compiler cache
+        uses: hendrikmuhs/ccache-action@v1.2
+        with:
+          key: ${{ runner.os }}-${{ env.BUILD_TYPE }}-identity-${{ matrix.build }}
+
+      - name: Processor identity against main (${{ matrix.build }})
+        timeout-minutes: 50
+        run: |
+          ARGS=(--ref FETCH_HEAD --work "${RUNNER_TEMP}/identity" -DCMAKE_OSX_ARCHITECTURES=arm64
+                -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+          if [ -d .deps/juce-src ]; then ARGS+=(--juce "${GITHUB_WORKSPACE}/.deps/juce-src"); fi
+          if [ "${{ matrix.build }}" = lean ]; then ARGS+=(--lean); fi
+          if [ "${{ github.event_name == 'workflow_dispatch' && inputs.full_tests }}" = true ]; then ARGS+=(--full); fi
+          STATUS=0
+          tools/cymbalis_identity/processor/run.sh "${ARGS[@]}" > identity.txt || STATUS=$?
+          cat identity.txt
+          { echo "### Processor identity against main (${{ matrix.build }})"; echo; echo '```'; cat identity.txt; echo '```'; } >> "$GITHUB_STEP_SUMMARY"
+          exit $STATUS
