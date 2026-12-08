@@ -1,6 +1,7 @@
 // cymbalis_bench — CPU cost of FastEngine, the plugin's real-time engine.
 //
 //   cymbalis_bench --bake BAKE.json [--sample-rate 48000 ...] [--seconds 60] [--block 256] [--chain] [--switches-off]
+//                  [--hit-scatter IN] [--brightness-spread DBOCT]
 //
 // Plays every slot of the bake on a busy pattern: a strike every 1/8 s cycling through
 // the slots at their default positions, velocities cycling 0.3 .. 1.0, plus a second,
@@ -20,6 +21,9 @@
 // --switches-off plays with FIXED PHASES and SPACED STEREO off (the old behaviour; docs/TUNING.md): the bake's
 // tuning with both switches off, as the TUNING page turns them off; without it they are the bake's (on by default
 // since 2026-12-08, docs/PORT_MAP.md, live-engine decision 36).
+// --hit-scatter IN and --brightness-spread DBOCT play with HIT VARIATION on and its STICK SCATTER (in) and
+// BRIGHTNESS SPREAD (dB per octave) at these values (docs/TUNING.md, "Hit variation"; live-engine decision 37),
+// the rest of the bake's tuning as it is; either one alone turns HIT VARIATION on with the other at the bake's.
 //
 //   cymbalis_bench --dense --bake BAKE.json [--bake ...] [options]
 //
@@ -100,7 +104,7 @@ int main(int argc, char** argv)
     }
     std::string bakePath;
     std::vector<double> rates;
-    double seconds = 60.0, doubletsPct = -1.0;
+    double seconds = 60.0, doubletsPct = -1.0, scatterIn = -1.0, brightSpread = -1.0;
     int block = 256;
     bool chain = false, switchesOff = false;
     for (int i = 1; i < argc; ++i)
@@ -117,10 +121,12 @@ int main(int argc, char** argv)
         else if (a == "--doublets") doubletsPct = std::stod(next());
         else if (a == "--chain") chain = true;
         else if (a == "--switches-off") switchesOff = true;
+        else if (a == "--hit-scatter") scatterIn = std::stod(next());
+        else if (a == "--brightness-spread") brightSpread = std::stod(next());
         else
         {
             std::fprintf(stderr, "usage: cymbalis_bench --bake BAKE.json [--sample-rate SR ...] [--seconds S] [--block N] "
-                                 "[--doublets PCT] [--chain] [--switches-off]\n");
+                                 "[--doublets PCT] [--chain] [--switches-off] [--hit-scatter IN] [--brightness-spread DBOCT]\n");
             return 2;
         }
     }
@@ -141,6 +147,21 @@ int main(int argc, char** argv)
             b->tuning.cymbal.spacedStereo = false;
             bake = b;
             std::printf("FIXED PHASES and SPACED STEREO off (the old behaviour).\n\n");
+        }
+        if (scatterIn >= 0.0 || brightSpread >= 0.0)
+        {
+            auto b = std::make_shared<cymbalis::BakeData>(*bake);
+            auto& c = b->tuning.cymbal;
+            c.hitVariation = true;
+            if (scatterIn >= 0.0)
+                c.hitScatterIn = scatterIn;
+            if (brightSpread >= 0.0)
+                c.hitBrightnessSpreadDb = brightSpread;
+            if (! (c.hitScatterIn <= cymbalis::kHitScatterMax) || ! (c.hitBrightnessSpreadDb <= cymbalis::kHitBrightnessSpreadMax))
+                throw std::runtime_error("--hit-scatter: IN is 0 .. 2; --brightness-spread: DBOCT is 0 .. 2");
+            bake = b;
+            std::printf("HIT VARIATION on: STICK SCATTER %.2f in, PLATE THICKNESS %.2f mm, BRIGHTNESS SPREAD %.2f dB/oct.\n\n",
+                        c.hitScatterIn, c.plateThicknessMm, c.hitBrightnessSpreadDb);
         }
         if (doubletsPct >= 0.0)
         {

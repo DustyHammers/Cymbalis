@@ -2,6 +2,7 @@
 //
 //   cymbalis_bench --dense --bake BAKE.json [--bake ...] [--sample-rate SR ...] [--block N ...]
 //                  [--runs 3] [--lead 1] [--seconds 4] [--ftz-off] [--free] [--normal-priority] [--chain]
+//                  [--hit-scatter IN] [--brightness-spread DBOCT]
 //
 // A strike every 24 ms, cycling through the bake's slots at their default positions with
 // velocities cycling 0.95, 0.4, 0.8, 0.6, 1.0, 0.3, 0.7, rendered block by block in real time
@@ -21,6 +22,9 @@
 // --ftz-off adds each bake at the first rate and block size with denormals not flushed.
 // --chain plays with the sizzle chain on (docs/PORT_MAP.md, "Sizzle chain"); every bake must have
 // one, and the cases are marked "(chain)".
+// --hit-scatter IN and --brightness-spread DBOCT play with HIT VARIATION on and its STICK SCATTER and BRIGHTNESS
+// SPREAD at these values (docs/TUNING.md, "Hit variation"; live-engine decision 37), as cymbalis_bench's; the cases
+// are marked "(scatter)".
 //
 // For each case: block time median, p99, p99.9 and worst (and the worst against the block's
 // budget), over the smallest-of-the-runs series and over every run; the same for the blocks
@@ -168,6 +172,8 @@ struct Options
     bool paced = true;
     bool realtime = true;
     bool chain = false;    // the sizzle chain on
+    double scatterIn = -1.0, brightSpread = -1.0; // HIT VARIATION's STICK SCATTER and BRIGHTNESS SPREAD (< 0: the bake's)
+    bool scatter() const { return scatterIn >= 0.0 || brightSpread >= 0.0; }
 };
 
 struct Case
@@ -387,8 +393,8 @@ std::string stem(const std::string& path)
 std::string caseName(const Options& o, const Case& c)
 {
     char buf[160];
-    std::snprintf(buf, sizeof(buf), "%s%s %.1f kHz / %d%s", stem(o.bakes[c.bake]).c_str(), o.chain ? " (chain)" : "",
-                  c.rate / 1000.0, c.block, c.ftz ? "" : " (FTZ off)");
+    std::snprintf(buf, sizeof(buf), "%s%s%s %.1f kHz / %d%s", stem(o.bakes[c.bake]).c_str(), o.chain ? " (chain)" : "",
+                  o.scatter() ? " (scatter)" : "", c.rate / 1000.0, c.block, c.ftz ? "" : " (FTZ off)");
     return buf;
 }
 
@@ -638,11 +644,15 @@ int runDense(int argc, char** argv)
             o.realtime = false;
         else if (a == "--chain")
             o.chain = true;
+        else if (a == "--hit-scatter")
+            o.scatterIn = std::stod(next());
+        else if (a == "--brightness-spread")
+            o.brightSpread = std::stod(next());
         else
         {
             std::fprintf(stderr, "usage: cymbalis_bench --dense --bake BAKE.json [--bake ...] [--sample-rate SR ...] "
                                  "[--block N ...] [--runs 3] [--lead 1] [--seconds 4] [--ftz-off] [--free] "
-                                 "[--normal-priority] [--chain]\n");
+                                 "[--normal-priority] [--chain] [--hit-scatter IN] [--brightness-spread DBOCT]\n");
             return 2;
         }
     }
@@ -657,6 +667,19 @@ int runDense(int argc, char** argv)
     for (const auto& path : o.bakes)
     {
         bakes.push_back(cymbalis::loadBake(path));
+        if (o.scatter())
+        {
+            auto b = std::make_shared<cymbalis::BakeData>(*bakes.back());
+            auto& c = b->tuning.cymbal;
+            c.hitVariation = true;
+            if (o.scatterIn >= 0.0)
+                c.hitScatterIn = o.scatterIn;
+            if (o.brightSpread >= 0.0)
+                c.hitBrightnessSpreadDb = o.brightSpread;
+            if (! (c.hitScatterIn <= cymbalis::kHitScatterMax) || ! (c.hitBrightnessSpreadDb <= cymbalis::kHitBrightnessSpreadMax))
+                throw std::runtime_error("--hit-scatter: IN is 0 .. 2; --brightness-spread: DBOCT is 0 .. 2");
+            bakes.back() = b;
+        }
         if (o.chain && !bakes.back()->chain.present)
             throw std::runtime_error(stem(path) + " has no sizzle chain (--chain)");
     }

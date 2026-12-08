@@ -172,7 +172,9 @@ jobs:
       # 14" HI HATS with the pedal moving: cymbalis_bench), then the six presets with a sizzle chain
       # with it on (--chain), with FIXED PHASES and SPACED STEREO as the bakes have them (on by default), then
       # every preset with both off (the old behaviour, --switches-off) and the six with them off and the chain on,
-      # at 44.1 and 96 kHz / 256. Printed to the log and the job summary only; nothing is uploaded.
+      # at 44.1 and 96 kHz / 256, then every preset with HIT VARIATION on at STICK SCATTER 1.00 in and BRIGHTNESS
+      # SPREAD 1 dB/oct (--hit-scatter, --brightness-spread) and the six with it and the chain on, at 44.1 and
+      # 96 kHz / 256. Printed to the log and the job summary only; nothing is uploaded.
       - name: CPU benchmark (fast engine, all slots playing)
         run: |
           CPU=$(sysctl -n machdep.cpu.brand_string)
@@ -211,13 +213,29 @@ jobs:
               echo
               "$BENCH" --bake "$BAKE" --seconds 60 --block 256 --sample-rate 44100 --sample-rate 96000 --chain --switches-off
             done
+            for PRESET in nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin azcrash crash18 hihat; do
+              BAKE="resources/presets/${PRESET}.bake.json"
+              echo
+              echo "#### ${PRESET}, STICK SCATTER 1.00 in and BRIGHTNESS SPREAD 1 dB/oct"
+              echo
+              "$BENCH" --bake "$BAKE" --seconds 60 --block 256 --sample-rate 44100 --sample-rate 96000 --hit-scatter 1 --brightness-spread 1
+            done
+            for PRESET in nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin; do
+              BAKE="resources/presets/${PRESET}.bake.json"
+              echo
+              echo "#### ${PRESET}, STICK SCATTER 1.00 in and BRIGHTNESS SPREAD 1 dB/oct, the sizzle chain on"
+              echo
+              "$BENCH" --bake "$BAKE" --seconds 60 --block 256 --sample-rate 44100 --sample-rate 96000 --chain --hit-scatter 1 --brightness-spread 1
+            done
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
 
       # The engine's block times in dense playing (a strike every 24 ms, every preset, 14" HI HATS with
       # its pedal moving, 44.1 and 96 kHz, 128- and 64-sample blocks, real-time thread, each case three times in turn),
       # then where strike() and the slowest blocks spend their time (profile build, blocks back
-      # to back); then the six presets with a sizzle chain with it on (--chain, one run per case).
+      # to back); then the six presets with a sizzle chain with it on (--chain, one run per case); then every preset
+      # at 44.1 kHz / 128 with HIT VARIATION on at STICK SCATTER 1.00 in and BRIGHTNESS SPREAD 1 dB/oct (one run per
+      # case; its strike() times against the first table's are the scatter's cost per strike).
       # Printed to the log and the job summary only; nothing is uploaded.
       # On request only (full_tests) or on a v* tag.
       - name: Engine block times in dense playing
@@ -244,6 +262,10 @@ jobs:
             echo "### Engine block times in dense playing, sizzle chain on"
             echo
             build/tools/cymbalis_bench/cymbalis_bench --dense "${CHAIN[@]}" --chain --runs 1
+            echo
+            echo "### Engine block times in dense playing, STICK SCATTER 1.00 in and BRIGHTNESS SPREAD 1 dB/oct"
+            echo
+            build/tools/cymbalis_bench/cymbalis_bench --dense "${BAKES[@]}" --hit-scatter 1 --brightness-spread 1 --runs 1 --sample-rate 44100 --block 128
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
 
@@ -428,7 +450,7 @@ jobs:
         timeout-minutes: 14
         run: |
           UITEST="build/CymbalisUiTest_artefacts/${BUILD_TYPE}/CymbalisUiTest.app/Contents/MacOS/CymbalisUiTest"
-          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation fixedphases spacedstereo savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues spacedstereo hihatopen hihatsplash hhprofile savetuning loadtuning tuningpreset tuningclose stinerim tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
+          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation hitscatter fixedphases spacedstereo savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues hitscatter spacedstereo hihatopen hihatsplash hhprofile savetuning loadtuning tuningpreset tuningclose stinerim tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
           echo "--- VST3 ---"
           "$UITEST" "$PWD/$VST3" $STEPS
           echo "--- AU ---"
