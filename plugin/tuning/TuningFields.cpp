@@ -290,10 +290,10 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
         o->setProperty (kZeroStartKey, true);
     if (t.cymbal.mergeFade) // MERGE FADE (a test): the same rule
         o->setProperty (kMergeFadeKey, true);
-    if (t.cymbal.fixedPhases) // FIXED PHASES (a test): the same rule
-        o->setProperty (kFixedPhasesKey, true);
-    if (t.cymbal.spacedStereo) // SPACED STEREO (a test): the same rule
-        o->setProperty (kSpacedStereoKey, true);
+    // FIXED PHASES and SPACED STEREO (tests, default on): always, true or false, in both blocks, so a file or
+    // session at off says so; one without them (from before the defaults) loads them off.
+    o->setProperty (kFixedPhasesKey, t.cymbal.fixedPhases);
+    o->setProperty (kSpacedStereoKey, t.cymbal.spacedStereo);
     if (applies (Needs::hihat, b) && (! onlyChanged || t.cymbal.hhFreeRing != b.tuning.cymbal.hhFreeRing))
         o->setProperty (kHhFreeRingKey, t.cymbal.hhFreeRing);
     // The per-band values: all 22 when any differs.
@@ -412,8 +412,8 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
         t.cymbal.edgeVoiceFromBow = 0.0;
     t.cymbal.zeroStart = false; // ZERO START is written only when on: a file without it has it off
     t.cymbal.mergeFade = false; // so is MERGE FADE
-    t.cymbal.fixedPhases = false; // and FIXED PHASES
-    t.cymbal.spacedStereo = false; // and SPACED STEREO
+    t.cymbal.fixedPhases = false; // FIXED PHASES and SPACED STEREO are always written: a file without them is from
+    t.cymbal.spacedStereo = false; // before their defaults went on, made with them off
     if (auto* c = root["cymbal"].getDynamicObject())
         for (const auto& p : c->getProperties())
         {

@@ -145,6 +145,17 @@ namespace
 using Clock = std::chrono::steady_clock;
 constexpr double kVelocities[] = {0.95, 0.4, 0.8, 0.6, 1.0, 0.3, 0.7};
 
+// A bake as every check here plays it: FIXED PHASES and SPACED STEREO off. They are on by default since
+// 2026-12-08 (docs/PORT_MAP.md, live-engine decision 36); off, the working tree plays as before them, which is
+// what REF's engine (from before them, or with them as the bake has them) is compared with.
+std::shared_ptr<const cymbalis::BakeData> loadBakeSwitchesOff(const std::string& path)
+{
+    auto b = std::make_shared<cymbalis::BakeData>(*cymbalis::loadBake(path));
+    b->tuning.cymbal.fixedPhases = false;
+    b->tuning.cymbal.spacedStereo = false;
+    return b;
+}
+
 // Denormals flushed, as juce::ScopedNoDenormals in processBlock.
 void noDenormals()
 {
@@ -250,7 +261,7 @@ int identity(const std::vector<std::string>& bakes, bool mechanisms)
     double worst = 0.0;
     for (const auto& path : bakes)
     {
-        auto bake = cymbalis::loadBake(path);
+        auto bake = loadBakeSwitchesOff(path);
         const int slots = playedSlots(*bake);
         cymbalis::Tuning t = bake->tuning;
         t.cymbal.cascadeAmount = 0.8;
@@ -408,7 +419,7 @@ BoundRow boundFor(const std::string& path)
 {
     noDenormals(); // a new thread may not have the main thread's mode
     BoundRow out;
-    auto bake = cymbalis::loadBake(path);
+    auto bake = loadBakeSwitchesOff(path);
     const int slots = playedSlots(*bake);
     int refSlot = bake->slotIndex("BOW");
     if (refSlot < 0)
@@ -693,7 +704,7 @@ int splash(const std::vector<std::string>& bakes)
     std::string hihatPath;
     for (const auto& path : bakes)
     {
-        if (cymbalis::loadBake(path)->hihat.present)
+        if (loadBakeSwitchesOff(path)->hihat.present)
             hihatPath = path;
         else
             others.push_back(path);
@@ -706,7 +717,7 @@ int splash(const std::vector<std::string>& bakes)
         std::printf("no hi-hat bake given\n");
         return ok ? 0 : 1;
     }
-    auto bake = cymbalis::loadBake(hihatPath);
+    auto bake = loadBakeSwitchesOff(hihatPath);
     const int tip = bake->slotIndex("TIP"), edge = bake->slotIndex("EDGE"), foot = bake->slotIndex("FOOT");
     const auto pos = [&](int slot) { return bake->slots[size_t(slot)].position; };
 
@@ -1066,7 +1077,7 @@ int timing(const std::vector<std::string>& bakes, std::vector<double> rates, int
                 "Flam: median | worst |\n|---|---|---|---|---|---|---|---|---|---|\n");
     for (const auto& path : bakes)
     {
-        auto bake = cymbalis::loadBake(path);
+        auto bake = loadBakeSwitchesOff(path);
         for (const double sr : rates)
             for (const int block : {128, 64})
             {
@@ -1292,7 +1303,7 @@ int chain(const std::vector<std::string>& bakes)
     auto note = [](const std::string& what) { std::printf("  NOTE: %s\n", what.c_str()); };
     for (const auto& path : bakes)
     {
-        auto loaded = cymbalis::loadBake(path);
+        auto loaded = loadBakeSwitchesOff(path);
         if (!loaded->chain.present)
         {
             std::printf("%s: no sizzle chain, skipped\n", name(path).c_str());
@@ -1706,8 +1717,8 @@ int novaEdgeV2(const std::string& refPath, const std::string& path)
         std::printf("  FAILED: %s\n", what.c_str());
         ok = false;
     };
-    const auto refBake = cymbalis::loadBake(refPath);
-    const auto bake = cymbalis::loadBake(path);
+    const auto refBake = loadBakeSwitchesOff(refPath);
+    const auto bake = loadBakeSwitchesOff(path);
     std::printf("NOVA RIDE edge v2: REF's engine on %s (%d modes) against the working tree's on %s (%d modes, %zu added)\n\n",
                 refPath.c_str(), refBake->numModes, path.c_str(), bake->numModes, bake->addedModes.size());
     if (bake->addedModes.empty() || !bake->edgeNpz.present)
@@ -2139,8 +2150,8 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
         std::printf("  FAILED: %s\n", what.c_str());
         ok = false;
     };
-    const auto refBake = cymbalis::loadBake(refPath);
-    const auto bake = cymbalis::loadBake(path);
+    const auto refBake = loadBakeSwitchesOff(refPath);
+    const auto bake = loadBakeSwitchesOff(path);
     const int bow2 = bake->slotIndex("BOW2"), edge = bake->slotIndex("EDGE");
     std::printf("NOVA RIDE bow shoulder v2: REF's engine against the working tree's (%s, BOW2 %s)\n\n", path.c_str(),
                 bow2 >= 0 && bake->slots[size_t(bow2)].envelopeNpz.present ? "with its envelope data" : "WITHOUT envelope data");
@@ -2340,7 +2351,7 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
     // removed (both with revision 2's skip threshold): the table only scales the level.
     if (! rev2Path.empty())
     {
-        const auto rev2 = cymbalis::loadBake(rev2Path);
+        const auto rev2 = loadBakeSwitchesOff(rev2Path);
         auto noTable = std::make_shared<BakeData>(*bake);
         auto noCurve = std::make_shared<BakeData>(*rev2);
         noTable->slots[size_t(bow2)].envelopeNpz.levelTableV.clear();
@@ -2518,7 +2529,7 @@ int novaBowShoulderV2(const std::string& refPath, const std::string& path, const
     // scales differ at position 0.0).
     if (! testPath.empty())
     {
-        const auto test = cymbalis::loadBake(testPath);
+        const auto test = loadBakeSwitchesOff(testPath);
         const int te = test->slotIndex("EDGE");
         std::printf("\nAgainst the approved test bake (its EDGE at 0.0; mono, dB): BOW2 now minus the test, 0.05-0.55 s / 0-1 s, "
                     "HIT VARIATION as baked and off; the trim, curve and level table's share; what is left (off, 0-1 s)\n\n"
@@ -2616,7 +2627,7 @@ int edgeRingCheck(const std::vector<std::string>& bakes)
     std::printf("Dip |\n|---|---|---|---|---|---|---|---|---|---|---|\n");
     for (const auto& path : bakes)
     {
-        auto bake = cymbalis::loadBake(path);
+        auto bake = loadBakeSwitchesOff(path);
         const int edge = bake->slotIndex("EDGE");
         if (! bake->edgeNpz.present || edge < 0)
             continue;
@@ -2653,7 +2664,7 @@ int edgeRingCheck(const std::vector<std::string>& bakes)
                 "the pedal), HIT VARIATION off and on, 44.1 kHz / 128 and 96 kHz / 64:\n");
     for (const auto& path : bakes)
     {
-        auto bake = cymbalis::loadBake(path);
+        auto bake = loadBakeSwitchesOff(path);
         const int slots = playedSlots(*bake);
         double worst = 0.0;
         int cases = 0, same = 0;
@@ -2761,7 +2772,7 @@ int edgeClickCheck(const std::vector<std::string>& bakes)
                 "|---|---|---|---|---|---|---|---|---|---|---|---|\n");
     for (const auto& path : bakes)
     {
-        auto bake = cymbalis::loadBake(path);
+        auto bake = loadBakeSwitchesOff(path);
         const int edge = bake->slotIndex("EDGE");
         if (! bake->edgeNpz.present || edge < 0)
             continue;
@@ -2823,7 +2834,7 @@ int edgeClickCheck(const std::vector<std::string>& bakes)
     // The approved NOVA EDGE levels (PR #82): RMS of the mono mean 0.05-0.55 s after a lone strike.
     for (const auto& path : bakes)
     {
-        auto bake = cymbalis::loadBake(path);
+        auto bake = loadBakeSwitchesOff(path);
         if (name(path) != "nova_ride")
             continue;
         const int edge = bake->slotIndex("EDGE");
@@ -2868,7 +2879,7 @@ int edgeClickCheck(const std::vector<std::string>& bakes)
                 "hi-hat, its lone strikes, identity sequence and the --dense pattern with the pedal, 20 s:\n");
     for (const auto& path : bakes)
     {
-        auto bake = cymbalis::loadBake(path);
+        auto bake = loadBakeSwitchesOff(path);
         const int slots = playedSlots(*bake);
         double worst = 0.0;
         int cases = 0, same = 0;

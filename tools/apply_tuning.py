@@ -43,9 +43,11 @@ tuning block it already has). Then:
     decision 36);
   * HIT VARIATION (hit_variation on / off, hit_position_spread, hit_velocity_spread_pct) goes
     into the tuning block where it differs from off, 0.04 and 3 %;
-  * ZERO START, MERGE FADE, FIXED PHASES and SPACED STEREO (zero_start, merge_fade, fixed_phases, spaced_stereo:
-    tests; docs/TUNING.md)
-    go into the tuning block only when on; a file without one has it off;
+  * ZERO START and MERGE FADE (zero_start, merge_fade: tests; docs/TUNING.md) go into the tuning block only
+    when on; a file without one has it off;
+  * FIXED PHASES and SPACED STEREO (fixed_phases, spaced_stereo: tests, on by default since 2026-12-08;
+    docs/PORT_MAP.md, live-engine decision 36) always go into the tuning block, true or false; a file without
+    one leaves the bake's value (on, unless its tuning block says off), with a note;
   * the sizzle chain's values (chain_level_db, chain_edge_db, chain_bow_db, chain_bell_db,
     chain_velocity, chain_stop_db, chain_swing, chain_damping; bakes with a chain block only) go
     into the tuning block where they differ from their defaults (0, +4, 0, -10 dB, 1.25, -28 dB,
@@ -57,7 +59,7 @@ tuning block it already has). Then:
     per articulation, rehit_damp_weights) have a neutral value as the bake's own (amount 0:
     off; weights 1), and so does the ring length's kept onset on edge envelopes
     (edge_ring_keep_ms, 60 ms) and EDGE VOICE FROM BOW (edge_voice_from_bow, 0 %; a file
-    without it, from before it, gives 0 % on a bake with NPZ edge data). A value equal to the bake's own drops out of the block, so applying the
+    without it, from before it, gives 0 % on a bake with NPZ edge data). A value equal to the bake's own drops out of the block (FIXED PHASES and SPACED STEREO excepted), so applying the
     same file twice gives the same bake.
 
 Nothing else in the bake changes: its doublets block stays as it is. Running it on resources/presets is a separate task, done
@@ -140,8 +142,9 @@ VOICE_KEY = 'edge_voice_from_bow'     # EDGE VOICE FROM BOW, %: 0 if a file has 
 HITVAR_KEY = 'hit_variation'          # HIT VARIATION on or off (the bake's own: off)
 ZERO_START_KEY = 'zero_start'         # ZERO START on or off (a test; the bake's own: off; written only when on)
 MERGE_FADE_KEY = 'merge_fade'         # MERGE FADE on or off (a test; the same)
-FIXED_PHASES_KEY = 'fixed_phases'     # FIXED PHASES on or off (a test; the same)
+FIXED_PHASES_KEY = 'fixed_phases'     # FIXED PHASES on or off (a test; the bake's own: on; always written)
 SPACED_KEY = 'spaced_stereo'          # SPACED STEREO on or off (a test; the same)
+ALWAYS_WRITTEN_KEYS = (FIXED_PHASES_KEY, SPACED_KEY)
 # Removed values (docs/PORT_MAP.md): read and ignored in a tuning file or a bake's block, never written.
 # SHARED BLOOM's edge_shared_bloom (live-engine decision 33); the right-channel high-pass's right_highpass and
 # right_highpass_hz (decision 36).
@@ -231,8 +234,8 @@ def own_values(bake):
     own[HITVAR_KEY] = False
     own[ZERO_START_KEY] = False
     own[MERGE_FADE_KEY] = False
-    own[FIXED_PHASES_KEY] = False
-    own[SPACED_KEY] = False
+    own[FIXED_PHASES_KEY] = True
+    own[SPACED_KEY] = True
     own[FREE_RING_KEY] = False
     for key, (neutral, _) in PLUGIN_KEYS.items():
         own[key] = neutral
@@ -380,11 +383,13 @@ def main():
     # FROM BOW has none (the Tuning window always writes it): 0 %, what it was tuned with.
     if bake.get('edge_npz') and VOICE_KEY not in (tun.get('cymbal') or {}):
         current[VOICE_KEY] = 0.0
-    # ZERO START, MERGE FADE, FIXED PHASES and SPACED STEREO are written only when on: a file without one has it off.
+    # ZERO START and MERGE FADE are written only when on: a file without one has it off.
     current[ZERO_START_KEY] = False
     current[MERGE_FADE_KEY] = False
-    current[FIXED_PHASES_KEY] = False
-    current[SPACED_KEY] = False
+    # FIXED PHASES and SPACED STEREO: a file without one leaves the bake's value.
+    for key in ALWAYS_WRITTEN_KEYS:
+        if key not in (tun.get('cymbal') or {}):
+            print(f'note: the file has no {key}: the bake\'s value ({"on" if current[key] else "off"}) stays')
     for key, v in (tun.get('cymbal') or {}).items():
         if key in REMOVED_KEYS:
             print(f'note: {key} is ignored (a removed value: docs/PORT_MAP.md)')
@@ -481,12 +486,12 @@ def main():
             else:
                 fail(f'unknown articulation value {aid}.{key}')
 
-    # The new tuning block: what differs from the bake's own values.
+    # The new tuning block: what differs from the bake's own values, and FIXED PHASES and SPACED STEREO always.
     new_cymbal = {k: current[k] for k in CYMBAL_KEYS + [RESTART_KEY, ENVELOPE_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY,
                                                         FIXED_PHASES_KEY, SPACED_KEY, FREE_RING_KEY]
                   + list(CYMBAL_BAND_KEYS) + list(ENGINE_ONLY_KEYS)
                   + [WEIGHTS_KEY]
-                  if k in current and current[k] != own.get(k)}
+                  if k in current and (current[k] != own.get(k) or k in ALWAYS_WRITTEN_KEYS)}
     new_arts = {}
     for aid, vals in curves.items():
         stick = own_stick(bake['slots'][ids[aid]])

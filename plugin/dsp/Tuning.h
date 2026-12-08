@@ -141,12 +141,14 @@ struct CymbalTuning : ChainSettings
     // instead of at once. Off: as before.
     bool mergeFade = false;
     // FIXED PHASES (docs/TUNING.md; a test, docs/PORT_MAP.md "FIXED PHASES"): on, every strike starts each mode (and
-    // each twin lane) at the same phase, fixed per preset, so repeated hits keep their stereo image. Off: as before.
-    bool fixedPhases = false;
+    // each twin lane) at the same phase, fixed per preset, so repeated hits keep their stereo image. Default on
+    // (live-engine decision 36, so a bake's tuning block without the key gives on); off: the old behaviour.
+    bool fixedPhases = true;
     // SPACED STEREO (docs/TUNING.md, "Spaced stereo (test)"; a test, docs/PORT_MAP.md "SPACED STEREO"): on, each
     // tone keeps its level per side but drops its sign, and instead gets a fixed left/right phase difference set
-    // by the cymbal's size, as a spaced pair of mics hears it (spacedStereoHalfAngles). Off: as before.
-    bool spacedStereo = false;
+    // by the cymbal's size, as a spaced pair of mics hears it (spacedStereoHalfAngles). Default on (decision 36);
+    // off: the old behaviour.
+    bool spacedStereo = true;
     double hitPositionSpread = 0.04;   // position units (0 edge, 0.5 bow, 1 bell), 0 .. 0.15
     double hitVelocitySpreadPct = 3.0; // %, 0 .. 15
     // 14" HI HATS (docs/TUNING.md; bakes with a hihat block), at a strike's openness o at its note-on:
@@ -249,8 +251,10 @@ inline bool isEngineOnlyCymbalKey(const std::string& key) noexcept
 }
 constexpr const char* kZeroStartKey = "zero_start"; // ZERO START on / off (a test); written only when on
 constexpr const char* kMergeFadeKey = "merge_fade"; // MERGE FADE on / off (a test); written only when on
-constexpr const char* kFixedPhasesKey = "fixed_phases"; // FIXED PHASES on / off (a test); written only when on
-constexpr const char* kSpacedStereoKey = "spaced_stereo"; // SPACED STEREO on / off (a test); written only when on
+// FIXED PHASES and SPACED STEREO on / off (tests, default on): always written, true or false; a tuning file or a
+// session's stored tuning without one has it off (from before the defaults), a bake's tuning block without one on.
+constexpr const char* kFixedPhasesKey = "fixed_phases";
+constexpr const char* kSpacedStereoKey = "spaced_stereo";
 constexpr const char* kHitPositionSpreadKey = "hit_position_spread";
 constexpr const char* kHitVelocitySpreadKey = "hit_velocity_spread_pct";
 constexpr double kHitPositionSpreadMax = 0.15, kHitVelocitySpreadMax = 15.0;

@@ -1,6 +1,6 @@
 // cymbalis_bench — CPU cost of FastEngine, the plugin's real-time engine.
 //
-//   cymbalis_bench --bake BAKE.json [--sample-rate 48000 ...] [--seconds 60] [--block 256] [--chain] [--spaced]
+//   cymbalis_bench --bake BAKE.json [--sample-rate 48000 ...] [--seconds 60] [--block 256] [--chain] [--switches-off]
 //
 // Plays every slot of the bake on a busy pattern: a strike every 1/8 s cycling through
 // the slots at their default positions, velocities cycling 0.3 .. 1.0, plus a second,
@@ -17,8 +17,9 @@
 // the bakes have it, and no twin lanes are built.
 // --chain plays with the sizzle chain on (the six presets that have one; docs/PORT_MAP.md,
 // "Sizzle chain"); without it the chain is off, as the plugin starts.
-// --spaced plays with SPACED STEREO on (a test; docs/TUNING.md, "Spaced stereo (test)"): the bake's tuning with
-// the switch on, as the TUNING page turns it on; without it the switch is the bake's (off on every bake).
+// --switches-off plays with FIXED PHASES and SPACED STEREO off (the old behaviour; docs/TUNING.md): the bake's
+// tuning with both switches off, as the TUNING page turns them off; without it they are the bake's (on by default
+// since 2026-12-08, docs/PORT_MAP.md, live-engine decision 36).
 //
 //   cymbalis_bench --dense --bake BAKE.json [--bake ...] [options]
 //
@@ -101,7 +102,7 @@ int main(int argc, char** argv)
     std::vector<double> rates;
     double seconds = 60.0, doubletsPct = -1.0;
     int block = 256;
-    bool chain = false, spaced = false;
+    bool chain = false, switchesOff = false;
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
@@ -115,11 +116,11 @@ int main(int argc, char** argv)
         else if (a == "--block") block = std::stoi(next());
         else if (a == "--doublets") doubletsPct = std::stod(next());
         else if (a == "--chain") chain = true;
-        else if (a == "--spaced") spaced = true;
+        else if (a == "--switches-off") switchesOff = true;
         else
         {
             std::fprintf(stderr, "usage: cymbalis_bench --bake BAKE.json [--sample-rate SR ...] [--seconds S] [--block N] "
-                                 "[--doublets PCT] [--chain] [--spaced]\n");
+                                 "[--doublets PCT] [--chain] [--switches-off]\n");
             return 2;
         }
     }
@@ -133,12 +134,13 @@ int main(int argc, char** argv)
             throw std::runtime_error(bakePath + " has no sizzle chain (--chain)");
         if (chain)
             std::printf("The sizzle chain on.\n\n");
-        if (spaced)
+        if (switchesOff)
         {
             auto b = std::make_shared<cymbalis::BakeData>(*bake);
-            b->tuning.cymbal.spacedStereo = true;
+            b->tuning.cymbal.fixedPhases = false;
+            b->tuning.cymbal.spacedStereo = false;
             bake = b;
-            std::printf("SPACED STEREO on (%g\" diameter).\n\n", bake->geometry.diameterIn);
+            std::printf("FIXED PHASES and SPACED STEREO off (the old behaviour).\n\n");
         }
         if (doubletsPct >= 0.0)
         {

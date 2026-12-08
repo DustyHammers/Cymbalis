@@ -858,13 +858,13 @@ void TuningPanel::rebuild()
                 place (*mergeFadeRow);
                 // FIXED PHASES (a test, docs/TUNING.md): right after MERGE FADE.
                 fixedPhasesRow = std::make_unique<ToggleRow> ("FIXED PHASES (Test: every strike starts each mode at the same phase, so "
-                                                              "repeated hits keep their stereo image. Off = as before.)");
+                                                              "repeated hits keep their stereo image. Default on; off = the old behaviour.)");
                 fixedPhasesRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.fixedPhases = v; }); };
                 place (*fixedPhasesRow);
                 // SPACED STEREO (a test, docs/TUNING.md): after FIXED PHASES.
                 spacedStereoRow = std::make_unique<ToggleRow> ("SPACED STEREO (Test: each tone gets a fixed left/right phase difference "
                                                                "set by the cymbal's size, as a spaced pair of mics hears it; levels stay. "
-                                                               "Off = as before.)");
+                                                               "Default on; off = the old behaviour.)");
                 spacedStereoRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.spacedStereo = v; }); };
                 place (*spacedStereoRow);
             }

@@ -36,6 +36,10 @@
 # sequence (check.cpp's playedSlots): REF's engine, without them, plays it on the bow path. The tool appends
 # such entries after the preset's own, so the sequences strike the slots they struck before.
 #
+# Every check plays the working tree's bakes with FIXED PHASES and SPACED STEREO off (check.cpp's
+# loadBakeSwitchesOff): they are on by default since 2026-12-08 (docs/PORT_MAP.md, live-engine decision 36),
+# and off the working tree plays as before them.
+#
 # On a Mac, --arch x86_64 checks the Intel slice (under Rosetta on Apple Silicon).
 set -euo pipefail
 
