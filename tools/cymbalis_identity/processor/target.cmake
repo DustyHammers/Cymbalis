@@ -23,10 +23,11 @@ target_compile_definitions(CymbalisProcessorIdentity PRIVATE
 if(APPLE)
     target_compile_options(CymbalisProcessorIdentity PRIVATE -Xarch_x86_64 -msse4.1)
 endif()
-set(CYMBALIS_PROCESSOR_IDENTITY_LIBS CymbalisBinaryData cymbalis_fast)
+set(CYMBALIS_PROCESSOR_IDENTITY_LIBS CymbalisBinaryData)
 if(TARGET cymbalis_instrument) # the cymbal instrument layer (shared/cymbal), in trees that have it
     list(APPEND CYMBALIS_PROCESSOR_IDENTITY_LIBS cymbalis_instrument)
 endif()
+list(APPEND CYMBALIS_PROCESSOR_IDENTITY_LIBS cymbalis_fast)
 target_link_libraries(CymbalisProcessorIdentity
     PRIVATE
         ${CYMBALIS_PROCESSOR_IDENTITY_LIBS}

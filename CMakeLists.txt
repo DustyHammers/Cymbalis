@@ -194,8 +194,8 @@ endif()
 target_link_libraries(Cymbalis
     PRIVATE
         CymbalisBinaryData
+        cymbalis_instrument # before cymbalis_fast, which it links: one copy on the link line
         cymbalis_fast
-        cymbalis_instrument
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_dsp
@@ -224,8 +224,8 @@ endif()
 target_link_libraries(CymbalisSnapshot
     PRIVATE
         CymbalisBinaryData
-        cymbalis_fast
         cymbalis_instrument
+        cymbalis_fast
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_opengl
@@ -256,8 +256,8 @@ if(CYMBALIS_WITH_TUNING)
     target_link_libraries(CymbalisChainOff
         PRIVATE
             CymbalisBinaryData
-            cymbalis_fast
             cymbalis_instrument
+            cymbalis_fast
             juce::juce_audio_utils
             juce::juce_audio_processors
             juce::juce_dsp
@@ -295,8 +295,8 @@ if(APPLE)
     target_link_libraries(CymbalisUiTest
         PRIVATE
             CymbalisBinaryData
-            cymbalis_fast
             cymbalis_instrument
+            cymbalis_fast
             juce::juce_audio_utils
             juce::juce_audio_processors
             juce::juce_dsp
