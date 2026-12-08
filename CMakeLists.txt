@@ -49,6 +49,10 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JUCE)
 
+# cymbalis_cymbal_ui: the cymbal page as shared components, bound to the selected cymbal through an interface
+# (docs/CYMBAL_PAGE.md); an INTERFACE library whose sources the editor's targets compile in.
+add_subdirectory(shared/cymbal_ui)
+
 # ---------------------------------------------------------------------------
 # Plugin identity
 #   Codes are 4 characters. AU rules: manufacturer code needs an upper-case
@@ -152,6 +156,7 @@ set_target_properties(CymbalisBinaryData PROPERTIES POSITION_INDEPENDENT_CODE ON
 
 set(CYMBALIS_PLUGIN_SOURCES
     plugin/PluginProcessor.cpp
+    plugin/CymbalisPageModel.cpp
     plugin/PluginEditor.cpp
     plugin/ui/ChainDrawing.cpp
     plugin/ui/CymbalHardware.cpp
@@ -194,6 +199,7 @@ endif()
 target_link_libraries(Cymbalis
     PRIVATE
         CymbalisBinaryData
+        cymbalis_cymbal_ui # the cymbal page's sources (shared/cymbal_ui), before the instrument layer it needs
         cymbalis_instrument # before cymbalis_fast, which it links: one copy on the link line
         cymbalis_fast
         juce::juce_audio_utils
@@ -224,6 +230,7 @@ endif()
 target_link_libraries(CymbalisSnapshot
     PRIVATE
         CymbalisBinaryData
+        cymbalis_cymbal_ui
         cymbalis_instrument
         cymbalis_fast
         juce::juce_audio_utils
@@ -256,6 +263,7 @@ if(CYMBALIS_WITH_TUNING)
     target_link_libraries(CymbalisChainOff
         PRIVATE
             CymbalisBinaryData
+            cymbalis_cymbal_ui
             cymbalis_instrument
             cymbalis_fast
             juce::juce_audio_utils
@@ -295,6 +303,7 @@ if(APPLE)
     target_link_libraries(CymbalisUiTest
         PRIVATE
             CymbalisBinaryData
+            cymbalis_cymbal_ui
             cymbalis_instrument
             cymbalis_fast
             juce::juce_audio_utils

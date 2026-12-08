@@ -3,7 +3,8 @@
 # -DCMAKE_PROJECT_Cymbalis_INCLUDE=<this file>. CMake includes it at the end of project(Cymbalis), before the
 # tree defines its targets, so the first include only defers a second one to the end of the top-level
 # CMakeLists.txt, which adds CymbalisProcessorIdentity: main.cpp here with the tree's processor and editor
-# sources (CYMBALIS_PLUGIN_SOURCES), linked as the tree links its other tools that compile them in.
+# sources (CYMBALIS_PLUGIN_SOURCES, and the cymbal page's, shared/cymbal_ui, where the tree has them), linked as
+# the tree links its other tools that compile them in.
 if(NOT CYMBALIS_PROCESSOR_IDENTITY_DEFERRED)
     set(CYMBALIS_PROCESSOR_IDENTITY_DEFERRED ON)
     set(CYMBALIS_PROCESSOR_IDENTITY_DIR "${CMAKE_CURRENT_LIST_DIR}")
@@ -24,6 +25,9 @@ if(APPLE)
     target_compile_options(CymbalisProcessorIdentity PRIVATE -Xarch_x86_64 -msse4.1)
 endif()
 set(CYMBALIS_PROCESSOR_IDENTITY_LIBS CymbalisBinaryData)
+if(TARGET cymbalis_cymbal_ui) # the cymbal page's sources (shared/cymbal_ui), in trees that have it
+    list(APPEND CYMBALIS_PROCESSOR_IDENTITY_LIBS cymbalis_cymbal_ui)
+endif()
 if(TARGET cymbalis_instrument) # the cymbal instrument layer (shared/cymbal), in trees that have it
     list(APPEND CYMBALIS_PROCESSOR_IDENTITY_LIBS cymbalis_instrument)
 endif()
