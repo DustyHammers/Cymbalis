@@ -153,6 +153,17 @@ public:
     // Renders the rest of the block and adds the fading cymbal, if any.
     void endBlock() noexcept;
 
+#if CYMBALIS_TUNING
+    // ---- tuning (CYMBALIS_TUNING, docs/TUNING.md), off the audio thread
+    // A preset's current tuning values (its bake's until set). setTuning applies every value live,
+    // through a triple buffer the audio thread reads at the start of a block; a new ring length,
+    // or DOUBLETS leaving or reaching 0 everywhere, rebuilds the cymbal through the loader.
+    Tuning tuning (int preset) const;
+    void setTuning (int preset, const Tuning& t);
+    // When each band of the last strike of a bake entry peaked (ms after the strike, -1: no energy
+    // there; FastEngine::onsetPeaksMs). False until the entry has been struck.
+    bool onsetPeaks (int preset, int entry, std::array<float, kExcitationBands>& out) const noexcept;
+#endif
 
 private:
     // The cymbal: the engine loaded with one preset's bake.
@@ -161,6 +172,9 @@ private:
         int preset = 0;
         std::unique_ptr<FastEngine> engine; // null if the engine could not be built
         bool twins = false;                 // built from the twin bake (doublets)
+#if CYMBALIS_TUNING
+        double ring = 1.0; // ring length it was built with
+#endif
     };
 
     std::unique_ptr<Cymbal> buildCymbal (int preset, double sampleRate);
@@ -205,6 +219,67 @@ private:
     FastEngine* engine = nullptr; // the playing cymbal's
     bool playing = false;
 
+#if CYMBALIS_TUNING
+    // Whether the preset's cymbal plays its twins with tuning t (its twin bake, doubletsOn).
+    bool wantsTwins (int preset, const Tuning& t) const;
+    void publishTuning (int preset, const Tuning& t); // under tuningLock
+    void takeTuning (bool newCymbal) noexcept;        // audio thread
+    void applyTuningToNewCymbal (Cymbal& c);          // loader / prepare()
+
+    // Tuning state per preset, owned by the caller of setTuning; the loader reads it under the lock.
+    mutable std::mutex tuningLock; // never the audio thread; taken after buildLock, never before it
+    std::array<Tuning, kNumPresets> tunings {};
+    double scheduledRing = 1.0;  // ring length of the newest cymbal (pending or current)
+    bool scheduledTwins = false; // whether the newest cymbal has its twins (doublets)
+    // Values for the audio thread, through a triple buffer (no lock, no allocation): the writer
+    // fills `tuningBack` and swaps it with the middle; the audio thread takes the middle when it is
+    // new.
+    struct TuningMessage
+    {
+        int preset = -1;
+        bool twins = false; // its per-mode tables are for the twin bake (doublets): only for a cymbal built from it
+        Tuning tuning;
+        std::vector<float> modeGains; // every slot's per-mode excitation gains, computed by the writer
+        std::vector<double> velw;     // the NPZ velw table for EDGE VOICE FROM BOW (presets with NPZ edge data)
+        bool velwValid = false;
+        // The decay coefficients for its per-band ring lengths at the prepared rate, computed by the
+        // writer when they changed (decayValid).
+        FastEngine::DecaySet decay;
+        bool decayValid = false;
+        // Every mode's output gains for its stereo values, from the writer (gainsValid): the bake's
+        // gains for the bake's own values, else computed.
+        std::vector<double> gainL, gainR;
+        bool gainsValid = false;
+        // SPACED STEREO on: every mode's cos then sin of its half phase difference
+        // (spacedStereoHalfAngles), from the writer (spacedValid).
+        std::vector<double> spacedHalf;
+        bool spacedValid = false;
+    };
+    // Per preset (writer): the decay coefficients for its latest per-band ring lengths at the
+    // prepared rate, sent with every message once they differ from the bake (so a message that
+    // overtakes another still carries them), and the contact force they use.
+    struct WriterDecay
+    {
+        bool valid = false;
+        bool twins = false; // computed for the twin bake (doublets)
+        std::array<double, kExcitationBands> ringBand {};
+        double ringLength = 0.0, rate = 0.0;
+        FastEngine::DecaySet set;
+        std::vector<double> force;
+        int forceLen = 0;
+        double forceRate = 0.0;
+    };
+    std::array<WriterDecay, kNumPresets> writerDecay;
+    std::array<TuningMessage, 3> tuningBuffers {};
+    int tuningBack = 0, tuningFront = 2; // writer's and audio thread's buffers
+    std::atomic<int> tuningMiddle { 1 }; // index | kTuningNew
+    static constexpr int kTuningNew = 4;
+
+    // The last strike's band peaks per preset and entry (written by the audio thread; a reader may
+    // see a mix of two strikes' values for a moment).
+    std::array<std::array<std::array<std::atomic<float>, kExcitationBands>, kMaxArticulations>, kNumPresets> peakMs {};
+    std::array<std::array<std::atomic<bool>, kMaxArticulations>, kNumPresets> peakSet {};
+#endif
 };
 
 } // namespace cymbalis
