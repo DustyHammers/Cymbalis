@@ -7,6 +7,7 @@ find_package(ZLIB REQUIRED)
 
 add_library(cymbalis_instrument STATIC
     BakeUnpack.cpp
+    PresetLibrary.cpp
 )
 target_include_directories(cymbalis_instrument PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(cymbalis_instrument PUBLIC cxx_std_17)
@@ -22,3 +23,4 @@ endif()
 if(APPLE)
     target_compile_options(cymbalis_instrument PRIVATE "SHELL:-Xarch_x86_64 -msse4.1")
 endif()
+
