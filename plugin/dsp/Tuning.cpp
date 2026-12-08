@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <stdexcept>
 
 namespace cymbalis
@@ -75,7 +76,6 @@ const std::vector<CymbalKey>& cymbalKeys()
         { "rehit_damp_amount", &CymbalTuning::rehitDampAmount },
         { "rehit_damp_time_ms", &CymbalTuning::rehitDampTimeMs },
         { "stereo_width", &CymbalTuning::stereoWidth },
-        { "right_highpass_hz", &CymbalTuning::highPassHz },
     });
     return keys;
 }
@@ -266,6 +266,38 @@ void stereoGains(const CymbalTuning& c, const double* pickL, const double* pickR
         const double angle = (moved + 1.0) * quarterPi;
         outL[k] = std::copysign(level * std::cos(angle), l);
         outR[k] = std::copysign(level * std::sin(angle), r);
+    }
+}
+
+double spacedStereoTauMax(double diameterIn) noexcept
+{
+    return (kSpacedPairSpacingM * diameterIn * kMetresPerInch) / (2.0 * kSpacedPairDistanceM * kSpeedOfSoundMps);
+}
+
+double spacedStereoUnit(int key) noexcept
+{
+    // The prototype's hash (Option_D_Spaced_Stereo_Prototype.md), so the sound is the one the owner heard.
+    std::uint64_t h = 0xD6E8FEB86659FD93ull * static_cast<std::uint64_t>(key + 11);
+    h ^= h >> 32;
+    h *= 0xD6E8FEB86659FD93ull;
+    h ^= h >> 32;
+    return static_cast<double>(h >> 11) * (1.0 / 9007199254740992.0);
+}
+
+void spacedStereoHalfAngles(const CymbalTuning& c, const BakeData& b, double* halfCos, double* halfSin) noexcept
+{
+    const double tauMax = spacedStereoTauMax(b.geometry.diameterIn);
+    const int n = b.numModes;
+    const int nBase = b.twinsBuilt ? b.numBaseModes : n;
+    for (int k = 0; k < n; ++k)
+    {
+        const int key = k < nBase ? k : b.doublets.parent[size_t(k - nBase)];
+        const size_t j = size_t(excitationBand(b.freqHz[size_t(k)]));
+        const double w = (c.widthBands[j] / 100.0) * (c.stereoWidth / 100.0);
+        const double tau = (2.0 * spacedStereoUnit(key) - 1.0) * tauMax * w;
+        const double half = 0.5 * b.twoPi * b.oscFreqHz(size_t(k)) * tau;
+        halfCos[k] = std::cos(half);
+        halfSin[k] = std::sin(half);
     }
 }
 
@@ -476,13 +508,8 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
                 t.cymbal.edgeEnvelope = kv.second.boolean();
                 continue;
             }
-            if (isRemovedCymbalKey(kv.first)) // a removed switch (SHARED BLOOM): ignored
+            if (isRemovedCymbalKey(kv.first)) // a removed value (SHARED BLOOM, the right-channel high-pass): ignored
                 continue;
-            if (kv.first == kHighPassKey)
-            {
-                t.cymbal.highPassOn = kv.second.boolean();
-                continue;
-            }
             if (kv.first == kHitVariationKey)
             {
                 t.cymbal.hitVariation = kv.second.boolean();
@@ -496,6 +523,16 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
             if (kv.first == kMergeFadeKey)
             {
                 t.cymbal.mergeFade = kv.second.boolean();
+                continue;
+            }
+            if (kv.first == kFixedPhasesKey)
+            {
+                t.cymbal.fixedPhases = kv.second.boolean();
+                continue;
+            }
+            if (kv.first == kSpacedStereoKey)
+            {
+                t.cymbal.spacedStereo = kv.second.boolean();
                 continue;
             }
             if (kv.first == kHhFreeRingKey)
@@ -606,8 +643,6 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
         throw std::runtime_error("tuning: ring_length and edge_velocity_remap_exponent must be > 0");
     if (! (t.cymbal.stereoWidth >= 0.0 && t.cymbal.stereoWidth <= kWidthMax))
         throw std::runtime_error("tuning: stereo_width must lie in 0 to 200");
-    if (! (t.cymbal.highPassHz >= kHighPassMinHz && t.cymbal.highPassHz <= kHighPassMaxHz))
-        throw std::runtime_error("tuning: right_highpass_hz must lie in 20 to 300");
     if (! (t.cymbal.edgeVoiceFromBow >= 0.0 && t.cymbal.edgeVoiceFromBow <= kEdgeVoiceMax))
         throw std::runtime_error("tuning: edge_voice_from_bow must lie in 0 to 100");
     if (! (t.cymbal.hitPositionSpread >= 0.0 && t.cymbal.hitPositionSpread <= kHitPositionSpreadMax)

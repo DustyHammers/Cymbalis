@@ -41,9 +41,10 @@
 //     velocity-1.0 hit on the last slot struck (each slot's skip_threshold.rel x level, measured
 //     by the bake; docs/PORT_MAP.md, "One silence rule"), or 1e-9 x level for a bake without it,
 //     as Engine always uses.
-//   - Every rate-dependent coefficient comes from the host sample rate: mode steps, the
-//     contact force (Python's taus are 44.1 kHz samples) and the right-channel 120 Hz
-//     high-pass.
+//   - Every rate-dependent coefficient comes from the host sample rate: mode steps and the
+//     contact force (Python's taus are 44.1 kHz samples).
+//   - No right-channel high-pass: Python's render() filters the right channel at 120 Hz
+//     (line 703); the plugin plays both channels as rendered (PORT_MAP, live-engine decision 36).
 //   - Presets without velocity participation tables use hertz_vel_scale. Presets with NPZ
 //     edge data (602, Bettis, Swish) take an edge strike's coupling from the NPZ velw tables
 //     and, with a band envelope, drive that strike's level from it for the onset window
@@ -63,7 +64,7 @@
 //     points; the new strike's own energy is not scaled.
 //   - Stick click (_add_transient lines 1194-1211; Swish's bow tip), off at gain 0: a strike
 //     starts a band-passed noise burst from the strike-phase random sequence, mixed into
-//     both channels before the right-channel high-pass. It is the engine's only noise source.
+//     both channels. It is the engine's only noise source.
 //   - 14" HI HATS (bakes with a hihat block, tools/bake_hihat.py; docs/PORT_MAP.md, "Hi-hat"): every
 //     strike is an envelope strike whose band envelopes and mode weights are interpolated from
 //     the bake's knots at the strike's openness and velocity (docs/hihat_reference.py), at the
@@ -216,12 +217,16 @@ public:
     // gains for the stereo values of `t` (stereoGains), computed off the audio thread;
     // nullptr: the bake's (BakeData::gainL, gainR). New gains go from one value to the other
     // over the next control block of the free phase (a change during a contact waits for its
-    // end); while nothing rings they apply at once. The right-channel high-pass moves to new
-    // settings over 20 ms. velw is the NPZ velw table for t's EDGE VOICE FROM BOW
+    // end); while nothing rings they apply at once. velw is the NPZ velw table for t's EDGE VOICE FROM BOW
     // (edgeVoiceVelw), computed off the audio thread; nullptr: the table stays. Does not
     // allocate.
+    // spacedHalf: with SPACED STEREO on in `t`, each lane's cos (numModes values) then sin (numModes) of its half
+    // phase difference for t's width values (spacedStereoHalfAngles), computed off the audio thread; nullptr: they
+    // are computed here. Switching SPACED STEREO, or a width change with it on, moves the gains as a stereo
+    // change does.
     void setTuning(const Tuning& t, const float* modeGains, const DecaySet* decay = nullptr,
-                   const double* gainL = nullptr, const double* gainR = nullptr, const double* velw = nullptr) noexcept;
+                   const double* gainL = nullptr, const double* gainR = nullptr, const double* velw = nullptr,
+                   const double* spacedHalf = nullptr) noexcept;
     // When each one-third-octave band of the slot's last strike peaks, in ms after the strike
     // (-1: the band has no energy in it, or the slot has not been struck): per mode the end of
     // its onset ramp, or with a band envelope when its envelope band peaks (after the onset
@@ -381,6 +386,7 @@ private:
         double dps;     // the component's own decay per sample
         double pl, pr, gm1, pt, te0, env0, env1;
         double dpl, dpr; // the output gains' step per sample during a gain ramp, else 0
+        double ql, qr, dql, dqr; // SPACED STEREO: the output gains' imaginary parts and their steps (0 with it off)
         double g0, g1;  // cymbal-wide LF/MF gain at the block's ends
     };
 
@@ -398,7 +404,7 @@ private:
     void dropQuietModes() noexcept;
     void renderKinks(float* left, float* right, int j0, int m) noexcept;
     void addKink(const Component& c, int mode, double d0, double te0) noexcept;
-    template <int G, bool Ramp>
+    template <int G, bool Ramp, bool Spaced>
     void kernel(int m) noexcept;
     void rebaseComponents() noexcept;
     template <bool Chain>
@@ -450,10 +456,10 @@ private:
     void endGainRamp() noexcept;
     void startGainRamp() noexcept;
     void interruptGainRamp() noexcept;
-    // The right-channel high-pass coefficients at a frequency and this rate, and a move to
-    // the current settings (hpOn_, hpHz_) over kHpRampS.
-    void highPassTargets(double hz, double* coef) const noexcept;
-    void startHighPassRamp() noexcept;
+    // SPACED STEREO: the output gains for the stereo gains L, R (with their signs) into tgt*: with the switch on
+    // (`spaced`) gL e^{+i phi/2} and gR e^{-i phi/2} from halfCos_ and halfSin_, gL = |L|, gR = |R|; off, L and R
+    // as they are with no imaginary part. Returns whether an imaginary part is not 0.
+    bool outputTargets(const double* L, const double* R, bool spaced) noexcept;
     void velocityParticipation(const VelocityTable& t, double v, double* out) const noexcept;
     void hertzVelocity(double velocity, double* out) const noexcept;
     // An NPZ strike's coupling from block z: its velw (the edge's: velw_, after EDGE VOICE FROM
@@ -486,6 +492,7 @@ private:
     void computeEnvRing() noexcept;
     void varyHit(double& position, double& velocity) noexcept;
     void zeroStartPhases() noexcept;
+    void fixedStartPhases() noexcept;
     void restartFrames(Component& c, double elapsed) noexcept;
     void envelopeHandOver(Component& c, double t) noexcept; // an envelope strike at its window's end, or in a
                                                             // forced merge (decision 31)
@@ -695,6 +702,11 @@ private:
     // MERGE FADE (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"), from the next strike: a merge that drops
     // envelopes fades the pair's level to the merged one over fadeBlocks_ control blocks (1) instead of at once.
     bool mergeFade_ = false;
+    // FIXED PHASES (docs/TUNING.md; a test, docs/PORT_MAP.md "FIXED PHASES"), from the next strike: each strike's
+    // phase of every mode, the twin lanes too, at the mode's fixed phase in absolute terms (fixedStartPhases). fixCos_
+    // and fixSin_: each lane's fixed phase, drawn once when the bake loads from a stream of its own.
+    bool fixedPhases_ = false;
+    std::vector<double> fixCos_, fixSin_;
     int fadeBlocks_ = 1;     // blocks the fade takes (1; the checks also measure 2 and 4)
     int fadeAt_ = -1;        // the fade's block now (0 .. fadeBlocks_ - 1); -1: none armed
     int poolSlots_ = kMaxComponents; // the pool's own slots (the hi-hat's: kMaxPool); spares after them
@@ -802,6 +814,21 @@ private:
     // then move by dpl32_, dpr32_ per sample.
     std::vector<double> gainL_, gainR_, pendL_, pendR_, rampL_, rampR_;
     bool gainPending_ = false, gainRamp_ = false;
+    // SPACED STEREO (docs/TUNING.md, "Spaced stereo (test)"; a test, docs/PORT_MAP.md "SPACED STEREO"): each lane's
+    // output gain per side is complex, and its output Re(z G) = Re(z) Re(G) - Im(z) Im(G). With the switch on
+    // G = gL e^{+i phi/2} on the left and gR e^{-i phi/2} on the right (gL, gR the stereo gains without their
+    // signs, phi the lane's fixed phase difference); off, the imaginary parts are 0 and every output path plays
+    // exactly as before. They take the real parts' path: in use (gainLi_, gainRi_), pending, the ramp's target;
+    // the float copies of the ringing lanes (ql32_, qr32_) and their steps (dql32_, dqr32_). *Imag_: whether those
+    // hold an imaginary part other than 0 (the kernel then adds the quadrature term). spaced_: the switch as the
+    // latest gains have it; stereoL_, stereoR_: the latest stereo gains with their signs (the sizzle chain's level
+    // calibration takes them); halfCos_, halfSin_: each lane's cos and sin of phi / 2 for the width values in use;
+    // tgt*: setTuning's new gains (scratch).
+    bool spaced_ = false;
+    bool gainImag_ = false, pendImag_ = false, rampImag_ = false;
+    std::vector<double> gainLi_, gainRi_, pendLi_, pendRi_, rampLi_, rampRi_;
+    std::vector<double> stereoL_, stereoR_, halfCos_, halfSin_;
+    std::vector<double> tgtL_, tgtR_, tgtLi_, tgtRi_;
 
     // Segment state.
     double segThreshold_ = 0.0;
@@ -817,6 +844,7 @@ private:
     // float oscillator and step; complex amplitude and its per-sample increment; output gains
     // and their step per sample during a gain ramp
     std::vector<float> yr_, yi_, sr32_, si32_, ar_, ai_, dar_, dai_, pl32_, pr32_, dpl32_, dpr32_;
+    std::vector<float> ql32_, qr32_, dql32_, dqr32_; // SPACED STEREO: the gains' imaginary parts (0 with it off)
     // double control-rate state per active mode
     std::vector<double> Yr_, Yi_;   // oscillator at the next control point (wander included)
     std::vector<double> gBound_;    // bound of the mode's output gains (dropping)
@@ -837,17 +865,6 @@ private:
 
     // Per-sample accumulators of one control block, one 4-lane vector per sample.
     std::vector<float> accL_, accR_;
-
-    // Right-channel high-pass at the host rate (direct form II transposed, double): on or off
-    // and its frequency (the tuning's), its coefficients in use (b0 b1 b2 a1 a2) and how much
-    // of its output is used (1: on, 0: off). A change moves both linearly over hpRampLeft_
-    // samples (hpStep_ per sample) to hpTarget_.
-    bool hpOn_ = true;
-    double hpHz_ = 120.0;
-    double hpCoef_[5] = {}, hpStep_[5] = {}, hpTarget_[5] = {};
-    double hpMix_ = 1.0, hpMixStep_ = 0.0;
-    int hpRampLeft_ = 0;
-    double hpZ0_ = 0.0, hpZ1_ = 0.0;
 
     // Stick click voices (startStick): each plays one burst, drawn at its strike into its
     // part of stickNoise_ (stickMaxLen_ samples each), through its own band-pass (order-2

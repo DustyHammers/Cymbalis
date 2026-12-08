@@ -34,28 +34,32 @@ tuning block it already has). Then:
     stick_decay_ms, and its position weights stick_bow_weight, stick_bell_weight,
     stick_edge_weight) goes into the tuning block where it differs from the slot's own value
     (its stick_* parameters, Python's defaults where it has none);
-  * the stereo values (stereo_pan_bands, stereo_width_bands, stereo_width) go into the
-    tuning block, and every mode's resulting left and right gains (from the bake's
-    pick_l / pick_r, docs/TUNING.md "Stereo") into the bake's "stereo" block (gain_l,
-    gain_r), which the plugin plays as they are; centre and 100 % everywhere removes it;
-  * the right-channel high-pass (right_highpass on / off, right_highpass_hz) goes into the
-    tuning block;
+  * the stereo values (stereo_pan_bands, stereo_width_bands, stereo_width) are engine-only, not on the
+    TUNING page (docs/TUNING.md, "Engine-only stereo values"; docs/PORT_MAP.md, live-engine decision 36): a
+    file's are ignored, with a note where they differ from centre and 100 %; the bake's own (its tuning block's,
+    and its "stereo" block of gains, if any) stay as they are;
+  * the right-channel high-pass's keys (right_highpass, right_highpass_hz) are ignored, with a note:
+    the plugin has no right-channel high-pass since 2026-12-08 (docs/PORT_MAP.md, live-engine
+    decision 36);
   * HIT VARIATION (hit_variation on / off, hit_position_spread, hit_velocity_spread_pct) goes
     into the tuning block where it differs from off, 0.04 and 3 %;
-  * ZERO START and MERGE FADE (zero_start, merge_fade: tests; docs/TUNING.md) go into the tuning block
-    only when on; a file without one has it off;
+  * ZERO START and MERGE FADE (zero_start, merge_fade: tests; docs/TUNING.md) go into the tuning block only
+    when on; a file without one has it off;
+  * FIXED PHASES and SPACED STEREO (fixed_phases, spaced_stereo: tests, on by default since 2026-12-08;
+    docs/PORT_MAP.md, live-engine decision 36) always go into the tuning block, true or false; a file without
+    one leaves the bake's value (on, unless its tuning block says off), with a note;
   * the sizzle chain's values (chain_level_db, chain_edge_db, chain_bow_db, chain_bell_db,
     chain_velocity, chain_stop_db, chain_swing, chain_damping; bakes with a chain block only) go
     into the tuning block where they differ from their defaults (0, +4, 0, -10 dB, 1.25, -28 dB,
     1.2, 0.35); the chain's on/off switch is session state and no tuning file holds it;
   * every other value that differs from the bake's own value goes into the bake's
     "tuning" block, which the plugin's bake loader applies; per-band cymbal values
-    (ring_length_bands, stereo_pan_bands, stereo_width_bands) as 22 values. The plugin's own mechanisms (energy cascade
+    (ring_length_bands) as 22 values. The plugin's own mechanisms (energy cascade
     cascade_*, loud-band damping loud_damp_*, re-hit damping rehit_damp_* with its weights
     per articulation, rehit_damp_weights) have a neutral value as the bake's own (amount 0:
     off; weights 1), and so does the ring length's kept onset on edge envelopes
     (edge_ring_keep_ms, 60 ms) and EDGE VOICE FROM BOW (edge_voice_from_bow, 0 %; a file
-    without it, from before it, gives 0 % on a bake with NPZ edge data). A value equal to the bake's own drops out of the block, so applying the
+    without it, from before it, gives 0 % on a bake with NPZ edge data). A value equal to the bake's own drops out of the block (FIXED PHASES and SPACED STEREO excepted), so applying the
     same file twice gives the same bake.
 
 Nothing else in the bake changes: its doublets block stays as it is. Running it on resources/presets is a separate task, done
@@ -69,7 +73,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bake_preset import dump_json, enc  # noqa: E402
+from bake_preset import dump_json  # noqa: E402
 
 FORMAT = 'cymbalis-tuning'
 VERSION = 1
@@ -90,7 +94,6 @@ CYMBAL_KEYS = [
     'cascade_spread', 'cascade_low_band', 'cascade_high_band',
     'loud_damp_amount', 'loud_damp_threshold_db', 'loud_damp_tilt',
     'rehit_damp_amount', 'rehit_damp_time_ms',
-    'stereo_width', 'right_highpass_hz',
     'chain_level_db', 'chain_edge_db', 'chain_bow_db', 'chain_bell_db',
     'chain_velocity', 'chain_stop_db', 'chain_swing', 'chain_damping',
 ]
@@ -120,8 +123,6 @@ PLUGIN_KEYS = {
     'loud_damp_tilt': (0.0, (-1.0, 1.0, False)),
     'rehit_damp_amount': (0.0, (0.0, 1.0, False)),
     'rehit_damp_time_ms': (10.0, (1.0, 50.0, False)),
-    'stereo_width': (100.0, (0.0, 200.0, False)),
-    'right_highpass_hz': (120.0, (20.0, 300.0, False)),
     # The sizzle chain (plugin/dsp/ChainSettings.h): its defaults, the same on every preset.
     'chain_level_db': (0.0, (-20.0, 12.0, False)),
     'chain_edge_db': (4.0, (-30.0, 12.0, False)),
@@ -138,13 +139,23 @@ WEIGHT_MIN, WEIGHT_MAX = 0.0, 2.0
 RESTART_KEY = 'edge_frame_decay_restart'
 ENVELOPE_KEY = 'edge_band_envelope'   # EDGE ONSET ENVELOPE: the bake's edge_npz.envelope_active
 VOICE_KEY = 'edge_voice_from_bow'     # EDGE VOICE FROM BOW, %: 0 if a file has none
-HIGHPASS_KEY = 'right_highpass'       # the right channel's 120 Hz high-pass on (the bake's own) or off
 HITVAR_KEY = 'hit_variation'          # HIT VARIATION on or off (the bake's own: off)
 ZERO_START_KEY = 'zero_start'         # ZERO START on or off (a test; the bake's own: off; written only when on)
 MERGE_FADE_KEY = 'merge_fade'         # MERGE FADE on or off (a test; the same)
-# Removed switches (docs/PORT_MAP.md): read and ignored in a tuning file or a bake's block, never written.
-# SHARED BLOOM's edge_shared_bloom (live-engine decision 33).
-REMOVED_KEYS = ('edge_shared_bloom',)
+FIXED_PHASES_KEY = 'fixed_phases'     # FIXED PHASES on or off (a test; the bake's own: on; always written)
+SPACED_KEY = 'spaced_stereo'          # SPACED STEREO on or off (a test; the same)
+ALWAYS_WRITTEN_KEYS = (FIXED_PHASES_KEY, SPACED_KEY)
+# Removed values (docs/PORT_MAP.md): read and ignored in a tuning file or a bake's block, never written.
+# SHARED BLOOM's edge_shared_bloom (live-engine decision 33); the right-channel high-pass's right_highpass and
+# right_highpass_hz (decision 36).
+REMOVED_KEYS = ('edge_shared_bloom', 'right_highpass', 'right_highpass_hz')
+# Engine-only stereo values (plugin/dsp/Tuning.h kEngineOnlyCymbalKeys; docs/TUNING.md, "Engine-only stereo values"):
+# not on the TUNING page; a file's are ignored, the bake's tuning block's stay. Name -> neutral value (centre, 100 %).
+ENGINE_ONLY_KEYS = {
+    'stereo_pan_bands': [0.0] * 22,
+    'stereo_width_bands': [100.0] * 22,
+    'stereo_width': 100.0,
+}
 # The hi-hat's own values (bakes with a hihat block only): TIP OPEN LEVEL, TIP OPEN TICK, RING FLOOR,
 # FREE RING (on / off; the bake's own: off), TIP MODES, MAX OPEN, SPLASH WINDOW (ms), SPLASH REOPEN (%).
 FREE_RING_KEY = 'hh_free_ring'
@@ -157,10 +168,8 @@ CHAIN_KEYS = tuple(k for k in PLUGIN_KEYS if k.startswith('chain_'))
 # Per-band cymbal values (22 values, lowest band first): name -> (range, unit, neutral value).
 CYMBAL_BAND_KEYS = {
     'ring_length_bands': ((0.25, 4.0), 'x', 1.0),
-    'stereo_pan_bands': ((-100.0, 100.0), '(L100 .. R100)', 0.0),
-    'stereo_width_bands': ((0.0, 200.0), '%', 100.0),
 }
-STEREO_KEY = 'stereo'                 # the bake's per-mode stereo gains (gain_l, gain_r)
+STEREO_KEY = 'stereo'                 # the bake's per-mode stereo gains (gain_l, gain_r), kept as they are
 LEVEL_KEY, VEL06_KEY, VEL03_KEY = 'level_db', 'vel_0.6_db', 'vel_0.3_db'
 BRIGHT_KEY = 'brightness_db_per_oct'   # with the velocity curve, in the tuning block
 # DOUBLETS (%, docs/TUNING.md; docs/PORT_MAP.md, live-engine decision 27): on every articulation of a bake
@@ -222,15 +231,18 @@ def own_values(bake):
     own['edge_band_env_onset_s'] = float(npz['onset_s']) if npz else 1.5
     own[RESTART_KEY] = True
     own[ENVELOPE_KEY] = bool(npz['envelope_active']) if npz else False
-    own[HIGHPASS_KEY] = True
     own[HITVAR_KEY] = False
     own[ZERO_START_KEY] = False
     own[MERGE_FADE_KEY] = False
+    own[FIXED_PHASES_KEY] = True
+    own[SPACED_KEY] = True
     own[FREE_RING_KEY] = False
     for key, (neutral, _) in PLUGIN_KEYS.items():
         own[key] = neutral
     for key, (_, _, neutral) in CYMBAL_BAND_KEYS.items():
         own[key] = [neutral] * N_BANDS
+    for key, neutral in ENGINE_ONLY_KEYS.items():
+        own[key] = neutral
     return own
 
 
@@ -316,38 +328,6 @@ def slot_attack(bake, slot):
             [finite(f'slot {slot["name"]} attack gain', g) for g in gains_soft]]
 
 
-def band_of(freq_hz):
-    """A mode's one-third-octave band, as plugin/dsp/Tuning.cpp excitationBand."""
-    band = 0
-    while band + 1 < N_BANDS and freq_hz >= 11404.0 * 2.0 ** ((band + 1 - 21) / 3.0):
-        band += 1
-    return band
-
-
-def stereo_gains(cymbal, pick_l, pick_r, freq_hz):
-    """Every mode's left and right gains for the stereo values (plugin/dsp/Tuning.cpp
-    stereoGains): the level sqrt(L^2 + R^2) stays; the position atan2(|R|, |L|) / (pi / 4) - 1
-    becomes pan + position x band width x overall width, clamped to -1 .. 1; the signs stay. A
-    band at centre and 100 % keeps the pick vector entries exactly."""
-    quarter_pi = 0.78539816339744831
-    out_l, out_r = [], []
-    for l, r, f in zip(pick_l, pick_r, freq_hz):
-        j = band_of(f)
-        pan = cymbal['stereo_pan_bands'][j] / 100.0
-        width = (cymbal['stereo_width_bands'][j] / 100.0) * (cymbal['stereo_width'] / 100.0)
-        if pan == 0.0 and width == 1.0:
-            out_l.append(l)
-            out_r.append(r)
-            continue
-        level = math.sqrt(l * l + r * r)
-        position = math.atan2(abs(r), abs(l)) / quarter_pi - 1.0
-        moved = min(max(pan + position * width, -1.0), 1.0)
-        angle = (moved + 1.0) * quarter_pi
-        out_l.append(math.copysign(level * math.cos(angle), l))
-        out_r.append(math.copysign(level * math.sin(angle), r))
-    return out_l, out_r
-
-
 def band_values(name, v, lo, hi, unit):
     """22 values of a band row from the tuning file, each within lo..hi."""
     if not isinstance(v, list) or len(v) != N_BANDS:
@@ -406,8 +386,18 @@ def main():
     # ZERO START and MERGE FADE are written only when on: a file without one has it off.
     current[ZERO_START_KEY] = False
     current[MERGE_FADE_KEY] = False
+    # FIXED PHASES and SPACED STEREO: a file without one leaves the bake's value.
+    for key in ALWAYS_WRITTEN_KEYS:
+        if key not in (tun.get('cymbal') or {}):
+            print(f'note: the file has no {key}: the bake\'s value ({"on" if current[key] else "off"}) stays')
     for key, v in (tun.get('cymbal') or {}).items():
         if key in REMOVED_KEYS:
+            print(f'note: {key} is ignored (a removed value: docs/PORT_MAP.md)')
+            continue
+        if key in ENGINE_ONLY_KEYS:
+            if v != ENGINE_ONLY_KEYS[key]:
+                print(f'note: {key} is ignored (an engine-only value, not on the TUNING page: docs/TUNING.md); '
+                      'the bake keeps its own')
             continue
         if key == VOICE_KEY and not bake.get('edge_npz'):
             fail(f'{VOICE_KEY}: the bake has no NPZ edge data')
@@ -415,7 +405,8 @@ def main():
             fail(f'{key}: the bake is not the hi-hat')
         if key in CHAIN_KEYS and not bake.get('chain'):
             fail(f'{key}: the bake has no sizzle chain')
-        if key in (RESTART_KEY, ENVELOPE_KEY, HIGHPASS_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FREE_RING_KEY):
+        if key in (RESTART_KEY, ENVELOPE_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FIXED_PHASES_KEY,
+                   SPACED_KEY, FREE_RING_KEY):
             if not isinstance(v, bool):
                 fail(f'{key} must be true or false')
             if key == ENVELOPE_KEY and not bake.get('edge_npz'):
@@ -495,11 +486,12 @@ def main():
             else:
                 fail(f'unknown articulation value {aid}.{key}')
 
-    # The new tuning block: what differs from the bake's own values.
-    new_cymbal = {k: current[k] for k in CYMBAL_KEYS + [RESTART_KEY, ENVELOPE_KEY, HIGHPASS_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FREE_RING_KEY]
-                  + list(CYMBAL_BAND_KEYS)
+    # The new tuning block: what differs from the bake's own values, and FIXED PHASES and SPACED STEREO always.
+    new_cymbal = {k: current[k] for k in CYMBAL_KEYS + [RESTART_KEY, ENVELOPE_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY,
+                                                        FIXED_PHASES_KEY, SPACED_KEY, FREE_RING_KEY]
+                  + list(CYMBAL_BAND_KEYS) + list(ENGINE_ONLY_KEYS)
                   + [WEIGHTS_KEY]
-                  if k in current and current[k] != own.get(k)}
+                  if k in current and (current[k] != own.get(k) or k in ALWAYS_WRITTEN_KEYS)}
     new_arts = {}
     for aid, vals in curves.items():
         stick = own_stick(bake['slots'][ids[aid]])
@@ -523,20 +515,6 @@ def main():
         }
     else:
         bake.pop('tuning', None)
-
-    # Stereo: every mode's left and right gains for the stereo values, which the plugin plays
-    # as they are (the pick vectors stay as baked; the loader checks the gains against them).
-    if any(current[k] != own[k] for k in ('stereo_pan_bands', 'stereo_width_bands', 'stereo_width')):
-        sh = bake['shared']
-        gl, gr = stereo_gains(current, sh['pick_l']['data'], sh['pick_r']['data'], sh['freq_hz']['data'])
-        bake[STEREO_KEY] = {
-            'gain_l': enc(gl),
-            'gain_r': enc(gr),
-            'set_by': f'tools/apply_tuning.py from {os.path.basename(args.tuning)} ({now}): pick_l / pick_r with '
-                      'the tuning block\'s stereo values',
-        }
-    else:
-        bake.pop(STEREO_KEY, None)
 
     for aid, db in levels.items():
         slot = bake['slots'][ids[aid]]
@@ -610,7 +588,7 @@ def main():
                 print(f'  {"":14s} onset delay soft {" ".join(f"{d:+g}" for d in sh["delay_ms_soft"])} ms')
                 print(f'  {"":14s} onset speed soft {" ".join(f"{v:g}" for v in sh["speed_soft"])}')
     print('  tuning block: ' + (json.dumps(new_cymbal) if new_cymbal else 'no cymbal values'))
-    print('  stereo gains: ' + ('written (gain_l, gain_r)' if STEREO_KEY in bake else 'none (the pick vectors)'))
+    print('  stereo gains: ' + ('the bake\'s own, kept (gain_l, gain_r)' if STEREO_KEY in bake else 'none (the pick vectors)'))
     if args.dry_run:
         print('  (dry run: nothing written)')
         return

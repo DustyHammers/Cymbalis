@@ -13,7 +13,6 @@ const char* groupName (Group g)
     switch (g)
     {
         case Group::cymbal: return "CYMBAL";
-        case Group::stereo: return "STEREO";
         case Group::wander: return "WANDER";
         case Group::mf: return "MF BUILD-UP";
         case Group::lf: return "LF BUILD-UP";
@@ -121,9 +120,6 @@ const std::vector<Field>& cymbalFields()
         { kHitPositionSpreadKey, "POSITION SPREAD (0 edge, 0.5 bow, 1 bell)", "", Group::hitVariation, Needs::positions, 0.0, kHitPositionSpreadMax, 3, &C::hitPositionSpread, false },
         { kHitVelocitySpreadKey, "VELOCITY SPREAD", "%", Group::hitVariation, Needs::always, 0.0, kHitVelocitySpreadMax, 1, &C::hitVelocitySpreadPct, false },
 
-        { "stereo_width", "Overall width (x every band's width)", "%", Group::stereo, Needs::always, 0.0, kWidthMax, 0, &C::stereoWidth, false },
-        { "right_highpass_hz", "Right-channel high-pass frequency", "Hz", Group::stereo, Needs::always, kHighPassMinHz, kHighPassMaxHz, 0, &C::highPassHz, false },
-
         { "wander_depth", "Wander depth", "", Group::wander, Needs::always, 0.0, 4.0, 2, &C::wanderDepth, false },
         { "wander_rate_hz", "Wander rate", "Hz", Group::wander, Needs::always, 0.05, 10.0, 2, &C::wanderRateHz, false },
         { "edge_wander_depth", "Edge wander depth", "", Group::wander, Needs::always, 0.0, 4.0, 2, &C::edgeWanderDepth, false, Scope::edge },
@@ -222,8 +218,6 @@ const std::vector<CymbalBandField>& cymbalBandFields()
 {
     static const std::vector<CymbalBandField> fields {
         { { kRingBandsKey, "RING LENGTH PER BAND", "x", kRingBandMin, kRingBandMax, 1.0, 2, true }, Group::cymbal, &CymbalTuning::ringBand },
-        { { kPanBandsKey, "PAN", "", -kPanMax, kPanMax, 0.0, 0, false, "CENTRE", true }, Group::stereo, &CymbalTuning::panBands },
-        { { kWidthBandsKey, "WIDTH", "%", 0.0, kWidthMax, 100.0, 0, false }, Group::stereo, &CymbalTuning::widthBands },
     };
     return fields;
 }
@@ -288,8 +282,6 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
         o->setProperty (kFrameDecayRestartKey, t.cymbal.frameDecayRestart);
     if (applies (Needs::envelope, b) && (! onlyChanged || t.cymbal.edgeEnvelope != b.tuning.cymbal.edgeEnvelope))
         o->setProperty (kEdgeEnvelopeKey, t.cymbal.edgeEnvelope);
-    if (! onlyChanged || t.cymbal.highPassOn != b.tuning.cymbal.highPassOn)
-        o->setProperty (kHighPassKey, t.cymbal.highPassOn);
     if (! onlyChanged || t.cymbal.hitVariation != b.tuning.cymbal.hitVariation)
         o->setProperty (kHitVariationKey, t.cymbal.hitVariation);
     // ZERO START (a test) only when on, in both blocks: a missing key loads as off, and a file or session at off
@@ -298,6 +290,10 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
         o->setProperty (kZeroStartKey, true);
     if (t.cymbal.mergeFade) // MERGE FADE (a test): the same rule
         o->setProperty (kMergeFadeKey, true);
+    // FIXED PHASES and SPACED STEREO (tests, default on): always, true or false, in both blocks, so a file or
+    // session at off says so; one without them (from before the defaults) loads them off.
+    o->setProperty (kFixedPhasesKey, t.cymbal.fixedPhases);
+    o->setProperty (kSpacedStereoKey, t.cymbal.spacedStereo);
     if (applies (Needs::hihat, b) && (! onlyChanged || t.cymbal.hhFreeRing != b.tuning.cymbal.hhFreeRing))
         o->setProperty (kHhFreeRingKey, t.cymbal.hhFreeRing);
     // The per-band values: all 22 when any differs.
@@ -416,6 +412,8 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
         t.cymbal.edgeVoiceFromBow = 0.0;
     t.cymbal.zeroStart = false; // ZERO START is written only when on: a file without it has it off
     t.cymbal.mergeFade = false; // so is MERGE FADE
+    t.cymbal.fixedPhases = false; // FIXED PHASES and SPACED STEREO are always written: a file without them is from
+    t.cymbal.spacedStereo = false; // before their defaults went on, made with them off
     if (auto* c = root["cymbal"].getDynamicObject())
         for (const auto& p : c->getProperties())
         {
@@ -432,13 +430,8 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
                 t.cymbal.edgeEnvelope = (bool) p.value;
                 continue;
             }
-            if (isRemovedCymbalKey (key.toStdString())) // a removed switch (SHARED BLOOM): ignored
+            if (isRemovedCymbalKey (key.toStdString())) // a removed value (SHARED BLOOM, the right-channel high-pass): ignored
                 continue;
-            if (key == kHighPassKey)
-            {
-                t.cymbal.highPassOn = (bool) p.value;
-                continue;
-            }
             if (key == kHitVariationKey)
             {
                 t.cymbal.hitVariation = (bool) p.value;
@@ -454,11 +447,23 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
                 t.cymbal.mergeFade = (bool) p.value;
                 continue;
             }
+            if (key == kFixedPhasesKey)
+            {
+                t.cymbal.fixedPhases = (bool) p.value;
+                continue;
+            }
+            if (key == kSpacedStereoKey)
+            {
+                t.cymbal.spacedStereo = (bool) p.value;
+                continue;
+            }
             if (key == kHhFreeRingKey)
             {
                 t.cymbal.hhFreeRing = (bool) p.value;
                 continue;
             }
+            if (isEngineOnlyCymbalKey (key.toStdString())) // the stereo values, engine-only (decision 36): ignored
+                continue;
             if (key == kRehitWeightsKey)
             {
                 auto* w = p.value.getDynamicObject();
@@ -561,10 +566,6 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
     if (! (t.cymbal.ringLength > 0.0) || ! (t.cymbal.edgeRemapExponent > 0.0) || ! (t.cymbal.wanderRateHz > 0.0)
         || ! (t.cymbal.tauRefMs > 0.0 || ! applies (Needs::noVelocityTables, b)))
         return "The tuning file has a ring length, edge capture curve, wander rate or tau_ref that is not above 0.";
-    if (! (t.cymbal.stereoWidth >= 0.0 && t.cymbal.stereoWidth <= kWidthMax))
-        return "The tuning file's stereo_width must lie in 0 to 200 %.";
-    if (! (t.cymbal.highPassHz >= kHighPassMinHz && t.cymbal.highPassHz <= kHighPassMaxHz))
-        return "The tuning file's right_highpass_hz must lie in 20 to 300 Hz.";
     if (! (t.cymbal.edgeVoiceFromBow >= 0.0 && t.cymbal.edgeVoiceFromBow <= kEdgeVoiceMax))
         return "The tuning file's edge_voice_from_bow must lie in 0 to 100 %.";
     if (! (t.cymbal.hitPositionSpread >= 0.0 && t.cymbal.hitPositionSpread <= kHitPositionSpreadMax)
@@ -600,9 +601,10 @@ bool isModified (const BakeData& b, const Tuning& t)
         if (! juce::exactlyEqual (t.cymbal.*(f.member), b.tuning.cymbal.*(f.member)))
             return true;
     if (t.cymbal.frameDecayRestart != b.tuning.cymbal.frameDecayRestart || t.cymbal.edgeEnvelope != b.tuning.cymbal.edgeEnvelope
-        || t.cymbal.highPassOn != b.tuning.cymbal.highPassOn || t.cymbal.hitVariation != b.tuning.cymbal.hitVariation
+        || t.cymbal.hitVariation != b.tuning.cymbal.hitVariation
         || t.cymbal.hhFreeRing != b.tuning.cymbal.hhFreeRing || t.cymbal.zeroStart != b.tuning.cymbal.zeroStart
-        || t.cymbal.mergeFade != b.tuning.cymbal.mergeFade)
+        || t.cymbal.mergeFade != b.tuning.cymbal.mergeFade || t.cymbal.fixedPhases != b.tuning.cymbal.fixedPhases
+        || t.cymbal.spacedStereo != b.tuning.cymbal.spacedStereo)
         return true;
     if (! sameRehitWeights (b, t.cymbal, b.tuning.cymbal))
         return true;

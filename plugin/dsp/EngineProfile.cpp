@@ -48,7 +48,7 @@ const char* const partNames[kParts] = {
     "free ring (kernel)",
     "onset ramp ends inside a block",
     "stick click render",
-    "high-pass and output gain",
+    "output gain",
 };
 
 const char* const eventNames[kEvents] = {

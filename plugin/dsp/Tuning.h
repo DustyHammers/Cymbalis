@@ -140,6 +140,15 @@ struct CymbalTuning : ChainSettings
     // that still follow their envelopes must be merged, their level moves to the merged level over one control block
     // instead of at once. Off: as before.
     bool mergeFade = false;
+    // FIXED PHASES (docs/TUNING.md; a test, docs/PORT_MAP.md "FIXED PHASES"): on, every strike starts each mode (and
+    // each twin lane) at the same phase, fixed per preset, so repeated hits keep their stereo image. Default on
+    // (live-engine decision 36, so a bake's tuning block without the key gives on); off: the old behaviour.
+    bool fixedPhases = true;
+    // SPACED STEREO (docs/TUNING.md, "Spaced stereo (test)"; a test, docs/PORT_MAP.md "SPACED STEREO"): on, each
+    // tone keeps its level per side but drops its sign, and instead gets a fixed left/right phase difference set
+    // by the cymbal's size, as a spaced pair of mics hears it (spacedStereoHalfAngles). Default on (decision 36);
+    // off: the old behaviour.
+    bool spacedStereo = true;
     double hitPositionSpread = 0.04;   // position units (0 edge, 0.5 bow, 1 bell), 0 .. 0.15
     double hitVelocitySpreadPct = 3.0; // %, 0 .. 15
     // 14" HI HATS (docs/TUNING.md; bakes with a hihat block), at a strike's openness o at its note-on:
@@ -188,13 +197,11 @@ struct CymbalTuning : ChainSettings
     }();
     // Stereo (stereoGains): per band the pan of its modes (-100 = L100, 0 = centre,
     // 100 = R100) and their width (%); the overall width (%) multiplies every band's. At
-    // centre and 100 % every mode keeps its baked left and right gains.
+    // centre and 100 % every mode keeps its baked left and right gains. Engine-only: not on
+    // the TUNING page, set from code or a bake's tuning block (kEngineOnlyCymbalKeys).
     std::array<double, kExcitationBands> panBands {};
     std::array<double, kExcitationBands> widthBands = kFullWidthBands;
     double stereoWidth = 100.0;
-    // The right channel's high-pass (2nd-order Butterworth): on or off, and its frequency.
-    bool highPassOn = true;
-    double highPassHz = 120.0;
 };
 
 struct Tuning
@@ -216,15 +223,14 @@ constexpr const char* kEdgeEnvelopeKey = "edge_band_envelope";
 constexpr const char* kRingBandsKey = "ring_length_bands";
 constexpr const char* kPanBandsKey = "stereo_pan_bands";
 constexpr const char* kWidthBandsKey = "stereo_width_bands";
-constexpr const char* kHighPassKey = "right_highpass"; // on / off; its frequency is right_highpass_hz
 constexpr double kPanMax = 100.0, kWidthMax = 200.0;
-constexpr double kHighPassMinHz = 20.0, kHighPassMaxHz = 300.0;
 constexpr const char* kEdgeVoiceKey = "edge_voice_from_bow"; // EDGE VOICE FROM BOW, %
 constexpr double kEdgeVoiceMax = 100.0;
 constexpr const char* kHitVariationKey = "hit_variation"; // on / off; its spreads below
-// The keys of removed tuning switches (docs/PORT_MAP.md): read and ignored in old sessions, tuning files and
-// bakes, never written. SHARED BLOOM's edge_shared_bloom (live-engine decision 33).
-constexpr const char* kRemovedCymbalKeys[] = { "edge_shared_bloom" };
+// The keys of removed tuning values (docs/PORT_MAP.md): read and ignored in old sessions, tuning files and
+// bakes, never written. SHARED BLOOM's edge_shared_bloom (live-engine decision 33); the right-channel
+// high-pass's right_highpass and right_highpass_hz (decision 36).
+constexpr const char* kRemovedCymbalKeys[] = { "edge_shared_bloom", "right_highpass", "right_highpass_hz" };
 inline bool isRemovedCymbalKey(const std::string& key) noexcept
 {
     for (const char* k : kRemovedCymbalKeys)
@@ -232,8 +238,23 @@ inline bool isRemovedCymbalKey(const std::string& key) noexcept
             return true;
     return false;
 }
+// The keys of the engine-only stereo values (docs/TUNING.md, "Engine-only stereo values"; live-engine
+// decision 36): not on the TUNING page. A bake's tuning block sets them; tuning files and sessions never
+// write them and ignore them on load (the bake's values stay).
+constexpr const char* kEngineOnlyCymbalKeys[] = { kPanBandsKey, kWidthBandsKey, "stereo_width" };
+inline bool isEngineOnlyCymbalKey(const std::string& key) noexcept
+{
+    for (const char* k : kEngineOnlyCymbalKeys)
+        if (key == k)
+            return true;
+    return false;
+}
 constexpr const char* kZeroStartKey = "zero_start"; // ZERO START on / off (a test); written only when on
 constexpr const char* kMergeFadeKey = "merge_fade"; // MERGE FADE on / off (a test); written only when on
+// FIXED PHASES and SPACED STEREO on / off (tests, default on): always written, true or false; a tuning file or a
+// session's stored tuning without one has it off (from before the defaults), a bake's tuning block without one on.
+constexpr const char* kFixedPhasesKey = "fixed_phases";
+constexpr const char* kSpacedStereoKey = "spaced_stereo";
 constexpr const char* kHitPositionSpreadKey = "hit_position_spread";
 constexpr const char* kHitVelocitySpreadKey = "hit_velocity_spread_pct";
 constexpr double kHitPositionSpreadMax = 0.15, kHitVelocitySpreadMax = 15.0;
@@ -346,6 +367,26 @@ bool hasStereo(const CymbalTuning& c) noexcept;
 // Does not allocate.
 void stereoGains(const CymbalTuning& c, const double* pickL, const double* pickR, const double* freqHz, int numModes,
                  double* outL, double* outR) noexcept;
+
+// SPACED STEREO (docs/TUNING.md, "Spaced stereo (test)"): the spaced pair's constants. tau_max = (s x D) / (2 x r x c),
+// D the cymbal's diameter (the bake's geometry block): a point on the plate x from its centre, heard by two mics s
+// apart at distance r, arrives with a time difference of about s x / (r c). 20" gives 592 us.
+constexpr double kSpacedPairSpacingM = 0.80;  // s, the pair's spacing
+constexpr double kSpacedPairDistanceM = 1.00; // r, its distance from the cymbal
+constexpr double kSpeedOfSoundMps = 343.0;    // c
+constexpr double kMetresPerInch = 0.0254;
+// tau_max in seconds for a cymbal of `diameterIn` inches.
+double spacedStereoTauMax(double diameterIn) noexcept;
+// Each lane's fixed delay unit u_k in [0, 1) (the prototype's hash): key the mode's index in the bake's order (a
+// twin's: its parent's). tau_k = (2 u_k - 1) x tau_max x w_k.
+double spacedStereoUnit(int key) noexcept;
+// Each lane's half phase difference phi_k / 2 as its cosine and sine (numModes values each: the bake's modes, added
+// modes, then the twins if they are built). phi_k = omega_k tau_k, omega_k = 2 pi x the lane's own oscillator
+// frequency (BakeData::oscFreqHz, a twin's own), tau_k = (2 u_k - 1) x tau_max x w_k, w_k = (the band width % / 100)
+// x (the overall width % / 100) of the lane's band (bands as for the band gains): the stereo width values scale the
+// spacing as well as the level spread. The engine plays each lane as gL Re(z e^{+i phi/2}) on the left and
+// gR Re(z e^{-i phi/2}) on the right, gL and gR its output gains without their signs. Does not allocate.
+void spacedStereoHalfAngles(const CymbalTuning& c, const BakeData& b, double* halfCos, double* halfSin) noexcept;
 
 // EDGE VOICE FROM BOW (docs/TUNING.md). Each mode's weight alpha: per envelope band, over
 // the band's modes with exc_norm > 0 (at least 2; else 0), clamp((log2(T60 / median T60) + 1)

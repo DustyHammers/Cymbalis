@@ -360,9 +360,8 @@ BandRow::BandRow (const BandSpec& f, TuningLookAndFeel& small, const juce::Strin
     title.setText (juce::String (field.title) + (*field.unit != 0 ? juce::String ("  (") + field.unit + ")" : juce::String()),
                    juce::dontSendNotification);
     addAndMakeVisible (title);
-    flat.setButtonText (field.flatLabel);
-    flat.setTooltip ("Every band of " + scope + " to "
-                     + (field.pan ? juce::String ("the centre") : juce::String (field.flat, field.decimals) + " " + field.unit));
+    flat.setButtonText ("FLAT");
+    flat.setTooltip ("Every band of " + scope + " to " + juce::String (field.flat, field.decimals) + " " + field.unit);
     flat.onClick = [this] {
         if (onFlat)
             onFlat();
@@ -379,19 +378,6 @@ BandRow::BandRow (const BandSpec& f, TuningLookAndFeel& small, const juce::Strin
         if (field.logarithmic)
             c->slider.setSkewFactorFromMidPoint (field.flat);
         c->slider.setNumDecimalPlacesToDisplay (field.decimals);
-        if (field.pan)
-        {
-            // L100 .. C .. R100; a typed L or R, or a signed number (- is left).
-            c->slider.textFromValueFunction = [] (double v) {
-                const int x = juce::roundToInt (v);
-                return x < 0 ? "L" + juce::String (-x) : x > 0 ? "R" + juce::String (x) : juce::String ("C");
-            };
-            c->slider.valueFromTextFunction = [] (const juce::String& text) {
-                const auto s = text.trim().toUpperCase();
-                const double x = s.retainCharacters ("0123456789.").getDoubleValue();
-                return s.startsWith ("L") ? -x : s.startsWith ("R") ? x : s.getDoubleValue();
-            };
-        }
         c->slider.setLookAndFeel (&small);
         c->slider.onValueChange = [this, j] {
             if (! updating && onBandChange)
@@ -676,11 +662,12 @@ void TuningPanel::rebuild()
     refreshers.clear();
     restartRow.reset();
     envelopeRow.reset();
-    highPassRow.reset();
     hitVariationRow.reset();
     freeRingRow.reset();
     zeroStartRow.reset();
     mergeFadeRow.reset();
+    fixedPhasesRow.reset();
+    spacedStereoRow.reset();
     chainHeader.reset();
     bandEq.reset();
     cymbalBandRows.clear();
@@ -846,7 +833,7 @@ void TuningPanel::rebuild()
         // Per cymbal, by group. A value that acts on some articulations only names them.
         addPart ("WHOLE CYMBAL", "affects every articulation");
         y += 4;
-        for (auto group : { Group::cymbal, Group::hitVariation, Group::stereo, Group::wander, Group::mf, Group::lf,
+        for (auto group : { Group::cymbal, Group::hitVariation, Group::wander, Group::mf, Group::lf,
                             Group::edgeEnvelope, Group::cascade, Group::loudDamping, Group::rehitDamping })
         {
             bool any = false;
@@ -869,6 +856,17 @@ void TuningPanel::rebuild()
                                                             "control block instead of at once, so the ring doesn't jump. Off = as before.)");
                 mergeFadeRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.mergeFade = v; }); };
                 place (*mergeFadeRow);
+                // FIXED PHASES (a test, docs/TUNING.md): right after MERGE FADE.
+                fixedPhasesRow = std::make_unique<ToggleRow> ("FIXED PHASES (Test: every strike starts each mode at the same phase, so "
+                                                              "repeated hits keep their stereo image. Default on; off = the old behaviour.)");
+                fixedPhasesRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.fixedPhases = v; }); };
+                place (*fixedPhasesRow);
+                // SPACED STEREO (a test, docs/TUNING.md): after FIXED PHASES.
+                spacedStereoRow = std::make_unique<ToggleRow> ("SPACED STEREO (Test: each tone gets a fixed left/right phase difference "
+                                                               "set by the cymbal's size, as a spaced pair of mics hears it; levels stay. "
+                                                               "Default on; off = the old behaviour.)");
+                spacedStereoRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.spacedStereo = v; }); };
+                place (*spacedStereoRow);
             }
             // HIT VARIATION: whether each strike's position and velocity vary (its spreads below).
             if (group == Group::hitVariation)
@@ -886,29 +884,6 @@ void TuningPanel::rebuild()
                 envelopeRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.edgeEnvelope = v; }); };
                 place (*envelopeRow);
             }
-            auto addBandRows = [&] {
-                for (const auto& f : cymbalBandFields())
-                {
-                    if (f.group != group)
-                        continue;
-                    auto row = std::make_unique<BandRow> (f.spec, bandLook, "the cymbal");
-                    auto* r = row.get();
-                    row->onBandChange = [this, &f] (int band, double v) {
-                        change ([&] (Tuning& t) { (t.cymbal.*(f.member))[(size_t) band] = v; });
-                    };
-                    row->onFlat = [this, &f] { change ([&] (Tuning& t) { (t.cymbal.*(f.member)).fill (f.spec.flat); }); };
-                    refreshers.push_back ([this, r, &f] {
-                        r->setValues (processor.tuning (preset).cymbal.*(f.member), bake->tuning.cymbal.*(f.member));
-                    });
-                    row->setBounds (0, y, 10, BandRow::height);
-                    y += BandRow::height;
-                    list.addAndMakeVisible (*row);
-                    cymbalBandRows.push_back (std::move (row));
-                }
-            };
-            // STEREO: the PAN and WIDTH rows first, then the overall width and the high-pass.
-            if (group == Group::stereo)
-                addBandRows();
             for (const auto& f : cymbalFields())
             {
                 if (f.group != group || ! applies (f.needs, *bake))
@@ -920,17 +895,27 @@ void TuningPanel::rebuild()
                     freeRingRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.hhFreeRing = v; }); };
                     place (*freeRingRow);
                 }
-                if (f.member == &CymbalTuning::highPassHz)
-                {
-                    highPassRow = std::make_unique<ToggleRow> ("Right-channel high-pass (2nd-order Butterworth)");
-                    highPassRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.highPassOn = v; }); };
-                    place (*highPassRow);
-                }
                 const auto acts = scopeNames (f.scope, *bake);
                 addCymbalRow (f, juce::String (f.label) + (acts.isEmpty() ? "" : ": " + acts));
             }
-            if (group != Group::stereo)
-                addBandRows();
+            for (const auto& f : cymbalBandFields())
+            {
+                if (f.group != group)
+                    continue;
+                auto row = std::make_unique<BandRow> (f.spec, bandLook, "the cymbal");
+                auto* r = row.get();
+                row->onBandChange = [this, &f] (int band, double v) {
+                    change ([&] (Tuning& t) { (t.cymbal.*(f.member))[(size_t) band] = v; });
+                };
+                row->onFlat = [this, &f] { change ([&] (Tuning& t) { (t.cymbal.*(f.member)).fill (f.spec.flat); }); };
+                refreshers.push_back ([this, r, &f] {
+                    r->setValues (processor.tuning (preset).cymbal.*(f.member), bake->tuning.cymbal.*(f.member));
+                });
+                row->setBounds (0, y, 10, BandRow::height);
+                y += BandRow::height;
+                list.addAndMakeVisible (*row);
+                cymbalBandRows.push_back (std::move (row));
+            }
             // Re-hit damping: a weight per articulation of the preset.
             if (group == Group::rehitDamping)
                 for (size_t s = 0; s < bake->slots.size(); ++s)
@@ -967,8 +952,6 @@ void TuningPanel::showValues()
         restartRow->setValues (processor.tuning (preset).cymbal.frameDecayRestart, bake->tuning.cymbal.frameDecayRestart);
     if (envelopeRow != nullptr && bake != nullptr)
         envelopeRow->setValues (processor.tuning (preset).cymbal.edgeEnvelope, bake->tuning.cymbal.edgeEnvelope);
-    if (highPassRow != nullptr && bake != nullptr)
-        highPassRow->setValues (processor.tuning (preset).cymbal.highPassOn, bake->tuning.cymbal.highPassOn);
     if (hitVariationRow != nullptr && bake != nullptr)
         hitVariationRow->setValues (processor.tuning (preset).cymbal.hitVariation, bake->tuning.cymbal.hitVariation);
     if (freeRingRow != nullptr && bake != nullptr)
@@ -977,6 +960,10 @@ void TuningPanel::showValues()
         zeroStartRow->setValues (processor.tuning (preset).cymbal.zeroStart, bake->tuning.cymbal.zeroStart);
     if (mergeFadeRow != nullptr && bake != nullptr)
         mergeFadeRow->setValues (processor.tuning (preset).cymbal.mergeFade, bake->tuning.cymbal.mergeFade);
+    if (fixedPhasesRow != nullptr && bake != nullptr)
+        fixedPhasesRow->setValues (processor.tuning (preset).cymbal.fixedPhases, bake->tuning.cymbal.fixedPhases);
+    if (spacedStereoRow != nullptr && bake != nullptr)
+        spacedStereoRow->setValues (processor.tuning (preset).cymbal.spacedStereo, bake->tuning.cymbal.spacedStereo);
     if (chainHeader != nullptr)
         chainHeader->setOn (processor.chainOn (preset));
     modified = bake != nullptr && isModified (*bake, processor.tuning (preset));

@@ -6,8 +6,8 @@
 //
 // It checks its own output before writing it: the packed form must unpack to the same JSON
 // tree, bit for bit, and that tree must load as a bake. A bake in the table below must also
-// give EDGE VOICE FROM BOW's check values at 100 % (docs/TUNING.md). Otherwise the build
-// fails here.
+// give EDGE VOICE FROM BOW's check values at 100 % (docs/TUNING.md), and every bake must have its
+// geometry block (tools/set_geometry.py). Otherwise the build fails here.
 #include "Bake.h"
 #include "PackedBake.h"
 #include "Tuning.h"
@@ -98,7 +98,12 @@ int main (int argc, char** argv)
         const auto back = cymbalis::packed::unpack (packed.getData(), packed.getSize(), name);
         if (! cymbalis::packed::identical (root, back))
             throw cymbalis::BakeError (name + ": the packed preset does not unpack to the same JSON");
-        checkEdgeVoice (*cymbalis::loadBakeFromJson (back, name), name);
+        const auto bake = cymbalis::loadBakeFromJson (back, name);
+        checkEdgeVoice (*bake, name);
+        // Every preset the plugin embeds has its size (SPACED STEREO's spacing, docs/TUNING.md):
+        // tools/set_geometry.py writes it. Only the archived bakes (never packed) go without.
+        if (! bake->geometry.present)
+            throw cymbalis::BakeError (name + ": no geometry block (diameter_in): run tools/set_geometry.py on it");
         if (! out.replaceWithData (packed.getData(), packed.getSize()))
             throw cymbalis::BakeError ("cannot write " + out.getFullPathName().toStdString());
         std::printf ("%s: %lld bytes of JSON, %lld bytes packed\n", name.c_str(), (long long) in.getSize(),

@@ -282,6 +282,10 @@ private:
         // bake's gains for the bake's own values, else computed.
         std::vector<double> gainL, gainR;
         bool gainsValid = false;
+        // SPACED STEREO on: every mode's cos then sin of its half phase difference (spacedStereoHalfAngles), from
+        // the writer (spacedValid).
+        std::vector<double> spacedHalf;
+        bool spacedValid = false;
     };
     // Per preset (message thread): the decay coefficients for its latest per-band ring lengths
     // at the prepared rate, sent with every message once they differ from the bake (so a

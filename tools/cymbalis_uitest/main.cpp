@@ -109,6 +109,13 @@
 //                sliders halfway along                               -> the switch flipped, the
 //                spreads moved (to above 0.06 and 6 %, from 0.04 and 3 %; the slider's
 //                frame holds its text box too, so halfway is about 0.6 of the range)
+//   spacedstereo click SPACED STEREO's switch, then click it again   -> spaced_stereo true in both the
+//                preset's tuning's cymbal and effective blocks (on by default), then false in both, then true
+//                again (a test, always written; docs/TUNING.md, "Spaced stereo (test)"). The session stores a
+//                preset's tuning only when it differs from the bake, so run it after a step that changes a value
+//   fixedphases  click FIXED PHASES' switch, then click it again     -> fixed_phases true in both blocks
+//                (on by default), then false in both, then true again (always written; after a step that
+//                changes a value, as spacedstereo)
 //   savetuning   click SAVE...; the save panel answers a file in a temporary folder
 //                                                                    -> the file holds the current tuning
 //   loadtuning   (after savetuning) click RESET ALL, then LOAD...; the open panel answers that file
@@ -1397,6 +1404,84 @@ private:
                 return moved ? juce::String ("moved") : values;
             };
         }
+        else if (name == "spacedstereo")
+        {
+            // SPACED STEREO (a test): its key in the preset's tuning, in both blocks: "absent", "on", "off", or what each holds.
+            auto spacedNow = [this] {
+                const auto t = currentTuning (sessionNow());
+                if (t.isVoid()) // the preset as baked: the session stores no tuning for it
+                    return juce::String ("no stored tuning");
+                const auto& c = t["cymbal"][cymbalis::kSpacedStereoKey];
+                const auto& e = t["effective"]["cymbal"][cymbalis::kSpacedStereoKey];
+                if (c.isVoid() && e.isVoid())
+                    return juce::String ("absent");
+                if (c.isBool() && (bool) c && e.isBool() && (bool) e)
+                    return juce::String ("on");
+                if (c.isBool() && ! (bool) c && e.isBool() && ! (bool) e)
+                    return juce::String ("off");
+                return "cymbal " + (c.isVoid() ? juce::String ("absent") : c.toString()) + " / effective "
+                       + (e.isVoid() ? juce::String ("absent") : e.toString());
+            };
+            static const juce::String row = "SPACED STEREO (Test: each tone gets a fixed left/right phase difference set by the "
+                                            "cymbal's size, as a spaced pair of mics hears it; levels stay. Default on; off = the old behaviour.)";
+            s.actions = { [this, spacedNow] {
+                             spacedSeen = spacedNow();
+                             actionError = cymbalis::uitest::clickTuningButton (*editor, row, true);
+                         },
+                          wait, wait,
+                          [this, spacedNow] {
+                              spacedSeen += ", " + spacedNow();
+                              if (actionError.isEmpty())
+                                  actionError = cymbalis::uitest::clickTuningButton (*editor, row, true);
+                          },
+                          wait, wait };
+            s.key = "spaced stereo";
+            s.expected = "on, off, on";
+            s.probe = [this, spacedNow] {
+                if (actionError.isNotEmpty())
+                    return actionError;
+                return spacedSeen + ", " + spacedNow();
+            };
+        }
+        else if (name == "fixedphases")
+        {
+            // FIXED PHASES (a test): its key in the preset's tuning, both blocks: "absent", "on", "off", or what each holds.
+            auto fixedNow = [this] {
+                const auto t = currentTuning (sessionNow());
+                if (t.isVoid()) // the preset as baked: the session stores no tuning for it
+                    return juce::String ("no stored tuning");
+                const auto& c = t["cymbal"][cymbalis::kFixedPhasesKey];
+                const auto& e = t["effective"]["cymbal"][cymbalis::kFixedPhasesKey];
+                if (c.isVoid() && e.isVoid())
+                    return juce::String ("absent");
+                if (c.isBool() && (bool) c && e.isBool() && (bool) e)
+                    return juce::String ("on");
+                if (c.isBool() && ! (bool) c && e.isBool() && ! (bool) e)
+                    return juce::String ("off");
+                return "cymbal " + (c.isVoid() ? juce::String ("absent") : c.toString()) + " / effective "
+                       + (e.isVoid() ? juce::String ("absent") : e.toString());
+            };
+            static const juce::String row = "FIXED PHASES (Test: every strike starts each mode at the same phase, so repeated "
+                                            "hits keep their stereo image. Default on; off = the old behaviour.)";
+            s.actions = { [this, fixedNow] {
+                             fixedSeen = fixedNow();
+                             actionError = cymbalis::uitest::clickTuningButton (*editor, row, true);
+                         },
+                          wait, wait,
+                          [this, fixedNow] {
+                              fixedSeen += ", " + fixedNow();
+                              if (actionError.isEmpty())
+                                  actionError = cymbalis::uitest::clickTuningButton (*editor, row, true);
+                          },
+                          wait, wait };
+            s.key = "fixed phases";
+            s.expected = "on, off, on";
+            s.probe = [this, fixedNow] {
+                if (actionError.isNotEmpty())
+                    return actionError;
+                return fixedSeen + ", " + fixedNow();
+            };
+        }
         else if (name == "profile")
         {
             s.actions = { [this] { actionError = cymbalis::uitest::clickTuningButton (*editor, "NOVA SHOULDER PROFILE", true); },
@@ -2489,6 +2574,8 @@ private:
     juce::String sizeBeforeText, sizeSavedText;
     bool hostIsAU = false; // the plugin is hosted as an AU (savedsize checks VST3 only)
     juce::var hitBefore;             // hitvariation: the switch before the click
+    juce::String fixedSeen;          // fixedphases: fixed_phases before and after the first click
+    juce::String spacedSeen;         // spacedstereo: spaced_stereo before and after the first click
     juce::StringArray failures;      // the failed steps, listed again at the end
 };
 

@@ -1441,5 +1441,9 @@
       "hh_splash_window_ms": 150.0,
       "hh_splash_reopen": 25.0
     }
+  },
+  "geometry": {
+    "diameter_in": 14,
+    "set_by": "tools/set_geometry.py"
   }
 }
