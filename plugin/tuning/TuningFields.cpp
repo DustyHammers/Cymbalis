@@ -13,7 +13,6 @@ const char* groupName (Group g)
     switch (g)
     {
         case Group::cymbal: return "CYMBAL";
-        case Group::stereo: return "STEREO";
         case Group::wander: return "WANDER";
         case Group::mf: return "MF BUILD-UP";
         case Group::lf: return "LF BUILD-UP";
@@ -121,8 +120,6 @@ const std::vector<Field>& cymbalFields()
         { kHitPositionSpreadKey, "POSITION SPREAD (0 edge, 0.5 bow, 1 bell)", "", Group::hitVariation, Needs::positions, 0.0, kHitPositionSpreadMax, 3, &C::hitPositionSpread, false },
         { kHitVelocitySpreadKey, "VELOCITY SPREAD", "%", Group::hitVariation, Needs::always, 0.0, kHitVelocitySpreadMax, 1, &C::hitVelocitySpreadPct, false },
 
-        { "stereo_width", "Overall width (x every band's width)", "%", Group::stereo, Needs::always, 0.0, kWidthMax, 0, &C::stereoWidth, false },
-
         { "wander_depth", "Wander depth", "", Group::wander, Needs::always, 0.0, 4.0, 2, &C::wanderDepth, false },
         { "wander_rate_hz", "Wander rate", "Hz", Group::wander, Needs::always, 0.05, 10.0, 2, &C::wanderRateHz, false },
         { "edge_wander_depth", "Edge wander depth", "", Group::wander, Needs::always, 0.0, 4.0, 2, &C::edgeWanderDepth, false, Scope::edge },
@@ -221,8 +218,6 @@ const std::vector<CymbalBandField>& cymbalBandFields()
 {
     static const std::vector<CymbalBandField> fields {
         { { kRingBandsKey, "RING LENGTH PER BAND", "x", kRingBandMin, kRingBandMax, 1.0, 2, true }, Group::cymbal, &CymbalTuning::ringBand },
-        { { kPanBandsKey, "PAN", "", -kPanMax, kPanMax, 0.0, 0, false, "CENTRE", true }, Group::stereo, &CymbalTuning::panBands },
-        { { kWidthBandsKey, "WIDTH", "%", 0.0, kWidthMax, 100.0, 0, false }, Group::stereo, &CymbalTuning::widthBands },
     };
     return fields;
 }
@@ -467,6 +462,8 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
                 t.cymbal.hhFreeRing = (bool) p.value;
                 continue;
             }
+            if (isEngineOnlyCymbalKey (key.toStdString())) // the stereo values, engine-only (decision 36): ignored
+                continue;
             if (key == kRehitWeightsKey)
             {
                 auto* w = p.value.getDynamicObject();
@@ -569,8 +566,6 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
     if (! (t.cymbal.ringLength > 0.0) || ! (t.cymbal.edgeRemapExponent > 0.0) || ! (t.cymbal.wanderRateHz > 0.0)
         || ! (t.cymbal.tauRefMs > 0.0 || ! applies (Needs::noVelocityTables, b)))
         return "The tuning file has a ring length, edge capture curve, wander rate or tau_ref that is not above 0.";
-    if (! (t.cymbal.stereoWidth >= 0.0 && t.cymbal.stereoWidth <= kWidthMax))
-        return "The tuning file's stereo_width must lie in 0 to 200 %.";
     if (! (t.cymbal.edgeVoiceFromBow >= 0.0 && t.cymbal.edgeVoiceFromBow <= kEdgeVoiceMax))
         return "The tuning file's edge_voice_from_bow must lie in 0 to 100 %.";
     if (! (t.cymbal.hitPositionSpread >= 0.0 && t.cymbal.hitPositionSpread <= kHitPositionSpreadMax)

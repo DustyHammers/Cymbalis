@@ -360,9 +360,8 @@ BandRow::BandRow (const BandSpec& f, TuningLookAndFeel& small, const juce::Strin
     title.setText (juce::String (field.title) + (*field.unit != 0 ? juce::String ("  (") + field.unit + ")" : juce::String()),
                    juce::dontSendNotification);
     addAndMakeVisible (title);
-    flat.setButtonText (field.flatLabel);
-    flat.setTooltip ("Every band of " + scope + " to "
-                     + (field.pan ? juce::String ("the centre") : juce::String (field.flat, field.decimals) + " " + field.unit));
+    flat.setButtonText ("FLAT");
+    flat.setTooltip ("Every band of " + scope + " to " + juce::String (field.flat, field.decimals) + " " + field.unit);
     flat.onClick = [this] {
         if (onFlat)
             onFlat();
@@ -379,19 +378,6 @@ BandRow::BandRow (const BandSpec& f, TuningLookAndFeel& small, const juce::Strin
         if (field.logarithmic)
             c->slider.setSkewFactorFromMidPoint (field.flat);
         c->slider.setNumDecimalPlacesToDisplay (field.decimals);
-        if (field.pan)
-        {
-            // L100 .. C .. R100; a typed L or R, or a signed number (- is left).
-            c->slider.textFromValueFunction = [] (double v) {
-                const int x = juce::roundToInt (v);
-                return x < 0 ? "L" + juce::String (-x) : x > 0 ? "R" + juce::String (x) : juce::String ("C");
-            };
-            c->slider.valueFromTextFunction = [] (const juce::String& text) {
-                const auto s = text.trim().toUpperCase();
-                const double x = s.retainCharacters ("0123456789.").getDoubleValue();
-                return s.startsWith ("L") ? -x : s.startsWith ("R") ? x : s.getDoubleValue();
-            };
-        }
         c->slider.setLookAndFeel (&small);
         c->slider.onValueChange = [this, j] {
             if (! updating && onBandChange)
@@ -847,7 +833,7 @@ void TuningPanel::rebuild()
         // Per cymbal, by group. A value that acts on some articulations only names them.
         addPart ("WHOLE CYMBAL", "affects every articulation");
         y += 4;
-        for (auto group : { Group::cymbal, Group::hitVariation, Group::stereo, Group::wander, Group::mf, Group::lf,
+        for (auto group : { Group::cymbal, Group::hitVariation, Group::wander, Group::mf, Group::lf,
                             Group::edgeEnvelope, Group::cascade, Group::loudDamping, Group::rehitDamping })
         {
             bool any = false;
@@ -898,29 +884,6 @@ void TuningPanel::rebuild()
                 envelopeRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.edgeEnvelope = v; }); };
                 place (*envelopeRow);
             }
-            auto addBandRows = [&] {
-                for (const auto& f : cymbalBandFields())
-                {
-                    if (f.group != group)
-                        continue;
-                    auto row = std::make_unique<BandRow> (f.spec, bandLook, "the cymbal");
-                    auto* r = row.get();
-                    row->onBandChange = [this, &f] (int band, double v) {
-                        change ([&] (Tuning& t) { (t.cymbal.*(f.member))[(size_t) band] = v; });
-                    };
-                    row->onFlat = [this, &f] { change ([&] (Tuning& t) { (t.cymbal.*(f.member)).fill (f.spec.flat); }); };
-                    refreshers.push_back ([this, r, &f] {
-                        r->setValues (processor.tuning (preset).cymbal.*(f.member), bake->tuning.cymbal.*(f.member));
-                    });
-                    row->setBounds (0, y, 10, BandRow::height);
-                    y += BandRow::height;
-                    list.addAndMakeVisible (*row);
-                    cymbalBandRows.push_back (std::move (row));
-                }
-            };
-            // STEREO: the PAN and WIDTH rows first, then the overall width.
-            if (group == Group::stereo)
-                addBandRows();
             for (const auto& f : cymbalFields())
             {
                 if (f.group != group || ! applies (f.needs, *bake))
@@ -935,8 +898,24 @@ void TuningPanel::rebuild()
                 const auto acts = scopeNames (f.scope, *bake);
                 addCymbalRow (f, juce::String (f.label) + (acts.isEmpty() ? "" : ": " + acts));
             }
-            if (group != Group::stereo)
-                addBandRows();
+            for (const auto& f : cymbalBandFields())
+            {
+                if (f.group != group)
+                    continue;
+                auto row = std::make_unique<BandRow> (f.spec, bandLook, "the cymbal");
+                auto* r = row.get();
+                row->onBandChange = [this, &f] (int band, double v) {
+                    change ([&] (Tuning& t) { (t.cymbal.*(f.member))[(size_t) band] = v; });
+                };
+                row->onFlat = [this, &f] { change ([&] (Tuning& t) { (t.cymbal.*(f.member)).fill (f.spec.flat); }); };
+                refreshers.push_back ([this, r, &f] {
+                    r->setValues (processor.tuning (preset).cymbal.*(f.member), bake->tuning.cymbal.*(f.member));
+                });
+                row->setBounds (0, y, 10, BandRow::height);
+                y += BandRow::height;
+                list.addAndMakeVisible (*row);
+                cymbalBandRows.push_back (std::move (row));
+            }
             // Re-hit damping: a weight per articulation of the preset.
             if (group == Group::rehitDamping)
                 for (size_t s = 0; s < bake->slots.size(); ++s)

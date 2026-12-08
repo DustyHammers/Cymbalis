@@ -195,7 +195,8 @@ struct CymbalTuning : ChainSettings
     }();
     // Stereo (stereoGains): per band the pan of its modes (-100 = L100, 0 = centre,
     // 100 = R100) and their width (%); the overall width (%) multiplies every band's. At
-    // centre and 100 % every mode keeps its baked left and right gains.
+    // centre and 100 % every mode keeps its baked left and right gains. Engine-only: not on
+    // the TUNING page, set from code or a bake's tuning block (kEngineOnlyCymbalKeys).
     std::array<double, kExcitationBands> panBands {};
     std::array<double, kExcitationBands> widthBands = kFullWidthBands;
     double stereoWidth = 100.0;
@@ -231,6 +232,17 @@ constexpr const char* kRemovedCymbalKeys[] = { "edge_shared_bloom", "right_highp
 inline bool isRemovedCymbalKey(const std::string& key) noexcept
 {
     for (const char* k : kRemovedCymbalKeys)
+        if (key == k)
+            return true;
+    return false;
+}
+// The keys of the engine-only stereo values (docs/TUNING.md, "Engine-only stereo values"; live-engine
+// decision 36): not on the TUNING page. A bake's tuning block sets them; tuning files and sessions never
+// write them and ignore them on load (the bake's values stay).
+constexpr const char* kEngineOnlyCymbalKeys[] = { kPanBandsKey, kWidthBandsKey, "stereo_width" };
+inline bool isEngineOnlyCymbalKey(const std::string& key) noexcept
+{
+    for (const char* k : kEngineOnlyCymbalKeys)
         if (key == k)
             return true;
     return false;
