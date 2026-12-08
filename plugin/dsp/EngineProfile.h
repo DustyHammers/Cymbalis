@@ -57,7 +57,7 @@ enum Part : int
     kernel,            // the free ring, per block
     kinks,             // onset ramps ending inside a block (renderKinks)
     stickRender,       // stick clicks (renderStick)
-    highPass,          // right-channel high-pass and output gain
+    outputGain,        // output gain
     kParts
 };
 

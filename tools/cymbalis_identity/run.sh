@@ -75,6 +75,14 @@ trap 'rm -rf "$TMP"' EXIT
 mkdir -p "$TMP/ref"
 git -C "$ROOT" show "$REF:plugin/dsp/FastEngine.cpp" > "$TMP/ref/FastEngine.cpp"
 git -C "$ROOT" show "$REF:plugin/dsp/FastEngine.h" > "$TMP/ref/FastEngine.h"
+# REF plays with its right-channel high-pass off: the plugin has none since 2026-12-08 (docs/PORT_MAP.md,
+# live-engine decision 36), and the tuning values it read are gone from Tuning.h. Its reads of them
+# become off and 120 Hz, so REF builds against today's Tuning.h and plays as it did with right_highpass
+# false (it then leaves the right channel as rendered). A REF without the high-pass has none to replace.
+sed -e 's/b\.tuning\.cymbal\.highPassOn/false/g' -e 's/c\.highPassOn/false/g' \
+    -e 's/b\.tuning\.cymbal\.highPassHz/120.0/g' -e 's/c\.highPassHz/120.0/g' \
+    "$TMP/ref/FastEngine.cpp" > "$TMP/ref/FastEngine.cpp.new"
+mv "$TMP/ref/FastEngine.cpp.new" "$TMP/ref/FastEngine.cpp"
 REF_CHAIN=0
 if git -C "$ROOT" cat-file -e "$REF:plugin/dsp/SizzleChain.cpp" 2>/dev/null; then
   git -C "$ROOT" show "$REF:plugin/dsp/SizzleChain.cpp" > "$TMP/ref/SizzleChain.cpp"

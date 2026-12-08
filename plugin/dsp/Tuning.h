@@ -199,9 +199,6 @@ struct CymbalTuning : ChainSettings
     std::array<double, kExcitationBands> panBands {};
     std::array<double, kExcitationBands> widthBands = kFullWidthBands;
     double stereoWidth = 100.0;
-    // The right channel's high-pass (2nd-order Butterworth): on or off, and its frequency.
-    bool highPassOn = true;
-    double highPassHz = 120.0;
 };
 
 struct Tuning
@@ -223,15 +220,14 @@ constexpr const char* kEdgeEnvelopeKey = "edge_band_envelope";
 constexpr const char* kRingBandsKey = "ring_length_bands";
 constexpr const char* kPanBandsKey = "stereo_pan_bands";
 constexpr const char* kWidthBandsKey = "stereo_width_bands";
-constexpr const char* kHighPassKey = "right_highpass"; // on / off; its frequency is right_highpass_hz
 constexpr double kPanMax = 100.0, kWidthMax = 200.0;
-constexpr double kHighPassMinHz = 20.0, kHighPassMaxHz = 300.0;
 constexpr const char* kEdgeVoiceKey = "edge_voice_from_bow"; // EDGE VOICE FROM BOW, %
 constexpr double kEdgeVoiceMax = 100.0;
 constexpr const char* kHitVariationKey = "hit_variation"; // on / off; its spreads below
-// The keys of removed tuning switches (docs/PORT_MAP.md): read and ignored in old sessions, tuning files and
-// bakes, never written. SHARED BLOOM's edge_shared_bloom (live-engine decision 33).
-constexpr const char* kRemovedCymbalKeys[] = { "edge_shared_bloom" };
+// The keys of removed tuning values (docs/PORT_MAP.md): read and ignored in old sessions, tuning files and
+// bakes, never written. SHARED BLOOM's edge_shared_bloom (live-engine decision 33); the right-channel
+// high-pass's right_highpass and right_highpass_hz (decision 36).
+constexpr const char* kRemovedCymbalKeys[] = { "edge_shared_bloom", "right_highpass", "right_highpass_hz" };
 inline bool isRemovedCymbalKey(const std::string& key) noexcept
 {
     for (const char* k : kRemovedCymbalKeys)

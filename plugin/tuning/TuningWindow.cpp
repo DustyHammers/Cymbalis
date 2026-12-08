@@ -676,7 +676,6 @@ void TuningPanel::rebuild()
     refreshers.clear();
     restartRow.reset();
     envelopeRow.reset();
-    highPassRow.reset();
     hitVariationRow.reset();
     freeRingRow.reset();
     zeroStartRow.reset();
@@ -919,7 +918,7 @@ void TuningPanel::rebuild()
                     cymbalBandRows.push_back (std::move (row));
                 }
             };
-            // STEREO: the PAN and WIDTH rows first, then the overall width and the high-pass.
+            // STEREO: the PAN and WIDTH rows first, then the overall width.
             if (group == Group::stereo)
                 addBandRows();
             for (const auto& f : cymbalFields())
@@ -932,12 +931,6 @@ void TuningPanel::rebuild()
                     freeRingRow = std::make_unique<ToggleRow> ("FREE RING (the fully open hats as a single free cymbal)");
                     freeRingRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.hhFreeRing = v; }); };
                     place (*freeRingRow);
-                }
-                if (f.member == &CymbalTuning::highPassHz)
-                {
-                    highPassRow = std::make_unique<ToggleRow> ("Right-channel high-pass (2nd-order Butterworth)");
-                    highPassRow->onChange = [this] (bool v) { change ([&] (Tuning& t) { t.cymbal.highPassOn = v; }); };
-                    place (*highPassRow);
                 }
                 const auto acts = scopeNames (f.scope, *bake);
                 addCymbalRow (f, juce::String (f.label) + (acts.isEmpty() ? "" : ": " + acts));
@@ -980,8 +973,6 @@ void TuningPanel::showValues()
         restartRow->setValues (processor.tuning (preset).cymbal.frameDecayRestart, bake->tuning.cymbal.frameDecayRestart);
     if (envelopeRow != nullptr && bake != nullptr)
         envelopeRow->setValues (processor.tuning (preset).cymbal.edgeEnvelope, bake->tuning.cymbal.edgeEnvelope);
-    if (highPassRow != nullptr && bake != nullptr)
-        highPassRow->setValues (processor.tuning (preset).cymbal.highPassOn, bake->tuning.cymbal.highPassOn);
     if (hitVariationRow != nullptr && bake != nullptr)
         hitVariationRow->setValues (processor.tuning (preset).cymbal.hitVariation, bake->tuning.cymbal.hitVariation);
     if (freeRingRow != nullptr && bake != nullptr)

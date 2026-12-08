@@ -15,8 +15,7 @@
 //      nothing rings; the playing (chain off, from the end of the last 50 ms fade-out); silence;
 //      toggled again; the playing again                   -> bit-identical throughout
 //   B  the playing for 3 s with the chain on; off; until both engines report silence (the 140 dB
-//      rule), then 2 s more (the right-channel high-pass's memory, which the silence test does
-//      not include, dies away); the playing                -> bit-identical from the first strike
+//      rule); the playing                                  -> bit-identical from the first strike
 //                                                            after the silence
 //   C  the playing with the chain off while its eight values change, each to both ends of its
 //      range, every 0.4 s                                  -> bit-identical throughout
@@ -25,9 +24,7 @@
 //   Fade window (ringing): the playing with the chain on, off one sample before an EDGE strike
 //      at 1.0, against the same without it, both also with the sizzle muted -> the fading sizzle
 //      the same with the strike as without (-120 dB re the peak: the rounding of taking the cymbal
-//      away); from the fade's end no ring-out (left bit-identical, right within -90 dB; where
-//      the right is above that, it must be the right-channel high-pass's own trace: bit-identical
-//      with the high-pass off, and below -90 dB within 10 ms of the fade's end)
+//      away); from the fade's end no ring-out (left and right bit-identical)
 //   Switch step: the playing switched off (on) at 2 s while it rings, the sizzle muted, against
 //      the same with no switch -> the largest sample-to-sample step from 2 ms before to 10 ms
 //      after the switch at most 5 % over the no-switch one's (with the sizzle: reported)
@@ -55,7 +52,7 @@
 //      20 ms from the strike against the 20 ms before it) is reported, not checked
 //   G  after B's second playing, the block at which each engine reports silence -> the same block
 //   Dense B, G: the dense roll with the chain on, switched off at 1.65 s, on at 1.77 s and off at 1.89 s
-//      (each while strikes are merged); until both engines report silence, then 2 s more; the roll
+//      (each while strikes are merged); until both engines report silence; the roll
 //      again                                               -> bit-identical from the first strike after
 //                                                            the silence; silent at the same block after
 //   Dense fade window: the roll with the chain on, off one sample before its 29th strike (merged) -> as
@@ -82,11 +79,9 @@
 // Preset switches go through prepareToPlay, which builds the new cymbal at once (as the loader
 // thread does, then the audio thread takes it); so they are deterministic in both processors.
 //
-// Bit-identical: every sample's bits the same, except that a right-channel sample of +0 against -0
-// counts as the same value; such samples are counted and reported. The right-channel high-pass's
-// state can rest at -0 in one engine and +0 in the other after their different pasts (its memory
-// of the last ring); a strike's first sample is exactly 0 under ZERO START, so the state's sign
-// shows there, once (the first sample that is not 0 clears it).
+// Bit-identical: every sample's bits the same. (Until 2026-12-08 a right-channel sample of +0 against -0
+// counted as the same value: the right-channel high-pass's state could rest at either sign after
+// different pasts. The plugin has no high-pass since: live-engine decision 36.)
 //
 // Without --full: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 20" PAPER-THIN RIDE, 48 kHz, 512-sample
 // blocks, HIT VARIATION on, the bake's switches (every pull request). --full: the six presets with a
@@ -181,19 +176,11 @@ struct Compare
     double maxDiff = 0.0;
     int firstCh = -1;                 // the first difference's channel (0 left, 1 right; -1 not given)
     float firstA = 0.0f, firstB = 0.0f; // and its two samples (test, reference)
-    std::int64_t signedZeros = 0, firstSignedZero = -1; // right-channel +0 against -0: the same value
     void add (std::int64_t at, const float* a, const float* b, int n, int ch = -1)
     {
         for (int i = 0; i < n; ++i)
             if (at + i >= from && ! sameBits (a[i], b[i]))
             {
-                if (ch == 1 && std::fpclassify (a[i]) == FP_ZERO && std::fpclassify (b[i]) == FP_ZERO)
-                {
-                    if (firstSignedZero < 0)
-                        firstSignedZero = at + i;
-                    ++signedZeros;
-                    continue;
-                }
                 if (firstDiff < 0)
                 {
                     firstDiff = at + i;
@@ -208,15 +195,8 @@ struct Compare
     bool identical() const { return diffs == 0; }
     std::string text (double sr) const
     {
-        if (identical() && signedZeros == 0)
-            return "bit-identical";
         if (identical())
-        {
-            char buf[160];
-            std::snprintf (buf, sizeof (buf), "bit-identical (%lld right sample%s +0 against -0, from %.4f s: the high-pass's state)",
-                           (long long) signedZeros, signedZeros == 1 ? "" : "s", double (firstSignedZero) / sr);
-            return buf;
-        }
+            return "bit-identical";
         char buf[240];
         std::snprintf (buf, sizeof (buf), "DIFFERS from %.4f s (%lld samples, largest %.3g; the first%s %a against %a)", double (firstDiff) / sr,
                        (long long) diffs, maxDiff, firstCh == 0 ? " left," : firstCh == 1 ? " right," : ",", double (firstA), double (firstB));
@@ -465,33 +445,20 @@ std::shared_ptr<const BakeData> muted (const std::shared_ptr<const BakeData>& b)
     return copy;
 }
 
-// A copy of the bake with the right-channel high-pass off (a tuning value).
-std::shared_ptr<const BakeData> noHighPass (const std::shared_ptr<const BakeData>& b)
-{
-    auto copy = std::make_shared<BakeData> (*b);
-    copy->tuning.cymbal.highPassOn = false;
-    return copy;
-}
-
 // The fade window (the owner, 2026-11-27: the envelope freezes at the switch). From silence: the chain
 // on at 0.5 s with nothing struck, off one sample before an EDGE strike at 1.0 -> bit-identical to
 // the never-on strike throughout. Ringing: the playing with the chain on for 1 s, off one sample
 // before an EDGE strike at 1.0, against the same without that strike, each also with the sizzle
 // muted -> the fading sizzle the same with the strike as without it (within the float rounding of
 // taking the cymbal away, -120 dB re the peak), and from the fade's end (one host block later) no
-// ring-out: the left channel bit-identical to the muted one's, the right within -90 dB (the
-// right-channel high-pass's trace of the sizzle). Where the right is above that (the 120 Hz high-pass
-// settles over a few ms, and at small blocks the check starts 1 block after the fade), the trace must
-// be the high-pass's own: with the high-pass off the right is bit-identical from the fade's end too,
-// and with it on the trace falls below -90 dB within 10 ms (about five of the 120 Hz high-pass's
-// time constants). The dense fade window: the same while ringing, with the dense roll, off one sample
-// before its 29th strike (merged). The strike: play's strikeIndex-th event (below 0: its last); the
-// events from it on are left out of both.
-constexpr double kFadeRightLimit = 3.2e-5; // -90 dB re the peak: the right channel after the fade
-
+// ring-out: both channels bit-identical to the muted one's. (Until 2026-12-08 the right channel was
+// allowed a trace below -90 dB: the right-channel high-pass's memory of the sizzle. The plugin has no
+// high-pass since: live-engine decision 36.) The dense fade window: the same while ringing, with the
+// dense roll, off one sample before its 29th strike (merged). The strike: play's strikeIndex-th event
+// (below 0: its last); the events from it on are left out of both.
 struct FadeFigures
 {
-    double peak = 0.0, inFade = 0.0, left = 0.0, right = 0.0, sizzle = 0.0, lastAbove = -1.0;
+    double peak = 0.0, inFade = 0.0, left = 0.0, right = 0.0, sizzle = 0.0;
 };
 
 FadeFigures fadeFigures (const std::shared_ptr<const BakeData>& bake, double sr, int block, const Playing& play, int strikeIndex)
@@ -530,11 +497,7 @@ FadeFigures fadeFigures (const std::shared_ptr<const BakeData>& bake, double sr,
             f.sizzle = std::max (f.sizzle, std::fabs (sR));
         }
         else
-        {
             (i % 2 == 0 ? f.left : f.right) = std::max (i % 2 == 0 ? f.left : f.right, std::fabs (sT));
-            if (i % 2 == 1 && std::fabs (sT) > kFadeRightLimit * f.peak)
-                f.lastAbove = double (n - end) / sr;
-        }
     }
     return f;
 }
@@ -544,18 +507,11 @@ Result fadeRinging (const std::shared_ptr<const BakeData>& bake, double sr, int 
 {
     const FadeFigures f = fadeFigures (bake, sr, block, play, strikeIndex);
     const auto db = [&] (double x) { return x > 0.0 ? 20.0 * std::log10 (x / f.peak) : -999.0; };
-    bool ok = f.inFade <= 1e-6 * f.peak && f.left <= 0.0 && f.right <= kFadeRightLimit * f.peak;
+    const bool ok = f.inFade <= 1e-6 * f.peak && f.left <= 0.0 && f.right <= 0.0;
     char buf[500];
-    int len = std::snprintf (buf, sizeof (buf), "a strike 1 sample after switching off changes the fading sizzle (%.1f dB re the peak at most) by %.1f dB re the peak at most; after the fade: left %s, right within %.1f dB re the peak",
-                             db (f.sizzle), db (f.inFade), f.left <= 0.0 ? "bit-identical" : "DIFFERS", db (f.right));
-    if (! ok && f.inFade <= 1e-6 * f.peak && f.left <= 0.0)
-    {
-        // The right channel's trace: the high-pass's own (see above)?
-        const FadeFigures off = fadeFigures (noHighPass (bake), sr, block, play, strikeIndex);
-        ok = off.right <= 0.0 && off.left <= 0.0 && f.lastAbove < 0.010;
-        std::snprintf (buf + len, sizeof (buf) - size_t (len), " (the 120 Hz high-pass's trace: below -90 dB %.1f ms after the fade; with the high-pass off, right %s)",
-                       1000.0 * (f.lastAbove + double (block) / sr), off.right <= 0.0 && off.left <= 0.0 ? "bit-identical" : "DIFFERS");
-    }
+    std::snprintf (buf, sizeof (buf), "a strike 1 sample after switching off changes the fading sizzle (%.1f dB re the peak at most) by %.1f dB re the peak at most; after the fade: left %s, right %s",
+                   db (f.sizzle), db (f.inFade), f.left <= 0.0 ? "bit-identical" : "DIFFERS",
+                   f.right <= 0.0 ? "bit-identical" : ("DIFFERS (" + std::to_string (db (f.right)) + " dB re the peak at most)").c_str());
     return { name, buf, ok };
 }
 
@@ -641,10 +597,6 @@ std::pair<Result, Result> engineBG (const std::shared_ptr<const BakeData>& bake,
     t1.push_back ({ e.samples (3.0) - 1, Event::chainOff }); // inside the phase: run() takes events before its end
     e.run (t1, p1, e.samples (3.0));
     bool silentFirst = e.runUntilSilent (240.0);
-    // 2 s more: the right-channel high-pass's memory of the last ring is not part of the
-    // engine's silence test, and the engine that fell silent last still holds a trace of it
-    // (up to about 1e-8 at the first strike, as between any two engines with different pasts).
-    e.run ({}, {}, e.now + e.samples (2.0));
     silentFirst = silentFirst && e.test.isSilent() && e.ref.isSilent();
     const double silenceS = double (e.now) / sr;
     e.cmp.from = e.now;
@@ -1005,7 +957,6 @@ std::pair<Result, Result> engineDenseBG (const std::shared_ptr<const BakeData>& 
     t1.push_back ({ e.samples (kMergedS + 0.24), Event::chainOff });
     e.run (t1, r1, e.samples (2.0));
     bool silentFirst = e.runUntilSilent (240.0);
-    e.run ({}, {}, e.now + e.samples (2.0)); // as B
     silentFirst = silentFirst && e.test.isSilent() && e.ref.isSilent();
     const double silenceS = double (e.now) / sr;
     e.cmp.from = e.now;

@@ -38,8 +38,9 @@ tuning block it already has). Then:
     tuning block, and every mode's resulting left and right gains (from the bake's
     pick_l / pick_r, docs/TUNING.md "Stereo") into the bake's "stereo" block (gain_l,
     gain_r), which the plugin plays as they are; centre and 100 % everywhere removes it;
-  * the right-channel high-pass (right_highpass on / off, right_highpass_hz) goes into the
-    tuning block;
+  * the right-channel high-pass's keys (right_highpass, right_highpass_hz) are ignored, with a note:
+    the plugin has no right-channel high-pass since 2026-12-08 (docs/PORT_MAP.md, live-engine
+    decision 36);
   * HIT VARIATION (hit_variation on / off, hit_position_spread, hit_velocity_spread_pct) goes
     into the tuning block where it differs from off, 0.04 and 3 %;
   * ZERO START, MERGE FADE, FIXED PHASES and SPACED STEREO (zero_start, merge_fade, fixed_phases, spaced_stereo:
@@ -91,7 +92,7 @@ CYMBAL_KEYS = [
     'cascade_spread', 'cascade_low_band', 'cascade_high_band',
     'loud_damp_amount', 'loud_damp_threshold_db', 'loud_damp_tilt',
     'rehit_damp_amount', 'rehit_damp_time_ms',
-    'stereo_width', 'right_highpass_hz',
+    'stereo_width',
     'chain_level_db', 'chain_edge_db', 'chain_bow_db', 'chain_bell_db',
     'chain_velocity', 'chain_stop_db', 'chain_swing', 'chain_damping',
 ]
@@ -122,7 +123,6 @@ PLUGIN_KEYS = {
     'rehit_damp_amount': (0.0, (0.0, 1.0, False)),
     'rehit_damp_time_ms': (10.0, (1.0, 50.0, False)),
     'stereo_width': (100.0, (0.0, 200.0, False)),
-    'right_highpass_hz': (120.0, (20.0, 300.0, False)),
     # The sizzle chain (plugin/dsp/ChainSettings.h): its defaults, the same on every preset.
     'chain_level_db': (0.0, (-20.0, 12.0, False)),
     'chain_edge_db': (4.0, (-30.0, 12.0, False)),
@@ -139,15 +139,15 @@ WEIGHT_MIN, WEIGHT_MAX = 0.0, 2.0
 RESTART_KEY = 'edge_frame_decay_restart'
 ENVELOPE_KEY = 'edge_band_envelope'   # EDGE ONSET ENVELOPE: the bake's edge_npz.envelope_active
 VOICE_KEY = 'edge_voice_from_bow'     # EDGE VOICE FROM BOW, %: 0 if a file has none
-HIGHPASS_KEY = 'right_highpass'       # the right channel's 120 Hz high-pass on (the bake's own) or off
 HITVAR_KEY = 'hit_variation'          # HIT VARIATION on or off (the bake's own: off)
 ZERO_START_KEY = 'zero_start'         # ZERO START on or off (a test; the bake's own: off; written only when on)
 MERGE_FADE_KEY = 'merge_fade'         # MERGE FADE on or off (a test; the same)
 FIXED_PHASES_KEY = 'fixed_phases'     # FIXED PHASES on or off (a test; the same)
 SPACED_KEY = 'spaced_stereo'          # SPACED STEREO on or off (a test; the same)
-# Removed switches (docs/PORT_MAP.md): read and ignored in a tuning file or a bake's block, never written.
-# SHARED BLOOM's edge_shared_bloom (live-engine decision 33).
-REMOVED_KEYS = ('edge_shared_bloom',)
+# Removed values (docs/PORT_MAP.md): read and ignored in a tuning file or a bake's block, never written.
+# SHARED BLOOM's edge_shared_bloom (live-engine decision 33); the right-channel high-pass's right_highpass and
+# right_highpass_hz (decision 36).
+REMOVED_KEYS = ('edge_shared_bloom', 'right_highpass', 'right_highpass_hz')
 # The hi-hat's own values (bakes with a hihat block only): TIP OPEN LEVEL, TIP OPEN TICK, RING FLOOR,
 # FREE RING (on / off; the bake's own: off), TIP MODES, MAX OPEN, SPLASH WINDOW (ms), SPLASH REOPEN (%).
 FREE_RING_KEY = 'hh_free_ring'
@@ -225,7 +225,6 @@ def own_values(bake):
     own['edge_band_env_onset_s'] = float(npz['onset_s']) if npz else 1.5
     own[RESTART_KEY] = True
     own[ENVELOPE_KEY] = bool(npz['envelope_active']) if npz else False
-    own[HIGHPASS_KEY] = True
     own[HITVAR_KEY] = False
     own[ZERO_START_KEY] = False
     own[MERGE_FADE_KEY] = False
@@ -415,6 +414,7 @@ def main():
     current[SPACED_KEY] = False
     for key, v in (tun.get('cymbal') or {}).items():
         if key in REMOVED_KEYS:
+            print(f'note: {key} is ignored (a removed value: docs/PORT_MAP.md)')
             continue
         if key == VOICE_KEY and not bake.get('edge_npz'):
             fail(f'{VOICE_KEY}: the bake has no NPZ edge data')
@@ -422,7 +422,7 @@ def main():
             fail(f'{key}: the bake is not the hi-hat')
         if key in CHAIN_KEYS and not bake.get('chain'):
             fail(f'{key}: the bake has no sizzle chain')
-        if key in (RESTART_KEY, ENVELOPE_KEY, HIGHPASS_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FIXED_PHASES_KEY,
+        if key in (RESTART_KEY, ENVELOPE_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FIXED_PHASES_KEY,
                    SPACED_KEY, FREE_RING_KEY):
             if not isinstance(v, bool):
                 fail(f'{key} must be true or false')
@@ -504,7 +504,7 @@ def main():
                 fail(f'unknown articulation value {aid}.{key}')
 
     # The new tuning block: what differs from the bake's own values.
-    new_cymbal = {k: current[k] for k in CYMBAL_KEYS + [RESTART_KEY, ENVELOPE_KEY, HIGHPASS_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY,
+    new_cymbal = {k: current[k] for k in CYMBAL_KEYS + [RESTART_KEY, ENVELOPE_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY,
                                                         FIXED_PHASES_KEY, SPACED_KEY, FREE_RING_KEY]
                   + list(CYMBAL_BAND_KEYS)
                   + [WEIGHTS_KEY]

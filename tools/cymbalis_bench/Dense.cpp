@@ -456,7 +456,7 @@ void reportProfile(const Options& o, const Case& c, const Run& r)
         {"free ring (kernel)", part(pf::kernel)},
         {"onset ramps ending in the block", part(pf::kinks)},
         {"stick clicks", part(pf::stickRender)},
-        {"high-pass and output gain", part(pf::highPass)},
+        {"output gain", part(pf::outputGain)},
     };
     double accounted = 0.0, accountedAll = 0.0;
     for (const auto& t : tops)

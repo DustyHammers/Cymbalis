@@ -47,14 +47,12 @@ inline v2d ld2(const double* p) noexcept
 inline void st2(double* p, v2d v) noexcept { std::memcpy(p, &v, sizeof v); }
 
 constexpr int kGroup = 16;            // nPad_ is a multiple of this (and of every kernel group)
-constexpr double kHpCutoffHz = 120.0; // render() line 703: _hp(out[:,1], 120), 2nd-order Butterworth
 constexpr int kDropEvery = 4;         // control blocks between checks for quiet modes and components
 constexpr double kSmallAngle = 0.05;  // the series below are used for wander steps under this (rad)
 constexpr double kSettled = 1e-6;     // an onset envelope below this (times its largest gain) is over
 constexpr double kWashDampFloor = 0.3; // line 1129: wash_damp = max(0.3, ...)
 constexpr double kScaleSmoothS = 0.02;  // one-pole smoothing of the LF and MF scales
 constexpr double kOutputGainSmoothS = 0.02; // one-pole smoothing of the output gain
-constexpr double kHpRampS = 0.02;       // a change of the right-channel high-pass moves over this
 constexpr double kLfoSeriesMax = 0.25;  // cosSinSeries() is exact in double below this (rad)
 constexpr int kCascadeMaxSpread = 6;   // the energy cascade's farthest target band
 // Share of the moved energy of a target band d bands above the source (halving per band),
@@ -94,18 +92,6 @@ double numpyScalarPower(double x, double p)
     if (p == -1.0) return 1.0 / x;
     if (p == 0.0) return 1.0;
     return std::pow(x, p);
-}
-
-// Bilinear-transform Butterworth high-pass, order 2, as scipy butter(2, fc/(SR/2), 'high').
-void butterworthHighPass2(double fc, double sr, double& b0, double& b1, double& b2, double& a1, double& a2)
-{
-    const double k = std::tan(3.14159265358979323846 * fc / sr);
-    const double norm = 1.0 / (1.0 + std::sqrt(2.0) * k + k * k);
-    b0 = norm;
-    b1 = -2.0 * norm;
-    b2 = norm;
-    a1 = 2.0 * (k * k - 1.0) * norm;
-    a2 = (1.0 - std::sqrt(2.0) * k + k * k) * norm;
 }
 
 // Bilinear-transform Butterworth band-pass, order 2, as scipy butter(2, [lo, hi] / (SR/2),
@@ -245,16 +231,6 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     if (p.contactPermode && (p.tipTau0 != p.shldTau0 || p.tipTauMax != p.shldTauMax))
         throw BakeError("FastEngine: the contact length depends on the strike position (tip and shoulder taus "
                         "differ); only a position-independent contact is implemented");
-
-    // The 44.1 kHz high-pass of the bake must be what butterworthHighPass2 computes.
-    {
-        double b0, b1, b2, a1, a2;
-        butterworthHighPass2(kHpCutoffHz, b.sampleRate, b0, b1, b2, a1, a2);
-        const double mine[6] = {b0, b1, b2, 1.0, a1, a2};
-        for (int i = 0; i < 6; ++i)
-            if (std::fabs(mine[i] - b.hpSos[i]) > 1e-12)
-                throw BakeError("FastEngine: the bake's high-pass is not a 2nd-order 120 Hz Butterworth");
-    }
 
     const size_t n = size_t(n_);
     nPad_ = roundUp(n_, kGroup);
@@ -410,9 +386,6 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         gainLi_ = tgtLi_;
         gainRi_ = tgtRi_;
     }
-    hpOn_ = b.tuning.cymbal.highPassOn;
-    hpHz_ = b.tuning.cymbal.highPassHz;
-    hpMix_ = hpOn_ ? 1.0 : 0.0;
     cuLr_ = gainL_;
     cuRr_ = gainR_;
     cuLi_ = gainLi_; // 0 but with SPACED STEREO on (the cymbal-wide factor is 1 until the first strike)
@@ -891,9 +864,6 @@ void FastEngine::prepare(double sampleRate)
     rhoAny_ = false;
     updateMechanisms(); // its coefficients at this rate, and its threshold with this H
 
-    highPassTargets(hpHz_, hpCoef_);
-    hpRampLeft_ = 0;
-    hpMix_ = hpOn_ ? 1.0 : 0.0;
     outGainCoef_ = 1.0 - std::exp(-1.0 / (kOutputGainSmoothS * sr_));
     // Stick click: room for the longest burst the tuning allows, per voice.
     stickMaxLen_ = static_cast<int>(kStickLenMaxMs * 0.001 * sr_) + 1;
@@ -915,7 +885,6 @@ void FastEngine::prepare(double sampleRate)
     }
     fadeAt_ = -1;
     activeContacts_ = 0;
-    hpZ0_ = hpZ1_ = 0.0;
     splashUntil_ = -1.0; // the hi-hat's foot splash: nothing rings to splash after
     // Nothing rings: new output gains apply at once.
     gainRamp_ = false;
@@ -1078,7 +1047,7 @@ void FastEngine::processSpan(float* left, float* right, int numSamples) noexcept
         }
     }
 
-    // Stick clicks, into both channels (lines 1210-1211), before the high-pass as in render().
+    // Stick clicks, into both channels (lines 1210-1211).
     // From where the chain's catch-up left them (all of the span with the chain off).
     const int done = spanDone_;
     if (stickActive_ > 0)
@@ -1087,64 +1056,15 @@ void FastEngine::processSpan(float* left, float* right, int numSamples) noexcept
         renderStick(left + done, right + done, numSamples - done);
         CYM_PROF_END(stickRender);
     }
-    // The sizzle chain (SizzleChain.h), before the high-pass and the output gain: it follows the
+    // The sizzle chain (SizzleChain.h), before the output gain: it follows the
     // output gain as the cymbal does. Off and faded out, it adds nothing.
     if (chain_.built() && done < numSamples)
         chain_.process(left + done, right + done, numSamples - done);
     spanDone_ = numSamples;
-    CYM_PROF_BEGIN(highPass);
+    CYM_PROF_BEGIN(outputGain);
 
-    // Right-channel high-pass (render() line 703; its on/off and frequency are tuning values),
-    // direct form II transposed, in double.
-    if (hpRampLeft_ == 0 && hpMix_ == 1.0)
-    {
-        const double b0 = hpCoef_[0], b1 = hpCoef_[1], b2 = hpCoef_[2], a1 = hpCoef_[3], a2 = hpCoef_[4];
-        double z0 = hpZ0_, z1 = hpZ1_;
-        for (int j = 0; j < numSamples; ++j)
-        {
-            const double x = right[j];
-            const double y = b0 * x + z0;
-            z0 = b1 * x - a1 * y + z1;
-            z1 = b2 * x - a2 * y;
-            right[j] = static_cast<float>(y);
-        }
-        hpZ0_ = z0;
-        hpZ1_ = z1;
-    }
-    else if (hpRampLeft_ > 0 || hpMix_ != 0.0)
-    {
-        // Moving to new settings: the coefficients and the share of the filtered signal
-        // change linearly, sample by sample (a linear path between two stable 2nd-order
-        // high-passes stays stable and keeps the zeros at DC).
-        double z0 = hpZ0_, z1 = hpZ1_;
-        for (int j = 0; j < numSamples; ++j)
-        {
-            if (hpRampLeft_ > 0)
-            {
-                if (--hpRampLeft_ == 0)
-                {
-                    std::copy(hpTarget_, hpTarget_ + 5, hpCoef_);
-                    hpMix_ = hpOn_ ? 1.0 : 0.0;
-                }
-                else
-                {
-                    for (int i = 0; i < 5; ++i)
-                        hpCoef_[i] += hpStep_[i];
-                    hpMix_ += hpMixStep_;
-                }
-            }
-            const double x = right[j];
-            const double y = hpCoef_[0] * x + z0;
-            z0 = hpCoef_[1] * x - hpCoef_[3] * y + z1;
-            z1 = hpCoef_[2] * x - hpCoef_[4] * y;
-            right[j] = static_cast<float>(x + hpMix_ * (y - x));
-        }
-        hpZ0_ = z0;
-        hpZ1_ = z1;
-    }
-    else
-        hpZ0_ = hpZ1_ = 0.0; // off: the right channel as it is; the filter starts clear when switched on
-
+    // Both channels as rendered: the plugin has no right-channel high-pass (Python's render()
+    // line 703 filters the right channel at 120 Hz; PORT_MAP, live-engine decision 36).
     // Output gain of the preset (docs/TUNING.md), smoothed when it changes.
     if (outGain_ != 1.0 || outGainTarget_ != 1.0)
     {
@@ -1168,7 +1088,7 @@ void FastEngine::processSpan(float* left, float* right, int numSamples) noexcept
             }
         outGain_ = g;
     }
-    CYM_PROF_END(highPass);
+    CYM_PROF_END(outputGain);
     clock_ += static_cast<uint64_t>(numSamples);
 }
 
@@ -3951,21 +3871,6 @@ bool FastEngine::outputTargets(const double* L, const double* R, bool spaced) no
     return imag;
 }
 
-void FastEngine::highPassTargets(double hz, double* coef) const noexcept
-{
-    butterworthHighPass2(hz, sr_, coef[0], coef[1], coef[2], coef[3], coef[4]);
-}
-
-void FastEngine::startHighPassRamp() noexcept
-{
-    highPassTargets(hpHz_, hpTarget_);
-    const int n = std::max(1, static_cast<int>(std::lround(kHpRampS * sr_)));
-    for (int i = 0; i < 5; ++i)
-        hpStep_[i] = (hpTarget_[i] - hpCoef_[i]) / n;
-    hpMixStep_ = ((hpOn_ ? 1.0 : 0.0) - hpMix_) / n;
-    hpRampLeft_ = n;
-}
-
 // A slot's attack band gains (docs/TUNING.md), from its articulation's values: per band the
 // gain - 1 (0 within 1e-3 of 0 dB, as Python's onset gains, line 438), the largest |gain - 1|
 // over the bands with modes, and the attack time constant (ms x 0.001, as line 435).
@@ -4698,17 +4603,6 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
         std::copy(R, R + n, stereoR_.begin());
         spaced_ = sp;
     }
-    // Right-channel high-pass: to the new settings over kHpRampS.
-    if (c.highPassOn != hpOn_ || c.highPassHz != hpHz_)
-    {
-        hpOn_ = c.highPassOn;
-        hpHz_ = c.highPassHz;
-        if (isPrepared())
-            startHighPassRamp();
-        else
-            hpMix_ = hpOn_ ? 1.0 : 0.0; // prepare() computes the coefficients
-    }
-
     // Energy cascade and loud-band damping from the next control point, re-hit damping from
     // the next strike. Their thresholds follow the BOW articulation's values set above.
     setMechanisms(c);

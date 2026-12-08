@@ -41,9 +41,10 @@
 //     velocity-1.0 hit on the last slot struck (each slot's skip_threshold.rel x level, measured
 //     by the bake; docs/PORT_MAP.md, "One silence rule"), or 1e-9 x level for a bake without it,
 //     as Engine always uses.
-//   - Every rate-dependent coefficient comes from the host sample rate: mode steps, the
-//     contact force (Python's taus are 44.1 kHz samples) and the right-channel 120 Hz
-//     high-pass.
+//   - Every rate-dependent coefficient comes from the host sample rate: mode steps and the
+//     contact force (Python's taus are 44.1 kHz samples).
+//   - No right-channel high-pass: Python's render() filters the right channel at 120 Hz
+//     (line 703); the plugin plays both channels as rendered (PORT_MAP, live-engine decision 36).
 //   - Presets without velocity participation tables use hertz_vel_scale. Presets with NPZ
 //     edge data (602, Bettis, Swish) take an edge strike's coupling from the NPZ velw tables
 //     and, with a band envelope, drive that strike's level from it for the onset window
@@ -63,7 +64,7 @@
 //     points; the new strike's own energy is not scaled.
 //   - Stick click (_add_transient lines 1194-1211; Swish's bow tip), off at gain 0: a strike
 //     starts a band-passed noise burst from the strike-phase random sequence, mixed into
-//     both channels before the right-channel high-pass. It is the engine's only noise source.
+//     both channels. It is the engine's only noise source.
 //   - 14" HI HATS (bakes with a hihat block, tools/bake_hihat.py; docs/PORT_MAP.md, "Hi-hat"): every
 //     strike is an envelope strike whose band envelopes and mode weights are interpolated from
 //     the bake's knots at the strike's openness and velocity (docs/hihat_reference.py), at the
@@ -216,8 +217,7 @@ public:
     // gains for the stereo values of `t` (stereoGains), computed off the audio thread;
     // nullptr: the bake's (BakeData::gainL, gainR). New gains go from one value to the other
     // over the next control block of the free phase (a change during a contact waits for its
-    // end); while nothing rings they apply at once. The right-channel high-pass moves to new
-    // settings over 20 ms. velw is the NPZ velw table for t's EDGE VOICE FROM BOW
+    // end); while nothing rings they apply at once. velw is the NPZ velw table for t's EDGE VOICE FROM BOW
     // (edgeVoiceVelw), computed off the audio thread; nullptr: the table stays. Does not
     // allocate.
     // spacedHalf: with SPACED STEREO on in `t`, each lane's cos (numModes values) then sin (numModes) of its half
@@ -460,10 +460,6 @@ private:
     // (`spaced`) gL e^{+i phi/2} and gR e^{-i phi/2} from halfCos_ and halfSin_, gL = |L|, gR = |R|; off, L and R
     // as they are with no imaginary part. Returns whether an imaginary part is not 0.
     bool outputTargets(const double* L, const double* R, bool spaced) noexcept;
-    // The right-channel high-pass coefficients at a frequency and this rate, and a move to
-    // the current settings (hpOn_, hpHz_) over kHpRampS.
-    void highPassTargets(double hz, double* coef) const noexcept;
-    void startHighPassRamp() noexcept;
     void velocityParticipation(const VelocityTable& t, double v, double* out) const noexcept;
     void hertzVelocity(double velocity, double* out) const noexcept;
     // An NPZ strike's coupling from block z: its velw (the edge's: velw_, after EDGE VOICE FROM
@@ -869,17 +865,6 @@ private:
 
     // Per-sample accumulators of one control block, one 4-lane vector per sample.
     std::vector<float> accL_, accR_;
-
-    // Right-channel high-pass at the host rate (direct form II transposed, double): on or off
-    // and its frequency (the tuning's), its coefficients in use (b0 b1 b2 a1 a2) and how much
-    // of its output is used (1: on, 0: off). A change moves both linearly over hpRampLeft_
-    // samples (hpStep_ per sample) to hpTarget_.
-    bool hpOn_ = true;
-    double hpHz_ = 120.0;
-    double hpCoef_[5] = {}, hpStep_[5] = {}, hpTarget_[5] = {};
-    double hpMix_ = 1.0, hpMixStep_ = 0.0;
-    int hpRampLeft_ = 0;
-    double hpZ0_ = 0.0, hpZ1_ = 0.0;
 
     // Stick click voices (startStick): each plays one burst, drawn at its strike into its
     // part of stickNoise_ (stickMaxLen_ samples each), through its own band-pass (order-2

@@ -156,6 +156,8 @@ void Engine::process(double* left, double* right, int numSamples)
         p.offset -= numSamples;
 
     // render() line 703: out[:,1] = _hp(out[:,1], 120), scipy sosfilt, direct form II transposed.
+    // Engine is the Python port (tools/cymbalis_render only): the plugin plays FastEngine, which has
+    // no right-channel high-pass (docs/PORT_MAP.md, live-engine decision 36).
     const double b0 = bake_->hpSos[0], b1 = bake_->hpSos[1], b2 = bake_->hpSos[2];
     const double a1 = bake_->hpSos[4], a2 = bake_->hpSos[5];
     double z0 = hpZ0_, z1 = hpZ1_;
