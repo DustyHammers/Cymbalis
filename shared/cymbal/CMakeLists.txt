@@ -9,6 +9,8 @@ add_library(cymbalis_instrument STATIC
     BakeUnpack.cpp
     PresetLibrary.cpp
     CymbalInstrument.cpp
+    NoteMap.cpp
+    SessionState.cpp
 )
 target_include_directories(cymbalis_instrument PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(cymbalis_instrument PUBLIC cxx_std_17)
@@ -25,3 +27,17 @@ if(APPLE)
     target_compile_options(cymbalis_instrument PRIVATE "SHELL:-Xarch_x86_64 -msse4.1")
 endif()
 
+# cymbalis_instrument_test — the layer's own checks, without JUCE (test/instrument_test.cpp): the preset
+# library, several cymbals sharing it (on one thread and on a dhpool job pool), the note map and the saved
+# state. Run it with the JSON bakes' directory (resources/presets). Exit status 1 on a failure.
+option(CYMBALIS_INSTRUMENT_TESTS "Build the instrument layer's test" ON)
+if(CYMBALIS_INSTRUMENT_TESTS AND TARGET dhpool)
+    add_executable(cymbalis_instrument_test test/instrument_test.cpp)
+    target_link_libraries(cymbalis_instrument_test PRIVATE cymbalis_instrument dhpool ZLIB::ZLIB)
+    if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
+        target_compile_options(cymbalis_instrument_test PRIVATE -O2 -fno-fast-math -Wall -Wextra)
+    endif()
+    if(APPLE)
+        target_compile_options(cymbalis_instrument_test PRIVATE "SHELL:-Xarch_x86_64 -msse4.1")
+    endif()
+endif()

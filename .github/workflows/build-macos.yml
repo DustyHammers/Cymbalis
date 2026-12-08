@@ -108,7 +108,10 @@ jobs:
           fi
 
       # The cymbal instrument layer (shared/cymbal, docs/INSTRUMENT.md) builds without JUCE: a build of
-      # its own with CYMBALIS_BUILD_PLUGIN=OFF, both slices, which must not fetch JUCE. Every run.
+      # its own with CYMBALIS_BUILD_PLUGIN=OFF, both slices, which must not fetch JUCE. Then its test
+      # (shared/cymbal/test/instrument_test.cpp, a few seconds): the preset library, three cymbals
+      # sharing it, each bit for bit as alone, on one thread and on a dhpool job pool, the note map and
+      # the saved state. Every run; printed to the log and the job summary.
       - name: Instrument layer without JUCE
         timeout-minutes: 15
         run: |
@@ -119,11 +122,14 @@ jobs:
             -DCYMBALIS_BUILD_PLUGIN=OFF \
             -DCMAKE_C_COMPILER_LAUNCHER=ccache \
             -DCMAKE_CXX_COMPILER_LAUNCHER=ccache 2>&1 | tee configure-nojuce.log
-          if ! cmake --build build-nojuce --target cymbalis_instrument --parallel 2>&1 | tee build-nojuce.log; then
+          if ! cmake --build build-nojuce --target cymbalis_instrument cymbalis_instrument_test --parallel 2>&1 | tee build-nojuce.log; then
             .github/scripts/annotate_errors.sh build-nojuce.log "Instrument layer without JUCE"
             exit 1
           fi
           if [ -d build-nojuce/_deps ]; then echo "::error::the JUCE-free build fetched dependencies"; exit 1; fi
+          build-nojuce/shared/cymbal/cymbalis_instrument_test resources/presets | tee instrument.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          { echo "### Instrument layer without JUCE"; echo; cat instrument.txt; } >> "$GITHUB_STEP_SUMMARY"
 
       # dhpool, the job pool shared with Tympanis (shared/dhpool/README-pool.md): its self-test,
       # dummy jobs at 1 to 4 threads. Every job must run exactly once per run, give the same bits
