@@ -70,6 +70,25 @@ constexpr int kVecPerGroup = 1;
 double clamp01(double x) { return std::min(std::max(x, 0.0), 1.0); }
 constexpr double kLn10 = 2.302585092994045684; // ln 10
 
+// HIT VARIATION's stick scatter (docs/PORT_MAP.md, live-engine decision 37): bronze's plate constant
+// kappa = sqrt(E / (12 rho (1 - nu^2))) with E 110 GPa, rho 8600 kg/m^3 and nu 0.34 (m/s); a lane's bending
+// wavenumber in a plate h thick is sqrt(omega / (h kappa)). exp(-2 k^2 sigma^2) is taken no lower than
+// exp(-kScatterExpFloor) (1e-304: 0 next to the 1 it is added to), which keeps the argument in VecMath's range.
+constexpr double kPlateKappa = 1097.8;
+constexpr double kScatterExpFloor = 700.0;
+
+// A fixed, well-mixed hash of a 64-bit key to (0, 1) (the murmur3 finaliser, 53 bits): each lane's beta and psi
+// for the stick scatter (decision 37), the same on every load and on every machine.
+double laneHash01(uint64_t a) noexcept
+{
+    a ^= a >> 33;
+    a *= 0xFF51AFD7ED558CCDULL;
+    a ^= a >> 33;
+    a *= 0xC4CEB9FE1A85EC53ULL;
+    a ^= a >> 33;
+    return (double(a >> 11) + 0.5) * (1.0 / 9007199254740992.0);
+}
+
 int roundUp(int x, int m) { return (x + m - 1) / m * m; }
 
 // Same as Engine.cpp: np.interp for a scalar x, and numpy `arr ** p` for a scalar exponent.
@@ -305,6 +324,9 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     fixedPhases_ = b.tuning.cymbal.fixedPhases;
     hitPosSpread_ = b.tuning.cymbal.hitPositionSpread;
     hitVelSpread_ = b.tuning.cymbal.hitVelocitySpreadPct * 0.01;
+    hitScatterM_ = b.tuning.cymbal.hitScatterIn * 0.0254;
+    plateThicknessM_ = b.tuning.cymbal.plateThicknessMm * 1e-3;
+    hitBrightSpread_ = b.tuning.cymbal.hitBrightnessSpreadDb;
     hhTipOpenLevel_ = b.tuning.cymbal.hhTipOpenLevel * 0.01;
     hhTipOpenTickDb_ = b.tuning.cymbal.hhTipOpenTickDb;
     hhRingFloor_ = b.tuning.cymbal.hhRingFloor * 0.01;
@@ -329,6 +351,13 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         Pcg64 g = b.renderStream;
         const uint64_t hi = g.nextU64() ^ 0x4849545641524941ULL, lo = g.nextU64() ^ 0x9E3779B97F4A7C15ULL;
         hitRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0xDA3E39CB94B95BDBULL, 0x5851F42D4C957F2DULL | 1u));
+    }
+    {
+        // The stick scatter's and brightness spread's stream (decision 37), seeded as hitRng_ with constants of its
+        // own: no other stream is touched, and it draws only on a strike that scatters (hitScatter).
+        Pcg64 g = b.renderStream;
+        const uint64_t hi = g.nextU64() ^ 0x5343415454455253ULL, lo = g.nextU64() ^ 0x85EBCA77C2B2AE63ULL;
+        scatterRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x27D4EB2F165667C5ULL, 0x94D049BB133111EBULL | 1u));
     }
     remapExp_ = b.edgeNpz.remapExponent;
     envWindowS_ = b.edgeNpz.onsetS;
@@ -616,6 +645,27 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         fixCos_.resize(n);
         fixSin_.resize(n);
         vecmath::sinCosArray(fixPhase.data(), fixSin_.data(), fixCos_.data(), n_);
+    }
+    {
+        // HIT VARIATION's stick scatter (decision 37): each lane's q = sqrt(omega / kappa), and the direction beta
+        // (uniform in [0, pi)) and place psi (uniform in [-60, 60] degrees) of its pattern at the strike point from a
+        // fixed hash of the lane index: the bake's modes in their order, then the twin lanes. No stream is drawn
+        // from; the same every time the bake loads.
+        const double pi = 3.14159265358979323846;
+        scatQ_.resize(n);
+        scatCos_.resize(n);
+        scatSin_.resize(n);
+        scatTan_.resize(n);
+        for (size_t i = 0; i < n; ++i)
+        {
+            const uint64_t key = uint64_t(i + 1) * 0xD1B54A32D192ED03ULL;
+            const double beta = pi * laneHash01(key ^ 0x77);
+            const double psi = (2.0 * laneHash01(key ^ 0x99) - 1.0) * (pi / 3.0);
+            scatQ_[i] = std::sqrt(omega_[i] / kPlateKappa);
+            scatCos_[i] = std::cos(beta);
+            scatSin_[i] = std::sin(beta);
+            scatTan_[i] = std::tan(psi);
+        }
     }
     for (auto* v : {&vmArg_, &vmArg2_, &vmExp_, &vmSin_, &vmCos_, &vmSin2_, &vmCos2_})
         v->resize(n);
@@ -4479,6 +4529,9 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
     mergeFade_ = c.mergeFade;               // MERGE FADE (a test), from the next merge
     hitPosSpread_ = c.hitPositionSpread;
     hitVelSpread_ = c.hitVelocitySpreadPct * 0.01;
+    hitScatterM_ = c.hitScatterIn * 0.0254;           // STICK SCATTER (m), PLATE THICKNESS (m) and BRIGHTNESS
+    plateThicknessM_ = c.plateThicknessMm * 1e-3;     // SPREAD (decision 37), from the next strike
+    hitBrightSpread_ = c.hitBrightnessSpreadDb;
     hhTipOpenLevel_ = c.hhTipOpenLevel * 0.01; // the hi-hat's tip and ring floor, from the next strike
     hhTipOpenTickDb_ = c.hhTipOpenTickDb;
     hhRingFloor_ = c.hhRingFloor * 0.01;
@@ -4831,6 +4884,74 @@ void FastEngine::fixedStartPhases() noexcept
     }
 }
 
+// HIT VARIATION's stick scatter and brightness spread (docs/TUNING.md "Hit variation"; docs/PORT_MAP.md, live-
+// engine decision 37). Called on a strike with HIT VARIATION on and STICK SCATTER or BRIGHTNESS SPREAD above 0,
+// after varyHit and the start phases (drawn, FIXED PHASES or ZERO START), before the coupling; zone is the plate
+// thickness factor where it lands (0.8 edge, 1 bow, 2 bell). Three draws from scatterRng_, in this order: dx and dy,
+// where the stick lands off its spot (sigma N(0, 1) each), and z, the contact's brightness (N(0, 1) limited to
+// +-3). Each lane's strike phase (phaseCos_ and phaseSin_, so its coupling on every path) is scaled by
+// g = (cos x + t sin x) / sqrt((1 + e) / 2 + t^2 (1 - e) / 2), x = k (dx cos beta + dy sin beta), k = q / sqrt(h),
+// h = PLATE THICKNESS x zone, e = exp(-2 k^2 sigma^2): the divisor is g's root mean square over the scatter, so each
+// lane's average energy over many hits stays as tuned (g is 1 at sigma 0; a negative g flips the lane on both sides
+// alike); and, above 1 kHz, by 10^((z s - (ln 10 / 20) s^2) / 20), s = BRIGHTNESS SPREAD x log2(f / 1 kHz) with f
+// the lane's bake frequency (as the velocity tilt's), whose mean square over z is 1. One pass over the lanes; uses
+// vmArg_, vmArg2_, vmExp_, vmSin_, vmCos_ and vmSin2_ as scratch (the coupling refills the ones it reads).
+double FastEngine::scatterGauss() noexcept
+{
+    const double u1 = 1.0 - scatterRng_.nextDouble(); // (0, 1]
+    const double u2 = scatterRng_.nextDouble();
+    return std::sqrt(-2.0 * std::log(u1)) * std::cos(bake_->twoPi * u2);
+}
+
+void FastEngine::hitScatter(double zone) noexcept
+{
+    const double dx = scatterGauss();
+    const double dy = scatterGauss();
+    const double z = std::min(std::max(scatterGauss(), -3.0), 3.0);
+    const size_t n = size_t(n_);
+    double* gain = vmSin2_.data();
+    if (hitScatterM_ > 0.0)
+    {
+        const double sigma = hitScatterM_;
+        const double sx = sigma * dx, sy = sigma * dy;
+        const double invRootH = 1.0 / std::sqrt(plateThicknessM_ * zone);
+        const double e2 = -2.0 * (sigma * invRootH) * (sigma * invRootH); // -2 k^2 sigma^2 = e2 q^2
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double q = scatQ_[i];
+            vmArg_[i] = (q * invRootH) * (sx * scatCos_[i] + sy * scatSin_[i]);
+            vmArg2_[i] = std::max(e2 * (q * q), -kScatterExpFloor);
+        }
+        vecmath::sinCosArray(vmArg_.data(), vmSin_.data(), vmCos_.data(), n_);
+        vecmath::expArray(vmArg2_.data(), vmExp_.data(), n_);
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double t = scatTan_[i], e = vmExp_[i];
+            gain[i] = (vmCos_[i] + t * vmSin_[i]) / std::sqrt(0.5 * (1.0 + e) + (t * t) * (0.5 * (1.0 - e)));
+        }
+    }
+    else
+        std::fill(gain, gain + n, 1.0);
+    if (hitBrightSpread_ > 0.0)
+    {
+        const double perLn = hitBrightSpread_ / std::log(2.0); // s = perLn ln(f / 1 kHz)
+        const double c = kLn10 / 20.0;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double s = logF1k_[i] > 0.0 ? perLn * logF1k_[i] : 0.0;
+            vmArg_[i] = (z * s - c * (s * s)) * c; // ln of 10^((z s - c s^2) / 20)
+        }
+        vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
+        for (size_t i = 0; i < n; ++i)
+            gain[i] *= vmExp_[i];
+    }
+    for (size_t i = 0; i < n; ++i)
+    {
+        phaseCos_[i] *= gain[i];
+        phaseSin_[i] *= gain[i];
+    }
+}
+
 void FastEngine::strike(int slotIndex, double velocity, double position) noexcept
 {
     if (!isPrepared() || slotIndex < 0 || slotIndex >= numSlots()) return;
@@ -5025,6 +5146,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         fixedStartPhases(); // FIXED PHASES (a test): every path's phases, the NPZ second set and the twins' too
     else if (zeroStart_)
         zeroStartPhases(); // ZERO START (a test): every path's phases, the NPZ second set too
+    if (hitVar_ && (hitScatterM_ > 0.0 || hitBrightSpread_ > 0.0))
+        hitScatter(chainCountsAsEdge(s.id) || position < 0.45 ? 0.8 : position > 0.8 ? 2.0 : 1.0); // decision 37
     CYM_PROF_BEGIN(strikeCoupling);
     // This articulation's excitation band gains (docs/TUNING.md) scale the energy the strike
     // puts into each mode, whatever the coupling path.
@@ -6580,6 +6703,8 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
         fixedStartPhases(); // FIXED PHASES (a test): the hi-hat's strikes, FOOT and SPLASH included
     else if (zeroStart_)
         zeroStartPhases(); // ZERO START (a test): the hi-hat's strikes, FOOT and SPLASH included
+    if (hitVar_ && (hitScatterM_ > 0.0 || hitBrightSpread_ > 0.0))
+        hitScatter(art == 0 ? 1.0 : 0.8); // decision 37: the TIP path x 1; EDGE, FOOT and SPLASH x 0.8
     const float* excGain = excGainOn_[size_t(slotIndex)] != 0 ? excGain_.data() + size_t(slotIndex) * n : nullptr;
     const bool tilt = brightnessGainLn(slotCurve_[size_t(slotIndex)], velocity, logF1k_.data(), n_, vmArg_.data());
     if (tilt)

@@ -119,6 +119,9 @@ const std::vector<Field>& cymbalFields()
 
         { kHitPositionSpreadKey, "POSITION SPREAD (0 edge, 0.5 bow, 1 bell)", "", Group::hitVariation, Needs::positions, 0.0, kHitPositionSpreadMax, 3, &C::hitPositionSpread, false },
         { kHitVelocitySpreadKey, "VELOCITY SPREAD", "%", Group::hitVariation, Needs::always, 0.0, kHitVelocitySpreadMax, 1, &C::hitVelocitySpreadPct, false },
+        { kHitScatterKey, "STICK SCATTER", "in", Group::hitVariation, Needs::always, 0.0, kHitScatterMax, 2, &C::hitScatterIn, false },
+        { kPlateThicknessKey, "PLATE THICKNESS", "mm", Group::hitVariation, Needs::always, kPlateThicknessMin, kPlateThicknessMax, 2, &C::plateThicknessMm, false },
+        { kHitBrightnessSpreadKey, "BRIGHTNESS SPREAD", "dB/oct", Group::hitVariation, Needs::always, 0.0, kHitBrightnessSpreadMax, 2, &C::hitBrightnessSpreadDb, false },
 
         { "wander_depth", "Wander depth", "", Group::wander, Needs::always, 0.0, 4.0, 2, &C::wanderDepth, false },
         { "wander_rate_hz", "Wander rate", "Hz", Group::wander, Needs::always, 0.05, 10.0, 2, &C::wanderRateHz, false },
@@ -571,6 +574,12 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
     if (! (t.cymbal.hitPositionSpread >= 0.0 && t.cymbal.hitPositionSpread <= kHitPositionSpreadMax)
         || ! (t.cymbal.hitVelocitySpreadPct >= 0.0 && t.cymbal.hitVelocitySpreadPct <= kHitVelocitySpreadMax))
         return "The tuning file's hit_position_spread must lie in 0 to 0.15 and hit_velocity_spread_pct in 0 to 15 %.";
+    if (! (t.cymbal.hitScatterIn >= 0.0 && t.cymbal.hitScatterIn <= kHitScatterMax))
+        return "The tuning file's hit_scatter_in must lie in 0 to 2 in.";
+    if (! (t.cymbal.plateThicknessMm >= kPlateThicknessMin && t.cymbal.plateThicknessMm <= kPlateThicknessMax))
+        return "The tuning file's plate_thickness_mm must lie in 0.40 to 3 mm.";
+    if (! (t.cymbal.hitBrightnessSpreadDb >= 0.0 && t.cymbal.hitBrightnessSpreadDb <= kHitBrightnessSpreadMax))
+        return "The tuning file's hit_brightness_spread_db must lie in 0 to 2 dB/oct.";
     if (! (t.cymbal.hhTipOpenLevel >= 0.0 && t.cymbal.hhTipOpenLevel <= kHhTipOpenLevelMax)
         || ! (t.cymbal.hhTipOpenTickDb >= 0.0 && t.cymbal.hhTipOpenTickDb <= kHhTipOpenTickMax)
         || ! (t.cymbal.hhRingFloor >= 0.0 && t.cymbal.hhRingFloor <= kHhRingFloorMax))

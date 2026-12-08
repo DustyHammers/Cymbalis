@@ -151,6 +151,13 @@ struct CymbalTuning : ChainSettings
     bool spacedStereo = true;
     double hitPositionSpread = 0.04;   // position units (0 edge, 0.5 bow, 1 bell), 0 .. 0.15
     double hitVelocitySpreadPct = 3.0; // %, 0 .. 15
+    // HIT VARIATION's stick scatter and brightness spread (docs/TUNING.md "Hit variation"; docs/PORT_MAP.md, live-
+    // engine decision 37), with HIT VARIATION on: STICK SCATTER, how far the stick lands from its spot (sigma, in,
+    // 0 .. 2); PLATE THICKNESS, the plate under a bow strike (mm, 0.40 .. 3); BRIGHTNESS SPREAD, each hit's random
+    // tilt above 1 kHz (dB per octave, 0 .. 2). At 0, 1.00 and 0 every preset plays as before.
+    double hitScatterIn = 0.0;
+    double plateThicknessMm = 1.0;
+    double hitBrightnessSpreadDb = 0.0;
     // 14" HI HATS (docs/TUNING.md; bakes with a hihat block), at a strike's openness o at its note-on:
     // TIP OPEN LEVEL, how much of the closed tip/edge level difference an open TIP strike drops
     // at full opening ((1 - value x o) x the difference, %, 0 .. 100); TIP OPEN TICK, the TIP's
@@ -258,6 +265,10 @@ constexpr const char* kSpacedStereoKey = "spaced_stereo";
 constexpr const char* kHitPositionSpreadKey = "hit_position_spread";
 constexpr const char* kHitVelocitySpreadKey = "hit_velocity_spread_pct";
 constexpr double kHitPositionSpreadMax = 0.15, kHitVelocitySpreadMax = 15.0;
+constexpr const char* kHitScatterKey = "hit_scatter_in";                    // STICK SCATTER, in
+constexpr const char* kPlateThicknessKey = "plate_thickness_mm";            // PLATE THICKNESS, mm
+constexpr const char* kHitBrightnessSpreadKey = "hit_brightness_spread_db"; // BRIGHTNESS SPREAD, dB per octave
+constexpr double kHitScatterMax = 2.0, kPlateThicknessMin = 0.4, kPlateThicknessMax = 3.0, kHitBrightnessSpreadMax = 2.0;
 constexpr const char* kHhTipOpenLevelKey = "hh_tip_open_level";  // TIP OPEN LEVEL, %
 constexpr const char* kHhTipOpenTickKey = "hh_tip_open_tick_db"; // TIP OPEN TICK, dB
 constexpr const char* kHhRingFloorKey = "hh_ring_floor";         // RING FLOOR, %

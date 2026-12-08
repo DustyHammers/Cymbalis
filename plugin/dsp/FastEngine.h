@@ -493,6 +493,8 @@ private:
     void varyHit(double& position, double& velocity) noexcept;
     void zeroStartPhases() noexcept;
     void fixedStartPhases() noexcept;
+    void hitScatter(double zone) noexcept; // decision 37: each lane's g and brightness factor on this strike's phases
+    double scatterGauss() noexcept;        // one N(0, 1) number from scatterRng_
     void restartFrames(Component& c, double elapsed) noexcept;
     void envelopeHandOver(Component& c, double t) noexcept; // an envelope strike at its window's end, or in a
                                                             // forced merge (decision 31)
@@ -696,6 +698,16 @@ private:
     // fixed per preset: a copy of the bake's render stream mixed with constants.
     bool hitVar_ = false;
     double hitPosSpread_ = 0.04, hitVelSpread_ = 0.03; // position units; a fraction
+    // HIT VARIATION's stick scatter and brightness spread (docs/TUNING.md "Hit variation"; docs/PORT_MAP.md, live-
+    // engine decision 37), from the next strike, while HIT VARIATION is on: STICK SCATTER's sigma (m), PLATE
+    // THICKNESS (m) and BRIGHTNESS SPREAD (dB per octave). With sigma or the spread above 0, each strike draws dx, dy
+    // and z from scatterRng_ (a stream of its own; hitRng_ draws as before) and hitScatter scales each lane's strike
+    // phase by the lane's g and brightness factor. Per lane, built when the bake loads: scatQ_ = sqrt(omega / kappa),
+    // scatCos_ and scatSin_ the cos and sin of the direction beta of its pattern at the strike point, scatTan_ = tan
+    // psi, where the strike point sits in it; beta and psi from a fixed hash of the lane index, the same every load.
+    double hitScatterM_ = 0.0, plateThicknessM_ = 0.001, hitBrightSpread_ = 0.0;
+    std::vector<double> scatQ_, scatCos_, scatSin_, scatTan_;
+    Pcg64 scatterRng_;
     // ZERO START (docs/TUNING.md; a test, docs/PORT_MAP.md "ZERO START"), from the next strike: each strike's
     // phase of every mode where the mode's output at the strike sample is zero (zeroStartPhases).
     bool zeroStart_ = false;

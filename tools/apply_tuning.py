@@ -41,8 +41,9 @@ tuning block it already has). Then:
   * the right-channel high-pass's keys (right_highpass, right_highpass_hz) are ignored, with a note:
     the plugin has no right-channel high-pass since 2026-12-08 (docs/PORT_MAP.md, live-engine
     decision 36);
-  * HIT VARIATION (hit_variation on / off, hit_position_spread, hit_velocity_spread_pct) goes
-    into the tuning block where it differs from off, 0.04 and 3 %;
+  * HIT VARIATION (hit_variation on / off, hit_position_spread, hit_velocity_spread_pct, hit_scatter_in,
+    plate_thickness_mm, hit_brightness_spread_db) goes into the tuning block where it differs from off,
+    0.04, 3 %, 0 in, 1.00 mm and 0 dB/oct;
   * ZERO START and MERGE FADE (zero_start, merge_fade: tests; docs/TUNING.md) go into the tuning block only
     when on; a file without one has it off;
   * FIXED PHASES and SPACED STEREO (fixed_phases, spaced_stereo: tests, on by default since 2026-12-08;
@@ -88,6 +89,7 @@ CYMBAL_KEYS = [
     'lf_sens_depth', 'lf_sens_tau', 'lf_min_scale', 'lf_max_scale', 'lf_cutoff_hz',
     'lf_bow_weight', 'lf_edge_weight', 'lf_bell_weight', 'lf_wander_rate_boost',
     'edge_band_env_onset_s', 'edge_voice_from_bow', 'hit_position_spread', 'hit_velocity_spread_pct',
+    'hit_scatter_in', 'plate_thickness_mm', 'hit_brightness_spread_db',
     'hh_tip_open_level', 'hh_tip_open_tick_db', 'hh_ring_floor', 'hh_tip_modes_db', 'hh_max_open',
     'hh_splash_window_ms', 'hh_splash_reopen',
     'cascade_amount', 'cascade_threshold_db', 'cascade_speed_ms', 'cascade_release_ms',
@@ -104,6 +106,9 @@ PLUGIN_KEYS = {
     'edge_voice_from_bow': (0.0, (0.0, 100.0, False)),
     'hit_position_spread': (0.04, (0.0, 0.15, False)),
     'hit_velocity_spread_pct': (3.0, (0.0, 15.0, False)),
+    'hit_scatter_in': (0.0, (0.0, 2.0, False)),
+    'plate_thickness_mm': (1.0, (0.4, 3.0, False)),
+    'hit_brightness_spread_db': (0.0, (0.0, 2.0, False)),
     'hh_tip_open_level': (0.0, (0.0, 100.0, False)),
     'hh_tip_open_tick_db': (0.0, (0.0, 12.0, False)),
     'hh_ring_floor': (100.0, (0.0, 200.0, False)),

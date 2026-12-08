@@ -109,6 +109,10 @@
 //                sliders halfway along                               -> the switch flipped, the
 //                spreads moved (to above 0.06 and 6 %, from 0.04 and 3 %; the slider's
 //                frame holds its text box too, so halfway is about 0.6 of the range)
+//   hitscatter   click HIT VARIATION's STICK SCATTER, PLATE THICKNESS and BRIGHTNESS SPREAD sliders
+//                halfway along                                       -> the three moved (to above 0.6 in,
+//                1.3 mm and 0.6 dB/oct, from 0, 1.00 and 0); the next savetuning also checks the file's
+//                cymbal block holds the three keys at the session's values
 //   spacedstereo click SPACED STEREO's switch, then click it again   -> spaced_stereo true in both the
 //                preset's tuning's cymbal and effective blocks (on by default), then false in both, then true
 //                again (a test, always written; docs/TUNING.md, "Spaced stereo (test)"). The session stores a
@@ -1404,6 +1408,45 @@ private:
                 return moved ? juce::String ("moved") : values;
             };
         }
+        else if (name == "hitscatter")
+        {
+            static constexpr const char* keys[] = { "hit_scatter_in", "plate_thickness_mm", "hit_brightness_spread_db" };
+            s.actions = { [this] { actionError = cymbalis::uitest::clickTuningSlider (*editor, "STICK SCATTER", 0.5f); },
+                          wait,
+                          [this] {
+                              if (actionError.isEmpty())
+                                  actionError = cymbalis::uitest::clickTuningSlider (*editor, "PLATE THICKNESS", 0.5f);
+                          },
+                          wait,
+                          [this] {
+                              if (actionError.isEmpty())
+                                  actionError = cymbalis::uitest::clickTuningSlider (*editor, "BRIGHTNESS SPREAD", 0.5f);
+                          },
+                          wait, wait };
+            s.key = "hit scatter";
+            s.expected = "moved";
+            s.probe = [this] {
+                scatterSaved = juce::var();
+                if (actionError.isNotEmpty())
+                    return actionError;
+                const auto c = currentTuning (sessionNow())["effective"]["cymbal"];
+                juce::String values;
+                for (const char* key : keys)
+                    values << " " << key << " " << c[key].toString();
+                std::printf ("     %s\n", values.toRawUTF8());
+                const double lo[] = { 0.6, 1.3, 0.6 }, hi[] = { 2.0, 3.0, 2.0 };
+                bool moved = true;
+                for (int i = 0; i < 3; ++i)
+                    moved = moved && ! c[keys[i]].isVoid() && (double) c[keys[i]] > lo[i] && (double) c[keys[i]] <= hi[i];
+                if (! moved)
+                    return values.trimStart();
+                auto* want = new juce::DynamicObject(); // for the next savetuning: the file's cymbal block holds these
+                for (const char* key : keys)
+                    want->setProperty (key, c[key]);
+                scatterSaved = juce::var (want);
+                return juce::String ("moved");
+            };
+        }
         else if (name == "spacedstereo")
         {
             // SPACED STEREO (a test): its key in the preset's tuning, in both blocks: "absent", "on", "off", or what each holds.
@@ -1584,6 +1627,18 @@ private:
                 if (now.isVoid() || saved["preset"] != now["preset"]
                     || juce::JSON::toString (saved["effective"]) != juce::JSON::toString (now["effective"]))
                     return juce::String ("the file differs from the session's tuning");
+                if (auto* want = scatterSaved.getDynamicObject()) // after hitscatter: its three keys in the file
+                {
+                    const auto c = saved["cymbal"];
+                    for (const auto& p : want->getProperties())
+                    {
+                        std::printf ("      file %s %s\n", p.name.toString().toRawUTF8(), c[p.name].toString().toRawUTF8());
+                        if (c[p.name].isVoid() || std::abs ((double) c[p.name] - (double) p.value) > 1e-9)
+                            return "the file's cymbal block has " + p.name.toString() + " " + c[p.name].toString() + ", not "
+                                   + p.value.toString();
+                    }
+                    scatterSaved = juce::var();
+                }
                 return juce::String ("saved");
             };
         }
@@ -2574,6 +2629,7 @@ private:
     juce::String sizeBeforeText, sizeSavedText;
     bool hostIsAU = false; // the plugin is hosted as an AU (savedsize checks VST3 only)
     juce::var hitBefore;             // hitvariation: the switch before the click
+    juce::var scatterSaved;          // hitscatter: its three keys and values, for the next savetuning
     juce::String fixedSeen;          // fixedphases: fixed_phases before and after the first click
     juce::String spacedSeen;         // spacedstereo: spaced_stereo before and after the first click
     juce::StringArray failures;      // the failed steps, listed again at the end
