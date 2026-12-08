@@ -24,6 +24,8 @@ option(CYMBALIS_WITH_TUNING "Build Cymbalis with the TUNING page" ON)
 # dhpool: the real-time job pool shared with Tympanis (shared/dhpool/README-pool.md)
 add_subdirectory(shared/dhpool)
 add_subdirectory(plugin/dsp)
+# cymbalis_instrument: the cymbal instrument layer, free of JUCE (docs/INSTRUMENT.md)
+add_subdirectory(shared/cymbal)
 add_subdirectory(tools/cymbalis_render)
 add_subdirectory(tools/cymbalis_bench)
 add_subdirectory(tools/cymbalis_trims)
@@ -89,6 +91,22 @@ target_compile_definitions(CymbalisPackBake PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_
 target_link_libraries(CymbalisPackBake
     PRIVATE
         cymbalis_engine
+        juce::juce_core
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+# cymbalis_unpack_check: the instrument layer's unpack (shared/cymbal/BakeUnpack.h, the system zlib) against
+# the JUCE unpack above, on every packed preset and damaged copies of each: the same tree or the same error
+# (docs/INSTRUMENT.md). CI runs it on the packed presets of every build.
+juce_add_console_app(CymbalisUnpackCheck PRODUCT_NAME "cymbalis_unpack_check")
+target_sources(CymbalisUnpackCheck PRIVATE tools/pack_bake/unpack_check.cpp plugin/PackedBake.cpp)
+target_include_directories(CymbalisUnpackCheck PRIVATE plugin)
+target_compile_definitions(CymbalisUnpackCheck PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+target_link_libraries(CymbalisUnpackCheck
+    PRIVATE
+        cymbalis_instrument
         juce::juce_core
     PUBLIC
         juce::juce_recommended_config_flags
@@ -178,6 +196,7 @@ target_link_libraries(Cymbalis
     PRIVATE
         CymbalisBinaryData
         cymbalis_fast
+        cymbalis_instrument
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_dsp
@@ -207,6 +226,7 @@ target_link_libraries(CymbalisSnapshot
     PRIVATE
         CymbalisBinaryData
         cymbalis_fast
+        cymbalis_instrument
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_opengl
@@ -238,6 +258,7 @@ if(CYMBALIS_WITH_TUNING)
         PRIVATE
             CymbalisBinaryData
             cymbalis_fast
+            cymbalis_instrument
             juce::juce_audio_utils
             juce::juce_audio_processors
             juce::juce_dsp
@@ -276,6 +297,7 @@ if(APPLE)
         PRIVATE
             CymbalisBinaryData
             cymbalis_fast
+            cymbalis_instrument
             juce::juce_audio_utils
             juce::juce_audio_processors
             juce::juce_dsp

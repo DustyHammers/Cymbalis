@@ -102,10 +102,28 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick cymbalis_brightness dhpool_selftest CymbalisChainOff --parallel 2>&1 | tee build.log; then
+          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick cymbalis_brightness dhpool_selftest CymbalisChainOff CymbalisUnpackCheck --parallel 2>&1 | tee build.log; then
             .github/scripts/annotate_errors.sh build.log Build
             exit 1
           fi
+
+      # The cymbal instrument layer (shared/cymbal, docs/INSTRUMENT.md) builds without JUCE: a build of
+      # its own with CYMBALIS_BUILD_PLUGIN=OFF, both slices, which must not fetch JUCE. Every run.
+      - name: Instrument layer without JUCE
+        timeout-minutes: 15
+        run: |
+          set -o pipefail
+          cmake -B build-nojuce -G Ninja \
+            -DCMAKE_BUILD_TYPE=${BUILD_TYPE} \
+            -DCMAKE_OSX_ARCHITECTURES="arm64;x86_64" \
+            -DCYMBALIS_BUILD_PLUGIN=OFF \
+            -DCMAKE_C_COMPILER_LAUNCHER=ccache \
+            -DCMAKE_CXX_COMPILER_LAUNCHER=ccache 2>&1 | tee configure-nojuce.log
+          if ! cmake --build build-nojuce --target cymbalis_instrument --parallel 2>&1 | tee build-nojuce.log; then
+            .github/scripts/annotate_errors.sh build-nojuce.log "Instrument layer without JUCE"
+            exit 1
+          fi
+          if [ -d build-nojuce/_deps ]; then echo "::error::the JUCE-free build fetched dependencies"; exit 1; fi
 
       # dhpool, the job pool shared with Tympanis (shared/dhpool/README-pool.md): its self-test,
       # dummy jobs at 1 to 4 threads. Every job must run exactly once per run, give the same bits
@@ -153,6 +171,18 @@ jobs:
           build/tools/cymbalis_brightness/cymbalis_brightness | tee brightness.txt
           test "${PIPESTATUS[0]}" -eq 0
           { echo "### Brightness vs velocity"; echo; cat brightness.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+      # The instrument layer's unpack of the packed presets (shared/cymbal/BakeUnpack.h, the system zlib,
+      # no JUCE) against the plugin's JUCE unpack (plugin/PackedBake.h), on every packed preset of this
+      # build and on damaged copies of each: the same JSON tree, bit for bit, or the same error text
+      # (tools/pack_bake/unpack_check.cpp, about two seconds). Every run; printed to the log and the job
+      # summary.
+      - name: Packed presets unpack the same without JUCE
+        timeout-minutes: 2
+        run: |
+          build/CymbalisUnpackCheck_artefacts/${BUILD_TYPE}/CymbalisUnpackCheck build/presets/*.bake.pack | tee unpack.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          { echo "### Packed presets unpack the same without JUCE"; echo; cat unpack.txt; } >> "$GITHUB_STEP_SUMMARY"
 
       # The sizzle chain cannot change the sound once it is off (tools/cymbalis_identity/ChainOff.cpp;
       # docs/PORT_MAP.md, "Sizzle chain", "Off is off"): its reduced set, 20" MEDIUM NOVA RIDE, 20" THIN
