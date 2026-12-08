@@ -153,7 +153,6 @@ set_target_properties(CymbalisBinaryData PROPERTIES POSITION_INDEPENDENT_CODE ON
 set(CYMBALIS_PLUGIN_SOURCES
     plugin/PluginProcessor.cpp
     plugin/PluginEditor.cpp
-    plugin/PackedBake.cpp
     plugin/ui/ChainDrawing.cpp
     plugin/ui/CymbalHardware.cpp
     plugin/ui/CymbalModel.cpp
