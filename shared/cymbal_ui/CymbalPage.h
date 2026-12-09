@@ -1,0 +1,78 @@
+#pragma once
+
+// The cymbal page (docs/CYMBAL_PAGE.md): the selected cymbal's page, as groups the owner places on its own
+// page: the cymbal area (CymbalView, with the hit display), the hi-hat's pedal, the rows column and the
+// knob row. It reads and changes the selected cymbal through a CymbalPageModel, on the message thread
+// only, and keeps its groups up to date on the owner's timer (refresh). The owner provides the fonts,
+// the cymbal area's backdrop and the layer its popups open in (the model).
+
+#include "CymbalView.h"
+#include "HiHatPedal.h"
+#include "HitDisplay.h"
+#include "KnobRow.h"
+#include "RowsColumn.h"
+
+#include <array>
+#include <memory>
+
+namespace cymbalis::ui
+{
+
+class CymbalPage
+{
+public:
+    // `cymbalBackdrop`: what the cymbal area is drawn over, at its design size (CymbalView). Hits
+    // from before the page was made are not shown.
+    CymbalPage (CymbalPageModel& model, const Fonts& fonts, const juce::Image& cymbalBackdrop);
+    ~CymbalPage();
+
+    // The groups, for the owner to add to its page and place (each group's design size and its
+    // place on the reference page are its designWidth, designHeight and frameOrigin()). The page
+    // shows and hides them: the owner adds them with addChildComponent.
+    CymbalView& cymbal() noexcept { return *cymbalView; }
+    HiHatPedal& pedal() noexcept { return pedalDrawing; }
+    RowsColumn& rows() noexcept { return rowsColumn; }
+    KnobRow& knobs() noexcept { return knobRow; }
+
+    // On the owner's timer (30 Hz in Cymbalis): the selected cymbal's preset, its hits, and while the
+    // page shows, its notes, the hi-hat's opening and pedal CC, the sizzle chain, the sticks and the
+    // MIDI learn pulse. Hits are taken while the page is hidden too, so that the model's queue never
+    // fills, and dropped.
+    void refresh();
+
+    // Shows or hides the page's groups (Cymbalis's TUNING page hides them). While hidden the cymbal
+    // and its drawing stop and its hits are dropped; shown again, it is at rest (no hit replayed). The
+    // owner calls refresh() after showing it.
+    void setShown (bool shown);
+    bool isShown() const noexcept { return shown; }
+
+    // A mouse click anywhere on the owner's page (with no popup open) ends MIDI learn, unless it is
+    // on the learning row's note box.
+    void clicked (const juce::Component* target);
+
+private:
+    void applyVisibility();
+
+    CymbalPageModel& model;
+    std::unique_ptr<CymbalView> cymbalView;
+    std::unique_ptr<HitTracker> hitTracker;
+    HiHatPedal pedalDrawing;
+    RowsColumn rowsColumn;
+    KnobRow knobRow;
+
+    bool shown = true;
+    int shownPreset = -1;
+    juce::String shownError;
+    std::array<int, kNumSlots> shownNotes {};
+    std::array<int, kNumSlots> shownSticks {};
+    int shownPedalCc = -1;
+    float shownOpening = -1.0f; // the pedal's opening the hats and the pedal show
+    // The sizzle chain's envelope as the cymbal shows it (smoothed: a rise at once, a fall with a
+    // 60 ms release, at most 1.5), and when it was last read.
+    float chainEnvelope = 0.0f;
+    double chainReadMs = 0.0;
+    int shownLearn = -1;
+    double learnStartMs = 0.0;
+};
+
+} // namespace cymbalis::ui

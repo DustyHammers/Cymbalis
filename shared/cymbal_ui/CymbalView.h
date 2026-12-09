@@ -18,7 +18,7 @@
 #include "ChainDrawing.h"
 #include "CymbalHardware.h"
 #include "CymbalModel.h"
-#include "ui/UiAssets.h" // the palette and fonts, until they move here with the widgets
+#include "PageLook.h"
 
 #include <juce_opengl/juce_opengl.h>
 
@@ -33,7 +33,7 @@ class CymbalView final : public juce::Component, private juce::OpenGLRenderer, p
 public:
     // `backdrop` is what the view is drawn over, at its design size (the owner's background
     // under the view's place; none: the palette's background colour).
-    CymbalView (const Assets& assets, const juce::Image& backdrop);
+    CymbalView (const Fonts& fonts, const juce::Image& backdrop);
     ~CymbalView() override;
 
     // The cymbal area's size, design units. Cymbalis places it at 400,40 (to 1180,750), inside
@@ -109,7 +109,7 @@ private:
     void detachOpenGL();
     juce::Image renderStill (float scale) const;
 
-    const Assets& assets;
+    const Fonts& fonts;
     juce::Image background; // the backdrop, ARGB
     std::shared_ptr<const wire::Geometry> shownGeometry, shownLower;
     // The hardware on the bell (every preset but the hi-hat: the felt, washer and wing nut, or the

@@ -1,4 +1,5 @@
 #include "CymbalView.h"
+#include "SlotTable.h"
 
 #include <algorithm>
 #include <cmath>
@@ -959,7 +960,7 @@ struct CymbalView::Gpu
 };
 
 //==============================================================================
-CymbalView::CymbalView (const Assets& a, const juce::Image& backdrop) : assets (a)
+CymbalView::CymbalView (const Fonts& f, const juce::Image& backdrop) : fonts (f)
 {
     setOpaque (true);
     setInterceptsMouseClicks (false, false);
@@ -1900,9 +1901,9 @@ void CymbalView::paint (juce::Graphics& g)
         if (background.isValid())
             g.drawImageAt (background, 0, 0);
         const auto box = getLocalBounds().toFloat().reduced (60.0f, 200.0f);
-        drawInkTextCentred (g, assets.font (17.1f, 3.0f), "PRESET FAILED TO LOAD", { box.getCentreX(), box.getY() + 20.0f }, palette::label);
+        drawInkTextCentred (g, fonts.font (17.1f, 3.0f), "PRESET FAILED TO LOAD", { box.getCentreX(), box.getY() + 20.0f }, palette::label);
         g.setColour (palette::secondary);
-        g.setFont (assets.font (15.6f));
+        g.setFont (fonts.font (15.6f));
         g.drawFittedText (error, box.withTrimmedTop (60.0f).toNearestInt(), juce::Justification::centredTop, 12);
         return;
     }

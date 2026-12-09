@@ -18,7 +18,12 @@ target_sources(cymbalis_cymbal_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/ChainDrawing.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/CymbalHardware.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/CymbalModel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/CymbalPage.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/CymbalView.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/HiHatPedal.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/HitDisplay.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/KnobRow.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/PageLook.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/PageWidgets.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/RowsColumn.cpp
 )
