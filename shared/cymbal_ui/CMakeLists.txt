@@ -14,3 +14,11 @@ target_link_libraries(cymbalis_cymbal_ui INTERFACE
     juce::juce_opengl
     juce::juce_audio_processors
 )
+target_sources(cymbalis_cymbal_ui INTERFACE
+    ${CMAKE_CURRENT_SOURCE_DIR}/ChainDrawing.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/CymbalHardware.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/CymbalModel.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/CymbalView.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/HiHatPedal.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/HitDisplay.cpp
+)

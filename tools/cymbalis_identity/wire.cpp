@@ -1,7 +1,8 @@
 // tools/cymbalis_identity/wire.cpp — the wireframe cymbal's colours from the CPU path
 // (wire::bronze, wire::segmentColour, wire::surfaceColour: what the still drawing uses, and what
-// the shaders do on the GPU), compiled once with REF's plugin/ui and once with the working tree's
-// (wire.sh). Plain C++, no JUCE.
+// the shaders do on the GPU), compiled once with REF's model and once with the working tree's
+// (wire.sh copies each to a ui/ folder: shared/cymbal_ui, or plugin/ui before 2026-12-08). Plain
+// C++, no JUCE.
 //
 //   wire dump DIR
 //       Every shape in CymbalShapes.h: at rest and in four frames after three hits (bow, edge and

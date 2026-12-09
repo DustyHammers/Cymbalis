@@ -1,8 +1,9 @@
 #pragma once
 
+#include "CymbalisPageModel.h"
+#include "HiHatPedal.h"
+#include "HitDisplay.h"
 #include "PluginProcessor.h"
-#include "ui/HiHatPedal.h"
-#include "ui/HitDisplay.h"
 #include "ui/UiAssets.h"
 
 #include <array>
@@ -270,6 +271,8 @@ private:
 
     CymbalisProcessor& processor;
     Assets assets;
+    // The cymbal page's view of the processor (shared/cymbal_ui, docs/CYMBAL_PAGE.md).
+    CymbalisPageModel pageModel;
 
     // The wireframe cymbal (under every control), and the hits it moves with.
     std::unique_ptr<CymbalView> cymbalView;

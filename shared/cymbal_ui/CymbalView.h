@@ -18,7 +18,7 @@
 #include "ChainDrawing.h"
 #include "CymbalHardware.h"
 #include "CymbalModel.h"
-#include "UiAssets.h"
+#include "ui/UiAssets.h" // the palette and fonts, until they move here with the widgets
 
 #include <juce_opengl/juce_opengl.h>
 
@@ -31,12 +31,17 @@ namespace cymbalis::ui
 class CymbalView final : public juce::Component, private juce::OpenGLRenderer, private juce::Timer
 {
 public:
-    explicit CymbalView (const Assets& assets);
+    // `backdrop` is what the view is drawn over, at its design size (the owner's background
+    // under the view's place; none: the palette's background colour).
+    CymbalView (const Assets& assets, const juce::Image& backdrop);
     ~CymbalView() override;
 
-    // The cymbal area, design units: 400,40 to 1180,750, inside the right column's divider
-    // (x 1188) and above the bottom row's (y 757).
-    static juce::Rectangle<int> area() { return { 400, 40, 780, 710 }; }
+    // The cymbal area's size, design units. Cymbalis places it at 400,40 (to 1180,750), inside
+    // the right column's divider (x 1188) and above the bottom row's (y 757).
+    static constexpr int designWidth = 780, designHeight = 710;
+    // The wireframe's projection (CymbalModel, the reference's 1536 x 1024 page) puts the view's
+    // top left corner here, wherever the owner places the view.
+    static juce::Point<int> frameOrigin() { return { 400, 40 }; }
 
     // The preset's cymbal; with a load error, the error instead.
     void setPreset (int preset, const juce::String& error);
@@ -105,7 +110,7 @@ private:
     juce::Image renderStill (float scale) const;
 
     const Assets& assets;
-    juce::Image background; // the area's part of the background image
+    juce::Image background; // the backdrop, ARGB
     std::shared_ptr<const wire::Geometry> shownGeometry, shownLower;
     // The hardware on the bell (every preset but the hi-hat: the felt, washer and wing nut, or the
     // rod and sleeve), built with the geometry.

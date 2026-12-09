@@ -1,6 +1,6 @@
 #include "CymbalHardware.h"
 
-#include "dsp/Pcg64.h"
+#include "Pcg64.h"
 
 #include <algorithm>
 #include <cmath>

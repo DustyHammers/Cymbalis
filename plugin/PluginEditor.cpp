@@ -54,6 +54,11 @@ const juce::Rectangle<int> kPresetBox (61, 371, 277, 62);
 const juce::Rectangle<int> kChannelBox (1404, 30, 110, 36); // top right, above the column headers (y 98)
 constexpr float kChannelLabelRight = 1384.0f; // MIDI CHANNEL ends here, on the box's line, to its left
 constexpr float kKnobLabelTop = 784.0f;       // Velocity Sensitivity, Volume and Pan, centred on their knobs
+// Where the cymbal page's groups sit (UI_SPEC section 3; docs/CYMBAL_PAGE.md): the cymbal area,
+// inside the right column's divider (x 1188) and above the bottom row's (y 757), and the hi-hat's
+// pedal in the left column.
+const juce::Rectangle<int> kCymbalArea (400, 40, CymbalView::designWidth, CymbalView::designHeight);
+const juce::Rectangle<int> kPedalArea (48, 594, HiHatPedal::designWidth, HiHatPedal::designHeight);
 // The DHammers logo (UI_SPEC section 4): Pinyon Script at em size 48, its ink centred under
 // the CYMBAL box, level with the bottom row's -/+ and L/R marks.
 constexpr float kLogoSize = 48.0f;
@@ -740,6 +745,12 @@ private:
 
 Content::Content (CymbalisProcessor& p)
     : processor (p),
+      pageModel (
+          p, *this,
+          [this] (std::unique_ptr<juce::Component> panel, juce::Rectangle<int> bounds, std::function<void()> onClose) {
+              showPopup (std::move (panel), bounds, std::move (onClose));
+          },
+          [this] { closePopup(); }),
       knobSpecs { {
           // The bottom row: Velocity Sensitivity, Volume and Pan, 300 apart under the cymbal,
           // Volume under its centre (x 787). Their labels are centred in the constructor.
@@ -759,10 +770,10 @@ Content::Content (CymbalisProcessor& p)
     // The wireframe cymbal, behind every control, and the hits it moves with. Hits from before
     // the editor opened are not shown.
     processor.clearHits();
-    cymbalView = std::make_unique<CymbalView> (assets);
-    cymbalView->setBounds (CymbalView::area());
+    cymbalView = std::make_unique<CymbalView> (assets, assets.background.isValid() ? assets.background.getClippedImage (kCymbalArea) : juce::Image());
+    cymbalView->setBounds (kCymbalArea);
     addAndMakeVisible (*cymbalView);
-    hitTracker = std::make_unique<HitTracker> (processor, *cymbalView);
+    hitTracker = std::make_unique<HitTracker> (pageModel, *cymbalView);
     hitTracker->onRowLitChanged = [this] (int s) {
         const bool on = hitTracker->rowLit (s);
         noteBoxes[(size_t) s]->setLit (on);
@@ -828,7 +839,7 @@ Content::Content (CymbalisProcessor& p)
 #endif
 
     // The hi-hat's pedal and PEDAL row: shown on a preset with a pedal (refresh).
-    pedal.setBounds (HiHatPedal::area());
+    pedal.setBounds (kPedalArea);
     addChildComponent (pedal);
     pedalBox.setBounds (kPedalBox);
     pedalBox.onClick = [this] { openPedalMenu(); };
@@ -1125,7 +1136,7 @@ void Content::showPopup (std::unique_ptr<juce::Component> panel, juce::Rectangle
 {
     // A popup never overlaps the cymbal area: it is drawn with OpenGL, on top of the other
     // components (UI_SPEC section 6). And it stays inside the window.
-    jassert (! bounds.intersects (CymbalView::area()) && getLocalBounds().contains (bounds));
+    jassert (! bounds.intersects (kCymbalArea) && getLocalBounds().contains (bounds));
     closePopup();
     popupClosed = std::move (onClose);
     popupLayer = std::make_unique<PopupLayer> ([this] { closePopup(); });

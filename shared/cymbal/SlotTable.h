@@ -8,9 +8,9 @@
 // which one a row starts with.
 //
 // Part of the cymbal instrument layer (shared/cymbal, docs/INSTRUMENT.md): plain C++, no JUCE. The
-// wireframe shapes it points to are the editor's data (plugin/ui/CymbalShapes.h, also plain C++).
+// wireframe shapes it points to are the cymbal page's data (shared/cymbal_ui/CymbalShapes.h, also plain C++).
 
-#include "../../plugin/ui/CymbalShapes.h"
+#include "../cymbal_ui/CymbalShapes.h"
 
 #include <array>
 

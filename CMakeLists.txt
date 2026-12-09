@@ -158,12 +158,6 @@ set(CYMBALIS_PLUGIN_SOURCES
     plugin/PluginProcessor.cpp
     plugin/CymbalisPageModel.cpp
     plugin/PluginEditor.cpp
-    plugin/ui/ChainDrawing.cpp
-    plugin/ui/CymbalHardware.cpp
-    plugin/ui/CymbalModel.cpp
-    plugin/ui/CymbalView.cpp
-    plugin/ui/HiHatPedal.cpp
-    plugin/ui/HitDisplay.cpp
     plugin/ui/UiAssets.cpp
 )
 set(CYMBALIS_INCLUDE_DIRS plugin)
