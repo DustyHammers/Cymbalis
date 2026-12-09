@@ -28,7 +28,7 @@ public:
 
     // The groups, for the owner to add to its page and place (each group's design size and its
     // place on the reference page are its designWidth, designHeight and frameOrigin()). The page
-    // shows and hides them: the owner adds them with addChildComponent.
+    // sets their visibility (refresh, setShown).
     CymbalView& cymbal() noexcept { return *cymbalView; }
     HiHatPedal& pedal() noexcept { return pedalDrawing; }
     RowsColumn& rows() noexcept { return rowsColumn; }

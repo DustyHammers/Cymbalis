@@ -1,9 +1,7 @@
 #pragma once
 
+#include "CymbalPage.h"
 #include "CymbalisPageModel.h"
-#include "HiHatPedal.h"
-#include "HitDisplay.h"
-#include "PageWidgets.h"
 #include "PluginProcessor.h"
 #include "ui/UiAssets.h"
 
@@ -51,8 +49,10 @@ private:
     bool open = false;
 };
 
-// Everything in design units, 1536 x 1024. The editor scales it with one transform.
-class Content final : public juce::Component, private juce::Slider::Listener
+// Everything in design units, 1536 x 1024. The editor scales it with one transform. The cymbal page's
+// groups (shared/cymbal_ui, docs/CYMBAL_PAGE.md) sit at their places on it (UI_SPEC section 3); the left
+// column, the MIDI CHANNEL box, the TUNING page and the popup layer are Cymbalis's own.
+class Content final : public juce::Component
 {
 public:
     explicit Content (CymbalisProcessor& p);
@@ -61,7 +61,8 @@ public:
     void paint (juce::Graphics& g) override;
     void mouseDown (const juce::MouseEvent& e) override;
 
-    // Called by the editor's timer: picks up notes learnt on the audio thread and pulses LEARN.
+    // Called by the editor's timer: the preset and the MIDI channel, and the cymbal page (its hits,
+    // notes learnt on the audio thread, the LEARN pulse).
     void refresh();
 
     // Called by the editor when its size, and so this component's transform, changes: the
@@ -69,55 +70,28 @@ public:
     void editorResized();
 
 private:
-    struct KnobSpec
-    {
-        const char* paramId;
-        juce::Point<float> centre;
-        const char* label;
-        juce::Point<float> labelInk;
-        float spacing;
-        juce::Colour colour;
-    };
-
-    void sliderValueChanged (juce::Slider*) override;
-    void sliderDragStarted (juce::Slider*) override;
-    void sliderDragEnded (juce::Slider*) override;
-
-    juce::Rectangle<int> labelArea (int knob) const;
     void showPopup (std::unique_ptr<juce::Component> panel, juce::Rectangle<int> bounds, std::function<void()> onClose);
     void closePopup();
     void openPresetMenu();
     void openChannelMenu();
-    void openNoteMenu (int slot);
-    void openStickMenu (int slot);
-    void openPedalMenu();
 
     void paintLabels (juce::Graphics& g);
-    void paintRows (juce::Graphics& g);
     void paintLines (juce::Graphics& g);
-    juce::Rectangle<int> rowLabelArea (int slot) const;
 
     // The pages (UI_SPEC section 6): with the tuning code, CYMBAL (0) and TUNING (1), chosen by
-    // the tabs; without it, only the CYMBAL page. applyPage() shows the open page's components
-    // (those of the preset) and hides the other's.
+    // the tabs (showPage); without it, only the CYMBAL page.
     bool cymbalPage() const noexcept { return page == 0; }
-    void applyPage();
     int page = 0;
 
     CymbalisProcessor& processor;
     Assets assets;
-    // The cymbal page's view of the processor (shared/cymbal_ui, docs/CYMBAL_PAGE.md).
+    // The cymbal page (shared/cymbal_ui, docs/CYMBAL_PAGE.md), bound to the processor's cymbal: the
+    // wireframe cymbal (under every control) with its hits, the hi-hat's pedal, the rows column and
+    // the knob row.
     CymbalisPageModel pageModel;
+    CymbalPage cymbal;
 
-    // The wireframe cymbal (under every control), and the hits it moves with.
-    std::unique_ptr<CymbalView> cymbalView;
-    std::unique_ptr<HitTracker> hitTracker;
-
-    std::array<KnobSpec, 5> knobSpecs;
     juce::Path logoPath; // the DHammers logo, in design units (paintLabels)
-    std::array<std::unique_ptr<Knob>, 5> knobs;
-    std::array<std::unique_ptr<juce::AudioProcessorValueTreeState::SliderAttachment>, 5> attachments;
-    int draggingKnob = -1;
 
     DropdownBox presetBox, channelBox;
 #if CYMBALIS_TUNING
@@ -131,30 +105,15 @@ private:
     void showPage (int page);
     void layoutTuningPanel();
 #endif
-    std::array<std::unique_ptr<NoteBox>, kNumSlots> noteBoxes;
-    std::array<std::unique_ptr<StickBox>, kNumSlots> stickBoxes;
-    // The hi-hat's pedal (left column) and its PEDAL row, shown on a preset with a pedal.
-    HiHatPedal pedal;
-    PedalBox pedalBox;
 
     // Popup: a transparent layer that closes it on any click outside, and the panel.
     std::unique_ptr<juce::Component> popupLayer;
     std::unique_ptr<juce::Component> popup;
     std::function<void()> popupClosed;
 
-    std::array<int, kNumSlots> shownNotes {};
-    std::array<int, kNumSlots> shownSticks {};
     int shownChannel = -1;
     int shownPreset = -1;
-    int shownPedalCc = -1;
-    float shownOpening = -1.0f; // the pedal's opening the hats and the pedal show
-    // The sizzle chain's envelope as the cymbal shows it (smoothed: a rise at once, a fall with a
-    // 60 ms release, at most 1.5), and when it was last read.
-    float chainEnvelope = 0.0f;
-    double chainReadMs = 0.0;
     juce::String shownError;
-    int shownLearn = -1;
-    double learnStartMs = 0.0;
 };
 
 } // namespace cymbalis::ui
