@@ -1,0 +1,393 @@
+// CymbalPageTest: the cymbal page (shared/cymbal_ui, docs/CYMBAL_PAGE.md) with another owner. It builds
+// the page's groups against a fake CymbalPageModel with fixed values, places them in a layout of its own
+// (not Cymbalis's), and draws them off screen, on every preset: each group draws; the model's values
+// reach the drawing (a note, a stick, the pedal's CC and opening, the sizzle chain, each knob's
+// parameter); hits are read through popHit, handed to the cymbal and light their row; the rows' menus
+// open in the owner's popup layer and draw; a click elsewhere ends MIDI learn; a hidden page drops its
+// hits. Nothing of Cymbalis's shell is compiled in (no processor, editor or binary data); the font is
+// read from the file given.
+//
+//   CymbalPageTest FONT.ttf      (CI: resources/ui/Carlito-Regular.ttf)
+//
+// Prints one line per preset and per check; exits 1 if any check fails. Off screen, about two seconds;
+// no images are written.
+
+#include "CymbalPage.h"
+
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <deque>
+#include <utility>
+
+namespace
+{
+
+using namespace cymbalis;
+using namespace cymbalis::ui;
+
+// The selected cymbal, as another owner might hold it: fixed values, a hit queue, five parameters
+// that belong to no processor, and a popup layer of its own.
+class FakeCymbal final : public CymbalPageModel
+{
+public:
+    explicit FakeCymbal (juce::Component& popupLayer) : layer (popupLayer)
+    {
+        for (int s = 0; s < kNumSlots; ++s)
+            sticks[(size_t) s] = Stick::tip;
+    }
+
+    int preset = 0;
+    std::array<int, kNumSlots> notes { 51, 53, 59, 55, 57, 65 };
+    std::array<Stick, kNumSlots> sticks {};
+    int learn = -1;
+    int cc = 4;
+    float openness = 0.0f;
+    bool chain = false;
+    float envelope = 0.0f;
+    std::deque<HitEvent> hits;
+
+    int popped = 0, cleared = 0, learnCancelled = 0, popupsShown = 0, popupsClosed = 0;
+    juce::Component* popup = nullptr; // the open one, in the layer
+    juce::Rectangle<int> popupBounds; // in the layer's coordinates
+
+    int presetIndex() const override { return preset; }
+    juce::String presetName() const override { return kPresets[(size_t) preset].name; }
+    juce::String presetError() const override { return {}; }
+
+    int slotNote (int slot) const override { return rowPlays (preset, slot) ? notes[(size_t) slot] : -1; }
+    void setSlotNote (int slot, int note) override { notes[(size_t) slot] = note; }
+    void startMidiLearn (int slot) override { learn = slot; }
+    void cancelMidiLearn() override
+    {
+        learn = -1;
+        ++learnCancelled;
+    }
+    int midiLearnSlot() const override { return learn; }
+    Stick shownStick (int slot) const override { return rowPlays (preset, slot) ? sticks[(size_t) slot] : Stick::none; }
+    bool stickSelectable (int slot) const override { return hasStickChoice (preset, slot); }
+    Stick slotStick (int slot) const override { return sticks[(size_t) slot]; }
+    void setSlotStick (int slot, Stick stick) override { sticks[(size_t) slot] = stick; }
+
+    int pedalCc() const override { return cc; }
+    void setPedalCc (int c) override { cc = c; }
+    float pedalOpenness() const override { return openness; }
+
+    bool presetHasChain (int p) const override { return ! kPresets[(size_t) p].pedal; }
+    bool chainOn (int) const override { return chain; }
+    float chainEnvelope() const override { return envelope; }
+
+    bool popHit (HitEvent& e) override
+    {
+        if (hits.empty())
+            return false;
+        e = hits.front();
+        hits.pop_front();
+        ++popped;
+        return true;
+    }
+    void clearHits() override
+    {
+        hits.clear();
+        ++cleared;
+    }
+
+    juce::RangedAudioParameter& knobParameter (KnobId knob) override
+    {
+        switch (knob)
+        {
+            case KnobId::velocitySensitivity: return velocity;
+            case KnobId::volume: return volume;
+            case KnobId::pan: return pan;
+            case KnobId::blendPosition1: return blend1;
+            case KnobId::blendPosition2: return blend2;
+        }
+        return velocity;
+    }
+
+    void showPopup (std::unique_ptr<juce::Component> p, const juce::Component& from, juce::Rectangle<int> bounds,
+                    std::function<void()> onClose) override
+    {
+        closePopup();
+        owned = std::move (p);
+        popup = owned.get();
+        popupBounds = layer.getLocalArea (&from, bounds);
+        popup->setBounds (popupBounds);
+        layer.addAndMakeVisible (*popup);
+        whenClosed = std::move (onClose);
+        ++popupsShown;
+    }
+    void closePopup() override
+    {
+        if (owned == nullptr)
+            return;
+        layer.removeChildComponent (owned.get());
+        owned.reset();
+        popup = nullptr;
+        ++popupsClosed;
+        if (auto f = std::exchange (whenClosed, nullptr))
+            f();
+    }
+
+    juce::AudioParameterFloat velocity { juce::ParameterID { "vel", 1 }, "Velocity", 0.0f, 1.0f, 0.5f };
+    juce::AudioParameterFloat volume { juce::ParameterID { "vol", 1 }, "Volume", -60.0f, 6.0f, 0.0f };
+    juce::AudioParameterFloat pan { juce::ParameterID { "pan", 1 }, "Pan", -1.0f, 1.0f, 0.0f };
+    juce::AudioParameterFloat blend1 { juce::ParameterID { "b1", 1 }, "Blend 1", 0.0f, 1.0f, 0.0f };
+    juce::AudioParameterFloat blend2 { juce::ParameterID { "b2", 1 }, "Blend 2", 0.0f, 1.0f, 0.0f };
+
+private:
+    juce::Component& layer;
+    std::unique_ptr<juce::Component> owned;
+    std::function<void()> whenClosed;
+};
+
+int failures = 0;
+
+void check (bool ok, const juce::String& what)
+{
+    if (! ok)
+        ++failures;
+    std::printf ("  %s %s\n", ok ? "ok    " : "FAILED", what.toRawUTF8());
+}
+
+juce::Image draw (juce::Component& c)
+{
+    return c.createComponentSnapshot (c.getLocalBounds(), true, 1.0f);
+}
+
+// Pixels with any ink: alpha above zero, or (over an opaque backdrop) not the backdrop's colour.
+int inkPixels (const juce::Image& image, juce::Colour backdrop = juce::Colours::transparentBlack)
+{
+    const juce::Image::BitmapData d (image, juce::Image::BitmapData::readOnly);
+    int n = 0;
+    for (int y = 0; y < d.height; ++y)
+        for (int x = 0; x < d.width; ++x)
+        {
+            const auto c = d.getPixelColour (x, y);
+            n += (backdrop.isTransparent() ? c.getAlpha() > 0 : c.getARGB() != backdrop.getARGB()) ? 1 : 0;
+        }
+    return n;
+}
+
+bool same (const juce::Image& a, const juce::Image& b)
+{
+    if (a.getBounds() != b.getBounds())
+        return false;
+    const juce::Image::BitmapData da (a, juce::Image::BitmapData::readOnly), db (b, juce::Image::BitmapData::readOnly);
+    for (int y = 0; y < da.height; ++y)
+        if (std::memcmp (da.getLinePointer (y), db.getLinePointer (y), (size_t) (da.width * da.pixelStride)) != 0)
+            return false;
+    return true;
+}
+
+int run (const juce::File& fontFile)
+{
+    juce::MemoryBlock fontData;
+    if (! fontFile.loadFileAsData (fontData) || fontData.getSize() == 0)
+    {
+        std::fprintf (stderr, "cannot read %s\n", fontFile.getFullPathName().toRawUTF8());
+        return 2;
+    }
+    Fonts fonts;
+    fonts.setTypeface (juce::Typeface::createSystemTypefaceFor (fontData.getData(), fontData.getSize()),
+                       static_cast<const char*> (fontData.getData()), (int) fontData.getSize());
+    check (fonts.typeface != nullptr, "the owner's typeface is made from " + fontFile.getFileName());
+
+    CymbalView::setOpenGLAllowed (false); // its still drawing, off screen
+
+    // The owner's page, in a layout of its own: the cymbal top left, the knob row under it, the rows
+    // column to the right, the pedal under the knob row; and a popup layer over all of it.
+    juce::Component page, layer;
+    const juce::Colour backdropColour (0xff202020);
+    juce::Image backdrop (juce::Image::ARGB, CymbalView::designWidth, CymbalView::designHeight, true);
+    backdrop.clear (backdrop.getBounds(), backdropColour);
+
+    FakeCymbal model (layer);
+    model.hits.push_back ({ 0, 0, false, 1.0f, 1.0f }); // from before the page: dropped (clearHits)
+    CymbalPage cymbalPage (model, fonts, backdrop);
+    check (model.cleared == 1 && model.hits.empty(), "hits from before the page are dropped");
+
+    auto& view = cymbalPage.cymbal();
+    auto& rows = cymbalPage.rows();
+    auto& knobs = cymbalPage.knobs();
+    auto& pedal = cymbalPage.pedal();
+    view.setBounds (0, 0, CymbalView::designWidth, CymbalView::designHeight);
+    knobs.setBounds (0, view.getBottom(), KnobRow::designWidth, KnobRow::designHeight);
+    rows.setBounds (knobs.getRight(), 0, RowsColumn::designWidth, RowsColumn::designHeight);
+    pedal.setBounds (0, knobs.getBottom(), HiHatPedal::designWidth, HiHatPedal::designHeight);
+    page.setSize (rows.getRight(), pedal.getBottom());
+    for (auto* c : { (juce::Component*) &view, (juce::Component*) &knobs, (juce::Component*) &rows })
+        page.addAndMakeVisible (c);
+    page.addChildComponent (pedal);
+    layer.setBounds (page.getLocalBounds());
+    page.addAndMakeVisible (layer);
+    layer.setInterceptsMouseClicks (false, true);
+
+    std::printf ("Cymbal page with a fake owner (%d x %d page; groups %d x %d, %d x %d, %d x %d, %d x %d)\n",
+                 page.getWidth(), page.getHeight(), CymbalView::designWidth, CymbalView::designHeight,
+                 RowsColumn::designWidth, RowsColumn::designHeight, KnobRow::designWidth, KnobRow::designHeight,
+                 HiHatPedal::designWidth, HiHatPedal::designHeight);
+
+    // Every preset: each group draws, the preset's knobs and pedal show or hide.
+    for (int p = 0; p < kNumPresets; ++p)
+    {
+        model.preset = p;
+        cymbalPage.refresh();
+        const bool hasPedal = kPresets[(size_t) p].pedal;
+        const int cymbalInk = inkPixels (draw (view), backdropColour);
+        const int rowsInk = inkPixels (draw (rows));
+        const int knobsInk = inkPixels (draw (knobs));
+        const int pedalInk = hasPedal ? inkPixels (draw (pedal)) : 0;
+        std::printf ("%s: ink pixels: cymbal %d, rows %d, knobs %d, pedal %d\n", kPresets[(size_t) p].name, cymbalInk, rowsInk,
+                     knobsInk, pedalInk);
+        check (cymbalInk > 5000 && rowsInk > 2000 && knobsInk > 2000 && (! hasPedal || pedalInk > 500), "every group draws");
+        check (view.isVisible() && rows.isVisible() && knobs.isVisible() && pedal.isVisible() == hasPedal,
+               hasPedal ? "the pedal shows" : "the pedal is hidden");
+        const bool blendShown = kPresets[(size_t) p].blendKnobs;
+        check (rows.knob (0).isVisible() == blendShown && rows.knob (1).isVisible() == blendShown,
+               blendShown ? "the Blend Position knobs show" : "the Blend Position knobs are hidden");
+    }
+
+    // The model's values reach the drawing.
+    std::printf ("The model's values\n");
+    model.preset = 0;
+    cymbalPage.refresh();
+    {
+        auto& box = rows.noteBox (0);
+        const auto before = draw (box);
+        model.notes[0] = 72;
+        cymbalPage.refresh();
+        check (! same (before, draw (box)), "a row's note is drawn from slotNote");
+    }
+    {
+        int slot = 0;
+        while (slot < kNumSlots && ! hasStickChoice (0, slot))
+            ++slot;
+        auto& box = rows.stickBox (slot);
+        const auto before = draw (box);
+        model.sticks[(size_t) slot] = Stick::shoulder;
+        cymbalPage.refresh();
+        check (! same (before, draw (box)), "a row's stick is drawn from shownStick");
+    }
+    {
+        const auto before = draw (view);
+        model.chain = true;
+        model.envelope = 0.5f;
+        cymbalPage.refresh();
+        check (! same (before, draw (view)), "the sizzle chain is drawn while chainOn");
+        model.chain = false;
+        cymbalPage.refresh();
+    }
+    {
+        // The knobs follow their parameters: the rows column's Blend Position 1 and 2, the knob row's
+        // Velocity Sensitivity, Volume and Pan (RowsColumn.cpp, KnobRow.cpp).
+        using K = CymbalPageModel::KnobId;
+        const std::pair<Knob*, K> attached[] { { &rows.knob (0), K::blendPosition1 }, { &rows.knob (1), K::blendPosition2 },
+                                               { &knobs.knob (0), K::velocitySensitivity }, { &knobs.knob (1), K::volume },
+                                               { &knobs.knob (2), K::pan } };
+        for (const auto& [knob, id] : attached)
+        {
+            auto& param = model.knobParameter (id);
+            const auto before = draw (*knob);
+            param.setValueNotifyingHost (0.75f);
+            check (std::abs (knob->getValue() - (double) param.convertFrom0to1 (0.75f)) < 1.0e-9 && ! same (before, draw (*knob)),
+                   "the " + param.getName (32) + " knob follows its parameter");
+        }
+    }
+    {
+        // The hi-hat: its pedal's CC and its opening.
+        model.preset = kNumPresets - 1;
+        while (model.preset > 0 && ! kPresets[(size_t) model.preset].pedal)
+            --model.preset;
+        cymbalPage.refresh();
+        const auto boxBefore = draw (rows.pedalBox());
+        const auto viewBefore = draw (view);
+        const auto pedalBefore = draw (pedal);
+        model.cc = 11;
+        model.openness = 1.0f;
+        cymbalPage.refresh();
+        check (! same (boxBefore, draw (rows.pedalBox())), "the PEDAL box is drawn from pedalCc");
+        check (! same (viewBefore, draw (view)) && ! same (pedalBefore, draw (pedal)), "the hats and the pedal follow pedalOpenness");
+    }
+
+    // Hits: read through popHit, handed to the cymbal (which OpenGL draws; the still drawing here is
+    // the cymbal at rest), their row lit.
+    std::printf ("Hits\n");
+    model.preset = 0;
+    cymbalPage.refresh();
+    {
+        view.resetStats();
+        const auto rowsBefore = draw (rows);
+        model.hits.push_back ({ 1, (std::int8_t) Stick::tip, false, 0.5f, 0.9f });
+        cymbalPage.refresh();
+        check (model.popped == 1 && model.hits.empty(), "a hit is taken through popHit");
+        check (view.stats().updates >= 1 && view.stats().hits == 1, "it is handed to the cymbal");
+        check (rows.rowLit && rows.rowLit (1) && ! rows.rowLit (0) && ! same (rowsBefore, draw (rows)), "its row is lit");
+    }
+
+    // Menus open in the owner's popup layer and draw.
+    std::printf ("Menus\n");
+    {
+        rows.noteBox (0).onClick();
+        check (model.popupsShown == 1 && model.popup != nullptr && layer.getLocalBounds().contains (model.popupBounds),
+               "the note menu opens in the owner's layer, inside its page");
+        check (model.popup != nullptr && inkPixels (draw (*model.popup)) > 1000, "the note menu draws");
+        model.closePopup();
+        int slot = 0;
+        while (slot < kNumSlots && ! hasStickChoice (0, slot))
+            ++slot;
+        rows.stickBox (slot).onClick();
+        check (model.popupsShown == 2 && model.popup != nullptr && layer.getLocalBounds().contains (model.popupBounds),
+               "the stick popup opens in the owner's layer, inside its page");
+        check (model.popup != nullptr && inkPixels (draw (*model.popup)) > 200, "the stick popup draws");
+        model.closePopup();
+        model.preset = kNumPresets - 1;
+        while (model.preset > 0 && ! kPresets[(size_t) model.preset].pedal)
+            --model.preset;
+        cymbalPage.refresh();
+        rows.pedalBox().onClick();
+        check (model.popupsShown == 3 && model.popup != nullptr && layer.getLocalBounds().contains (model.popupBounds),
+               "the PEDAL grid opens in the owner's layer, inside its page");
+        check (model.popup != nullptr && inkPixels (draw (*model.popup)) > 1000, "the PEDAL grid draws");
+        model.closePopup();
+        check (model.popupsClosed == 3 && model.popup == nullptr, "closePopup closes each");
+    }
+
+    // MIDI learn: a click on the learning row's note box keeps it, a click elsewhere ends it.
+    std::printf ("MIDI learn\n");
+    model.preset = 0;
+    model.learn = 2;
+    cymbalPage.refresh();
+    cymbalPage.clicked (&rows.noteBox (2));
+    check (model.learn == 2 && model.learnCancelled == 0, "a click on the learning row's note box keeps learning");
+    cymbalPage.clicked (&page);
+    check (model.learn == -1 && model.learnCancelled == 1, "a click elsewhere ends it");
+
+    // Hidden (another page of the owner's): the groups hide, hits are taken and dropped.
+    std::printf ("Hidden\n");
+    cymbalPage.setShown (false);
+    check (! view.isVisible() && ! rows.isVisible() && ! knobs.isVisible() && ! pedal.isVisible(), "every group hides");
+    const int poppedBefore = model.popped;
+    model.hits.push_back ({ 2, (std::int8_t) Stick::tip, false, 0.0f, 0.9f });
+    cymbalPage.refresh();
+    check (model.popped == poppedBefore + 1 && ! rows.rowLit (2), "a hit is taken and dropped");
+    cymbalPage.setShown (true);
+    cymbalPage.refresh();
+    check (view.isVisible() && rows.isVisible() && knobs.isVisible(), "shown again");
+
+    std::printf (failures == 0 ? "All checks passed.\n" : "%d check(s) FAILED.\n", failures);
+    return failures == 0 ? 0 : 1;
+}
+
+} // namespace
+
+int main (int argc, char* argv[])
+{
+    if (argc != 2)
+    {
+        std::fprintf (stderr, "usage: CymbalPageTest FONT.ttf\n");
+        return 2;
+    }
+    juce::ScopedJuceInitialiser_GUI gui;
+    return run (juce::File::getCurrentWorkingDirectory().getChildFile (argv[1]));
+}

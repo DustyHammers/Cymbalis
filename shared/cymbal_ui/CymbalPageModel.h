@@ -1,10 +1,10 @@
 #pragma once
 
 // The selected cymbal as the cymbal page sees it (docs/CYMBAL_PAGE.md): what the page shows and
-// changes, the five knobs' parameters, and where its popups open. The owner implements it: Cymbalis
-// for its one cymbal (plugin/CymbalisPageModel.h), Modalis for the kit cymbal its tab has chosen.
-// The page calls it on the message thread only; the hits come from the audio thread through
-// popHit, which the owner's queue makes safe (cymbalis::HitFifo).
+// changes, the five knobs' parameters, and where its popups open. The owner implements it: the
+// Cymbalis plugin for its one cymbal, Modalis for the kit cymbal its tab has chosen. The page calls it
+// on the message thread only; the hits come from the audio thread through popHit, which the owner's
+// queue makes safe (cymbalis::HitFifo).
 
 #include "CymbalInstrument.h" // HitEvent
 #include "SlotTable.h"        // Stick, kPresets, kNumSlots

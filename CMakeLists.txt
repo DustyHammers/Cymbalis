@@ -236,6 +236,29 @@ target_link_libraries(CymbalisSnapshot
 )
 
 # ---------------------------------------------------------------------------
+# CymbalPageTest: the cymbal page (shared/cymbal_ui, docs/CYMBAL_PAGE.md) with another owner: its groups
+# against a fake CymbalPageModel, placed in a layout of their own and drawn off screen
+# (tools/cymbal_page_test/main.cpp). Nothing of Cymbalis's shell is compiled in: no processor, editor,
+# plugin/ include path or binary data. CI runs it on every build.
+# ---------------------------------------------------------------------------
+juce_add_console_app(CymbalPageTest)
+target_sources(CymbalPageTest PRIVATE tools/cymbal_page_test/main.cpp)
+target_compile_definitions(CymbalPageTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+if(APPLE)
+    target_compile_options(CymbalPageTest PRIVATE -Xarch_x86_64 -msse4.1)
+endif()
+target_link_libraries(CymbalPageTest
+    PRIVATE
+        cymbalis_cymbal_ui
+        juce::juce_gui_basics
+        juce::juce_opengl
+        juce::juce_audio_processors
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+# ---------------------------------------------------------------------------
 # cymbalis_chain_off: the sizzle chain cannot change the sound once it is off, its engine and
 # its processor paths against a chain never on, sample by sample (tools/cymbalis_identity/
 # ChainOff.cpp; docs/PORT_MAP.md, "Sizzle chain"). In memory; CI runs its reduced set on every
