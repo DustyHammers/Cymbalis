@@ -1,11 +1,11 @@
-#include "ui/HitDisplay.h"
+#include "HitDisplay.h"
 
 #include <algorithm>
 
 namespace cymbalis::ui
 {
 
-HitTracker::HitTracker (CymbalisProcessor& p, CymbalView& v) : processor (p), view (v) {}
+HitTracker::HitTracker (CymbalPageModel& m, CymbalView& v) : model (m), view (v) {}
 
 HitTracker::~HitTracker()
 {
@@ -21,20 +21,20 @@ void HitTracker::setGeometry (std::shared_ptr<const wire::Geometry> g)
 }
 
 // While hits move, this tracker's own timer reads the FIFO (one 30 Hz frame clock); otherwise
-// the editor's timer does, and a hit starts this one.
+// the page's refresh does, and a hit starts this one.
 void HitTracker::poll()
 {
     if (isTimerRunning())
         return;
     const double now = juce::Time::getMillisecondCounterHiRes();
-    CymbalisProcessor::HitEvent e;
+    HitEvent e;
     if (paused)
     {
-        while (processor.popHit (e)) {} // dropped: the cymbal is hidden
+        while (model.popHit (e)) {} // dropped: the cymbal is hidden
         return;
     }
     bool any = false;
-    while (processor.popHit (e))
+    while (model.popHit (e))
     {
         addHit (e, now);
         any = true;
@@ -64,8 +64,8 @@ void HitTracker::setPaused (bool p)
     else
     {
         // What waited while paused is dropped too: nothing missed is replayed.
-        CymbalisProcessor::HitEvent e;
-        while (processor.popHit (e)) {}
+        HitEvent e;
+        while (model.popHit (e)) {}
         step (juce::Time::getMillisecondCounterHiRes()); // the cymbal at rest
     }
 }
@@ -73,8 +73,8 @@ void HitTracker::setPaused (bool p)
 void HitTracker::timerCallback()
 {
     const double now = juce::Time::getMillisecondCounterHiRes();
-    CymbalisProcessor::HitEvent e;
-    while (processor.popHit (e))
+    HitEvent e;
+    while (model.popHit (e))
         addHit (e, now);
     step (now);
 }
@@ -105,7 +105,7 @@ void HitTracker::step (double now)
         startTimerHz (30);
 }
 
-void HitTracker::addHit (const CymbalisProcessor::HitEvent& e, double now)
+void HitTracker::addHit (const HitEvent& e, double now)
 {
     if (e.slot < 0 || e.slot >= kNumSlots || geometry == nullptr)
         return;

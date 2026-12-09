@@ -207,7 +207,7 @@
 //             default note (its six rows, RIM on 65) with the rows that have a choice on TIP, then on
 //             SHOULDER, each from silence (the processor prepared at another rate first); each hit
 //             must sound                                             -> played
-//   stinerim  (on 20" THIN FLAT RIDE's CYMBAL page) its six rows, 64 apart (PluginEditor.cpp
+//   stinerim  (on 20" THIN FLAT RIDE's CYMBAL page) its six rows, 64 apart (RowsColumn.cpp
 //             kSixRowTop): RIM's note (a new instance's: 65, note_RIM); RIM's note box (y 332) to
 //             NONE and RESET DEFAULT; a click on RIM's stick box (SHOULDER, fixed) must open nothing and save
 //             no stick (the session's attributes unchanged; a change to its tunings meanwhile is
@@ -1209,7 +1209,7 @@ private:
         }
         else if (name == "arcs")
         {
-            // Each knob's arc is drawn from the knob's position (PluginEditor.cpp Knob::paint):
+            // Each knob's arc is drawn from the knob's position (PageWidgets.cpp Knob::paint):
             // dragging it, double-clicking it (back to its default) and automating its parameter
             // through the host must each move both the parameter and the value the knob shows,
             // read through its accessibility element, on the CYMBAL page. Each action is read
@@ -1839,7 +1839,7 @@ private:
         }
         else if (name == "stinerim")
         {
-            // 20" THIN FLAT RIDE's six rows (PluginEditor.cpp kSixRowTop: CENTER 140, BOW 204, EDGE 268,
+            // 20" THIN FLAT RIDE's six rows (RowsColumn.cpp kSixRowTop: CENTER 140, BOW 204, EDGE 268,
             // RIM 332, CENTER2 396, BOW2 460): stick boxes at x 1314, note boxes at x 1457, each 12 below
             // its row's top; popups as in hihatrows.
             auto seen = std::make_shared<juce::StringArray>();
@@ -2047,7 +2047,7 @@ private:
         }
         else if (name == "pedalcc")
         {
-            // The PEDAL box (PluginEditor.cpp kPedalBox: 1265, 540, 99 x 25, below BOW2). Its grid: 8 a
+            // The PEDAL box (RowsColumn.cpp kPedalBox: 1265, 540, 99 x 25, below BOW2). Its grid: 8 a
             // row, items 40 x 24, inset 8, 3 below the box (top 568), its left at x 1196 (clear of the
             // cymbal area). CC n is item n - 1.
             const auto item = [this] (int cc) {
@@ -2076,7 +2076,7 @@ private:
         }
         else if (name == "hihatrows")
         {
-            // 14" HI HATS' five rows in the cymbals' places (PluginEditor.cpp kRowTop 140 ... 460): stick boxes
+            // 14" HI HATS' five rows in the cymbals' places (RowsColumn.cpp kRowTop 140 ... 460): stick boxes
             // at x 1314, note boxes at x 1457, each 12 below its row's top. A stick popup's items are 32
             // high from 3 + 8 below the box (TIP first); a note box's menu items 34 high (MIDI LEARN,
             // RESET DEFAULT, NONE).
@@ -2558,7 +2558,7 @@ private:
         steps.push_back (s);
     }
 
-    // Note menu 3 units below a note box whose bottom is boxBottom (PluginEditor.h, NoteMenu):
+    // Note menu 3 units below a note box whose bottom is boxBottom (PageWidgets.h, NoteMenu):
     // inset 8, three actions 34 high, a gap of 8, then rows 26 high; the current note is the
     // 5th visible row.
     static float menuItemY (float boxBottom, int item) { return boxBottom + 3.0f + 8.0f + 34.0f * (float) item + 17.0f; }

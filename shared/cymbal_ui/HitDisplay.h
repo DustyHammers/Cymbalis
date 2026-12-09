@@ -1,13 +1,13 @@
 #pragma once
 
-// The hits on the cymbal (docs/UI_SPEC.md sections 10 and 11). The processor writes one event per
-// strike into a FIFO; the tracker reads them on the editor's timer, keeps up to 16 hits for the
-// wireframe cymbal (CymbalView) to move with, and lights the row that played while its hit's
-// flash lasts. Its own 30 Hz timer runs only while a hit is younger than 6 s: each tick hands
-// the hits to the cymbal, which draws a new frame with them.
+// The hits on the cymbal (docs/UI_SPEC.md sections 10 and 11). The selected cymbal gives one event
+// per strike (CymbalPageModel::popHit, from the audio thread's FIFO); the tracker reads them on the
+// page's refresh, keeps up to 16 hits for the wireframe cymbal (CymbalView) to move with, and lights
+// the row that played while its hit's flash lasts. Its own 30 Hz timer runs only while a hit is
+// younger than 6 s: each tick hands the hits to the cymbal, which draws a new frame with them.
 
-#include "PluginProcessor.h"
-#include "ui/CymbalView.h"
+#include "CymbalPageModel.h"
+#include "CymbalView.h"
 
 #include <array>
 #include <functional>
@@ -19,16 +19,16 @@ namespace cymbalis::ui
 class HitTracker final : private juce::Timer
 {
 public:
-    HitTracker (CymbalisProcessor& p, CymbalView& view);
+    HitTracker (CymbalPageModel& model, CymbalView& view);
     ~HitTracker() override;
 
     // The current preset's cymbal: the hits so far go.
     void setGeometry (std::shared_ptr<const wire::Geometry> g);
 
-    // Called by the editor's timer: takes the new hits from the processor's FIFO.
+    // Called on the page's refresh (the owner's timer): takes the new hits from the model.
     void poll();
 
-    // Paused while the cymbal is hidden (the editor's TUNING page): the hits are still taken
+    // Paused while the cymbal is hidden (Cymbalis's TUNING page): the hits are still taken
     // from the FIFO, so that it never fills, but dropped: none is kept, drawn or lit, and the
     // timer stops. Resumed, nothing is replayed: the cymbal shows at rest.
     void setPaused (bool paused);
@@ -43,9 +43,9 @@ public:
 private:
     void timerCallback() override;
     void step (double nowMs);
-    void addHit (const CymbalisProcessor::HitEvent& e, double nowMs);
+    void addHit (const HitEvent& e, double nowMs);
 
-    CymbalisProcessor& processor;
+    CymbalPageModel& model;
     CymbalView& view;
     std::shared_ptr<const wire::Geometry> geometry;
     juce::Random random;

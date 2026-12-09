@@ -1,0 +1,253 @@
+#pragma once
+
+// The cymbal page's controls (docs/UI_SPEC.md sections 3 and 6; docs/CYMBAL_PAGE.md), drawn in design
+// units with the page's look (PageLook.h): the knob, the rows' note, stick and PEDAL boxes, the note
+// box's menu and the popup panel (the stick and CC menus; Cymbalis's preset and channel menus too),
+// and KnobGroup, the labelled knobs the rows column and the knob row are made of.
+
+#include "CymbalPageModel.h"
+#include "PageLook.h"
+#include "SlotTable.h"
+
+#include <array>
+#include <functional>
+#include <memory>
+#include <vector>
+
+namespace cymbalis::ui
+{
+
+// A knob, drawn in design units (UI_SPEC section 6, "The knob"): vertical drag, double-click
+// resets to the default. Around it, its position arc (UI_SPEC section 6): from 7 o'clock for
+// a unipolar knob, from 12 o'clock to either side for a bipolar one (Pan). The component is
+// the knob's 128 x 128 square plus a margin that holds the arc; only the knob's square takes
+// the mouse.
+class Knob final : public juce::Slider
+{
+public:
+    explicit Knob (bool bipolar);
+    void paint (juce::Graphics& g) override;
+    bool hitTest (int x, int y) override;
+
+    static constexpr int margin = 4;              // around the knob's square, for the arc
+    static constexpr int size = 128 + 2 * margin; // the component's width and height
+
+private:
+    const bool bipolar;
+};
+
+// The MIDI NOTE box of one slot: vertical drag changes the note; a click opens the
+// MIDI LEARN / RESET DEFAULT menu; it pulses LEARN while learning.
+class NoteBox final : public juce::Component
+{
+public:
+    explicit NoteBox (const Fonts& fonts);
+
+    void setNote (int n);
+    void setLearning (bool l, float pulse);
+    void setOpen (bool shouldBeOpen);
+    void setLit (bool l); // the hit display lights the row that played
+    std::function<void (int)> onNoteDragged;
+    std::function<void()> onClick;
+
+    void paint (juce::Graphics& g) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    void mouseDown (const juce::MouseEvent&) override;
+    void mouseDrag (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent&) override;
+
+private:
+    const Fonts& fonts;
+    int note = -1;
+    bool learning = false;
+    float pulse = 1.0f;
+    bool open = false;
+    bool lit = false;
+    int dragStartNote = -1;
+    bool dragged = false;
+};
+
+// A stick box (STICK ARTICULATION column). Rows with a choice open a TIP / SHOULDER popup;
+// the others show their fixed stick, or a dash, and do nothing.
+class StickBox final : public juce::Component
+{
+public:
+    explicit StickBox (const Fonts& fonts);
+
+    void setStick (Stick s, bool selectable);
+    void setOpen (bool shouldBeOpen);
+    void setLit (bool l); // the hit display lights the row that played
+    std::function<void()> onClick;
+
+    void paint (juce::Graphics& g) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    void mouseUp (const juce::MouseEvent& e) override;
+
+private:
+    const Fonts& fonts;
+    Stick stick = Stick::none;
+    bool selectable = false;
+    bool open = false;
+    bool lit = false;
+};
+
+// The PEDAL row's box (the hi-hat; UI_SPEC section 3), drawn like a stick box: the pedal's MIDI
+// CC, "CC 1" to "CC 127". A click opens a grid of CC 1-127.
+class PedalBox final : public juce::Component
+{
+public:
+    explicit PedalBox (const Fonts& fonts);
+
+    void setCc (int cc);
+    void setOpen (bool shouldBeOpen);
+    std::function<void()> onClick;
+
+    void paint (juce::Graphics& g) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    void mouseUp (const juce::MouseEvent& e) override;
+
+private:
+    const Fonts& fonts;
+    int cc = 1;
+    bool open = false;
+};
+
+// The note box's menu: MIDI LEARN, RESET DEFAULT and NONE, then a scrollable list of every
+// note, C-2 (0) to G8 (127), with its number. The current note is selected and in view.
+class NoteMenu final : public juce::Component
+{
+public:
+    NoteMenu (const Fonts& fonts, int currentNote);
+    ~NoteMenu() override;
+
+    enum Action { learn = 0, resetDefault = 1, none = 2 };
+    std::function<void (int)> onAction; // Action
+    std::function<void (int)> onNote;   // MIDI note
+
+    void paint (juce::Graphics& g) override;
+    void resized() override;
+    void mouseMove (const juce::MouseEvent& e) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+
+    // Layout, in design units (tools/cymbalis_uitest uses the same numbers).
+    static constexpr int width = 170;
+    static constexpr int inset = 8;       // border + padding
+    static constexpr int actionHeight = 34;
+    static constexpr int gap = 8;         // between the actions and the list
+    static constexpr int rowHeight = 26;
+    static constexpr int visibleRows = 10;
+    static constexpr int rowsAboveCurrent = 4; // the current note is the 5th visible row
+    static int height() { return 2 * inset + 3 * actionHeight + gap + visibleRows * rowHeight; }
+
+private:
+    class List;
+    int actionAt (juce::Point<int> p) const;
+    juce::Rectangle<int> actionBounds (int i) const;
+
+    const Fonts& fonts;
+    std::unique_ptr<List> list;
+    juce::Viewport viewport;
+    int hover = -1;
+};
+
+// A popup list or grid in the page's palette. Items are laid out in `columns` columns,
+// row by row. It closes on a choice or on a click anywhere else.
+class PopupPanel final : public juce::Component
+{
+public:
+    PopupPanel (const Fonts& fonts, juce::StringArray items, int selected, int columns, juce::Point<int> itemSize);
+
+    std::function<void (int)> onChoose; // index of the chosen item
+    void setTextSize (float size) { textSize = size; } // the items' font size (0: the popups' common size)
+
+    void paint (juce::Graphics& g) override;
+    void mouseMove (const juce::MouseEvent& e) override;
+    void mouseExit (const juce::MouseEvent&) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+
+    static constexpr int border = 2;
+    static constexpr int padding = 6;
+
+private:
+    int itemAt (juce::Point<int> p) const;
+    juce::Rectangle<int> itemBounds (int index) const;
+
+    const Fonts& fonts;
+    juce::StringArray items;
+    int selected, columns;
+    juce::Point<int> itemSize;
+    float textSize = 0.0f;
+    int hover = -1;
+};
+
+// A group of the page (the rows column, the knob row; docs/CYMBAL_PAGE.md): a transparent component
+// whose own clicks fall through to the owner's page (its children take theirs). Its drawing and its
+// children's places are given in the 1536 x 1024 reference page's design units (UI_SPEC section 3),
+// where its top left corner is frameOrigin(): it draws through a translation by -frameOrigin(), and
+// its children sit at their page places less frameOrigin(). Placed at frameOrigin() (as Cymbalis
+// places it), every coordinate it draws with is the one the page drew with before it was a group.
+class PageGroup : public juce::Component
+{
+protected:
+    explicit PageGroup (juce::Point<int> frameOrigin);
+    // A page rectangle in this component's coordinates.
+    juce::Rectangle<int> fromPage (juce::Rectangle<int> r) const { return r - frame; }
+    // Called at the start of paint(): from there on, `g` draws in page units.
+    void drawInPageUnits (juce::Graphics& g) const;
+
+private:
+    const juce::Point<int> frame;
+};
+
+// Labelled knobs (UI_SPEC section 6): each knob with its header over it; while a knob is dragged,
+// its readout (its parameter's value as text) in the header's place. Each knob is attached to its
+// parameter (CymbalPageModel::knobParameter) and returns to the parameter's default on a
+// double-click.
+class KnobGroup : public PageGroup, private juce::Slider::Listener
+{
+public:
+    ~KnobGroup() override;
+
+    struct Spec
+    {
+        CymbalPageModel::KnobId id;
+        juce::Point<float> centre;   // page units
+        const char* label;
+        juce::Point<float> labelInk; // the header's ink top left, page units (x set by the group when centred)
+        bool centred;                // the header centred on the knob
+        float spacing;               // the header's letter spacing
+        juce::Colour colour;
+        bool bipolar;                // the arc from 12 o'clock (Pan)
+    };
+
+    Knob& knob (size_t i) { return *knobs[i]; }
+    size_t numKnobs() const noexcept { return knobs.size(); }
+
+protected:
+    KnobGroup (CymbalPageModel& model, const Fonts& fonts, juce::Point<int> frameOrigin, std::vector<Spec> specs);
+
+    // The visible knobs' headers or readouts, in page units (after drawInPageUnits).
+    void paintKnobHeaders (juce::Graphics& g) const;
+    const Spec& spec (size_t i) const { return specs[i]; }
+
+    CymbalPageModel& model;
+    const Fonts& fonts;
+
+private:
+    juce::Rectangle<int> labelArea (size_t i) const; // this component's coordinates
+
+    void sliderValueChanged (juce::Slider*) override;
+    void sliderDragStarted (juce::Slider*) override;
+    void sliderDragEnded (juce::Slider*) override;
+
+    std::vector<Spec> specs;
+    std::vector<std::unique_ptr<Knob>> knobs;
+    std::vector<std::unique_ptr<juce::SliderParameterAttachment>> attachments;
+    int draggingKnob = -1;
+};
+
+} // namespace cymbalis::ui

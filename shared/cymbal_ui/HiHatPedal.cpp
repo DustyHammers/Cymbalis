@@ -1,6 +1,6 @@
-#include "ui/HiHatPedal.h"
+#include "HiHatPedal.h"
 
-#include "ui/UiAssets.h"
+#include "PageLook.h"
 
 #include <array>
 #include <cmath>
@@ -42,7 +42,7 @@ void HiHatPedal::setOpening (float o)
 void HiHatPedal::paint (juce::Graphics& g)
 {
     using P = juce::Point<float>;
-    g.addTransform (juce::AffineTransform::translation ((float) -area().getX(), (float) -area().getY()));
+    g.addTransform (juce::AffineTransform::translation ((float) -frameOrigin().x, (float) -frameOrigin().y));
     const auto col = palette::pedalLine, hi = palette::pedalHighlight;
     const auto dim = juce::Colour::fromFloatRGBA (col.getFloatRed() * 0.55f, col.getFloatGreen() * 0.55f, col.getFloatBlue() * 0.55f, 1.0f);
     const auto sized = [] (P p) { return P (kAnchorX + (p.x - kAnchorX) * kPedalSize, kAnchorY + (p.y - kAnchorY) * kPedalSize); };

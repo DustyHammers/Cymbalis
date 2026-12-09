@@ -53,6 +53,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
+      # The cymbal page (shared/cymbal_ui, docs/CYMBAL_PAGE.md) is shared with Modalis, so it must not
+      # include or name anything of Cymbalis's shell: its processor, its editor, its page model, its
+      # assets or its binary data. Every run, before the build.
+      - name: Cymbal page independent of Cymbalis's shell
+        run: |
+          if grep -rnE 'PluginProcessor|CymbalisProcessor|PluginEditor|CymbalisEditor|CymbalisPageModel|UiAssets|BinaryData' shared/cymbal_ui; then
+            echo "::error::shared/cymbal_ui includes or names Cymbalis's shell (the lines above)"
+            exit 1
+          fi
+          echo "shared/cymbal_ui names nothing of Cymbalis's shell."
+
       - name: Select Xcode ${{ env.XCODE_VERSION }}
         run: |
           XCODE="/Applications/Xcode_${XCODE_VERSION}.app"
@@ -102,7 +113,7 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick cymbalis_brightness dhpool_selftest CymbalisChainOff CymbalisUnpackCheck --parallel 2>&1 | tee build.log; then
+          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick cymbalis_brightness dhpool_selftest CymbalisChainOff CymbalisUnpackCheck CymbalPageTest --parallel 2>&1 | tee build.log; then
             .github/scripts/annotate_errors.sh build.log Build
             exit 1
           fi
@@ -189,6 +200,18 @@ jobs:
           build/CymbalisUnpackCheck_artefacts/${BUILD_TYPE}/CymbalisUnpackCheck build/presets/*.bake.pack | tee unpack.txt
           test "${PIPESTATUS[0]}" -eq 0
           { echo "### Packed presets unpack the same without JUCE"; echo; cat unpack.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+      # The cymbal page with another owner (tools/cymbal_page_test, docs/CYMBAL_PAGE.md): its groups built
+      # against a fake CymbalPageModel, placed in a layout of their own and drawn off screen on every preset,
+      # with nothing of Cymbalis's shell compiled in; the model's values, hits, menus, MIDI learn and a
+      # hidden page checked (about two seconds). No images are written. Every run; printed to the log and
+      # the job summary.
+      - name: Cymbal page with a fake owner
+        timeout-minutes: 2
+        run: |
+          build/CymbalPageTest_artefacts/${BUILD_TYPE}/CymbalPageTest resources/ui/Carlito-Regular.ttf | tee cymbalpage.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          { echo "### Cymbal page with a fake owner"; echo; cat cymbalpage.txt; } >> "$GITHUB_STEP_SUMMARY"
 
       # The sizzle chain cannot change the sound once it is off (tools/cymbalis_identity/ChainOff.cpp;
       # docs/PORT_MAP.md, "Sizzle chain", "Off is off"): its reduced set, 20" MEDIUM NOVA RIDE, 20" THIN

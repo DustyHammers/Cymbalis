@@ -15,10 +15,14 @@ class HiHatPedal final : public juce::Component
 public:
     HiHatPedal();
 
-    // Its area, design units: the drawing at any opening (base plate from x0 - 6 = 52 to 271.1,
+    // Its size, design units: the drawing at any opening (base plate from x0 - 6 = 52 to 271.1,
     // the sprocket's top at 598.6, the base plate's bottom at y0 = 735; at 0.745 of its old size
-    // since 2026-12-05, when it reached 346 and 552) and about half a line around it.
-    static juce::Rectangle<int> area() { return { 48, 594, 228, 146 }; }
+    // since 2026-12-05, when it reached 346 and 552) and about half a line around it. Cymbalis
+    // places it at 48,594.
+    static constexpr int designWidth = 228, designHeight = 146;
+    // The drawing's constants are in the 1536 x 1024 page's design units; this is the pedal's top
+    // left corner there, wherever the owner places the pedal.
+    static juce::Point<int> frameOrigin() { return { 48, 594 }; }
 
     // 0 closed to 1 open; repaints its own area when it changes.
     void setOpening (float opening);

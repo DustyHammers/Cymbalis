@@ -5,8 +5,9 @@
 # but 20" MEDIUM NOVA RIDE and the shapes redrawn since REF (wire.cpp's `redrawn`: 20" THIN FLAT RIDE
 # and 20" PAPER-THIN RIDE since 2026-12-04) bit for bit; those differ (NOVA: CymbalShape::roseK
 # 0.62), and the two rose ends bronze() gives are checked (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D; the others #704A3A and #DEB096).
-# REF's and the working tree's plugin/ui model are each compiled with wire.cpp into a temporary
-# directory, with the plugin's optimisation (-O3); nothing else is written.
+# REF's and the working tree's model (shared/cymbal_ui since 2026-12-08, plugin/ui before) are each
+# compiled with wire.cpp into a temporary directory, with the plugin's optimisation (-O3); nothing
+# else is written.
 #
 #   tools/cymbalis_identity/wire.sh [--ref REF] [--arch arm64|x86_64] [--flags "EXTRA FLAGS"]
 #
@@ -29,9 +30,15 @@ done
 ROOT=$(git rev-parse --show-toplevel)
 TMP=$(mktemp -d)
 trap 'rm -rf "$TMP"' EXIT
-mkdir -p "$TMP/ref/ui" "$TMP/ref/out" "$TMP/new/out"
+mkdir -p "$TMP/ref/ui" "$TMP/new/ui" "$TMP/ref/out" "$TMP/new/out"
+# The model's folder in REF and in the working tree: shared/cymbal_ui, or plugin/ui before it moved.
+REFDIR=shared/cymbal_ui
+git -C "$ROOT" cat-file -e "$REF:$REFDIR/CymbalModel.cpp" 2>/dev/null || REFDIR=plugin/ui
+NEWDIR=shared/cymbal_ui
+[ -f "$ROOT/$NEWDIR/CymbalModel.cpp" ] || NEWDIR=plugin/ui
 for F in CymbalModel.h CymbalModel.cpp CymbalShapes.h; do
-  git -C "$ROOT" show "$REF:plugin/ui/$F" > "$TMP/ref/ui/$F"
+  git -C "$ROOT" show "$REF:$REFDIR/$F" > "$TMP/ref/ui/$F"
+  cp "$ROOT/$NEWDIR/$F" "$TMP/new/ui/$F"
 done
 
 CXX=${CXX:-clang++}
@@ -50,7 +57,7 @@ grep -q kCrash18Shape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHO
 grep -q kStineShape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_STINE)
 
 "$CXX" "${FLAGS[@]}" ${REFDEFS[@]+"${REFDEFS[@]}"} -I"$TMP/ref" "$TMP/ref/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/ref/wire" &
-"$CXX" "${FLAGS[@]}" -I"$ROOT/plugin" "$ROOT/plugin/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/new/wire" &
+"$CXX" "${FLAGS[@]}" -I"$TMP/new" "$TMP/new/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/new/wire" &
 wait
 
 echo "Wireframe colours of the working tree against $REF ($(git -C "$ROOT" rev-parse --short "$REF"))${ARCH:+, $ARCH}${EXTRA:+, $EXTRA}"

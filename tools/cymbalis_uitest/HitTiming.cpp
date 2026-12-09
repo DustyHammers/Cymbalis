@@ -2,7 +2,7 @@
 
 #include "PluginEditor.h"
 #include "PluginProcessor.h"
-#include "ui/CymbalView.h"
+#include "CymbalView.h"
 
 #include <algorithm>
 #include <array>

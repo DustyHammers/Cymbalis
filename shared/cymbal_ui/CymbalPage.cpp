@@ -1,0 +1,142 @@
+#include "CymbalPage.h"
+
+#include <cmath>
+
+namespace cymbalis::ui
+{
+
+CymbalPage::CymbalPage (CymbalPageModel& m, const Fonts& fonts, const juce::Image& cymbalBackdrop)
+    : model (m), rowsColumn (m, fonts), knobRow (m, fonts)
+{
+    // The wireframe cymbal, and the hits it moves with.
+    model.clearHits();
+    cymbalView = std::make_unique<CymbalView> (fonts, cymbalBackdrop);
+    hitTracker = std::make_unique<HitTracker> (model, *cymbalView);
+    hitTracker->onRowLitChanged = [this] (int s) { rowsColumn.setRowLit (s, hitTracker->rowLit (s)); };
+    rowsColumn.rowLit = [this] (int s) { return hitTracker->rowLit (s); };
+    rowsColumn.onChanged = [this] { refresh(); };
+    shownNotes.fill (-2);
+    shownSticks.fill (-2);
+}
+
+CymbalPage::~CymbalPage()
+{
+    hitTracker.reset(); // before the cymbal it feeds
+}
+
+void CymbalPage::refresh()
+{
+    const int preset = model.presetIndex();
+    const auto error = model.presetError();
+    if (preset != shownPreset || error != shownError)
+    {
+        shownPreset = preset;
+        shownError = error;
+        cymbalView->setPreset (preset, shownError);
+        hitTracker->setGeometry (cymbalView->geometry());
+        applyVisibility(); // the preset's rows, knobs and pedal
+        shownOpening = -1.0f;
+        rowsColumn.repaint();
+        knobRow.repaint();
+    }
+    hitTracker->poll();
+    // The rest shows only on the page: while it is hidden none of it is read or drawn; setShown and
+    // the owner's refresh bring it up to date when it shows again.
+    if (! shown)
+        return;
+    for (int s = 0; s < kNumSlots; ++s)
+    {
+        const int n = model.slotNote (s);
+        if (n != shownNotes[(size_t) s])
+        {
+            shownNotes[(size_t) s] = n;
+            rowsColumn.noteBox (s).setNote (n);
+        }
+    }
+    // The hi-hat's hats and pedal follow the pedal's smoothed opening, redrawn when it has moved
+    // by 0.002 or more.
+    if (kPresets[(size_t) preset].pedal)
+    {
+        const float o = juce::jlimit (0.0f, 1.0f, model.pedalOpenness());
+        if (shownOpening < 0.0f || std::abs (o - shownOpening) >= 0.002f)
+        {
+            shownOpening = o;
+            cymbalView->setOpening (o);
+            pedalDrawing.setOpening (o);
+        }
+    }
+    // The sizzle chain (its presets, while it is on; UI_SPEC section 11): drawn on the cymbal, its
+    // beads lifted with the sound's chain envelope, smoothed here: a rise at once, a fall with a
+    // 60 ms release, at most 1.5.
+    {
+        const bool chainOn = model.presetHasChain (preset) && model.chainOn (preset);
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        const float target = chainOn ? juce::jlimit (0.0f, 1.5f, model.chainEnvelope()) : 0.0f;
+        const float fall = chainEnvelope * (float) std::exp (-(now - chainReadMs) / 60.0);
+        chainEnvelope = std::max (target, fall < 1.0e-3f ? 0.0f : fall);
+        chainReadMs = now;
+        cymbalView->setChain (chainOn, chainEnvelope);
+    }
+    const int cc = model.pedalCc();
+    if (cc != shownPedalCc)
+    {
+        shownPedalCc = cc;
+        rowsColumn.pedalBox().setCc (cc);
+    }
+    for (int s = 0; s < kNumSlots; ++s)
+    {
+        const auto stick = model.shownStick (s);
+        const bool selectable = model.stickSelectable (s);
+        const int key = (int) stick + 4 * (selectable ? 1 : 0);
+        if (key != shownSticks[(size_t) s])
+        {
+            shownSticks[(size_t) s] = key;
+            rowsColumn.stickBox (s).setStick (stick, selectable);
+        }
+    }
+    const int learn = model.midiLearnSlot();
+    if (learn != shownLearn)
+    {
+        shownLearn = learn;
+        learnStartMs = juce::Time::getMillisecondCounterHiRes();
+    }
+    const double t = (juce::Time::getMillisecondCounterHiRes() - learnStartMs) * 0.001;
+    const float pulse = 0.6f + 0.4f * (float) std::cos (juce::MathConstants<double>::twoPi * 1.25 * t);
+    for (int s = 0; s < kNumSlots; ++s)
+        rowsColumn.noteBox (s).setLearning (s == learn, pulse);
+}
+
+void CymbalPage::setShown (bool s)
+{
+    shown = s;
+    hitTracker->setPaused (! shown); // before the cymbal shows again: at rest
+    if (shown)
+        shownOpening = -1.0f; // the hats and the pedal at the pedal's opening now
+    applyVisibility();
+}
+
+// The page's groups while it shows, and the preset's: the rows it has, its Blend Position knobs
+// (RowsColumn::showPreset) and the pedal where it has one.
+void CymbalPage::applyVisibility()
+{
+    const int preset = model.presetIndex();
+    cymbalView->setVisible (shown);
+    rowsColumn.showPreset (preset);
+    rowsColumn.setVisible (shown);
+    knobRow.setVisible (shown);
+    pedalDrawing.setVisible (shown && kPresets[(size_t) preset].pedal);
+}
+
+void CymbalPage::clicked (const juce::Component* target)
+{
+    const int learn = model.midiLearnSlot();
+    if (learn < 0)
+        return;
+    if (target != &rowsColumn.noteBox (learn))
+    {
+        model.cancelMidiLearn();
+        refresh();
+    }
+}
+
+} // namespace cymbalis::ui

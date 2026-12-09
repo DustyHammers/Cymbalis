@@ -49,6 +49,10 @@ FetchContent_Declare(
 )
 FetchContent_MakeAvailable(JUCE)
 
+# cymbalis_cymbal_ui: the cymbal page as shared components, bound to the selected cymbal through an interface
+# (docs/CYMBAL_PAGE.md); an INTERFACE library whose sources the editor's targets compile in.
+add_subdirectory(shared/cymbal_ui)
+
 # ---------------------------------------------------------------------------
 # Plugin identity
 #   Codes are 4 characters. AU rules: manufacturer code needs an upper-case
@@ -152,13 +156,8 @@ set_target_properties(CymbalisBinaryData PROPERTIES POSITION_INDEPENDENT_CODE ON
 
 set(CYMBALIS_PLUGIN_SOURCES
     plugin/PluginProcessor.cpp
+    plugin/CymbalisPageModel.cpp
     plugin/PluginEditor.cpp
-    plugin/ui/ChainDrawing.cpp
-    plugin/ui/CymbalHardware.cpp
-    plugin/ui/CymbalModel.cpp
-    plugin/ui/CymbalView.cpp
-    plugin/ui/HiHatPedal.cpp
-    plugin/ui/HitDisplay.cpp
     plugin/ui/UiAssets.cpp
 )
 set(CYMBALIS_INCLUDE_DIRS plugin)
@@ -194,6 +193,7 @@ endif()
 target_link_libraries(Cymbalis
     PRIVATE
         CymbalisBinaryData
+        cymbalis_cymbal_ui # the cymbal page's sources (shared/cymbal_ui), before the instrument layer it needs
         cymbalis_instrument # before cymbalis_fast, which it links: one copy on the link line
         cymbalis_fast
         juce::juce_audio_utils
@@ -224,11 +224,35 @@ endif()
 target_link_libraries(CymbalisSnapshot
     PRIVATE
         CymbalisBinaryData
+        cymbalis_cymbal_ui
         cymbalis_instrument
         cymbalis_fast
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_opengl
+    PUBLIC
+        juce::juce_recommended_config_flags
+        juce::juce_recommended_warning_flags
+)
+
+# ---------------------------------------------------------------------------
+# CymbalPageTest: the cymbal page (shared/cymbal_ui, docs/CYMBAL_PAGE.md) with another owner: its groups
+# against a fake CymbalPageModel, placed in a layout of their own and drawn off screen
+# (tools/cymbal_page_test/main.cpp). Nothing of Cymbalis's shell is compiled in: no processor, editor,
+# plugin/ include path or binary data. CI runs it on every build.
+# ---------------------------------------------------------------------------
+juce_add_console_app(CymbalPageTest)
+target_sources(CymbalPageTest PRIVATE tools/cymbal_page_test/main.cpp)
+target_compile_definitions(CymbalPageTest PRIVATE JUCE_WEB_BROWSER=0 JUCE_USE_CURL=0)
+if(APPLE)
+    target_compile_options(CymbalPageTest PRIVATE -Xarch_x86_64 -msse4.1)
+endif()
+target_link_libraries(CymbalPageTest
+    PRIVATE
+        cymbalis_cymbal_ui
+        juce::juce_gui_basics
+        juce::juce_opengl
+        juce::juce_audio_processors
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags
@@ -256,6 +280,7 @@ if(CYMBALIS_WITH_TUNING)
     target_link_libraries(CymbalisChainOff
         PRIVATE
             CymbalisBinaryData
+            cymbalis_cymbal_ui
             cymbalis_instrument
             cymbalis_fast
             juce::juce_audio_utils
@@ -295,6 +320,7 @@ if(APPLE)
     target_link_libraries(CymbalisUiTest
         PRIVATE
             CymbalisBinaryData
+            cymbalis_cymbal_ui
             cymbalis_instrument
             cymbalis_fast
             juce::juce_audio_utils

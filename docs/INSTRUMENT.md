@@ -5,6 +5,7 @@
 - **The library.** It builds as the static library `cymbalis_instrument`, which links `cymbalis_fast` (the engine) and the system zlib (`find_package(ZLIB)`; it is in the macOS SDK).
 - **Cymbalis.** Its processor (`plugin/PluginProcessor.*`) is a JUCE shell around the layer (section 5).
 - **Modalis.** It uses the layer from Cymbalis as a git submodule, one instrument per cymbal of its kit, all sharing one preset library (plan step 3).
+- **The cymbal page.** The editor's cymbal page is shared too, bound to the selected cymbal through an interface: `shared/cymbal_ui/`, `docs/CYMBAL_PAGE.md`.
 
 The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset, row and setting plays bit for bit as it did, through the processor, and the saved session is byte for byte the same (section 8).
 

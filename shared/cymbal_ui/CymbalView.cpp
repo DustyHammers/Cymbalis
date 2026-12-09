@@ -1,4 +1,5 @@
-#include "ui/CymbalView.h"
+#include "CymbalView.h"
+#include "SlotTable.h"
 
 #include <algorithm>
 #include <cmath>
@@ -959,12 +960,12 @@ struct CymbalView::Gpu
 };
 
 //==============================================================================
-CymbalView::CymbalView (const Assets& a) : assets (a)
+CymbalView::CymbalView (const Fonts& f, const juce::Image& backdrop) : fonts (f)
 {
     setOpaque (true);
     setInterceptsMouseClicks (false, false);
-    if (assets.background.isValid())
-        background = assets.background.getClippedImage (area()).convertedToFormat (juce::Image::ARGB).createCopy();
+    if (backdrop.isValid())
+        background = backdrop.convertedToFormat (juce::Image::ARGB).createCopy();
     if (openGLAllowed.load())
         attachOpenGL();
 }
@@ -1381,7 +1382,7 @@ void CymbalView::renderOpenGL()
     glGetIntegerv (GL_FRAMEBUFFER_BINDING, &target); // the view's framebuffer
     const float viewW = (float) viewport[2], viewH = (float) viewport[3];
     const float px = (float) context.getRenderingScale(); // physical pixels per design unit
-    const auto origin = area().getPosition().toFloat();
+    const auto origin = frameOrigin().toFloat();
 
     glDisable (GL_DEPTH_TEST);
     glDisable (GL_CULL_FACE);
@@ -1897,12 +1898,12 @@ void CymbalView::paint (juce::Graphics& g)
     if (error.isNotEmpty())
     {
         g.fillAll (palette::background);
-        if (assets.background.isValid())
+        if (background.isValid())
             g.drawImageAt (background, 0, 0);
         const auto box = getLocalBounds().toFloat().reduced (60.0f, 200.0f);
-        drawInkTextCentred (g, assets.font (17.1f, 3.0f), "PRESET FAILED TO LOAD", { box.getCentreX(), box.getY() + 20.0f }, palette::label);
+        drawInkTextCentred (g, fonts.font (17.1f, 3.0f), "PRESET FAILED TO LOAD", { box.getCentreX(), box.getY() + 20.0f }, palette::label);
         g.setColour (palette::secondary);
-        g.setFont (assets.font (15.6f));
+        g.setFont (fonts.font (15.6f));
         g.drawFittedText (error, box.withTrimmedTop (60.0f).toNearestInt(), juce::Justification::centredTop, 12);
         return;
     }
@@ -1940,7 +1941,7 @@ juce::Image CymbalView::renderStill (float scale) const
         if (background.isValid())
             ig.drawImageAt (background, 0, 0);
     }
-    const auto origin = area().getPosition().toDouble();
+    const auto origin = frameOrigin().toDouble();
     const auto toColour = [] (wire::Rgb c) {
         const auto u8 = [] (float v) { return (juce::uint8) juce::jlimit (0, 255, juce::roundToInt (v * 255.0f)); };
         return juce::Colour (u8 (c.r), u8 (c.g), u8 (c.b));
