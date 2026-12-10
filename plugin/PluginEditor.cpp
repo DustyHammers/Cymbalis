@@ -234,6 +234,10 @@ Content::Content (CymbalisProcessor& p)
     addChildComponent (cymbal.pedal());
 
     addMouseListener (this, true); // a click anywhere cancels MIDI learn
+#if CYMBALIS_TUNING
+    if (processor.editorPage() != 0)
+        cymbal.setShown (false); // opening on the TUNING page: no cymbal built until the CYMBAL page shows
+#endif
     refresh();
 #if CYMBALIS_TUNING
     showPage (processor.editorPage());

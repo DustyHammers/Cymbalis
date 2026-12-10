@@ -34,15 +34,16 @@ public:
     RowsColumn& rows() noexcept { return rowsColumn; }
     KnobRow& knobs() noexcept { return knobRow; }
 
-    // On the owner's timer (30 Hz in Cymbalis): the selected cymbal's preset, its hits, and while the
-    // page shows, its notes, the hi-hat's opening and pedal CC, the sizzle chain, the sticks and the
-    // MIDI learn pulse. Hits are taken while the page is hidden too, so that the model's queue never
-    // fills, and dropped.
+    // On the owner's timer (30 Hz in Cymbalis): the selected cymbal's hits, and while the page shows,
+    // its preset, notes, the hi-hat's opening and pedal CC, the sizzle chain, the sticks and the MIDI
+    // learn pulse. Hits are taken while the page is hidden too, so that the model's queue never fills,
+    // and dropped. A preset changed while the page is hidden is shown, and its cymbal built, when the
+    // page shows again: a page that is never shown never builds a cymbal.
     void refresh();
 
     // Shows or hides the page's groups (Cymbalis's TUNING page hides them). While hidden the cymbal
-    // and its drawing stop and its hits are dropped; shown again, it is at rest (no hit replayed). The
-    // owner calls refresh() after showing it.
+    // and its drawing stop and its hits are dropped; shown again, it shows the preset as it is now, at
+    // rest (no hit replayed). The owner calls refresh() after showing it.
     void setShown (bool shown);
     bool isShown() const noexcept { return shown; }
 
@@ -51,6 +52,7 @@ public:
     void clicked (const juce::Component* target);
 
 private:
+    void showPreset (int preset, const juce::String& error);
     void applyVisibility();
 
     CymbalPageModel& model;

@@ -27,18 +27,10 @@ CymbalPage::~CymbalPage()
 void CymbalPage::refresh()
 {
     const int preset = model.presetIndex();
-    const auto error = model.presetError();
-    if (preset != shownPreset || error != shownError)
-    {
-        shownPreset = preset;
-        shownError = error;
-        cymbalView->setPreset (preset, shownError);
-        hitTracker->setGeometry (cymbalView->geometry());
-        applyVisibility(); // the preset's rows, knobs and pedal
-        shownOpening = -1.0f;
-        rowsColumn.repaint();
-        knobRow.repaint();
-    }
+    // The preset (or its load error) as it is now. While the page is hidden a change is left for
+    // setShown to show: no cymbal is built for a page nobody sees.
+    if (shown)
+        showPreset (preset, model.presetError());
     hitTracker->poll();
     // The rest shows only on the page: while it is hidden none of it is read or drawn; setShown and
     // the owner's refresh bring it up to date when it shows again.
@@ -111,8 +103,27 @@ void CymbalPage::setShown (bool s)
     shown = s;
     hitTracker->setPaused (! shown); // before the cymbal shows again: at rest
     if (shown)
+    {
         shownOpening = -1.0f; // the hats and the pedal at the pedal's opening now
+        showPreset (model.presetIndex(), model.presetError()); // a change while it was hidden
+    }
     applyVisibility();
+}
+
+// A new preset or load error: the cymbal (built the first time the preset shows, CymbalView), the
+// hits on it, the preset's rows, knobs and pedal. Only while the page shows (refresh, setShown).
+void CymbalPage::showPreset (int preset, const juce::String& error)
+{
+    if (preset == shownPreset && error == shownError)
+        return;
+    shownPreset = preset;
+    shownError = error;
+    cymbalView->setPreset (preset, shownError);
+    hitTracker->setGeometry (cymbalView->geometry());
+    applyVisibility(); // the preset's rows, knobs and pedal
+    shownOpening = -1.0f;
+    rowsColumn.repaint();
+    knobRow.repaint();
 }
 
 // The page's groups while it shows, and the preset's: the rows it has, its Blend Position knobs
