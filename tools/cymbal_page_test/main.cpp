@@ -4,8 +4,9 @@
 // reach the drawing (a note, a stick, the pedal's CC and opening, the sizzle chain, each knob's
 // parameter); hits are read through popHit, handed to the cymbal and light their row; the rows' menus
 // open in the owner's popup layer and draw; a click elsewhere ends MIDI learn; a hidden page drops its
-// hits. Nothing of Cymbalis's shell is compiled in (no processor, editor or binary data); the font is
-// read from the file given.
+// hits and builds no cymbal, and shown again it shows the preset and load error as a page shown
+// throughout does; each preset's cymbal is built once. Nothing of Cymbalis's shell is compiled in (no
+// processor, editor or binary data); the font is read from the file given.
 //
 //   CymbalPageTest FONT.ttf      (CI: resources/ui/Carlito-Regular.ttf)
 //
@@ -38,6 +39,7 @@ public:
     }
 
     int preset = 0;
+    juce::String error; // the preset's load error (none: it loaded)
     std::array<int, kNumSlots> notes { 51, 53, 59, 55, 57, 65 };
     std::array<Stick, kNumSlots> sticks {};
     int learn = -1;
@@ -53,7 +55,7 @@ public:
 
     int presetIndex() const override { return preset; }
     juce::String presetName() const override { return kPresets[(size_t) preset].name; }
-    juce::String presetError() const override { return {}; }
+    juce::String presetError() const override { return error; }
 
     int slotNote (int slot) const override { return rowPlays (preset, slot) ? notes[(size_t) slot] : -1; }
     void setSlotNote (int slot, int note) override { notes[(size_t) slot] = note; }
@@ -180,6 +182,34 @@ bool same (const juce::Image& a, const juce::Image& b)
     return true;
 }
 
+// The owner's layout: the cymbal top left, the knob row under it, the rows column to the right, the
+// pedal under the knob row, on `page`.
+void place (CymbalPage& cymbalPage, juce::Component& page)
+{
+    auto& view = cymbalPage.cymbal();
+    auto& rows = cymbalPage.rows();
+    auto& knobs = cymbalPage.knobs();
+    auto& pedal = cymbalPage.pedal();
+    view.setBounds (0, 0, CymbalView::designWidth, CymbalView::designHeight);
+    knobs.setBounds (0, view.getBottom(), KnobRow::designWidth, KnobRow::designHeight);
+    rows.setBounds (knobs.getRight(), 0, RowsColumn::designWidth, RowsColumn::designHeight);
+    pedal.setBounds (0, knobs.getBottom(), HiHatPedal::designWidth, HiHatPedal::designHeight);
+    page.setSize (rows.getRight(), pedal.getBottom());
+    for (auto* c : { (juce::Component*) &view, (juce::Component*) &knobs, (juce::Component*) &rows })
+        page.addAndMakeVisible (c);
+    page.addChildComponent (pedal);
+}
+
+// Two pages' groups show alike and draw alike, pixel for pixel.
+bool sameGroups (CymbalPage& a, CymbalPage& b)
+{
+    if (a.cymbal().isVisible() != b.cymbal().isVisible() || a.rows().isVisible() != b.rows().isVisible()
+        || a.knobs().isVisible() != b.knobs().isVisible() || a.pedal().isVisible() != b.pedal().isVisible())
+        return false;
+    return same (draw (a.cymbal()), draw (b.cymbal())) && same (draw (a.rows()), draw (b.rows()))
+           && same (draw (a.knobs()), draw (b.knobs())) && (! a.pedal().isVisible() || same (draw (a.pedal()), draw (b.pedal())));
+}
+
 int run (const juce::File& fontFile)
 {
     juce::MemoryBlock fontData;
@@ -211,14 +241,7 @@ int run (const juce::File& fontFile)
     auto& rows = cymbalPage.rows();
     auto& knobs = cymbalPage.knobs();
     auto& pedal = cymbalPage.pedal();
-    view.setBounds (0, 0, CymbalView::designWidth, CymbalView::designHeight);
-    knobs.setBounds (0, view.getBottom(), KnobRow::designWidth, KnobRow::designHeight);
-    rows.setBounds (knobs.getRight(), 0, RowsColumn::designWidth, RowsColumn::designHeight);
-    pedal.setBounds (0, knobs.getBottom(), HiHatPedal::designWidth, HiHatPedal::designHeight);
-    page.setSize (rows.getRight(), pedal.getBottom());
-    for (auto* c : { (juce::Component*) &view, (juce::Component*) &knobs, (juce::Component*) &rows })
-        page.addAndMakeVisible (c);
-    page.addChildComponent (pedal);
+    place (cymbalPage, page);
     layer.setBounds (page.getLocalBounds());
     page.addAndMakeVisible (layer);
     layer.setInterceptsMouseClicks (false, true);
@@ -374,6 +397,67 @@ int run (const juce::File& fontFile)
     cymbalPage.setShown (true);
     cymbalPage.refresh();
     check (view.isVisible() && rows.isVisible() && knobs.isVisible(), "shown again");
+
+    // A page hidden before its first refresh (the owner shows another page) builds no cymbal while
+    // the preset changes; shown again it shows the preset, and its load error, as a page shown
+    // throughout does (a second page on the same model, refreshed after every change). Each preset's
+    // cymbal is built once: shown a second time, nothing is built.
+    std::printf ("Hidden while the preset changes\n");
+    {
+        juce::Component shownPage, hiddenPage;
+        CymbalPage throughout (model, fonts, backdrop), hidden (model, fonts, backdrop);
+        place (throughout, shownPage);
+        place (hidden, hiddenPage);
+        hidden.setShown (false);
+        const auto both = [&] {
+            throughout.refresh();
+            hidden.refresh();
+        };
+        for (int p = kNumPresets - 1; p >= 0; --p)
+        {
+            model.preset = p;
+            both();
+        }
+        model.preset = 2;
+        both();
+        check (hidden.cymbal().presetsBuilt() == 0 && throughout.cymbal().presetsBuilt() == kNumPresets,
+               "a hidden page builds no cymbal while its preset changes (" + juce::String (kNumPresets + 1) + " changes; the page shown throughout built "
+                   + juce::String (throughout.cymbal().presetsBuilt()) + ")");
+        hidden.setShown (true);
+        hidden.refresh();
+        check (hidden.cymbal().presetsBuilt() == 1, "shown, it builds the last preset's cymbal only");
+        check (sameGroups (hidden, throughout), "it shows the last preset as the page shown throughout does");
+
+        hidden.setShown (false);
+        model.preset = kNumPresets - 1;
+        model.error = "TEST: the preset failed to load";
+        both();
+        check (hidden.cymbal().presetsBuilt() == 1, "hidden, a load error builds nothing");
+        hidden.setShown (true);
+        hidden.refresh();
+        check (sameGroups (hidden, throughout), "shown, it shows the preset's load error as the page shown throughout does");
+        model.error = {};
+        both();
+        check (sameGroups (hidden, throughout), "and the preset once the error has gone");
+
+        for (int p = 0; p < kNumPresets; ++p)
+        {
+            model.preset = p;
+            both();
+        }
+        const int built = hidden.cymbal().presetsBuilt();
+        bool alike = true;
+        for (int p = kNumPresets - 1; p >= 0; --p)
+        {
+            model.preset = p;
+            both();
+            alike = alike && sameGroups (hidden, throughout);
+        }
+        check (built == kNumPresets && hidden.cymbal().presetsBuilt() == built && throughout.cymbal().presetsBuilt() == kNumPresets,
+               "each preset's cymbal is built once: shown a second time, nothing is built");
+        check (alike, "shown a second time, each preset draws as on the page shown throughout");
+        model.preset = 0;
+    }
 
     std::printf (failures == 0 ? "All checks passed.\n" : "%d check(s) FAILED.\n", failures);
     return failures == 0 ? 0 : 1;
