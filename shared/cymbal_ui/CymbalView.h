@@ -10,7 +10,9 @@
 // per frame only the mesh's heights, slopes and glow and a few uniforms change. New frames are
 // drawn only while a hit moves the cymbal (HitTracker asks for them at 30 Hz), and on a resize
 // or a preset change. JUCE's software renderer never draws the moving cymbal, and the message
-// thread paints nothing per frame.
+// thread paints nothing per frame. Each preset's cymbal (its geometry, the hi-hat's bottom
+// cymbal, the hardware on its bell) is built the first time the preset is shown and kept, in
+// this view: shown again, nothing is built.
 //
 // Without OpenGL (no context, or its shaders fail) the cymbal is drawn at rest with JUCE's
 // drawing, once per preset or size: no motion, no glow. Hits then show only as the lit row.
@@ -19,9 +21,11 @@
 #include "CymbalHardware.h"
 #include "CymbalModel.h"
 #include "PageLook.h"
+#include "SlotTable.h"
 
 #include <juce_opengl/juce_opengl.h>
 
+#include <array>
 #include <atomic>
 #include <memory>
 
@@ -43,8 +47,11 @@ public:
     // top left corner here, wherever the owner places the view.
     static juce::Point<int> frameOrigin() { return { 400, 40 }; }
 
-    // The preset's cymbal; with a load error, the error instead.
+    // The preset's cymbal; with a load error, the error instead. Built the first time the preset is
+    // given (up to about 100 ms on the message thread) and kept; given again, it is reused.
     void setPreset (int preset, const juce::String& error);
+    // How many presets' cymbals it has built (each preset once; for tools/cymbal_page_test).
+    int presetsBuilt() const noexcept { return numBuilt; }
     // The cymbal the hits strike (the hi-hat's top cymbal), and the hi-hat's bottom cymbal (else
     // none).
     std::shared_ptr<const wire::Geometry> geometry() const { return shownGeometry; }
@@ -111,6 +118,17 @@ private:
 
     const Fonts& fonts;
     juce::Image background; // the backdrop, ARGB
+    // Each preset's cymbal, built the first time it is shown (setPreset) and never changed after:
+    // its geometry, the hi-hat's bottom cymbal, and the hardware on its bell (none on the hi-hat).
+    // The render thread may hold them too.
+    struct Built
+    {
+        bool done = false;
+        std::shared_ptr<const wire::Geometry> geometry, lower;
+        std::shared_ptr<const wire::CymbalHardware> hardware;
+    };
+    std::array<Built, kNumPresets> built;
+    int numBuilt = 0;
     std::shared_ptr<const wire::Geometry> shownGeometry, shownLower;
     // The hardware on the bell (every preset but the hi-hat: the felt, washer and wing nut, or the
     // rod and sleeve), built with the geometry.

@@ -14,7 +14,7 @@ Below, **the hosting plugin** is the plugin that places the page (the code's com
 |---|---|
 | `CymbalPageModel.h` | The interface: the selected cymbal as the page sees it (section 2). |
 | `CymbalPage.*` | The page: makes the groups on a model, keeps them up to date (`refresh`), shows and hides them (`setShown`), ends MIDI learn on a click elsewhere (`clicked`). |
-| `CymbalView.*` | The cymbal area: the OpenGL wireframe and its still drawing (`docs/UI_SPEC.md` section 11). |
+| `CymbalView.*` | The cymbal area: the OpenGL wireframe and its still drawing (`docs/UI_SPEC.md` section 11), and each preset's cymbal, built once (section 3). |
 | `HitDisplay.*` | `HitTracker`: the hits, read through the model, that move the cymbal and light their rows (UI_SPEC section 10). |
 | `CymbalModel.*`, `CymbalShapes.h`, `CymbalHardware.*`, `ChainDrawing.*` | The wireframe's geometry, colour and motion; the shapes per preset; the bell hardware; the sizzle chain's beads (plain C++). |
 | `HiHatPedal.*` | The hi-hat's pedal drawing. |
@@ -51,9 +51,26 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
 
 - **Drawing.** A group draws in reference-page units, through its frame origin (`PageGroup`). Its drawing code is the same as when it was part of Cymbalis's editor; placed at its frame origin, it draws exactly as it did there.
 - **Placing.** The hosting plugin may put a group anywhere: `setBounds (x, y, designWidth, designHeight)` in its own page's design units. It scales its whole page with a transform, as Cymbalis does.
-- **Visibility.** The page sets each group's visibility: after a preset change (`refresh`) and on `setShown`. The pedal starts hidden (add it with `addChildComponent`).
+- **Visibility.** The page sets each group's visibility: after a preset change while it shows (`refresh`) and on `setShown`. The pedal starts hidden (add it with `addChildComponent`).
 - **Mouse.** The groups take no clicks themselves; their controls do.
 - **The cymbal area is drawn by OpenGL, on top of the other components.** Nothing may overlap it: no other group, and no popup.
+- **Each preset's cymbal is built once** (2026-12-10). Its geometry, the hi-hat's bottom cymbal and the hardware on its bell take 6 to 100 ms to build on the message thread (measured on Linux; 14" HI HATS the longest). `CymbalView` builds them the first time a preset shows and keeps them: shown again, the preset builds nothing. Only a page that shows builds (section 4, "Pages").
+  - **Where they are kept.** In the view, one entry per preset (`CymbalView::built`), as `std::shared_ptr<const ...>`: not static or global, so each page has its own and frees it with the page. The render thread may hold the shown preset's too; nothing changes them once built.
+  - **Memory.** What one preset's entry holds (measured on Linux, 2026-12-10: the bytes allocated for its geometry, bottom cymbal and hardware). A page holds the presets it has shown since it was made, 29.3 MB with all nine; until 2026-12-10 the view held only the shown preset's.
+
+    | Preset | MB |
+    |---|---|
+    | 20" MEDIUM NOVA RIDE | 1.44 |
+    | 20" THIN FLAT RIDE | 4.14 |
+    | 20" PAPER-THIN RIDE | 1.33 |
+    | 22" SWISH | 3.75 |
+    | 22" RAVEN MEDIUM-THIN RIDE | 2.13 |
+    | 24" EXTRA PAPER-THIN RIDE | 3.74 |
+    | 16" THIN CRASH | 2.72 |
+    | 18" MEDIUM-THIN CRASH | 3.79 |
+    | 14" HI HATS (both cymbals) | 6.23 |
+
+  - **What is not kept.** The sizzle chain's beads and its sizzler are built when the chain first switches on for the shown preset, as before. The OpenGL upload is unchanged: the render thread uploads a preset's geometry each time it becomes the shown one.
 
 ## 4. What the hosting plugin provides
 
@@ -65,9 +82,11 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
   - The layer closes the popup on a click outside it, and then calls `onClose`. `closePopup` closes it too.
   - The popup's own items call `closePopup` from inside their mouse callbacks, so the layer must delete the popup later, not at once (Cymbalis defers it with `MessageManager::callAsync`).
   - A popup stays inside the page and off the cymbal area (section 3).
-- **The timer.** `refresh()` about 30 times a second. It brings the page up to date: the preset, the notes, the sticks, the pedal's CC and opening, the sizzle chain and the MIDI learn pulse, and it reads the hits while none is moving. While hits move, the hit display's own 30 Hz timer reads them.
+- **The timer.** `refresh()` about 30 times a second. It brings the page up to date: the preset, the notes, the sticks, the pedal's CC and opening, the sizzle chain and the MIDI learn pulse, and it reads the hits while none is moving. While hits move, the hit display's own 30 Hz timer reads them. While the page is hidden it only takes the hits and drops them.
 - **Clicks.** A mouse listener on the hosting plugin's page calls `clicked (e.eventComponent)` while no popup is open. A click anywhere but the learning row's note box ends MIDI learn.
 - **Pages.** `setShown (false)` when the hosting plugin shows another page (Cymbalis's TUNING page): the groups hide, the cymbal stops and the hits are taken and dropped. Then `setShown (true)` and `refresh()` when it shows again.
+  - **A hidden page builds nothing** (2026-12-10). A preset or load error that changes while the page is hidden is only left for later: no cymbal is built, and nothing reads the view's geometry (the hits are dropped). `setShown (true)` shows the preset and its error as they are then (the cymbal, the hits on it, the preset's rows, knobs and pedal), building the cymbal only if that preset has not shown before; the `refresh()` after it brings the rest up to date. The page then looks as if it had shown throughout, at rest as after any return to it.
+  - **A page that is never shown builds no cymbal.** A page starts shown, so a hosting plugin that opens on another page calls `setShown (false)` before its first `refresh()`. Cymbalis's editor does when it opens on the TUNING page.
 - **The knobs' parameters.** Any `juce::RangedAudioParameter`. The knobs attach to them as `SliderParameterAttachment`s with no undo manager, as Cymbalis's knobs always did; a double-click returns a knob to its parameter's default. A drag sends the parameter's change gestures, and JUCE asserts in a debug build when the parameter belongs to no processor (`AudioProcessorParameter::beginChangeGesture`).
 - **OpenGL.** The cymbal area attaches its own OpenGL context once it is on screen. If no context has started 3 s later, it draws the cymbal still, with JUCE's drawing. A tool drawing off screen calls `CymbalView::setOpenGLAllowed (false)` first.
 
@@ -95,6 +114,7 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
 ## 8. Checks
 
 - **Pixel for pixel, locally.** `CymbalisSnapshot` at `main` and on the branch that moved the page: every preset at 1536 × 1024 and 960 × 640, with each popup open, a knob dragged, a row lit by a hit and a box learning. Every pixel was equal. No images are kept anywhere.
+  - Again for the hidden page and the cache (2026-12-10), at 1536 × 1024, 1104 × 736, 1000 × 666 and 960 × 640: also the TUNING page, a preset changed while the TUNING page shows and then the CYMBAL page shown again, and an editor opened on the TUNING page. Every pixel was equal.
 - **Independent of Cymbalis's shell (CI, every build).** A step fails if anything under `shared/cymbal_ui/` includes or names Cymbalis's processor, editor, page model, assets or binary data.
 - **With another owner (CI, every build).** `CymbalPageTest` (`tools/cymbal_page_test/main.cpp`) builds the groups against a fake model with fixed values, places them in a layout of its own and draws them off screen, on every preset. It checks:
   - every group draws, and the pedal and Blend Position knobs show or hide with the preset;
@@ -102,7 +122,9 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
   - a hit is read through `popHit`, handed to the cymbal and lights its row;
   - each menu opens in the layer, inside the page, and draws;
   - a click elsewhere ends MIDI learn;
-  - a hidden page drops its hits.
+  - a hidden page drops its hits;
+  - a hidden page's preset changes build no cymbal (`CymbalView::presetsBuilt` counts the builds), and shown again it shows the last preset, and its load error, as a page shown throughout does: the same groups shown, each drawn pixel for pixel the same;
+  - each preset's cymbal is built once: every preset shown a second time builds nothing.
 
   Nothing of Cymbalis's shell is compiled into it (no processor, editor, `plugin/` include path or binary data).
 - **Behaviour.** The mouse test, the UI test in every mode and the hit display timing (`docs/BUILDS.md`, "What CI runs") pass unchanged.
