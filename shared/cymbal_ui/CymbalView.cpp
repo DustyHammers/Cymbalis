@@ -1062,16 +1062,26 @@ void CymbalView::setPreset (int preset, const juce::String& loadError)
     if (preset != shownPreset)
     {
         shownPreset = preset;
-        // A preset without a wireframe: nothing is drawn. The hi-hat: its top cymbal (the one
-        // the hits strike) and its bottom cymbal.
-        const auto* shape = kPresets[(size_t) preset].shape;
-        shownGeometry = shape != nullptr ? std::make_shared<const wire::Geometry> (*shape) : nullptr;
-        shownLower = shape != nullptr && shape->lower != nullptr ? std::make_shared<const wire::Geometry> (*shape->lower) : nullptr;
-        // Every preset but the hi-hat (which keeps its clutch and rod): the felt, washer and wing
-        // nut on its bell top, or the shape's rod and sleeve (CymbalShape::hardware), at 75 %.
-        shownHardware = shownGeometry != nullptr && shownLower == nullptr
-                            ? std::make_shared<const wire::CymbalHardware> (wire::hardwareFor (*shape, shownGeometry->restHeight (0.0)))
-                            : nullptr;
+        // Built the first time the preset is shown, then kept (`built`).
+        auto& b = built[(size_t) preset];
+        if (! b.done)
+        {
+            // A preset without a wireframe: nothing is drawn. The hi-hat: its top cymbal (the one
+            // the hits strike) and its bottom cymbal.
+            const auto* shape = kPresets[(size_t) preset].shape;
+            b.geometry = shape != nullptr ? std::make_shared<const wire::Geometry> (*shape) : nullptr;
+            b.lower = shape != nullptr && shape->lower != nullptr ? std::make_shared<const wire::Geometry> (*shape->lower) : nullptr;
+            // Every preset but the hi-hat (which keeps its clutch and rod): the felt, washer and wing
+            // nut on its bell top, or the shape's rod and sleeve (CymbalShape::hardware), at 75 %.
+            b.hardware = b.geometry != nullptr && b.lower == nullptr
+                             ? std::make_shared<const wire::CymbalHardware> (wire::hardwareFor (*shape, b.geometry->restHeight (0.0)))
+                             : nullptr;
+            b.done = true;
+            ++numBuilt;
+        }
+        shownGeometry = b.geometry;
+        shownLower = b.lower;
+        shownHardware = b.hardware;
         // The sizzle chain and its sizzler: built when it is first switched on (setChain), off
         // until then.
         shownChain = nullptr;
