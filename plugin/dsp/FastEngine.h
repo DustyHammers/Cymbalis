@@ -84,6 +84,7 @@
 #include "Bake.h"
 #include "Pcg64.h"
 #include "SizzleChain.h"
+#include "StackNoise.h"
 
 #include <algorithm>
 #include <array>
@@ -251,6 +252,13 @@ public:
     // Tests only (the reference check): every round-robin strike plays capture k (the row's last if it has
     // fewer), drawing nothing; -1 (the default) restores the random pick.
     void forceCapture(int k) noexcept { forcedCapture_ = k; }
+    // PRIMAL STACK's noise layer (StackNoise.h; decision 39), on a part with noise: its voices, for the checks.
+    // Tests only: setStackNoise(false) plays the modes alone (no strike adds noise; the default is on).
+    const StackNoise& stackNoise() const noexcept { return noise_; }
+    void setStackNoise(bool on) noexcept { noiseOn_ = on; }
+    // Tests only (the reference check's eight strikes, each on a new engine with noise of its own): restarts the
+    // noise layer's stream as sequence k (0: as the engine was built). Does not allocate.
+    void seedStackNoise(uint64_t k) noexcept;
 
 private:
     struct Contact
@@ -597,6 +605,12 @@ private:
     std::vector<double> PKr_, PKi_;     // shared oscillator: step over one control block
     std::vector<double> negLambda_;     // -ln(1000) / T60 per mode (undamped decay rate, 1/s)
     SizzleChain chain_;                 // built only with the bake's chain block
+    // PRIMAL STACK's noise layer (decision 39), built only on a part with noise: NOISE LEVEL (a factor, from the
+    // next strike), 1 / the output gain the noise data is on (the bake's noise_output_gain_db) and the tests' switch.
+    StackNoise noise_;
+    Pcg64 noiseStream(uint64_t k) const noexcept; // its stream: sequence k (0: the one it is built with)
+    double noiseLevel_ = 1.0, noiseOutInv_ = 1.0;
+    bool noiseOn_ = true;
     std::vector<double> chainRate_;     // a strike's amplitude decay rate per mode, for the chain
     // The chain's damping per mode that the components marked chainDamped carry (its t60 divisor),
     // and a switch, DAMPING change or gate step not yet applied to the ringing strikes

@@ -367,6 +367,12 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         stackRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x165667B19E3779F9ULL, 0xD6E8FEB86659FD93ULL | 1u));
         stackLast_.assign(b.slots.size(), -1);
     }
+    if (b.stack.present && b.stack.noise)
+    {
+        noise_.build(b, noiseStream(0));
+        noiseLevel_ = std::pow(10.0, b.tuning.cymbal.noiseLevelDb / 20.0);
+        noiseOutInv_ = std::pow(10.0, -b.stack.noiseOutputGainDb / 20.0);
+    }
     remapExp_ = b.edgeNpz.remapExponent;
     envWindowS_ = b.edgeNpz.onsetS;
     frameRestart_ = b.edgeNpz.frameDecayRestart;
@@ -895,6 +901,8 @@ void FastEngine::prepare(double sampleRate)
     sr_ = sampleRate;
     K_ = controlBlockFor(b, sr_, &frameBlocks_);
     tailStep_ = static_cast<double>(K_) / sr_; // the edge tail's runs advance by one control block
+    if (noise_.built())
+        noise_.prepare(sr_); // its frames at this rate; no voice sounds
 
     // A per-band ring length set live (Tuning window) and not yet taken over: its decay rates,
     // the rest is computed here for this rate.
@@ -1118,6 +1126,13 @@ void FastEngine::processSpan(float* left, float* right, int numSamples) noexcept
     // output gain as the cymbal does. Off and faded out, it adds nothing.
     if (chain_.built() && done < numSamples)
         chain_.process(left + done, right + done, numSamples - done);
+    // PRIMAL STACK's noise layer (decision 39), over the whole span, before the output gain.
+    if (! noise_.isSilent())
+    {
+        CYM_PROF_BEGIN(stackNoise);
+        noise_.process(left, right, numSamples);
+        CYM_PROF_END(stackNoise);
+    }
     spanDone_ = numSamples;
     CYM_PROF_BEGIN(outputGain);
 
@@ -3270,6 +3285,22 @@ double FastEngine::envelopeAt(const Component& c, int band, double te) const noe
     return (at(k0) * (1.0 - fr) + at(k1) * fr) * c.envScale * corr;
 }
 
+// PRIMAL STACK's noise layer's stream (decision 39), seeded as hitRng_ with constants of its own (it draws only for a
+// noise strike's voice); sequence k > 0 (the tests' seedStackNoise) mixes k into the state.
+Pcg64 FastEngine::noiseStream(uint64_t k) const noexcept
+{
+    Pcg64 g = bake_->renderStream;
+    const uint64_t hi = g.nextU64() ^ 0x5354414B4E4F4953ULL ^ (k * 0x9E3779B97F4A7C15ULL);
+    const uint64_t lo = g.nextU64() ^ 0x27BB2EE687B0B0FDULL;
+    return Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x94D049BB133111EBULL, 0xBF58476D1CE4E5B9ULL | 1u));
+}
+
+void FastEngine::seedStackNoise(uint64_t k) noexcept
+{
+    if (noise_.built())
+        noise_.setStream(noiseStream(k));
+}
+
 // PRIMAL STACK (docs/PORT_MAP.md, live-engine decision 38): a capture's mode share of one band at its envelope time
 // te (s): linear between its frames, the first held before it and the last after it.
 double FastEngine::stackShare(const StackCapture& c, int band, double te) noexcept
@@ -4574,6 +4605,8 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
     frameRestart_ = c.frameDecayRestart;
     envOn_ = envBake_ && c.edgeEnvelope; // from the next strike
     hitVar_ = c.hitVariation;               // HIT VARIATION, from the next strike
+    if (noise_.built())
+        noiseLevel_ = std::pow(10.0, c.noiseLevelDb / 20.0); // NOISE LEVEL (decision 39), from the next strike
     zeroStart_ = c.zeroStart;               // ZERO START (a test), from the next strike
     fixedPhases_ = c.fixedPhases;           // FIXED PHASES (a test), from the next strike
     mergeFade_ = c.mergeFade;               // MERGE FADE (a test), from the next merge
@@ -4745,7 +4778,7 @@ bool FastEngine::isSilent() const noexcept
     for (const auto& c : components_)
         if (c.used)
             return false;
-    return chain_.isSilent();
+    return chain_.isSilent() && noise_.isSilent();
 }
 
 
@@ -5401,6 +5434,30 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
             comp.envSpeed[j] = static_cast<float>(spd[j]);
         }
     CYM_PROF_END(strikeOnsetShift);
+    // PRIMAL STACK's noise layer (decision 39): a capture with noise data adds its band noise at the strike's level
+    // x NOISE LEVEL (the data is on the output after the bake's output gain; the noise goes in before the output
+    // gain, so the gain the data was made at is taken off), each band read at the time its envelope is read at.
+    if (cap != nullptr && noiseOn_ && noise_.built() && ! cap->noise.empty())
+    {
+        CYM_PROF_BEGIN(strikeNoise);
+        StackNoise::TimeMap map;
+        map.shift = comp.envShift;
+        map.ring = comp.envRing;
+        map.keep = comp.envKeep;
+        for (int band = 0; band < kExcitationBands; ++band)
+        {
+            const size_t bs = size_t(band);
+            if (map.shift)
+            {
+                const size_t j = band < envBands_ ? npzShiftBand_[bs] : bs;
+                map.delay[bs] = static_cast<double>(comp.envDelay[j]);
+                map.speed[bs] = static_cast<double>(comp.envSpeed[j]);
+            }
+            map.ringInv[bs] = map.ring && bs < comp.envRingInv.size() ? comp.envRingInv[bs] : 1.0;
+        }
+        noise_.strike(*cap, rowGain * noiseLevel_ * noiseOutInv_, map);
+        CYM_PROF_END(strikeNoise);
+    }
     CYM_PROF_BEGIN(strikeRamp);
     if (p.bandEnvOnset)
     {
