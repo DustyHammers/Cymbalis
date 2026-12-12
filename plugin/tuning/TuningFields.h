@@ -7,8 +7,10 @@
 
 #include "Bake.h"
 #include "ShoulderProfiles.h"
+#include "SlotTable.h"
 
 #include <array>
+#include <memory>
 #include <vector>
 
 namespace cymbalis::tuning
@@ -60,6 +62,8 @@ enum class Scope
     envelope,     // entries whose strikes follow band envelopes: at the edge with NPZ data, every one on the hi-hat
     hhTipPath     // the hi-hat's entries on the TIP path: TIP, BELL, BELL_SHOULDER, BOW_SHOULDER (hiHatTipPath)
 };
+// Whether a value of `scope` acts on entry `slot` of `bake` (false for Scope::all).
+bool inScope (Scope scope, const BakeData& bake, size_t slot);
 // The ids of the articulations of `bake` in `scope`, in upper case, joined by ", " (empty
 // for Scope::all).
 juce::String scopeNames (Scope scope, const BakeData& bake);
@@ -150,5 +154,35 @@ juce::String fromJson (const juce::String& text, const BakeData& bake, const juc
 
 // Whether any value differs from the bake.
 bool isModified (const BakeData& bake, const Tuning& t);
+
+// ---- A preset made of parts (20" 13" 9" PRIMAL STACK; docs/TUNING.md, "Presets made of parts").
+// Each part has its bake and its tuning; the page and the tuning file work per piece: a piece's
+// whole values are one set, the same in each of its parts, and each row's articulation values its
+// own, in its part's entry.
+using PartBakes = std::array<std::shared_ptr<const BakeData>, kMaxParts>;
+using PartTunings = std::array<Tuning, kMaxParts>;
+
+// A row of a piece: the row (its slot in the preset), its part and that part's bake entry.
+struct PieceRow
+{
+    int slot;
+    int part;
+    size_t entry;
+};
+// A piece's rows in the preset's order, the TIP rows before the EDGE rows' (the table's order),
+// those whose part's bake is missing or lacks the entry left out.
+std::vector<PieceRow> pieceRows (int preset, int piece, const PartBakes& bakes);
+// The piece's parts, in the preset's order.
+std::vector<int> pieceParts (int preset, int piece);
+// A row's id in a tuning file: its label in lower case, spaces as underscores (CHINA TIP: china_tip).
+juce::String rowId (int preset, int slot);
+
+// The preset's tuning file: a section per piece, under "pieces" (docs/TUNING.md). Every part's
+// bake must be loaded.
+juce::String toJsonStack (int preset, const PartBakes& bakes, const PartTunings& t, const juce::String& producer);
+// Reads a tuning file for this preset into `out` (each part: its bake's values, then the file's;
+// a piece the file leaves out keeps its bakes' values). Returns an error message, or an empty
+// string; on an error `out` is unchanged.
+juce::String fromJsonStack (const juce::String& text, int preset, const PartBakes& bakes, PartTunings& out);
 
 } // namespace cymbalis::tuning

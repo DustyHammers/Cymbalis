@@ -51,22 +51,25 @@ bool applies (Needs needs, const BakeData& b)
     return false;
 }
 
+bool inScope (Scope scope, const BakeData& b, size_t slot)
+{
+    const auto& s = b.slots[slot];
+    const double x = s.position;
+    return scope == Scope::edge   ? x <= 0.25
+           : scope == Scope::bow  ? x > 0.25 && x < 0.75
+           : scope == Scope::bell ? x >= 0.75
+           : scope == Scope::hertz ? x > 0.25 && ! s.hasBowVp
+           : scope == Scope::envelope ? b.hihat.present || x <= 0.25
+           : scope == Scope::hhTipPath ? b.hihat.present && hiHatTipPath (s.id)
+                                       : false;
+}
+
 juce::String scopeNames (Scope scope, const BakeData& b)
 {
     juce::StringArray names;
-    for (const auto& s : b.slots)
-    {
-        const double x = s.position;
-        const bool in = scope == Scope::edge   ? x <= 0.25
-                        : scope == Scope::bow  ? x > 0.25 && x < 0.75
-                        : scope == Scope::bell ? x >= 0.75
-                        : scope == Scope::hertz ? x > 0.25 && ! s.hasBowVp
-                        : scope == Scope::envelope ? b.hihat.present || x <= 0.25
-                        : scope == Scope::hhTipPath ? b.hihat.present && hiHatTipPath (s.id)
-                                                : false;
-        if (in)
-            names.add (juce::String (s.id).toUpperCase());
-    }
+    for (size_t s = 0; s < b.slots.size(); ++s)
+        if (inScope (scope, b, s))
+            names.add (juce::String (b.slots[s].id).toUpperCase());
     return names.joinIntoString (", ");
 }
 
@@ -121,8 +124,8 @@ const std::vector<Field>& cymbalFields()
         { kHhSplashReopenKey, "SPLASH REOPEN (the opening that plays the splash)", "%", Group::cymbal, Needs::hihat, kHhSplashReopenMin, kHhSplashReopenMax, 0, &C::hhSplashReopen, false },
 
         // A stack part's (docs/PORT_MAP.md, live-engine decisions 39 and 40): PITCH rebuilds the part.
-        { kPitchKey, "PITCH", "semitones", Group::piece, Needs::stack, kPitchMin, kPitchMax, 1, &C::pitchSemitones, true },
-        { kNoiseLevelKey, "NOISE LEVEL", "dB", Group::piece, Needs::stackNoise, kNoiseLevelMin, kNoiseLevelMax, 1, &C::noiseLevelDb, false },
+        { kPitchKey, "PITCH (every mode, the envelopes with them)", "semitones", Group::piece, Needs::stack, kPitchMin, kPitchMax, 1, &C::pitchSemitones, true },
+        { kNoiseLevelKey, "NOISE LEVEL (the short, noisy share)", "dB", Group::piece, Needs::stackNoise, kNoiseLevelMin, kNoiseLevelMax, 1, &C::noiseLevelDb, false },
 
         { kHitPositionSpreadKey, "POSITION SPREAD (0 edge, 0.5 bow, 1 bell)", "", Group::hitVariation, Needs::positions, 0.0, kHitPositionSpreadMax, 3, &C::hitPositionSpread, false },
         { kHitVelocitySpreadKey, "VELOCITY SPREAD", "%", Group::hitVariation, Needs::always, 0.0, kHitVelocitySpreadMax, 1, &C::hitVelocitySpreadPct, false },
@@ -326,10 +329,9 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
     return juce::var (o);
 }
 
-juce::var articulationObject (const BakeData& b, const Tuning& t, bool onlyChanged)
+// One articulation's values (all, or those that differ from the bake), or nullptr when there are none.
+juce::DynamicObject* articulationValues (const BakeData& b, const Tuning& t, size_t s, bool onlyChanged)
 {
-    auto* o = new juce::DynamicObject();
-    for (size_t s = 0; s < b.slots.size(); ++s)
     {
         auto* a = new juce::DynamicObject();
         bool any = false;
@@ -370,13 +372,21 @@ juce::var articulationObject (const BakeData& b, const Tuning& t, bool onlyChang
             any = true;
         }
         if (any)
+            return a;
+        delete a;
+        return nullptr;
+    }
+}
+
+juce::var articulationObject (const BakeData& b, const Tuning& t, bool onlyChanged)
+{
+    auto* o = new juce::DynamicObject();
+    for (size_t s = 0; s < b.slots.size(); ++s)
+        if (auto* a = articulationValues (b, t, s, onlyChanged))
         {
             a->setProperty ("entry", juce::String (b.slots[s].name));
             o->setProperty (idOf (b, s), juce::var (a));
         }
-        else
-            delete a;
-    }
     return juce::var (o);
 }
 } // namespace
@@ -399,9 +409,11 @@ juce::String toJson (const BakeData& b, const juce::String& presetId, const Tuni
     return juce::JSON::toString (juce::var (root), false, 6) + "\n";
 }
 
-juce::String fromJson (const juce::String& text, const BakeData& b, const juce::String& presetId, Tuning& out)
+namespace
 {
-    juce::var root;
+// The header of a tuning file: an error message, or empty.
+juce::String checkHeader (const juce::String& text, juce::var& root, const juce::String& presetId, int bakeFormatVersion)
+{
     const auto parsed = juce::JSON::parse (text, root);
     if (parsed.failed() || ! root.isObject())
         return "This is not a tuning file (" + parsed.getErrorMessage() + ").";
@@ -413,18 +425,25 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
     if (root["preset"].toString() != presetId)
         return "This tuning file is for " + root["preset"].toString() + ", but the current preset is " + presetId
                + ". Choose that preset first.";
-    if ((int) root["bake_format_version"] != b.formatVersion)
+    if ((int) root["bake_format_version"] != bakeFormatVersion)
         return "This tuning file was made for bake format " + root["bake_format_version"].toString()
-               + "; this preset's bake has format " + juce::String (b.formatVersion) + ".";
+               + "; this preset's bake has format " + juce::String (bakeFormatVersion) + ".";
+    return {};
+}
+
+// A file's "cymbal" and "articulations" blocks (articulations keyed by the bake's ids) over the
+// bake's values into `out`: an error message, or empty (`out` then unchanged).
+juce::String readValues (const juce::var& cymbal, const juce::var& articulations, const BakeData& b, Tuning& out)
+{
     Tuning t = b.tuning;
     // A file from before EDGE VOICE FROM BOW has none: 0 %, what it was tuned with.
-    if (auto* c = root["cymbal"].getDynamicObject(); applies (Needs::envelope, b) && (c == nullptr || ! c->hasProperty (kEdgeVoiceKey)))
+    if (auto* c = cymbal.getDynamicObject(); applies (Needs::envelope, b) && (c == nullptr || ! c->hasProperty (kEdgeVoiceKey)))
         t.cymbal.edgeVoiceFromBow = 0.0;
     t.cymbal.zeroStart = false; // ZERO START is written only when on: a file without it has it off
     t.cymbal.mergeFade = false; // so is MERGE FADE
     t.cymbal.fixedPhases = false; // FIXED PHASES and SPACED STEREO are always written: a file without them is from
     t.cymbal.spacedStereo = false; // before their defaults went on, made with them off
-    if (auto* c = root["cymbal"].getDynamicObject())
+    if (auto* c = cymbal.getDynamicObject())
         for (const auto& p : c->getProperties())
         {
             const auto key = p.name.toString();
@@ -524,7 +543,7 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
     // articulation at 0 % on a bake at 0 % (the writer leaves the key out there).
     for (size_t s = 0; s < b.slots.size(); ++s)
         t.articulations[s].doubletsPct = 0.0;
-    if (auto* a = root["articulations"].getDynamicObject())
+    if (auto* a = articulations.getDynamicObject())
         for (const auto& p : a->getProperties())
         {
             int slot = -1;
@@ -615,6 +634,240 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
     for (size_t s = 0; s < b.slots.size(); ++s)
         if (! (t.articulations[s].doubletsPct >= 0.0 && t.articulations[s].doubletsPct <= kDoubletsMax))
             return juce::String ("The tuning file's ") + kDoubletsKey + " must lie in 0 to 200 %.";
+    out = t;
+    return {};
+}
+} // namespace
+
+juce::String fromJson (const juce::String& text, const BakeData& b, const juce::String& presetId, Tuning& out)
+{
+    juce::var root;
+    if (const auto error = checkHeader (text, root, presetId, b.formatVersion); error.isNotEmpty())
+        return error;
+    return readValues (root["cymbal"], root["articulations"], b, out);
+}
+
+std::vector<int> pieceParts (int preset, int piece)
+{
+    std::vector<int> parts;
+    const auto& p = kPresets[(size_t) preset];
+    for (int k = 0; k < p.numParts; ++k)
+        if (p.parts[(size_t) k].piece == piece)
+            parts.push_back (k);
+    return parts;
+}
+
+std::vector<PieceRow> pieceRows (int preset, int piece, const PartBakes& bakes)
+{
+    std::vector<PieceRow> rows;
+    const auto& p = kPresets[(size_t) preset];
+    if (p.numParts <= 0)
+        return rows;
+    for (int slot = 0; slot < kNumSlots; ++slot)
+    {
+        if (! rowPlays (preset, slot))
+            continue;
+        const int part = rowPart (preset, slot);
+        if (p.parts[(size_t) part].piece != piece || bakes[(size_t) part] == nullptr)
+            continue;
+        const int e = bakes[(size_t) part]->slotIndex (p.slots[(size_t) slot].tipEntry);
+        if (e >= 0)
+            rows.push_back ({ slot, part, (size_t) e });
+    }
+    return rows;
+}
+
+juce::String rowId (int preset, int slot)
+{
+    return juce::String (rowLabel (preset, slot)).toLowerCase().replaceCharacter (' ', '_');
+}
+
+juce::String toJsonStack (int preset, const PartBakes& bakes, const PartTunings& t, const juce::String& producer)
+{
+    const auto& p = kPresets[(size_t) preset];
+    auto pieces = [&] (bool onlyChanged) {
+        auto* o = new juce::DynamicObject();
+        for (int piece = 0; piece < p.numPieces; ++piece)
+        {
+            const auto parts = pieceParts (preset, piece);
+            if (parts.empty())
+                continue;
+            const auto rows = pieceRows (preset, piece, bakes);
+            auto* section = new juce::DynamicObject();
+            juce::Array<juce::var> partIds;
+            for (int k : parts)
+                partIds.add (juce::String (p.parts[(size_t) k].id));
+            section->setProperty ("parts", partIds);
+            // The piece's whole values: one set, the same in each of its parts (written from its first),
+            // the re-hit damping weights by row (each row's entry in its part).
+            const int first = parts.front();
+            auto cymbal = cymbalObject (*bakes[(size_t) first], t[(size_t) first], onlyChanged);
+            auto* c = cymbal.getDynamicObject();
+            c->removeProperty (kRehitWeightsKey);
+            bool weightsChanged = false;
+            for (const auto& r : rows)
+                weightsChanged = weightsChanged
+                                 || ! juce::exactlyEqual (t[(size_t) r.part].cymbal.rehitWeight[r.entry],
+                                                          bakes[(size_t) r.part]->tuning.cymbal.rehitWeight[r.entry]);
+            if (! onlyChanged || weightsChanged)
+            {
+                auto* w = new juce::DynamicObject();
+                for (const auto& r : rows)
+                    w->setProperty (rowId (preset, r.slot), t[(size_t) r.part].cymbal.rehitWeight[r.entry]);
+                c->setProperty (kRehitWeightsKey, juce::var (w));
+            }
+            section->setProperty ("cymbal", cymbal);
+            // Each row's articulation values, by row, with its part and that part's entry.
+            auto* arts = new juce::DynamicObject();
+            for (const auto& r : rows)
+                if (auto* a = articulationValues (*bakes[(size_t) r.part], t[(size_t) r.part], r.entry, onlyChanged))
+                {
+                    a->setProperty ("part", juce::String (p.parts[(size_t) r.part].id));
+                    a->setProperty ("entry", juce::String (bakes[(size_t) r.part]->slots[r.entry].name));
+                    arts->setProperty (rowId (preset, r.slot), juce::var (a));
+                }
+            section->setProperty ("articulations", juce::var (arts));
+            o->setProperty (p.pieces[(size_t) piece].id, juce::var (section));
+        }
+        return juce::var (o);
+    };
+    auto* root = new juce::DynamicObject();
+    root->setProperty ("format", kFormat);
+    root->setProperty ("version", kVersion);
+    root->setProperty ("preset", juce::String (p.id));
+    root->setProperty ("bake_format_version", bakes[0]->formatVersion);
+    root->setProperty ("date", juce::Time::getCurrentTime().toISO8601 (true));
+    root->setProperty ("producer", producer);
+    root->setProperty ("pieces", pieces (true));
+    auto* eff = new juce::DynamicObject();
+    eff->setProperty ("pieces", pieces (false));
+    root->setProperty ("effective", juce::var (eff));
+    return juce::JSON::toString (juce::var (root), false, 6) + "\n";
+}
+
+juce::String fromJsonStack (const juce::String& text, int preset, const PartBakes& bakes, PartTunings& out)
+{
+    const auto& p = kPresets[(size_t) preset];
+    if (p.numParts <= 0)
+        return "This preset is not made of parts.";
+    for (int k = 0; k < p.numParts; ++k)
+        if (bakes[(size_t) k] == nullptr)
+            return "This preset's bakes are not loaded.";
+    juce::var root;
+    if (const auto error = checkHeader (text, root, p.id, bakes[0]->formatVersion); error.isNotEmpty())
+        return error;
+    auto* pieces = root["pieces"].getDynamicObject();
+    if (pieces == nullptr)
+        return "This tuning file has no pieces (the preset's file keeps a section per piece).";
+    PartTunings t = out;
+    for (int k = 0; k < p.numParts; ++k)
+        t[(size_t) k] = bakes[(size_t) k]->tuning; // a piece the file leaves out: its bakes' values
+    for (const auto& q : pieces->getProperties())
+    {
+        int piece = -1;
+        for (int i = 0; i < p.numPieces; ++i)
+            if (q.name.toString() == p.pieces[(size_t) i].id)
+                piece = i;
+        if (piece < 0)
+            return "This preset has no piece \"" + q.name.toString() + "\".";
+        const juce::String name = p.pieces[(size_t) piece].name;
+        auto* section = q.value.getDynamicObject();
+        if (section == nullptr)
+            return name + " must hold the piece's values.";
+        for (const auto& v : section->getProperties())
+            if (v.name.toString() != "parts" && v.name.toString() != "cymbal" && v.name.toString() != "articulations")
+                return "Unknown value \"" + v.name.toString() + "\" for " + name + ".";
+        const auto parts = pieceParts (preset, piece);
+        juce::StringArray ids;
+        for (int k : parts)
+            ids.add (p.parts[(size_t) k].id);
+        if (section->hasProperty ("parts"))
+        {
+            juce::StringArray listed;
+            if (auto* a = section->getProperty ("parts").getArray())
+                for (const auto& x : *a)
+                    listed.add (x.toString());
+            auto sorted = [] (juce::StringArray x) {
+                x.sort (false);
+                return x;
+            };
+            if (sorted (listed) != sorted (ids)) // in any order
+                return name + "'s parts in the file (" + listed.joinIntoString (", ") + ") are not the preset's ("
+                       + ids.joinIntoString (", ") + ").";
+        }
+        const auto rows = pieceRows (preset, piece, bakes);
+        auto rowOf = [&] (const juce::String& id) -> const PieceRow* {
+            for (const auto& r : rows)
+                if (rowId (preset, r.slot) == id)
+                    return &r;
+            return nullptr;
+        };
+        // Each part's blocks, as a file for that part alone: the piece's whole values, the weights and
+        // articulations of its rows keyed by the part's entry ids.
+        std::array<juce::DynamicObject::Ptr, kMaxParts> cym, arts;
+        for (int k : parts)
+        {
+            cym[(size_t) k] = new juce::DynamicObject();
+            arts[(size_t) k] = new juce::DynamicObject();
+        }
+        const auto cymbal = section->getProperty ("cymbal");
+        if (! cymbal.isVoid() && cymbal.getDynamicObject() == nullptr)
+            return name + "'s cymbal block must hold values.";
+        if (auto* c = cymbal.getDynamicObject())
+            for (const auto& v : c->getProperties())
+            {
+                if (v.name.toString() != kRehitWeightsKey)
+                {
+                    for (int k : parts)
+                        cym[(size_t) k]->setProperty (v.name, v.value);
+                    continue;
+                }
+                auto* w = v.value.getDynamicObject();
+                if (w == nullptr)
+                    return name + ": " + kRehitWeightsKey + " must name rows and their weights.";
+                std::array<juce::DynamicObject::Ptr, kMaxParts> per;
+                for (int k : parts)
+                    per[(size_t) k] = new juce::DynamicObject();
+                for (const auto& x : w->getProperties())
+                {
+                    const auto* r = rowOf (x.name.toString());
+                    if (r == nullptr)
+                        return name + " has no row \"" + x.name.toString() + "\" (" + kRehitWeightsKey + ").";
+                    per[(size_t) r->part]->setProperty (idOf (*bakes[(size_t) r->part], r->entry), x.value);
+                }
+                for (int k : parts)
+                    cym[(size_t) k]->setProperty (kRehitWeightsKey, juce::var (per[(size_t) k].get()));
+            }
+        const auto articulations = section->getProperty ("articulations");
+        if (! articulations.isVoid() && articulations.getDynamicObject() == nullptr)
+            return name + "'s articulations block must hold rows.";
+        if (auto* a = articulations.getDynamicObject())
+            for (const auto& x : a->getProperties())
+            {
+                const auto* r = rowOf (x.name.toString());
+                if (r == nullptr)
+                    return name + " has no row \"" + x.name.toString() + "\".";
+                const juce::String part = p.parts[(size_t) r->part].id;
+                const juce::String entry = bakes[(size_t) r->part]->slots[r->entry].name;
+                auto* v = x.value.getDynamicObject();
+                if (v == nullptr)
+                    return x.name.toString() + " must hold values.";
+                if (v->hasProperty ("part") && v->getProperty ("part").toString() != part)
+                    return x.name.toString() + " is played by part " + part + ", not " + v->getProperty ("part").toString() + ".";
+                if (v->hasProperty ("entry") && v->getProperty ("entry").toString() != entry)
+                    return x.name.toString() + " plays entry " + entry + ", not " + v->getProperty ("entry").toString() + ".";
+                auto* values = new juce::DynamicObject();
+                for (const auto& y : v->getProperties())
+                    if (y.name.toString() != "part" && y.name.toString() != "entry")
+                        values->setProperty (y.name, y.value);
+                arts[(size_t) r->part]->setProperty (idOf (*bakes[(size_t) r->part], r->entry), juce::var (values));
+            }
+        for (int k : parts)
+            if (const auto error = readValues (juce::var (cym[(size_t) k].get()), juce::var (arts[(size_t) k].get()),
+                                               *bakes[(size_t) k], t[(size_t) k]);
+                error.isNotEmpty())
+                return name + ": " + error;
+    }
     out = t;
     return {};
 }
