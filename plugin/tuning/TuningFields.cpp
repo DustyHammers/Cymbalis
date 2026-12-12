@@ -124,7 +124,7 @@ const std::vector<Field>& cymbalFields()
         { kHhSplashReopenKey, "SPLASH REOPEN (the opening that plays the splash)", "%", Group::cymbal, Needs::hihat, kHhSplashReopenMin, kHhSplashReopenMax, 0, &C::hhSplashReopen, false },
 
         // A stack part's (docs/PORT_MAP.md, live-engine decisions 39 and 40): PITCH rebuilds the part.
-        { kPitchKey, "PITCH (every mode, the envelopes with them)", "semitones", Group::piece, Needs::stack, kPitchMin, kPitchMax, 1, &C::pitchSemitones, true },
+        { kPitchKey, "PITCH (every mode, the envelopes with them)", "semitones", Group::piece, Needs::stack, kPitchMin, kPitchMax, 1, &C::pitchSemitones, true, Scope::all, 0.1 },
         { kNoiseLevelKey, "NOISE LEVEL (the short, noisy share)", "dB", Group::piece, Needs::stackNoise, kNoiseLevelMin, kNoiseLevelMax, 1, &C::noiseLevelDb, false },
 
         { kHitPositionSpreadKey, "POSITION SPREAD (0 edge, 0.5 bow, 1 bell)", "", Group::hitVariation, Needs::positions, 0.0, kHitPositionSpreadMax, 3, &C::hitPositionSpread, false },
