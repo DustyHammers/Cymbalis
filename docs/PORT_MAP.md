@@ -3153,7 +3153,7 @@ Its CPU cost (`cymbalis_bench`, 60 s, every slot playing, this container): 4.45 
 
 ## PRIMAL STACK
 
-Added 2026-12-12 (part 1 of 2: the sound, the pieces in the instrument layer, the rows, the TUNING page and the tuning files; part 2, the drawing and the hit display, comes after). **20" 13" 9" PRIMAL STACK** (id `primal_stack`; the owner's working name, "for now") is a stack of three pieces on one stand: a china stack at the bottom (CHINA), closed hats sitting on it (HATS) and a 9" bell upside down on the hats (CHIME). The owner chose every setting by ear from the project session's renders (2026-12-11/12). The live-engine decisions are 38 to 41 above.
+Added 2026-12-12 (part 1 of 2: the sound, the pieces in the instrument layer, the rows, the TUNING page and the tuning files; part 2, the drawing and the hit display, followed the same day: `docs/UI_SPEC.md` section 11). **20" 13" 9" PRIMAL STACK** (id `primal_stack`; the owner's working name, "for now") is a stack of three pieces on one stand: a china stack at the bottom (CHINA), closed hats sitting on it (HATS) and a 9" bell upside down on the hats (CHIME). The owner chose every setting by ear from the project session's renders (2026-12-11/12). The live-engine decisions are 38 to 41 above.
 
 ### Pieces and parts
 
@@ -3180,7 +3180,7 @@ Five engines, 7,826 modes in all, summed into one stereo output before Volume an
 
 - Every china and hats row plays its part's `EDGE` entry, an NPZ envelope strike at 0.0: that is how each was built (the TIP rows' envelope data are the bow captures). The parts' `BELL` and `BOW` entries are the builder's and play nowhere. The chime's rows are its two own-mode entries (decision 35), struck at 0.5, where they were fitted.
 - For the hats the owner asked for one capture per row: their round robins changed pitch from hit to hit.
-- The rows play the cymbals' shared notes, each slot's own default (60 to 65; slot 5's is RIM's, F3). No blend knobs, pedal or sizzle chain; no drawing until part 2 (`docs/UI_SPEC.md` section 8).
+- The rows play the cymbals' shared notes, each slot's own default (60 to 65; slot 5's is RIM's, F3). No blend knobs, pedal or sizzle chain (`docs/UI_SPEC.md` section 8). Its drawing, each row striking its own piece, is part 2's (`docs/UI_SPEC.md` section 11).
 
 ### The data
 
@@ -3242,6 +3242,6 @@ The dense pattern at 100 BPM, 60 s: eighth notes on HATS TIP with HATS EDGE on e
 The instrument layer grows presets made of parts, and the preset list grows by one (last). Modalis gets both at its next pin move of the Cymbalis submodule:
 
 - **Its kit** can place PRIMAL STACK as one cymbal, with five engines inside that one instrument (rendered one after another on the worker that renders the instrument). Its CPU budget should count it as about five cymbals' worth of modes on one instrument: 7,826 modes, about two 20" MEDIUM NOVA RIDEs, plus the noise (the table above).
-- **Its cymbal page** (the shared components) draws nothing for this preset until part 2 is merged and pinned, as for a preset whose shape is `nullptr`.
+- **Its cymbal page** (the shared components) draws the stack: part 2 is in the same pull request, so it arrives at the same pin move (`docs/CYMBAL_PAGE.md`, section 7).
 - **Any Modalis code that calls the layer's tuning** (`tuning (preset)`, `setTuning (preset, t)`, `onsetPeaks (preset, entry, ...)`) must be checked at the pin move against the per-part form: the old calls remain and act on part 0, which on this preset is `china_tip` only.
 - **Nothing else** changes for Modalis's other cymbals: they play bit for bit.
