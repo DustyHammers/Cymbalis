@@ -22,6 +22,7 @@ const char* groupName (Group g)
         case Group::loudDamping: return "LOUD-BAND DAMPING";
         case Group::rehitDamping: return "RE-HIT DAMPING";
         case Group::chain: return "SIZZLE CHAIN";
+        case Group::piece: return "PIECE";
     }
     return "";
 }
@@ -37,6 +38,8 @@ bool applies (Needs needs, const BakeData& b)
         case Needs::positions: return ! b.hihat.present;
         case Needs::hihat: return b.hihat.present;
         case Needs::chain: return b.chain.present;
+        case Needs::stack: return b.stack.present;
+        case Needs::stackNoise: return b.stack.present && b.stack.noise;
         case Needs::noVelocityTables:
             if (b.hihat.present)
                 return false; // the hi-hat's strikes do not take the hertz velocity law
@@ -116,6 +119,10 @@ const std::vector<Field>& cymbalFields()
         { kHhMaxOpenKey, "MAX OPEN (the openness the pedal reaches at CC 127)", "%", Group::cymbal, Needs::hihat, kHhMaxOpenMin, kHhMaxOpenMax, 0, &C::hhMaxOpen, false },
         { kHhSplashWindowKey, "SPLASH WINDOW (after a FOOT, how long the pedal has to reopen for a splash)", "ms", Group::cymbal, Needs::hihat, kHhSplashWindowMin, kHhSplashWindowMax, 0, &C::hhSplashWindowMs, false },
         { kHhSplashReopenKey, "SPLASH REOPEN (the opening that plays the splash)", "%", Group::cymbal, Needs::hihat, kHhSplashReopenMin, kHhSplashReopenMax, 0, &C::hhSplashReopen, false },
+
+        // A stack part's (docs/PORT_MAP.md, live-engine decisions 39 and 40): PITCH rebuilds the part.
+        { kPitchKey, "PITCH", "semitones", Group::piece, Needs::stack, kPitchMin, kPitchMax, 1, &C::pitchSemitones, true },
+        { kNoiseLevelKey, "NOISE LEVEL", "dB", Group::piece, Needs::stackNoise, kNoiseLevelMin, kNoiseLevelMax, 1, &C::noiseLevelDb, false },
 
         { kHitPositionSpreadKey, "POSITION SPREAD (0 edge, 0.5 bow, 1 bell)", "", Group::hitVariation, Needs::positions, 0.0, kHitPositionSpreadMax, 3, &C::hitPositionSpread, false },
         { kHitVelocitySpreadKey, "VELOCITY SPREAD", "%", Group::hitVariation, Needs::always, 0.0, kHitVelocitySpreadMax, 1, &C::hitVelocitySpreadPct, false },
@@ -503,6 +510,10 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
                 {
                     if (f.needs == Needs::chain && ! applies (f.needs, b))
                         return key + ": this preset has no sizzle chain.";
+                    if (f.needs == Needs::stack && ! applies (f.needs, b))
+                        return key + ": this preset is not made of parts.";
+                    if (f.needs == Needs::stackNoise && ! applies (f.needs, b))
+                        return key + ": this part has no noise.";
                     t.cymbal.*(f.member) = (double) p.value;
                     known = true;
                 }
@@ -590,6 +601,10 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
     if (! (t.cymbal.hhSplashWindowMs >= kHhSplashWindowMin && t.cymbal.hhSplashWindowMs <= kHhSplashWindowMax)
         || ! (t.cymbal.hhSplashReopen >= kHhSplashReopenMin && t.cymbal.hhSplashReopen <= kHhSplashReopenMax))
         return "The tuning file's hh_splash_window_ms must lie in 50 to 400 ms and hh_splash_reopen in 5 to 80 %.";
+    if (! (t.cymbal.pitchSemitones >= kPitchMin && t.cymbal.pitchSemitones <= kPitchMax))
+        return "The tuning file's pitch_semitones must lie in -12 to 12 semitones.";
+    if (! (t.cymbal.noiseLevelDb >= kNoiseLevelMin && t.cymbal.noiseLevelDb <= kNoiseLevelMax))
+        return "The tuning file's noise_level_db must lie in -24 to 6 dB.";
     for (const auto& k : chainKeys())
         if (! (t.cymbal.*(k.member) >= k.lo && t.cymbal.*(k.member) <= k.hi))
             return "The tuning file's " + juce::String (k.key) + " must lie in " + juce::String (k.lo) + " to " + juce::String (k.hi) + ".";

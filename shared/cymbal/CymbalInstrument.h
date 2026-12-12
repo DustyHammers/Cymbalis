@@ -1,11 +1,13 @@
 #pragma once
 
 // The cymbal instrument: one cymbal engine (FastEngine) playing one preset of a shared PresetLibrary
-// (docs/INSTRUMENT.md). Choosing a preset builds its cymbal off the audio thread, in loaderTick(),
-// which the owner calls from a background thread of its own; the audio thread takes the new cymbal at
-// the start of a block, without a lock, and fades the old one out over 30 ms if it rings. A block
-// renders the cymbal into the owner's buffer, with strikes (a row at a velocity, at its sample) and
-// the hi-hat's pedal placed at their samples.
+// (docs/INSTRUMENT.md), or, for a preset made of parts (20" 13" 9" PRIMAL STACK; docs/PORT_MAP.md,
+// live-engine decision 41), an engine per part, all rendered into the same block. Choosing a preset
+// builds its cymbal (all its parts) off the audio thread, in loaderTick(), which the owner calls from a
+// background thread of its own; the audio thread takes the new cymbal at the start of a block, without a
+// lock, and fades the old one out over 30 ms if it rings. A block renders the cymbal into the owner's
+// buffer, with strikes (a row at a velocity, at its sample) and the hi-hat's pedal placed at their
+// samples; a row strikes its part's engine.
 //
 // Threads: the owner drives everything. The instrument creates no thread and has nothing static or
 // global: any number of instruments may share a library, each rendering on whatever thread calls it.
@@ -59,14 +61,16 @@ private:
 };
 
 // What the instrument reports for each strike it plays (Cymbalis's TUNING meters): its row, its bake
-// entry, its engine velocity (after Velocity Sensitivity) and its sample in the block. On the audio
-// thread, inside strikeRow(); the observer must not allocate, free or lock.
+// entry, its engine velocity (after Velocity Sensitivity), its sample in the block and its part (0 on a
+// preset with one bake; the entry is in that part's bake). On the audio thread, inside strikeRow(); the
+// observer must not allocate, free or lock.
 struct StrikeReport
 {
     int row;
     int entry;
     double velocity;
     int sample;
+    int part = 0;
 };
 
 class StrikeObserver
@@ -111,8 +115,10 @@ public:
 
     // ---- the owner's background thread (Cymbalis: its loader thread, every 10 ms)
     // Frees the cymbal the audio thread retired, and builds the chosen preset's cymbal (or, with
-    // CYMBALIS_TUNING, a cymbal with a new ring length or DOUBLETS crossing 0) at the prepared rate.
-    // Allocates and may take a while; never on the audio thread.
+    // CYMBALIS_TUNING, a cymbal with a new ring length or DOUBLETS crossing 0) at the prepared rate. On a
+    // preset made of parts it builds only the parts whose ring length, DOUBLETS or PITCH changed; the
+    // audio thread takes them into the playing cymbal, fading their old engines out, and the other parts
+    // ring on. Allocates and may take a while; never on the audio thread.
     void loaderTick();
 
     // ---- while no block runs (Cymbalis: prepareToPlay)
@@ -132,7 +138,7 @@ public:
         double blend2 = 0.0;
     };
     // Starts a block of numSamples into left and right (the owner's buffer, written from sample 0):
-    // takes a new cymbal if the loader built one, new tuning values, and the chain switch.
+    // takes a new cymbal (or new parts) if the loader built one, new tuning values, and the chain switch.
     void beginBlock (float* left, float* right, int numSamples, const BlockInputs& inputs) noexcept;
     // Whether a cymbal plays this block (built and prepared): without one, strikes and the pedal
     // do nothing and endBlock() writes silence (and the fade of a cymbal switched away from, if any).
@@ -142,9 +148,10 @@ public:
     // Strikes row `row` at incoming velocity `velocity` (0..1) at sample `sample` of the block
     // (clamped to it), after rendering the block up to there. The row plays its preset's entry for
     // the stick `chosen` where the preset offers a choice on it (StickDisplay::choice), else its
-    // fixed entry; a silent row does nothing. The engine velocity follows the Velocity Sensitivity
-    // law vf + s (v - vf), vf = 100/127 (docs/UI_SPEC.md section 9). Pushes a hit event and reports
-    // the strike to the observer. Returns whether it struck.
+    // fixed entry, on its part's engine, at its position (rowPosition); a silent row does nothing. The
+    // engine velocity follows the Velocity Sensitivity law vf + s (v - vf), vf = 100/127
+    // (docs/UI_SPEC.md section 9). Pushes a hit event and reports the strike to the observer. Returns
+    // whether it struck.
     bool strikeRow (int row, Stick chosen, double velocity, int sample) noexcept;
     // The hi-hat's pedal (0 closed .. 127 open) from sample `sample` on (clamped to the block), after
     // rendering the block up to there; the engine smooths it. Kept for a cymbal that takes over (it
@@ -152,33 +159,63 @@ public:
     void setPedal (int value, int sample) noexcept;
     // Renders the rest of the block and adds the fading cymbal, if any.
     void endBlock() noexcept;
+    // Tests only (the stack's reference check): every round-robin strike of the playing cymbal's parts
+    // plays capture k from now on (FastEngine::forceCapture; -1: they pick again). Between blocks.
+    void forceCapture (int k) noexcept;
 
 #if CYMBALIS_TUNING
     // ---- tuning (CYMBALIS_TUNING, docs/TUNING.md), off the audio thread
-    // A preset's current tuning values (its bake's until set). setTuning applies every value live,
-    // through a triple buffer the audio thread reads at the start of a block; a new ring length,
-    // or DOUBLETS leaving or reaching 0 everywhere, rebuilds the cymbal through the loader.
-    Tuning tuning (int preset) const;
-    void setTuning (int preset, const Tuning& t);
+    // A preset's current tuning values (its bake's until set), per part: tuning (preset) and
+    // setTuning (preset, t) are part 0's, the preset's only part unless it is made of parts. setTuning
+    // applies every value live, through a triple buffer the audio thread reads at the start of a block (a
+    // message carries every part of the preset); a new ring length, DOUBLETS leaving or reaching 0
+    // everywhere, or a stack part's new PITCH rebuilds the cymbal (a stack: only those parts) through the
+    // loader.
+    Tuning tuning (int preset) const { return tuning (preset, 0); }
+    Tuning tuning (int preset, int part) const;
+    void setTuning (int preset, const Tuning& t) { setTuning (preset, 0, t); }
+    void setTuning (int preset, int part, const Tuning& t);
     // When each band of the last strike of a bake entry peaked (ms after the strike, -1: no energy
-    // there; FastEngine::onsetPeaksMs). False until the entry has been struck.
-    bool onsetPeaks (int preset, int entry, std::array<float, kExcitationBands>& out) const noexcept;
+    // there; FastEngine::onsetPeaksMs), of part 0, or of a part. False until the entry has been struck.
+    bool onsetPeaks (int preset, int entry, std::array<float, kExcitationBands>& out) const noexcept
+    {
+        return onsetPeaks (preset, 0, entry, out);
+    }
+    bool onsetPeaks (int preset, int part, int entry, std::array<float, kExcitationBands>& out) const noexcept;
 #endif
 
 private:
-    // The cymbal: the engine loaded with one preset's bake.
+    // A part of a cymbal: an engine loaded with the part's bake.
+    struct Part
+    {
+        std::unique_ptr<FastEngine> engine; // null if the engine could not be built (or, in new parts, an unchanged part)
+        bool twins = false;                 // built from the twin bake (doublets)
+#if CYMBALIS_TUNING
+        double ring = 1.0;  // ring length it was built with
+        double pitch = 0.0; // PITCH it was built at (a stack part; 0 for any other)
+#endif
+    };
+    // The cymbal: its parts (partCount; one for a preset with one bake), each with its engine. All are
+    // built or none: a part that fails leaves the cymbal without engines. `replaces`: 0 for a whole cymbal;
+    // else new parts for the playing cymbal of the same preset (bit p: part p), the others empty.
     struct Cymbal
     {
         int preset = 0;
-        std::unique_ptr<FastEngine> engine; // null if the engine could not be built
-        bool twins = false;                 // built from the twin bake (doublets)
-#if CYMBALIS_TUNING
-        double ring = 1.0; // ring length it was built with
-#endif
+        int numParts = 1;
+        unsigned replaces = 0;
+        std::array<Part, kMaxParts> parts;
+        FastEngine* engine() const noexcept { return parts[0].engine.get(); }
     };
+    static constexpr unsigned kAllParts = (1u << kMaxParts) - 1;
 
-    std::unique_ptr<Cymbal> buildCymbal (int preset, double sampleRate);
-    void renderTo (int at) noexcept; // the playing cymbal, up to sample `at` of the block
+    // The cymbal of a preset with the parts in `parts` built (all: a whole cymbal), prepared at sampleRate
+    // (if known).
+    std::unique_ptr<Cymbal> buildCymbal (int preset, double sampleRate, unsigned parts = kAllParts);
+    void buildPart (Cymbal& c, int part);
+    static FastEngine* clockOf (const Cymbal* c) noexcept; // the engine whose clock a new cymbal continues
+    static bool ringing (const Cymbal& c) noexcept;        // whether any of its prepared engines rings
+    void renderTo (int at) noexcept;                       // the playing cymbal, up to sample `at` of the block
+    void addPart (FastEngine& e, int from, int to) noexcept; // a part after the first, added into the block
 
     const std::shared_ptr<const PresetLibrary> presets;
 
@@ -202,7 +239,7 @@ private:
     std::array<std::string, kNumPresets> buildError; // set before buildFailed
 
     int fadePos = 0, fadeLength = 1;
-    std::vector<float> fadeLeft, fadeRight; // allocated in prepare()
+    std::vector<float> fadeLeft, fadeRight; // allocated in prepare(); also the scratch of parts after the first
 
     int pedalValue = 0;                     // audio thread: the pedal's last value (0 closed), for a new cymbal
     std::atomic<float> pedalShown { 0.0f }; // written by the audio thread (pedalOpenness)
@@ -216,28 +253,46 @@ private:
     int blockSize = 0;
     int blockPos = 0; // rendered up to here
     BlockInputs inputs;
-    FastEngine* engine = nullptr; // the playing cymbal's
+    FastEngine* engine = nullptr; // the playing cymbal's (its part 0's)
     bool playing = false;
 
 #if CYMBALIS_TUNING
-    // Whether the preset's cymbal plays its twins with tuning t (its twin bake, doubletsOn).
-    bool wantsTwins (int preset, const Tuning& t) const;
-    void publishTuning (int preset, const Tuning& t); // under tuningLock
-    void takeTuning (bool newCymbal) noexcept;        // audio thread
-    void applyTuningToNewCymbal (Cymbal& c);          // loader / prepare()
+    // Whether a part of the preset's cymbal plays its twins with tuning t (its twin bake, doubletsOn).
+    bool wantsTwins (int preset, int part, const Tuning& t) const;
+    // Whether a part's engine, built with this ring length, twins and PITCH, needs rebuilding for tuning t.
+    bool needsRebuild (int preset, int part, double ring, bool twins, double pitch, const Tuning& t) const;
+    void publishTuning (int preset);              // under tuningLock: every part of the preset
+    void takeTuning (bool newCymbal) noexcept;    // audio thread
+    void applyTuningToNewPart (Cymbal& c, int part); // loader / prepare()
+    // A stack part's bake at a PITCH other than its library bake's (PresetLibrary::atPitch), kept per part
+    // (the newest only): the loader builds it, the writer reads it for its per-mode tables. Loader and
+    // prepare() only (under buildLock); takes tuningLock.
+    std::shared_ptr<const BakeData> bakeAtPitch (int preset, int part, double semitones);
 
-    // Tuning state per preset, owned by the caller of setTuning; the loader reads it under the lock.
+    // Tuning state per preset and part, owned by the caller of setTuning; the loader reads it under the lock.
     mutable std::mutex tuningLock; // never the audio thread; taken after buildLock, never before it
-    std::array<Tuning, kNumPresets> tunings {};
-    double scheduledRing = 1.0;  // ring length of the newest cymbal (pending or current)
-    bool scheduledTwins = false; // whether the newest cymbal has its twins (doublets)
+    std::array<std::array<Tuning, kMaxParts>, kNumPresets> tunings {};
+    // Per part of the newest cymbal (pending or current, or the parts pending): the ring length it was built
+    // with, whether it has its twins (doublets), and its PITCH.
+    std::array<double, kMaxParts> scheduledRing {};
+    std::array<bool, kMaxParts> scheduledTwins {};
+    std::array<double, kMaxParts> scheduledPitch {};
+    // The newest stack part bakes at another pitch (under tuningLock): per preset and part, and its pitch.
+    struct Pitched
+    {
+        std::shared_ptr<const BakeData> bake;
+        double pitch = 0.0;
+    };
+    std::array<std::array<Pitched, kMaxParts>, kNumPresets> pitched {};
     // Values for the audio thread, through a triple buffer (no lock, no allocation): the writer
     // fills `tuningBack` and swaps it with the middle; the audio thread takes the middle when it is
     // new.
-    struct TuningMessage
+    // A part's values (TuningMessage::parts).
+    struct PartMessage
     {
-        int preset = -1;
-        bool twins = false; // its per-mode tables are for the twin bake (doublets): only for a cymbal built from it
+        bool valid = false; // false: none for this part (no bake, or a PITCH whose bake the loader has yet to build)
+        bool twins = false; // its per-mode tables are for the twin bake (doublets): only for an engine built from it
+        double pitch = 0.0; // its per-mode tables are for the bake at this PITCH: only for an engine built at it
         Tuning tuning;
         std::vector<float> modeGains; // every slot's per-mode excitation gains, computed by the writer
         std::vector<double> velw;     // the NPZ velw table for EDGE VOICE FROM BOW (presets with NPZ edge data)
@@ -255,6 +310,11 @@ private:
         std::vector<double> spacedHalf;
         bool spacedValid = false;
     };
+    struct TuningMessage
+    {
+        int preset = -1;
+        std::array<PartMessage, kMaxParts> parts; // every part of the preset (partCount)
+    };
     // Per preset (writer): the decay coefficients for its latest per-band ring lengths at the
     // prepared rate, sent with every message once they differ from the bake (so a message that
     // overtakes another still carries them), and the contact force they use.
@@ -262,6 +322,7 @@ private:
     {
         bool valid = false;
         bool twins = false; // computed for the twin bake (doublets)
+        double pitch = 0.0; // computed for the bake at this PITCH (a stack part)
         std::array<double, kExcitationBands> ringBand {};
         double ringLength = 0.0, rate = 0.0;
         FastEngine::DecaySet set;
@@ -269,16 +330,17 @@ private:
         int forceLen = 0;
         double forceRate = 0.0;
     };
-    std::array<WriterDecay, kNumPresets> writerDecay;
+    std::array<std::array<WriterDecay, kMaxParts>, kNumPresets> writerDecay;
     std::array<TuningMessage, 3> tuningBuffers {};
     int tuningBack = 0, tuningFront = 2; // writer's and audio thread's buffers
     std::atomic<int> tuningMiddle { 1 }; // index | kTuningNew
     static constexpr int kTuningNew = 4;
 
-    // The last strike's band peaks per preset and entry (written by the audio thread; a reader may
+    // The last strike's band peaks per preset, part and entry (written by the audio thread; a reader may
     // see a mix of two strikes' values for a moment).
-    std::array<std::array<std::array<std::atomic<float>, kExcitationBands>, kMaxArticulations>, kNumPresets> peakMs {};
-    std::array<std::array<std::atomic<bool>, kMaxArticulations>, kNumPresets> peakSet {};
+    using PeakBands = std::array<std::atomic<float>, kExcitationBands>;
+    std::array<std::array<std::array<PeakBands, kMaxArticulations>, kMaxParts>, kNumPresets> peakMs {};
+    std::array<std::array<std::array<std::atomic<bool>, kMaxArticulations>, kMaxParts>, kNumPresets> peakSet {};
 #endif
 };
 

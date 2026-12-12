@@ -79,13 +79,15 @@ CymbalInstrument::CymbalInstrument (std::shared_ptr<const PresetLibrary> library
 #if CYMBALIS_TUNING
     std::size_t maxGains = 0;
     for (std::size_t k = 0; k < (std::size_t) kNumPresets; ++k)
-        if (const auto& bake = presets->preset ((int) k).bake)
-        {
-            tunings[k] = bake->tuning;
-            maxGains = std::max (maxGains, bake->slots.size() * (std::size_t) bake->numModes);
-        }
+        for (std::size_t p = 0; p < (std::size_t) partCount ((int) k); ++p)
+            if (const auto& bake = presets->preset ((int) k).parts[p].bake)
+            {
+                tunings[k][p] = bake->tuning;
+                maxGains = std::max (maxGains, bake->slots.size() * (std::size_t) bake->numModes);
+            }
     for (auto& m : tuningBuffers)
-        m.modeGains.reserve (maxGains);
+        for (auto& part : m.parts)
+            part.modeGains.reserve (maxGains);
 #endif
     // The cymbal, loaded with the first preset. Its clock starts here and carries over to every
     // preset loaded later; each preset's strike-phase sequence starts from its own seed when it is
@@ -128,30 +130,29 @@ void CymbalInstrument::setChainOn (int preset, bool on) noexcept
         chainSwitch[(std::size_t) preset].store (on);
 }
 
-// The engine loaded with a preset's bake, prepared at sampleRate (if known). Allocates: never on the
-// audio thread.
-std::unique_ptr<CymbalInstrument::Cymbal> CymbalInstrument::buildCymbal (int preset, double sampleRate)
+// The engines loaded with a preset's bakes (the parts in `parts`), prepared at sampleRate (if known).
+// Allocates: never on the audio thread.
+std::unique_ptr<CymbalInstrument::Cymbal> CymbalInstrument::buildCymbal (int preset, double sampleRate, unsigned parts)
 {
     auto c = std::make_unique<Cymbal>();
     c->preset = preset;
-    const auto& data = presets->preset (preset);
-    const auto& bake = data.bake;
-    if (bake == nullptr)
+    c->numParts = partCount (preset);
+    if (presets->preset (preset).bake == nullptr)
         return c;
     try
     {
-#if CYMBALIS_TUNING
-        applyTuningToNewCymbal (*c); // with the preset's current tuning values
-#else
-        c->twins = data.twinBake != nullptr && doubletsOn (*bake, bake->tuning);
-        c->engine = std::make_unique<FastEngine> (c->twins ? data.twinBake : bake);
-#endif
-        if (sampleRate > 0.0)
-            c->engine->prepare (sampleRate);
+        for (int p = 0; p < c->numParts; ++p)
+            if ((parts & (1u << p)) != 0)
+            {
+                buildPart (*c, p);
+                if (sampleRate > 0.0)
+                    c->parts[(std::size_t) p].engine->prepare (sampleRate);
+            }
     }
     catch (const std::exception& e)
     {
-        c->engine.reset();
+        for (auto& part : c->parts)
+            part.engine.reset();
         if (! buildFailed[(std::size_t) preset].load())
         {
             buildError[(std::size_t) preset] = e.what();
@@ -161,29 +162,89 @@ std::unique_ptr<CymbalInstrument::Cymbal> CymbalInstrument::buildCymbal (int pre
     return c;
 }
 
+void CymbalInstrument::buildPart (Cymbal& c, int part)
+{
+#if CYMBALIS_TUNING
+    applyTuningToNewPart (c, part); // with the part's current tuning values
+#else
+    const auto& data = presets->preset (c.preset).parts[(std::size_t) part];
+    auto& p = c.parts[(std::size_t) part];
+    p.twins = data.twinBake != nullptr && doubletsOn (*data.bake, data.bake->tuning);
+    p.engine = std::make_unique<FastEngine> (p.twins ? data.twinBake : data.bake);
+#endif
+}
+
+FastEngine* CymbalInstrument::clockOf (const Cymbal* c) noexcept
+{
+    if (c != nullptr)
+        for (const auto& p : c->parts)
+            if (p.engine != nullptr)
+                return p.engine.get();
+    return nullptr;
+}
+
+bool CymbalInstrument::ringing (const Cymbal& c) noexcept
+{
+    for (const auto& p : c.parts)
+        if (p.engine != nullptr && p.engine->isPrepared() && ! p.engine->isSilent())
+            return true;
+    return false;
+}
+
 void CymbalInstrument::loaderTick()
 {
     delete retired.exchange (nullptr);
     const std::lock_guard<std::mutex> lock (buildLock);
     const double r = rate.load();
     const int target = presetTarget.load();
-#if CYMBALIS_TUNING
-    // A new ring length rebuilds the cymbal, like a preset switch; so does DOUBLETS leaving or reaching 0
-    // everywhere (the cymbal is built with its twin lanes, or without them).
-    const auto targetTuning = tuning (target);
-    const bool ringChanged = target == scheduledPreset.load()
-                             && (! same (targetTuning.cymbal.ringLength, scheduledRing)
-                                 || wantsTwins (target, targetTuning) != scheduledTwins);
-#else
-    const bool ringChanged = false;
-#endif
-    if (r <= 0.0 || (target == scheduledPreset.load() && ! ringChanged))
+    if (r <= 0.0)
         return;
+    unsigned changed = kAllParts;
+    if (target == scheduledPreset.load())
+    {
+        changed = 0;
+#if CYMBALIS_TUNING
+        // A new ring length rebuilds the cymbal, like a preset switch; so does DOUBLETS leaving or reaching 0
+        // everywhere (the cymbal is built with its twin lanes, or without them), and a stack part's new PITCH.
+        for (int p = 0; p < partCount (target); ++p)
+            if (needsRebuild (target, p, scheduledRing[(std::size_t) p], scheduledTwins[(std::size_t) p],
+                              scheduledPitch[(std::size_t) p], tuning (target, p)))
+                changed |= 1u << p;
+#endif
+        if (changed == 0)
+            return;
+        // A preset made of parts: only the parts that changed, once the audio thread has taken what waits.
+        if (partCount (target) > 1)
+        {
+            if (pending.load() != nullptr)
+                return;
+            auto c = buildCymbal (target, r, changed);
+            c->replaces = changed;
+            bool built = true;
+            for (int p = 0; p < c->numParts; ++p)
+                if ((changed & (1u << p)) != 0)
+                {
+#if CYMBALIS_TUNING
+                    scheduledRing[(std::size_t) p] = c->parts[(std::size_t) p].ring;
+                    scheduledTwins[(std::size_t) p] = c->parts[(std::size_t) p].twins;
+                    scheduledPitch[(std::size_t) p] = c->parts[(std::size_t) p].pitch;
+#endif
+                    built = built && c->parts[(std::size_t) p].engine != nullptr;
+                }
+            if (built) // a part that failed: the playing ones play on (presetError says why)
+                pending.store (c.release());
+            return;
+        }
+    }
     auto c = buildCymbal (target, r);
     scheduledPreset.store (target);
 #if CYMBALIS_TUNING
-    scheduledRing = c->ring;
-    scheduledTwins = c->twins;
+    for (std::size_t p = 0; p < (std::size_t) kMaxParts; ++p)
+    {
+        scheduledRing[p] = c->parts[p].ring;
+        scheduledTwins[p] = c->parts[p].twins;
+        scheduledPitch[p] = c->parts[p].pitch;
+    }
 #endif
     // A cymbal still pending was never taken by the audio thread: it is ours to free.
     delete pending.exchange (c.release());
@@ -197,30 +258,40 @@ void CymbalInstrument::prepare (double sampleRate)
     delete fading;
     fading = nullptr;
     const int target = presetTarget.load();
+    bool ringChanged = false;
 #if CYMBALIS_TUNING
-    const auto targetTuning = tuning (target);
-    const bool ringChanged = current != nullptr
-                             && (! same (current->ring, targetTuning.cymbal.ringLength)
-                                 || current->twins != wantsTwins (target, targetTuning));
-#else
-    const bool ringChanged = false;
+    if (current != nullptr && current->preset == target)
+        for (int p = 0; p < current->numParts; ++p)
+        {
+            const auto& part = current->parts[(std::size_t) p];
+            ringChanged = ringChanged || needsRebuild (target, p, part.ring, part.twins, part.pitch, tuning (target, p));
+        }
 #endif
     if (current == nullptr || current->preset != target || ringChanged)
     {
         auto c = buildCymbal (target, sampleRate);
-        if (c->engine != nullptr && current != nullptr && current->engine != nullptr)
-            c->engine->continueFrom (*current->engine); // also from a cymbal never prepared: time 0
-        if (c->engine != nullptr)
-            c->engine->setPedal (pedalValue / 127.0, true); // the hi-hat takes the pedal where it is
+        if (FastEngine* clock = clockOf (current))
+            for (auto& p : c->parts)
+                if (p.engine != nullptr)
+                    p.engine->continueFrom (*clock); // also from a cymbal never prepared: time 0
+        for (auto& p : c->parts)
+            if (p.engine != nullptr)
+                p.engine->setPedal (pedalValue / 127.0, true); // the hi-hat takes the pedal where it is
         delete current;
         current = c.release();
     }
-    else if (current->engine != nullptr && ! same (current->engine->sampleRate(), sampleRate))
-        current->engine->prepare (sampleRate);
+    else
+        for (auto& p : current->parts)
+            if (p.engine != nullptr && ! same (p.engine->sampleRate(), sampleRate))
+                p.engine->prepare (sampleRate);
     scheduledPreset.store (target);
 #if CYMBALIS_TUNING
-    scheduledRing = current->ring;
-    scheduledTwins = current->twins;
+    for (std::size_t p = 0; p < (std::size_t) kMaxParts; ++p)
+    {
+        scheduledRing[p] = current->parts[p].ring;
+        scheduledTwins[p] = current->parts[p].twins;
+        scheduledPitch[p] = current->parts[p].pitch;
+    }
 #endif
     rate.store (sampleRate);
 
@@ -241,7 +312,9 @@ void CymbalInstrument::beginBlock (float* left, float* right, int numSamples, co
     // Preset switch: take the cymbal the loader built, if any. It continues the engine clock (its
     // strike phases start from its preset's seed) and plays from this block on. If the old cymbal is
     // ringing it fades out alongside for kPresetFadeSeconds; then the loader frees it. While a fade or
-    // a free is outstanding the next switch waits. Nothing here allocates, frees or locks.
+    // a free is outstanding the next switch waits. New parts for the playing cymbal (a preset made of
+    // parts) take their parts' places the same way, the old parts fading out. Nothing here allocates,
+    // frees or locks.
     bool newCymbal = false;
     if (fading == nullptr && retired.load() == nullptr)
     {
@@ -249,19 +322,54 @@ void CymbalInstrument::beginBlock (float* left, float* right, int numSamples, co
         if (next != nullptr && pending.compare_exchange_strong (next, nullptr))
         {
             const double r = rate.load();
-            if (next->engine != nullptr && ! same (next->engine->sampleRate(), r))
+            if (next->replaces != 0)
+            {
+                bool fits = current != nullptr && current->preset == next->preset;
+                for (int p = 0; p < next->numParts && fits; ++p)
+                    if ((next->replaces & (1u << p)) != 0)
+                        fits = next->parts[(std::size_t) p].engine != nullptr && same (next->parts[(std::size_t) p].engine->sampleRate(), r);
+                if (! fits)
+                {
+                    retired.store (next);       // not for this cymbal or rate: the loader frees it
+                    scheduledPreset.store (-1); // and builds the whole cymbal again
+                }
+                else
+                {
+                    for (int p = 0; p < next->numParts; ++p)
+                        if ((next->replaces & (1u << p)) != 0)
+                        {
+                            auto& now = current->parts[(std::size_t) p];
+                            auto& part = next->parts[(std::size_t) p];
+                            if (now.engine != nullptr)
+                                part.engine->continueFrom (*now.engine);
+                            part.engine->setPedal (pedalValue / 127.0, true);
+                            std::swap (now, part); // `next` now holds the old part
+                        }
+                    newCymbal = true;
+                    if (ringing (*next) && ! fadeLeft.empty())
+                    {
+                        fading = next;
+                        fadePos = 0;
+                    }
+                    else
+                        retired.store (next);
+                }
+            }
+            else if (next->engine() != nullptr && ! same (next->engine()->sampleRate(), r))
                 retired.store (next); // built for another rate: the loader frees it and builds again
             else
             {
-                if (next->engine != nullptr && current != nullptr && current->engine != nullptr)
-                    next->engine->continueFrom (*current->engine);
-                if (next->engine != nullptr)
-                    next->engine->setPedal (pedalValue / 127.0, true); // the hi-hat takes the pedal where it is
+                if (FastEngine* clock = clockOf (current))
+                    for (auto& p : next->parts)
+                        if (p.engine != nullptr)
+                            p.engine->continueFrom (*clock);
+                for (auto& p : next->parts)
+                    if (p.engine != nullptr)
+                        p.engine->setPedal (pedalValue / 127.0, true); // the hi-hat takes the pedal where it is
                 Cymbal* old = current;
                 current = next;
                 newCymbal = true;
-                if (old != nullptr && old->engine != nullptr && old->engine->isPrepared() && ! old->engine->isSilent()
-                    && ! fadeLeft.empty())
+                if (old != nullptr && ringing (*old) && ! fadeLeft.empty())
                 {
                     fading = old;
                     fadePos = 0;
@@ -276,11 +384,27 @@ void CymbalInstrument::beginBlock (float* left, float* right, int numSamples, co
 #else
     (void) newCymbal;
 #endif
-    engine = current != nullptr ? current->engine.get() : nullptr;
+    engine = current != nullptr ? current->engine() : nullptr;
     playing = engine != nullptr && engine->isPrepared();
     // The sizzle chain: the current preset's switch, every block (a new cymbal takes it at once).
     if (engine != nullptr && engine->hasChain())
         engine->setChain (chainSwitch[(std::size_t) current->preset].load());
+}
+
+// A part after the first: rendered in chunks into the scratch buffers and added into the block.
+void CymbalInstrument::addPart (FastEngine& e, int from, int to) noexcept
+{
+    while (from < to)
+    {
+        const int m = std::min (to - from, (int) fadeLeft.size());
+        e.process (fadeLeft.data(), fadeRight.data(), m);
+        for (int i = 0; i < m; ++i)
+        {
+            blockLeft[from + i] += fadeLeft[(std::size_t) i];
+            blockRight[from + i] += fadeRight[(std::size_t) i];
+        }
+        from += m;
+    }
 }
 
 void CymbalInstrument::renderTo (int at) noexcept
@@ -288,6 +412,9 @@ void CymbalInstrument::renderTo (int at) noexcept
     if (at > blockPos)
     {
         engine->process (blockLeft + blockPos, blockRight + blockPos, at - blockPos);
+        for (int p = 1; p < current->numParts; ++p)
+            if (FastEngine* e = current->parts[(std::size_t) p].engine.get(); e != nullptr && e->isPrepared())
+                addPart (*e, blockPos, at);
         blockPos = at;
     }
 }
@@ -304,26 +431,32 @@ bool CymbalInstrument::strikeRow (int row, Stick chosen, double velocity, int sa
     const int entry = presets->preset (preset).entry[s][(std::size_t) stick];
     if (entry < 0)
         return false;
+    const int part = rowPart (preset, row);
+    FastEngine* const e = current->parts[(std::size_t) part].engine.get();
+    if (e == nullptr)
+        return false;
     const int at = clampToBlock (sample, blockSize);
     renderTo (at);
     // VELOCITY MAP for cymbals (a later task, Cymbalis_To_Dos.md): the incoming velocity will go
     // through the preset's velocity map here, before the Velocity Sensitivity law. Nothing here yet.
     const double vIn = velocity;
     const double engineVelocity = kVelocityFloor + inputs.velocitySensitivity * (vIn - kVelocityFloor);
-    const double position = info.blendKnobs ? slotPosition (kSlots[s], inputs.blend1, inputs.blend2) : kSlots[s].basePosition;
-    engine->strike (entry, engineVelocity, position);
-    // Hit display: the stick as the row's box shows it, the chosen one or its fixed one.
+    const double position = rowPosition (preset, row, inputs.blend1, inputs.blend2);
+    e->strike (entry, engineVelocity, position);
+    // Hit display: the stick as the row's box shows it, the chosen one or its fixed one. The rim zone for
+    // the rim strike's row (a preset with one bake; a preset made of parts plays other rows there).
     const auto hitStick = choice || info.slots[s].stick != StickDisplay::shoulder ? (Stick) stick : Stick::shoulder;
-    hits.push ({ (std::int8_t) row, (std::int8_t) hitStick, row == kRimSlot, (float) position, (float) engineVelocity });
+    hits.push ({ (std::int8_t) row, (std::int8_t) hitStick, row == kRimSlot && info.numParts == 0, (float) position,
+                 (float) engineVelocity });
     if (observer != nullptr)
-        observer->struck ({ row, entry, engineVelocity, at });
+        observer->struck ({ row, entry, engineVelocity, at, part });
 #if CYMBALIS_TUNING
     if (entry < kMaxArticulations)
     {
-        const auto& peaks = engine->onsetPeaksMs (entry);
+        const auto& peaks = e->onsetPeaksMs (entry);
         for (std::size_t j = 0; j < peaks.size(); ++j)
-            peakMs[(std::size_t) preset][(std::size_t) entry][j].store (peaks[j], std::memory_order_relaxed);
-        peakSet[(std::size_t) preset][(std::size_t) entry].store (true);
+            peakMs[(std::size_t) preset][(std::size_t) part][(std::size_t) entry][j].store (peaks[j], std::memory_order_relaxed);
+        peakSet[(std::size_t) preset][(std::size_t) part][(std::size_t) entry].store (true);
     }
 #endif
     return true;
@@ -346,8 +479,7 @@ void CymbalInstrument::endBlock() noexcept
     const int n = blockSize;
     if (playing)
     {
-        if (blockPos < n)
-            engine->process (left + blockPos, right + blockPos, n - blockPos);
+        renderTo (n);
         if (engine->isHiHat())
             pedalShown.store ((float) engine->pedalOpenness()); // for a hi-hat's drawing
         chainShown.store (engine->hasChain() && engine->chainOn() ? engine->chainEnvelope() : 0.0f); // the chain's drawing
@@ -362,27 +494,45 @@ void CymbalInstrument::endBlock() noexcept
 
     if (fading != nullptr)
     {
-        int done = 0;
-        while (done < n && fadePos < fadeLength)
+        // Each of its engines (a whole cymbal's, or the old parts of a cymbal that took new ones), over the
+        // same stretch of the fade.
+        const int end = fadePos + std::min (n, fadeLength - fadePos);
+        for (auto& part : fading->parts)
         {
-            const int m = std::min ({ n - done, (int) fadeLeft.size(), fadeLength - fadePos });
-            fading->engine->process (fadeLeft.data(), fadeRight.data(), m);
-            for (int i = 0; i < m; ++i)
+            if (part.engine == nullptr || ! part.engine->isPrepared())
+                continue;
+            int done = 0;
+            int pos = fadePos;
+            while (done < n && pos < fadeLength)
             {
-                // raised cosine from 1 to 0
-                const float g = 0.5f + 0.5f * std::cos (kPi * (float) (fadePos + i) / (float) fadeLength);
-                left[done + i] += g * fadeLeft[(std::size_t) i];
-                right[done + i] += g * fadeRight[(std::size_t) i];
+                const int m = std::min ({ n - done, (int) fadeLeft.size(), fadeLength - pos });
+                part.engine->process (fadeLeft.data(), fadeRight.data(), m);
+                for (int i = 0; i < m; ++i)
+                {
+                    // raised cosine from 1 to 0
+                    const float g = 0.5f + 0.5f * std::cos (kPi * (float) (pos + i) / (float) fadeLength);
+                    left[done + i] += g * fadeLeft[(std::size_t) i];
+                    right[done + i] += g * fadeRight[(std::size_t) i];
+                }
+                done += m;
+                pos += m;
             }
-            done += m;
-            fadePos += m;
         }
+        fadePos = end;
         if (fadePos >= fadeLength)
         {
             retired.store (fading); // freed by the loader
             fading = nullptr;
         }
     }
+}
+
+void CymbalInstrument::forceCapture (int k) noexcept
+{
+    if (current != nullptr)
+        for (auto& p : current->parts)
+            if (p.engine != nullptr)
+                p.engine->forceCapture (k);
 }
 
 #if CYMBALIS_TUNING
@@ -405,81 +555,118 @@ void stereoGainsFor (const BakeData& b, const Tuning& t, std::vector<double>& le
 }
 } // namespace
 
-bool CymbalInstrument::wantsTwins (int preset, const Tuning& t) const
+bool CymbalInstrument::wantsTwins (int preset, int part, const Tuning& t) const
 {
-    const auto& p = presets->preset (preset);
+    const auto& p = presets->preset (preset).parts[(std::size_t) part];
     return p.bake != nullptr && p.twinBake != nullptr && doubletsOn (*p.bake, t);
 }
 
-Tuning CymbalInstrument::tuning (int preset) const
+bool CymbalInstrument::needsRebuild (int preset, int part, double ring, bool twins, double pitch, const Tuning& t) const
 {
-    const std::lock_guard<std::mutex> lock (tuningLock);
-    return tunings[(std::size_t) preset];
+    return ! same (t.cymbal.ringLength, ring) || wantsTwins (preset, part, t) != twins || ! same (t.cymbal.pitchSemitones, pitch);
 }
 
-void CymbalInstrument::setTuning (int preset, const Tuning& t)
+Tuning CymbalInstrument::tuning (int preset, int part) const
 {
-    if (preset < 0 || preset >= kNumPresets)
+    const std::lock_guard<std::mutex> lock (tuningLock);
+    return tunings[(std::size_t) preset][(std::size_t) part];
+}
+
+void CymbalInstrument::setTuning (int preset, int part, const Tuning& t)
+{
+    if (preset < 0 || preset >= kNumPresets || part < 0 || part >= partCount (preset))
         return;
     const std::lock_guard<std::mutex> lock (tuningLock);
-    tunings[(std::size_t) preset] = t;
-    publishTuning (preset, t);
+    tunings[(std::size_t) preset][(std::size_t) part] = t;
+    publishTuning (preset);
 }
 
-// Under tuningLock: the writer's buffer becomes the middle one. It carries the per-mode excitation
-// gains of every slot, computed here, off the audio thread.
-void CymbalInstrument::publishTuning (int preset, const Tuning& t)
+std::shared_ptr<const BakeData> CymbalInstrument::bakeAtPitch (int preset, int part, double semitones)
+{
+    {
+        const std::lock_guard<std::mutex> lock (tuningLock);
+        const auto& p = pitched[(std::size_t) preset][(std::size_t) part];
+        if (p.bake != nullptr && same (p.pitch, semitones))
+            return p.bake;
+    }
+    auto bake = presets->atPitch (preset, part, semitones); // slow: outside the lock
+    const std::lock_guard<std::mutex> lock (tuningLock);
+    pitched[(std::size_t) preset][(std::size_t) part] = { bake, semitones };
+    return bake;
+}
+
+// Under tuningLock: the writer's buffer becomes the middle one. It carries every part's per-mode
+// excitation gains of every slot, computed here, off the audio thread.
+void CymbalInstrument::publishTuning (int preset)
 {
     auto& m = tuningBuffers[(std::size_t) tuningBack];
     m.preset = preset;
-    m.tuning = t;
-    m.decayValid = false;
-    m.gainsValid = false;
-    m.velwValid = false;
-    m.spacedValid = false;
-    // Doublets: with DOUBLETS above 0 the cymbal is built from the twin bake, so its per-mode tables are.
-    m.twins = wantsTwins (preset, t);
-    if (const auto& bake = m.twins ? presets->preset (preset).twinBake : presets->preset (preset).bake)
+    for (int part = 0; part < kMaxParts; ++part)
     {
+        auto& mp = m.parts[(std::size_t) part];
+        mp.valid = false;
+        mp.decayValid = false;
+        mp.gainsValid = false;
+        mp.velwValid = false;
+        mp.spacedValid = false;
+        if (part >= partCount (preset))
+            continue;
+        const auto& t = tunings[(std::size_t) preset][(std::size_t) part];
+        const auto& data = presets->preset (preset).parts[(std::size_t) part];
+        mp.tuning = t;
+        mp.pitch = t.cymbal.pitchSemitones;
+        // Doublets: with DOUBLETS above 0 the cymbal is built from the twin bake, so its per-mode tables are.
+        mp.twins = wantsTwins (preset, part, t);
+        std::shared_ptr<const BakeData> bake = mp.twins ? data.twinBake : data.bake;
+        // A stack part at another PITCH: the tables of its bake at that pitch, once the loader has built it
+        // (until then none: the part, rebuilt at its new pitch, starts with these values).
+        if (bake != nullptr && bake->stack.present && ! same (mp.pitch, bake->stack.builtPitch))
+        {
+            const auto& p = pitched[(std::size_t) preset][(std::size_t) part];
+            bake = p.bake != nullptr && same (p.pitch, mp.pitch) ? p.bake : nullptr;
+        }
+        if (bake == nullptr)
+            continue;
+        mp.valid = true;
         const std::size_t n = (std::size_t) bake->numModes;
-        m.modeGains.resize (bake->slots.size() * n);
+        mp.modeGains.resize (bake->slots.size() * n);
         for (std::size_t s = 0; s < bake->slots.size(); ++s)
-            excitationModeGains (t.articulations[s], bake->freqHz.data(), bake->numModes, m.modeGains.data() + s * n);
+            excitationModeGains (t.articulations[s], bake->freqHz.data(), bake->numModes, mp.modeGains.data() + s * n);
         // Stereo: every mode's output gains, here: the bake's for its own values, else computed.
         // Always sent, since the cymbal may run on a tuned copy of the bake with other gains.
         if (sameStereo (t.cymbal, bake->tuning.cymbal))
         {
-            m.gainL = bake->gainL;
-            m.gainR = bake->gainR;
+            mp.gainL = bake->gainL;
+            mp.gainR = bake->gainR;
         }
         else
-            stereoGainsFor (*bake, t, m.gainL, m.gainR);
-        m.gainsValid = true;
+            stereoGainsFor (*bake, t, mp.gainL, mp.gainR);
+        mp.gainsValid = true;
         // SPACED STEREO on: each mode's half phase difference for these width values, here.
         if (t.cymbal.spacedStereo)
         {
-            m.spacedHalf.resize (2 * n);
-            spacedStereoHalfAngles (t.cymbal, *bake, m.spacedHalf.data(), m.spacedHalf.data() + n);
-            m.spacedValid = true;
+            mp.spacedHalf.resize (2 * n);
+            spacedStereoHalfAngles (t.cymbal, *bake, mp.spacedHalf.data(), mp.spacedHalf.data() + n);
+            mp.spacedValid = true;
         }
         // EDGE VOICE FROM BOW: the velw table for its value, here (at 0 % the bake's).
         if (bake->edgeNpz.present)
         {
-            m.velw.resize (bake->edgeNpz.velw.size());
-            edgeVoiceVelw (*bake, t.cymbal.edgeVoiceFromBow, m.velw.data());
-            m.velwValid = true;
+            mp.velw.resize (bake->edgeNpz.velw.size());
+            edgeVoiceVelw (*bake, t.cymbal.edgeVoiceFromBow, mp.velw.data());
+            mp.velwValid = true;
         }
         // Per-band ring lengths: every decay coefficient at the prepared rate, here, for the cymbal
         // to take at its next control point (computed when they change, then sent with every
         // message).
         const double r = rate.load();
-        auto& w = writerDecay[(std::size_t) preset];
+        auto& w = writerDecay[(std::size_t) preset][(std::size_t) part];
         if (r > 0.0 && (w.valid || t.cymbal.ringBand != bake->tuning.cymbal.ringBand))
         {
-            if (! w.valid || w.twins != m.twins || w.ringBand != t.cymbal.ringBand || ! same (w.ringLength, t.cymbal.ringLength)
-                || ! same (w.rate, r))
+            if (! w.valid || w.twins != mp.twins || ! same (w.pitch, mp.pitch) || w.ringBand != t.cymbal.ringBand
+                || ! same (w.ringLength, t.cymbal.ringLength) || ! same (w.rate, r))
             {
-                if (! same (w.forceRate, r) || w.twins != m.twins)
+                if (! same (w.forceRate, r) || w.twins != mp.twins || ! same (w.pitch, mp.pitch))
                 {
                     w.force.clear();
                     w.forceLen = 0;
@@ -495,21 +682,22 @@ void CymbalInstrument::publishTuning (int preset, const Tuning& t)
                                           FastEngine::oscillatorWash (*bake, bake->params), rates.data(), w.force, w.forceLen,
                                           w.set);
                 w.valid = true;
-                w.twins = m.twins;
+                w.twins = mp.twins;
+                w.pitch = mp.pitch;
                 w.ringBand = t.cymbal.ringBand;
                 w.ringLength = t.cymbal.ringLength;
                 w.rate = r;
             }
-            m.decay = w.set;
-            m.decayValid = true;
+            mp.decay = w.set;
+            mp.decayValid = true;
         }
     }
     tuningBack = tuningMiddle.exchange (tuningBack | kTuningNew) & 3;
 }
 
-// Audio thread, at the start of a block: new values go to the cymbal if they are for its preset. A
-// cymbal that just took over gets the newest values seen for its preset (it was built with the
-// values of its build time).
+// Audio thread, at the start of a block: new values go to the cymbal's parts if they are for its preset. A
+// cymbal (or a part) that just took over gets the newest values seen for its preset (it was built with
+// the values of its build time).
 void CymbalInstrument::takeTuning (bool newCymbal) noexcept
 {
     bool fresh = false;
@@ -519,38 +707,51 @@ void CymbalInstrument::takeTuning (bool newCymbal) noexcept
         fresh = true;
     }
     const auto& m = tuningBuffers[(std::size_t) tuningFront];
-    if ((fresh || newCymbal) && current != nullptr && current->engine != nullptr && m.preset == current->preset
-        && m.twins == current->twins) // doublets: tables for the bake the cymbal was built from
-        current->engine->setTuning (m.tuning, m.modeGains.data(), m.decayValid ? &m.decay : nullptr,
-                                    m.gainsValid ? m.gainL.data() : nullptr, m.gainsValid ? m.gainR.data() : nullptr,
-                                    m.velwValid ? m.velw.data() : nullptr, m.spacedValid ? m.spacedHalf.data() : nullptr);
+    if (! (fresh || newCymbal) || current == nullptr || m.preset != current->preset)
+        return;
+    for (int p = 0; p < current->numParts; ++p)
+    {
+        const auto& mp = m.parts[(std::size_t) p];
+        auto& part = current->parts[(std::size_t) p];
+        // Doublets and PITCH: tables for the bake the part was built from.
+        if (mp.valid && part.engine != nullptr && mp.twins == part.twins && same (mp.pitch, part.pitch))
+            part.engine->setTuning (mp.tuning, mp.modeGains.data(), mp.decayValid ? &mp.decay : nullptr,
+                                    mp.gainsValid ? mp.gainL.data() : nullptr, mp.gainsValid ? mp.gainR.data() : nullptr,
+                                    mp.velwValid ? mp.velw.data() : nullptr, mp.spacedValid ? mp.spacedHalf.data() : nullptr);
+    }
 }
 
-// Loader thread or prepare(): a new cymbal starts with the current values of its preset. A ring
+// Loader thread or prepare(): a new part starts with the current values of its preset's part. A ring
 // length other than the bake's needs a bake with it (applyTuning), so the engine is built from a
-// tuned copy of the bake.
-void CymbalInstrument::applyTuningToNewCymbal (Cymbal& c)
+// tuned copy of the bake; a stack part's PITCH other than its library bake's, from its bake at that
+// pitch (bakeAtPitch).
+void CymbalInstrument::applyTuningToNewPart (Cymbal& c, int part)
 {
-    const auto& bake = presets->preset (c.preset).bake;
+    const auto& data = presets->preset (c.preset).parts[(std::size_t) part];
+    const auto& bake = data.bake;
     if (bake == nullptr)
         return;
-    const auto t = tuning (c.preset);
-    c.ring = t.cymbal.ringLength;
+    auto& cp = c.parts[(std::size_t) part];
+    const auto t = tuning (c.preset, part);
+    cp.ring = t.cymbal.ringLength;
+    cp.pitch = t.cymbal.pitchSemitones;
     // Doublets: with an articulation's DOUBLETS above 0, the bake with its twin lanes; else the bake itself.
-    c.twins = wantsTwins (c.preset, t);
-    const auto& src = c.twins ? presets->preset (c.preset).twinBake : bake;
+    cp.twins = wantsTwins (c.preset, part, t);
+    std::shared_ptr<const BakeData> src = cp.twins ? data.twinBake : bake;
+    if (bake->stack.present && ! same (cp.pitch, bake->stack.builtPitch))
+        src = bakeAtPitch (c.preset, part, cp.pitch);
     if (! same (t.cymbal.ringLength, bake->tuning.cymbal.ringLength) || t.cymbal.ringBand != bake->tuning.cymbal.ringBand)
     {
         auto copy = std::make_shared<BakeData> (*src);
         applyTuning (*copy, t);
-        c.engine = std::make_unique<FastEngine> (std::move (copy));
+        cp.engine = std::make_unique<FastEngine> (std::move (copy));
     }
     else
-        c.engine = std::make_unique<FastEngine> (src);
+        cp.engine = std::make_unique<FastEngine> (src);
     // Stereo values other than its bake's: their gains (a tuned copy has them already).
     std::vector<double> left, right;
-    if (! sameStereo (t.cymbal, c.engine->bake().tuning.cymbal))
-        stereoGainsFor (c.engine->bake(), t, left, right);
+    if (! sameStereo (t.cymbal, cp.engine->bake().tuning.cymbal))
+        stereoGainsFor (cp.engine->bake(), t, left, right);
     // EDGE VOICE FROM BOW other than the bake's: its velw table (the engine has the bake's value's).
     std::vector<double> velw;
     if (bake->edgeNpz.present && ! same (t.cymbal.edgeVoiceFromBow, bake->tuning.cymbal.edgeVoiceFromBow))
@@ -558,17 +759,17 @@ void CymbalInstrument::applyTuningToNewCymbal (Cymbal& c)
         velw.resize (src->edgeNpz.velw.size());
         edgeVoiceVelw (*src, t.cymbal.edgeVoiceFromBow, velw.data());
     }
-    c.engine->setTuning (t, nullptr, nullptr, left.empty() ? nullptr : left.data(), right.empty() ? nullptr : right.data(),
-                         velw.empty() ? nullptr : velw.data());
+    cp.engine->setTuning (t, nullptr, nullptr, left.empty() ? nullptr : left.data(), right.empty() ? nullptr : right.data(),
+                          velw.empty() ? nullptr : velw.data());
 }
 
-bool CymbalInstrument::onsetPeaks (int preset, int entry, std::array<float, kExcitationBands>& out) const noexcept
+bool CymbalInstrument::onsetPeaks (int preset, int part, int entry, std::array<float, kExcitationBands>& out) const noexcept
 {
-    if (preset < 0 || preset >= kNumPresets || entry < 0 || entry >= kMaxArticulations
-        || ! peakSet[(std::size_t) preset][(std::size_t) entry].load())
+    if (preset < 0 || preset >= kNumPresets || part < 0 || part >= kMaxParts || entry < 0 || entry >= kMaxArticulations
+        || ! peakSet[(std::size_t) preset][(std::size_t) part][(std::size_t) entry].load())
         return false;
     for (std::size_t j = 0; j < out.size(); ++j)
-        out[j] = peakMs[(std::size_t) preset][(std::size_t) entry][j].load (std::memory_order_relaxed);
+        out[j] = peakMs[(std::size_t) preset][(std::size_t) part][(std::size_t) entry][j].load (std::memory_order_relaxed);
     return true;
 }
 #endif

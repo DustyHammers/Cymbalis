@@ -25,7 +25,8 @@ enum class Group
     cascade,
     loudDamping,
     rehitDamping,
-    chain // SIZZLE CHAIN: its own group at the top of the page, above ARTICULATIONS
+    chain, // SIZZLE CHAIN: its own group at the top of the page, above ARTICULATIONS
+    piece  // PIECE: a stack part's PITCH and NOISE LEVEL (one set per piece, docs/TUNING.md)
 };
 
 const char* groupName (Group g);
@@ -40,7 +41,9 @@ enum class Needs
     bandEnvelope,     // strikes that follow band envelopes: the NPZ presets' edge, the hi-hat
     positions,        // strikes at a position on the cymbal (every preset but the hi-hat)
     hihat,            // the hi-hat only
-    chain             // presets with a sizzle chain (their bake has a chain block)
+    chain,            // presets with a sizzle chain (their bake has a chain block)
+    stack,            // a part of a preset made of parts (its bake has a stack block)
+    stackNoise        // such a part whose rows carry band noise
 };
 
 bool applies (Needs needs, const BakeData& bake);

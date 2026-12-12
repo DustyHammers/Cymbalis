@@ -43,9 +43,10 @@ struct SessionState
     std::array<std::array<Stick, kNumSlots>, kNumPresets> sticks {}; // per preset and row (rows with a choice)
     std::array<bool, kNumPresets> chainOn {};                        // per preset with a sizzle chain
 #if CYMBALIS_TUNING
-    // Per preset with a bake: its tuning. capture() gives every one; apply() sets each one given and
-    // takes the others back to their bake's values.
-    std::array<std::optional<Tuning>, kNumPresets> tuning {};
+    // Per preset with a bake, and per part (partCount; part 0 for a preset with one bake): its tuning.
+    // capture() gives every one; apply() sets each one given and takes the others back to their bake's
+    // values.
+    std::array<std::array<std::optional<Tuning>, kMaxParts>, kNumPresets> tuning {};
 #endif
 };
 
@@ -56,8 +57,8 @@ namespace session
 SessionState capture (const CymbalInstrument& instrument, const NoteMap& noteMap);
 
 // Sets them, through the setters (which keep values in range), in this order: MIDI channel, pedal CC,
-// notes, sticks, chain switches, preset, then (CYMBALIS_TUNING) every preset's tuning. Off the audio
-// thread; safe while it plays.
+// notes, sticks, chain switches, preset, then (CYMBALIS_TUNING) every preset's tuning, part by part.
+// Off the audio thread; safe while it plays.
 void apply (const SessionState& state, CymbalInstrument& instrument, NoteMap& noteMap);
 
 // The settings as Cymbalis saves them (the tuning aside): every attribute, in order.

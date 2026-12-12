@@ -177,8 +177,9 @@ SessionState capture (const CymbalInstrument& instrument, const NoteMap& noteMap
         s.chainOn[(std::size_t) k] = instrument.presetHasChain (k) && instrument.chainOn (k);
 #if CYMBALIS_TUNING
     for (int k = 0; k < kNumPresets; ++k)
-        if (instrument.library().preset (k).bake != nullptr)
-            s.tuning[(std::size_t) k] = instrument.tuning (k);
+        for (int p = 0; p < partCount (k); ++p)
+            if (instrument.library().preset (k).parts[(std::size_t) p].bake != nullptr)
+                s.tuning[(std::size_t) k][(std::size_t) p] = instrument.tuning (k, p);
 #endif
     return s;
 }
@@ -203,10 +204,14 @@ void apply (const SessionState& s, CymbalInstrument& instrument, NoteMap& noteMa
             instrument.setChainOn (k, s.chainOn[(std::size_t) k]);
     instrument.setPreset (s.preset >= 0 && s.preset < kNumPresets ? s.preset : 0);
 #if CYMBALIS_TUNING
-    // Every preset goes back to its bake's values, or takes the state's tuning if it has one.
+    // Every preset (each part) goes back to its bake's values, or takes the state's tuning if it has one.
     for (int k = 0; k < kNumPresets; ++k)
-        if (const auto& bake = instrument.library().preset (k).bake)
-            instrument.setTuning (k, s.tuning[(std::size_t) k] ? *s.tuning[(std::size_t) k] : bake->tuning);
+        for (int p = 0; p < partCount (k); ++p)
+            if (const auto& bake = instrument.library().preset (k).parts[(std::size_t) p].bake)
+            {
+                const auto& t = s.tuning[(std::size_t) k][(std::size_t) p];
+                instrument.setTuning (k, p, t ? *t : bake->tuning);
+            }
 #endif
 }
 

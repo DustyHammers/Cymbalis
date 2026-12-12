@@ -86,39 +86,54 @@ CymbalisProcessor::Meters CymbalisProcessor::readMeters() noexcept
     return m;
 }
 
-// The tuning of every preset that differs from its bake, as tuning files.
+// The id a preset's part's tuning goes by in a session: the preset's id, or, for a part of a preset made of
+// parts, the preset's id and the part's (primal_stack.china_tip).
+static juce::String sessionTuningId (int preset, int part)
+{
+    const auto& info = cymbalis::kPresets[(size_t) preset];
+    return info.numParts > 0 ? juce::String (info.id) + "." + info.parts[(size_t) part].id : juce::String (info.id);
+}
+
+// The tuning of every preset (each part) that differs from its bake, as tuning files: a Tuning element
+// per preset, and, for a preset made of parts, per part (its part attribute naming it).
 void CymbalisProcessor::writeTuningState (juce::XmlElement& session, const cymbalis::SessionState& state) const
 {
     for (int k = 0; k < cymbalis::kNumPresets; ++k)
-    {
-        const auto& bake = library->preset (k).bake;
-        if (bake == nullptr || ! state.tuning[(size_t) k])
-            continue;
-        const auto& t = *state.tuning[(size_t) k];
-        if (! cymbalis::tuning::isModified (*bake, t))
-            continue;
-        auto* e = session.createNewChildElement ("Tuning");
-        e->setAttribute ("preset", cymbalis::kPresets[(size_t) k].id);
-        e->addTextElement (cymbalis::tuning::toJson (*bake, cymbalis::kPresets[(size_t) k].id, t, JucePlugin_Name));
-    }
+        for (int p = 0; p < cymbalis::partCount (k); ++p)
+        {
+            const auto& bake = library->preset (k).parts[(size_t) p].bake;
+            const auto& tuning = state.tuning[(size_t) k][(size_t) p];
+            if (bake == nullptr || ! tuning)
+                continue;
+            if (! cymbalis::tuning::isModified (*bake, *tuning))
+                continue;
+            auto* e = session.createNewChildElement ("Tuning");
+            e->setAttribute ("preset", cymbalis::kPresets[(size_t) k].id);
+            if (cymbalis::kPresets[(size_t) k].numParts > 0)
+                e->setAttribute ("part", cymbalis::kPresets[(size_t) k].parts[(size_t) p].id);
+            e->addTextElement (cymbalis::tuning::toJson (*bake, sessionTuningId (k, p), *tuning, JucePlugin_Name));
+        }
 }
 
-// The session's tuning of every preset that has one (the last valid tuning file naming it); the
-// others go back to their bake's values (cymbalis::session::apply).
+// The session's tuning of every preset (each part) that has one (the last valid tuning file naming it);
+// the others go back to their bake's values (cymbalis::session::apply).
 void CymbalisProcessor::readTuningState (const juce::XmlElement& session, const cymbalis::PresetLibrary& library,
                                          cymbalis::SessionState& state)
 {
     for (int k = 0; k < cymbalis::kNumPresets; ++k)
-    {
-        const auto& bake = library.preset (k).bake;
-        if (bake == nullptr)
-            continue;
-        for (auto* e : session.getChildWithTagNameIterator ("Tuning"))
-            if (e->getStringAttribute ("preset") == cymbalis::kPresets[(size_t) k].id)
-            {
-                cymbalis::Tuning loaded;
-                if (cymbalis::tuning::fromJson (e->getAllSubText(), *bake, cymbalis::kPresets[(size_t) k].id, loaded).isEmpty())
-                    state.tuning[(size_t) k] = loaded;
-            }
-    }
+        for (int p = 0; p < cymbalis::partCount (k); ++p)
+        {
+            const auto& info = cymbalis::kPresets[(size_t) k];
+            const auto& bake = library.preset (k).parts[(size_t) p].bake;
+            if (bake == nullptr)
+                continue;
+            for (auto* e : session.getChildWithTagNameIterator ("Tuning"))
+                if (e->getStringAttribute ("preset") == info.id
+                    && (info.numParts == 0 || e->getStringAttribute ("part") == info.parts[(size_t) p].id))
+                {
+                    cymbalis::Tuning loaded;
+                    if (cymbalis::tuning::fromJson (e->getAllSubText(), *bake, sessionTuningId (k, p), loaded).isEmpty())
+                        state.tuning[(size_t) k][(size_t) p] = loaded;
+                }
+        }
 }
