@@ -162,6 +162,11 @@ public:
     // Tests only (the stack's reference check): every round-robin strike of the playing cymbal's parts
     // plays capture k from now on (FastEngine::forceCapture; -1: they pick again). Between blocks.
     void forceCapture (int k) noexcept;
+    // Tests only (the stack's reference check): the noise layer of the playing cymbal's parts off (their
+    // strikes play the modes alone) or on, each part's noise stream restarted as sequence k (0: as built), so
+    // that strikes on new cymbals have noise of their own (FastEngine::setStackNoise, seedStackNoise). Between
+    // blocks; parts without noise ignore it.
+    void testStackNoise (bool on, std::uint64_t k) noexcept;
 
 #if CYMBALIS_TUNING
     // ---- tuning (CYMBALIS_TUNING, docs/TUNING.md), off the audio thread

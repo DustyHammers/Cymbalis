@@ -535,6 +535,17 @@ void CymbalInstrument::forceCapture (int k) noexcept
                 p.engine->forceCapture (k);
 }
 
+void CymbalInstrument::testStackNoise (bool on, std::uint64_t k) noexcept
+{
+    if (current != nullptr)
+        for (auto& p : current->parts)
+            if (p.engine != nullptr)
+            {
+                p.engine->setStackNoise (on);
+                p.engine->seedStackNoise (k);
+            }
+}
+
 #if CYMBALIS_TUNING
 // ---------------------------------------------------------------------------------------------
 // Tuning (CYMBALIS_TUNING, docs/TUNING.md)
