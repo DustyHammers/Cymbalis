@@ -195,8 +195,8 @@ struct OwnModes
 // tools/add_stack_rows.py (`slots[].stack_row`). A round-robin row's capture: the envelope velocity row it
 // strikes, its gain on the part's output, its mode share (frames x 22 bands: each band's envelope value times
 // the share at the envelope's time) and its noise (frames x 22 bands: the band noise's RMS per channel on the
-// output after the bake's output gain noise_output_gain_db, at velocity 1.0). Both are at the data's pitch
-// (StackPart::dataPitch).
+// output after the bake's output gain noise_output_gain_db, at velocity 1.0). Both are at the part's built pitch
+// (StackPart::builtPitch): moved from the data's pitch when the part is built.
 struct StackCapture
 {
     std::string source;
@@ -402,7 +402,8 @@ struct BakeData
 
     // A part of a preset made of parts (docs/PORT_MAP.md, live-engine decisions 38 to 41): the bake's optional
     // top-level stack block, written by tools/add_stack_rows.py. dataPitch: the pitch its rows' share and noise
-    // data are at (its piece's default); builtPitch: the pitch this BakeData was built at; noise: whether its rows
+    // data are at (its piece's default); builtPitch: the pitch this BakeData was built at (PITCH: its modes moved
+    // by 2^(p/12), its envelopes, share and noise data by bands, as decision 40 says); noise: whether its rows
     // carry band noise; noiseOutputGainDb: the output gain the noise data was measured after.
     struct StackPart
     {
@@ -441,6 +442,10 @@ std::shared_ptr<const BakeData> loadBakeFromText(const std::string& text, const 
 // The same from a bake's JSON already parsed, or decoded from the packed form the plugin
 // embeds (plugin/PackedBake.h): the same tree gives the same BakeData.
 std::shared_ptr<const BakeData> loadBakeFromJson(const json::Value& root, const std::string& name);
+// The same at another pitch (a stack part, docs/PORT_MAP.md, live-engine decision 40): the bake as if
+// tools/scratch/pitch.py had moved it to `pitchSemitones` (-12 .. 12), in place of its tuning block's
+// pitch_semitones. Throws BakeError for a bake without a stack block at a pitch other than 0.
+std::shared_ptr<const BakeData> loadBakeFromJson(const json::Value& root, const std::string& name, double pitchSemitones);
 
 // Whether the DOUBLETS tuning value applies to slot s of the bake: every articulation of a bake with
 // a doublets block (not the hi-hat).

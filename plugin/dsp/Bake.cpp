@@ -695,6 +695,52 @@ namespace
 {
 // ---- A preset made of parts (docs/PORT_MAP.md, live-engine decisions 38 to 40)
 
+// tools/scratch/pitch.py's shift_bands: along the band axis of a rows x n table, band b takes the value at band
+// position b + s (clipped to 0 .. n - 1), linear between bands; the end bands held.
+void shiftBands(std::vector<double>& v, size_t n, double s)
+{
+    if (n == 0 || v.size() % n != 0)
+        throw BakeError("shiftBands: not a rows x bands table");
+    const size_t rows = v.size() / n;
+    std::vector<double> out(v.size());
+    for (size_t b = 0; b < n; ++b)
+    {
+        const double pos = std::min(std::max(static_cast<double>(b) + s, 0.0), static_cast<double>(n - 1));
+        const size_t lo = static_cast<size_t>(std::floor(pos));
+        const size_t hi = std::min(lo + 1, n - 1);
+        const double w = pos - static_cast<double>(lo);
+        for (size_t r = 0; r < rows; ++r)
+            out[r * n + b] = v[r * n + lo] * (1.0 - w) + v[r * n + hi] * w;
+    }
+    v.swap(out);
+}
+
+// The pitch the bake is built at: the override (a rebuild at another PITCH), else its tuning block's
+// pitch_semitones, else 0.
+double builtPitch(const json::Value& root, const double* pitchOverride)
+{
+    double p = 0.0;
+    if (pitchOverride != nullptr)
+        p = *pitchOverride;
+    else if (const json::Value* t = root.find("tuning"); t != nullptr && t->isObject())
+        if (const json::Value* c = t->find("cymbal"); c != nullptr && c->isObject())
+            if (const json::Value* x = c->find(kPitchKey); x != nullptr && x->isNumber())
+                p = x->number();
+    if (!(p >= kPitchMin && p <= kPitchMax))
+        throw BakeError("pitch_semitones must lie in -12 to 12");
+    if (p == 0.0)
+        return p;
+    const auto has = [&](const char* key) { const json::Value* v = root.find(key); return v != nullptr && !v->isNull(); };
+    if (!has("stack"))
+        throw BakeError("a pitch other than 0 needs a stack part's bake (a stack block)");
+    if (has("added_modes") || has("doublets") || has("edge_tail") || has("hihat"))
+        throw BakeError("PITCH moves a bake without added modes, doublets, an edge tail or a hi-hat block");
+    for (const auto& sl : root.at("slots").array())
+        if (const json::Value* e = sl.find("envelope_npz"); e != nullptr && !e->isNull())
+            throw BakeError("PITCH moves a bake whose entries have no envelope data of their own");
+    return p;
+}
+
 // A capture's frames x 22 table (mode_share, noise_rms), checked: values finite within lo .. hi (hi < 0: none).
 void readStackTable(const json::Value& t, const std::string& name, double lo, double hi, double& frameS, int& frames,
                     std::vector<double>& out, std::vector<std::string>& rep)
@@ -712,9 +758,10 @@ void readStackTable(const json::Value& t, const std::string& name, double lo, do
     frames = static_cast<int>(shape[0]);
 }
 
-// The stack block (tools/add_stack_rows.py): the part, its rows and their captures (the bands whose upper edge
-// is at or below 300 Hz keep share 1 and noise 0).
-void readStack(const json::Value& root, BakeData& b, std::vector<std::string>& rep)
+// The stack block (tools/add_stack_rows.py): the part, its rows and their captures, the share and noise data
+// moved to the built pitch (decision 40: band b reads the data's band b + (data pitch - pitch) / 4, linear,
+// clamped; the bands whose upper edge is at or below 300 Hz keep share 1 and noise 0).
+void readStack(const json::Value& root, BakeData& b, double pitch, std::vector<std::string>& rep)
 {
     const auto& slotArr = root.at("slots").array();
     const json::Value* st = root.find("stack");
@@ -735,7 +782,7 @@ void readStack(const json::Value& root, BakeData& b, std::vector<std::string>& r
     sp.dataPitch = st->at("data_pitch_semitones").number();
     sp.noise = st->at("noise").boolean();
     sp.noiseOutputGainDb = st->at("noise_output_gain_db").number();
-    sp.builtPitch = 0.0; // the modes as baked
+    sp.builtPitch = pitch;
     if (!(sp.dataPitch >= kPitchMin && sp.dataPitch <= kPitchMax) || !std::isfinite(sp.noiseOutputGainDb))
         throw BakeError("stack: data_pitch_semitones must lie in -12 to 12 and noise_output_gain_db be finite");
     sp.bandEdgesHz = readArray(st->at("band_edges_hz"), "stack.band_edges_hz", {size_t(kExcitationBands) + 1}, rep);
@@ -744,6 +791,7 @@ void readStack(const json::Value& root, BakeData& b, std::vector<std::string>& r
             throw BakeError("stack.band_edges_hz must rise");
     if (b.hihat.present || !b.addedModes.empty())
         throw BakeError("stack: a stack part has no hi-hat block or added modes");
+    const double shift = (sp.dataPitch - pitch) / 4.0;
     int rows = 0, captures = 0;
     for (size_t i = 0; i < slotArr.size() && i < b.slots.size(); ++i)
     {
@@ -799,6 +847,12 @@ void readStack(const json::Value& root, BakeData& b, std::vector<std::string>& r
                 throw BakeError(cn + (sp.noise ? ": noise_rms missing" : ": noise_rms on a part without noise"));
             if (sp.noise)
                 readStackTable(*nz, cn + ".noise_rms", 0.0, -1.0, cap.noiseFrameS, cap.noiseFrames, cap.noise, rep);
+            if (shift != 0.0)
+            {
+                shiftBands(cap.share, size_t(kExcitationBands), shift);
+                if (!cap.noise.empty())
+                    shiftBands(cap.noise, size_t(kExcitationBands), shift);
+            }
             for (size_t j = 0; j < size_t(kExcitationBands); ++j)
                 if (sp.bandEdgesHz[j + 1] <= 300.0)
                 {
@@ -814,10 +868,11 @@ void readStack(const json::Value& root, BakeData& b, std::vector<std::string>& r
     if (rows == 0)
         throw BakeError("stack: no entry has a stack_row");
     rep.push_back("stack        part " + sp.part + " of " + sp.preset + " (" + sp.piece + "): " + std::to_string(rows) + " rows, " +
-                  std::to_string(captures) + " captures" + (sp.noise ? " with noise" : "") + fmt(", data at pitch %+g", sp.dataPitch));
+                  std::to_string(captures) + " captures" + (sp.noise ? " with noise" : "") + fmt(", built at pitch %+g", pitch) +
+                  fmt(" (data at %+g)", sp.dataPitch));
 }
 
-std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::string& path)
+std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::string& path, const double* pitchOverride)
 {
     auto bake = std::make_shared<BakeData>();
     BakeData& b = *bake;
@@ -840,6 +895,10 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
         b.twoPi = c.at("two_pi").number();
         b.ampSkipThreshold = c.at("amp_skip_threshold").number();
         b.overrides = root.at("overrides");
+        // PITCH (a stack part, decision 40): moved before every derivation below, as if the bake were
+        // tools/scratch/pitch.py's at -pitch semitones.
+        const double pitch = builtPitch(root, pitchOverride);
+        const double pitchRatio = std::pow(2.0, pitch / 12.0);
 
         // Modes added after the bake (Bake.h, addedModes): listed by the step that added them.
         b.numOwnModes = b.numModes;
@@ -907,6 +966,19 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
 
         b.modeStepRe = readArray(sh.at("mode_step_re"), "shared.mode_step_re", {n}, rep);
         b.modeStepIm = readArray(sh.at("mode_step_im"), "shared.mode_step_im", {n}, rep);
+        if (pitch != 0.0)
+        {
+            for (size_t i = 0; i < n; ++i)
+            {
+                b.freqHz[i] *= pitchRatio;
+                b.driftHz[i] *= pitchRatio;
+                const double mag = std::hypot(b.modeStepRe[i], b.modeStepIm[i]);
+                const double ph = std::atan2(b.modeStepIm[i], b.modeStepRe[i]) * pitchRatio;
+                b.modeStepRe[i] = mag * std::cos(ph);
+                b.modeStepIm[i] = mag * std::sin(ph);
+            }
+            rep.push_back("pitch        " + fmt("%+g semitones: every mode's frequency, drift and step x ", pitch) + fmt("%.9g", pitchRatio));
+        }
 
         const auto sos = readArray(root.at("hp_right").at("sos"), "hp_right.sos", {1, 6}, rep);
         for (int i = 0; i < 6; ++i)
@@ -990,6 +1062,8 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
             for (size_t i = 0; i < n; ++i)
             {
                 b.velTiltModeBand[i] = static_cast<int>(band[i]);
+                if (pitch != 0.0) // np.digitize(f, [500, 2000, 8000])
+                    b.velTiltModeBand[i] = int(b.freqHz[i] >= 500.0) + int(b.freqHz[i] >= 2000.0) + int(b.freqHz[i] >= 8000.0);
                 if (b.velTiltModeBand[i] < 0 || b.velTiltModeBand[i] >= b.velTiltBands)
                     throw BakeError("vel_tilt_mode_band out of range");
             }
@@ -1001,6 +1075,22 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
             if (z == nullptr || z->isNull())
                 throw BakeError("the preset uses NPZ edge data but the bake has no edge_npz block");
             readEdgeNpz(*z, n, b.edgeNpz, rep);
+            if (pitch != 0.0)
+            {
+                // Each mode's band from its moved frequency; the envelopes and RMS correction moved with the
+                // modes, by -3 log2(r) bands.
+                EdgeNpz& ez = b.edgeNpz;
+                const int top = ez.numBands - 1;
+                for (size_t i = 0; i < n; ++i)
+                {
+                    const double x = std::floor(3.0 * std::log2(std::max(b.freqHz[i], 1.0) / 89.0899));
+                    ez.bandIndex[i] = static_cast<int>(std::min(std::max(x, 0.0), static_cast<double>(top)));
+                }
+                const double bands = -3.0 * std::log2(pitchRatio);
+                shiftBands(ez.envelopes, size_t(ez.numBands), bands);
+                if (!ez.rmsCorrection.empty())
+                    shiftBands(ez.rmsCorrection, size_t(ez.numBands), bands);
+            }
             // Python builds the envelope only with an edge band envelope file (line 691); a
             // plugin bake can switch it on itself, and says why (Swish).
             const json::Value* setBy = z->find("envelope_set_by");
@@ -1295,6 +1385,17 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
                     b.bowOnsetModeBand.resize(n);
                     for (size_t i = 0; i < n; ++i)
                         b.bowOnsetModeBand[i] = static_cast<int>(band[i]);
+                    if (pitch != 0.0) // clip(searchsorted(edges, f, 'right') - 1, 0, len(edges) - 2)
+                    {
+                        const auto& e = b.bowOnsetBandEdges;
+                        if (e.size() < 2)
+                            throw BakeError("bow_onset_band_edges_hz: PITCH needs the band edges");
+                        for (size_t i = 0; i < n; ++i)
+                        {
+                            const long k = long(std::upper_bound(e.begin(), e.end(), b.freqHz[i]) - e.begin()) - 1;
+                            b.bowOnsetModeBand[i] = static_cast<int>(std::min(std::max(k, 0L), long(e.size()) - 2));
+                        }
+                    }
                 }
                 for (int band : b.bowOnsetModeBand)
                     if (band < 0 || band >= static_cast<int>(slot.onsetGains.size()))
@@ -1536,8 +1637,8 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
             rep.push_back("numpy rng ok render phases: first " + std::to_string(head.size()) +
                           " uniform(0, 2pi) values match numpy");
         }
-        // A preset made of parts: the part's rows (tools/add_stack_rows.py).
-        readStack(root, b, rep);
+        // A preset made of parts: the part's rows (tools/add_stack_rows.py), their data at the built pitch.
+        readStack(root, b, pitch, rep);
     }
     catch (const json::ParseError& e)
     {
@@ -1682,7 +1783,7 @@ std::shared_ptr<const BakeData> loadBake(const std::string& path)
     {
         throw BakeError(e.what());
     }
-    return buildBake(root, path);
+    return buildBake(root, path, nullptr);
 }
 
 std::shared_ptr<const BakeData> loadBakeFromText(const std::string& text, const std::string& name)
@@ -1696,12 +1797,17 @@ std::shared_ptr<const BakeData> loadBakeFromText(const std::string& text, const 
     {
         throw BakeError(name + ": " + e.what());
     }
-    return buildBake(root, name);
+    return buildBake(root, name, nullptr);
 }
 
 std::shared_ptr<const BakeData> loadBakeFromJson(const json::Value& root, const std::string& name)
 {
-    return buildBake(root, name);
+    return buildBake(root, name, nullptr);
+}
+
+std::shared_ptr<const BakeData> loadBakeFromJson(const json::Value& root, const std::string& name, double pitchSemitones)
+{
+    return buildBake(root, name, &pitchSemitones);
 }
 
 } // namespace cymbalis
