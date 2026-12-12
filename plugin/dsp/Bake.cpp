@@ -771,6 +771,8 @@ void readStack(const json::Value& root, BakeData& b, std::vector<std::string>& r
             throw BakeError(name + ": a round-robin row strikes the bake's NPZ edge envelopes (an EDGE entry)");
         if (b.edgeNpz.numBands != kExcitationBands)
             throw BakeError(name + ": the envelopes need 22 bands");
+        if (b.params.contactPermode)
+            throw BakeError(name + ": a round-robin row's part has no contact phase (its envelope sets the strike's level)");
         const auto& caps = r->at("captures").array();
         if (caps.empty() || caps.size() > size_t(kMaxStackCaptures))
             throw BakeError(name + ": a round-robin row has 1 to " + std::to_string(kMaxStackCaptures) + " captures");

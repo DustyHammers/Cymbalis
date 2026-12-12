@@ -359,6 +359,14 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         const uint64_t hi = g.nextU64() ^ 0x5343415454455253ULL, lo = g.nextU64() ^ 0x85EBCA77C2B2AE63ULL;
         scatterRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x27D4EB2F165667C5ULL, 0x94D049BB133111EBULL | 1u));
     }
+    {
+        // PRIMAL STACK's capture pick (decision 38), seeded as hitRng_ with constants of its own: no other stream
+        // is touched, and it draws only on a round-robin row with more than one capture.
+        Pcg64 g = b.renderStream;
+        const uint64_t hi = g.nextU64() ^ 0x524F554E44524F42ULL, lo = g.nextU64() ^ 0xC2B2AE3D27D4EB4FULL;
+        stackRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x165667B19E3779F9ULL, 0xD6E8FEB86659FD93ULL | 1u));
+        stackLast_.assign(b.slots.size(), -1);
+    }
     remapExp_ = b.edgeNpz.remapExponent;
     envWindowS_ = b.edgeNpz.onsetS;
     frameRestart_ = b.edgeNpz.frameDecayRestart;
@@ -3262,6 +3270,45 @@ double FastEngine::envelopeAt(const Component& c, int band, double te) const noe
     return (at(k0) * (1.0 - fr) + at(k1) * fr) * c.envScale * corr;
 }
 
+// PRIMAL STACK (docs/PORT_MAP.md, live-engine decision 38): a capture's mode share of one band at its envelope time
+// te (s): linear between its frames, the first held before it and the last after it.
+double FastEngine::stackShare(const StackCapture& c, int band, double te) noexcept
+{
+    const int nf = c.shareFrames;
+    const double kf = std::min(std::max(te / c.shareFrameS, 0.0), static_cast<double>(nf - 1));
+    const int k0 = static_cast<int>(kf);
+    const int k1 = std::min(k0 + 1, nf - 1);
+    const double fr = kf - k0;
+    const double* v = c.share.data();
+    const size_t nb = size_t(kExcitationBands);
+    return v[size_t(k0) * nb + size_t(band)] * (1.0 - fr) + v[size_t(k1) * nb + size_t(band)] * fr;
+}
+
+// The capture a round-robin strike on `slot` plays (decision 38): at random, from stackRng_, among the row's
+// captures but never the one the row played last (with one capture, always that one; no draw); the tests' forced
+// capture instead when set.
+int FastEngine::pickCapture(int slot, int captures) noexcept
+{
+    int& last = stackLast_[size_t(slot)];
+    int k = 0;
+    if (forcedCapture_ >= 0)
+        k = std::min(forcedCapture_, captures - 1);
+    else if (captures > 1)
+    {
+        const double u = stackRng_.nextDouble();
+        if (last < 0 || last >= captures)
+            k = std::min(static_cast<int>(u * captures), captures - 1);
+        else
+        {
+            k = std::min(static_cast<int>(u * (captures - 1)), captures - 2);
+            if (k >= last)
+                ++k;
+        }
+    }
+    last = k;
+    return k;
+}
+
 // An NPZ envelope strike's band envelope at time t, per mode, into em (modes in no band are
 // left as they are).
 void FastEngine::envelopeModes(const Component& c, double t, float* em, bool tail) const noexcept
@@ -3299,7 +3346,10 @@ void FastEngine::envelopeModes(const Component& c, double t, float* em, bool tai
                 rate *= inv;
             te = ringTime(c, band, te);
         }
-        const float level = static_cast<float>(envelopeAt(c, band, te));
+        double e = envelopeAt(c, band, te);
+        if (c.stack != nullptr) // decision 38: the capture's mode share at the band's envelope time
+            e *= stackShare(*c.stack, band, te);
+        const float level = static_cast<float>(e);
         if (! withTail)
             std::fill(em + k0, em + k1, level);
         else if (at)
@@ -4970,6 +5020,25 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     const EngineParams& p = params_;
     const size_t n = size_t(n_);
     sampleNow_ = static_cast<int64_t>(clock_);
+    // PRIMAL STACK (docs/PORT_MAP.md, live-engine decision 38). A round-robin row plays one of its captures
+    // (pickCapture), struck at the capture's velocity, which is one of the envelope data's rows: everything below
+    // that takes the velocity takes that one. Its level is the capture's gain x the engine velocity (after HIT
+    // VARIATION's spread), linear, on the strike's whole output; the velocity curve's offsets take the engine
+    // velocity. A row that is not round robin (the chime's) scales its strike by its own gain.
+    const StackCapture* cap = nullptr;
+    double rowGain = 1.0;
+    const double curveVelocity = velocity;
+    if (s.stack.present)
+    {
+        if (s.stack.roundRobin)
+        {
+            cap = &s.stack.captures[size_t(pickCapture(slotIndex, static_cast<int>(s.stack.captures.size())))];
+            rowGain = cap->gain * clamp01(velocity);
+            velocity = cap->velocity;
+        }
+        else
+            rowGain = s.stack.gain;
+    }
 
     CYM_PROF_BEGIN(strikeRebase);
     if (gainRamp_)
@@ -5055,12 +5124,15 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
 
     // The slot's calibration level, its level trim and its velocity curve (docs/TUNING.md)
     // scale its own strike.
-    const double curveDb = velocityCurveDb(slotCurve_[size_t(slotIndex)], velocity);
-    const double calib =
+    const double curveDb = velocityCurveDb(slotCurve_[size_t(slotIndex)], curveVelocity);
+    double calib =
         s.calibScalar * slotTrim_[size_t(slotIndex)] * (curveDb != 0.0 ? std::pow(10.0, curveDb / 20.0) : 1.0);
+    if (s.stack.present)
+        calib *= rowGain; // decision 38: the row's or capture's gain (x the engine velocity)
     CYM_PROF_BEGIN(strikeAlloc);
     Component& comp = allocateComponent();
     comp.used = true;
+    comp.stack = cap;
     comp.cascade = false;
     comp.rhoOn = false;
     comp.rho0 = comp.rho1 = 1.0f;

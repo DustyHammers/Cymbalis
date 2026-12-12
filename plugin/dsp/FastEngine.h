@@ -242,6 +242,16 @@ public:
     int activeComponents() const noexcept;
     int contactLength() const noexcept { return contactLen_; }
 
+    // PRIMAL STACK's round-robin rows (docs/PORT_MAP.md, live-engine decision 38): the capture the slot's last
+    // strike played (-1: none yet, or the slot is not a round-robin row).
+    int lastCapture(int slot) const noexcept
+    {
+        return slot >= 0 && size_t(slot) < stackLast_.size() ? stackLast_[size_t(slot)] : -1;
+    }
+    // Tests only (the reference check): every round-robin strike plays capture k (the row's last if it has
+    // fewer), drawing nothing; -1 (the default) restores the random pick.
+    void forceCapture(int k) noexcept { forcedCapture_ = k; }
+
 private:
     struct Contact
     {
@@ -290,6 +300,9 @@ private:
         bool envRing = false;
         double envKeep = 0.06;
         std::vector<double> envRingInv;
+        // A round-robin strike's capture (decision 38; nullptr otherwise): its mode share scales each band's
+        // envelope value at the band's envelope time (envelopeModes).
+        const StackCapture* stack = nullptr;
         // Per mode, padded to nPad_. The arrays the control loop streams are float.
         std::vector<float> Br, Bi;      // amplitude at the segment's reference time
         std::vector<float> D;           // its own decay since then, at the next control point
@@ -737,6 +750,14 @@ private:
     // SPLASH WINDOW (s) and SPLASH REOPEN (openness), from the tuning; taken at each FOOT.
     double hhSplashWindowS_ = 0.15, hhSplashReopen_ = 0.25;
     Pcg64 hitRng_;
+    // PRIMAL STACK's round-robin rows (decision 38): the capture pick's stream (a copy of the render stream mixed
+    // with constants of its own, as hitRng_; it draws only on a round-robin row with two captures or more), each
+    // slot's last capture (-1: none) and the tests' forced capture (-1: none).
+    Pcg64 stackRng_;
+    std::vector<int> stackLast_;
+    int forcedCapture_ = -1;
+    int pickCapture(int slot, int captures) noexcept;
+    static double stackShare(const StackCapture& c, int band, double te) noexcept;
     int envBands_ = 0;                        // envelope bands: the NPZ data's, or the hi-hat's 22
     std::vector<double> bandVal0_, bandVal1_; // per band, scratch for one block
     std::vector<double> envPeakS_;            // per band: when the latest envelope strike's envelope peaks (s)
