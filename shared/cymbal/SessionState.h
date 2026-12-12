@@ -45,8 +45,10 @@ struct SessionState
 #if CYMBALIS_TUNING
     // Per preset with a bake, and per part (partCount; part 0 for a preset with one bake): its tuning.
     // capture() gives every one; apply() sets each one given and takes the others back to their bake's
-    // values.
-    std::array<std::array<std::optional<Tuning>, kMaxParts>, kNumPresets> tuning {};
+    // values. On the heap (kNumPresets entries): every part of every preset is about 0.6 MB, more than a
+    // thread's stack holds on macOS (512 KB), and hosts may save and load a session on any thread.
+    using PartTunings = std::array<std::optional<Tuning>, kMaxParts>;
+    std::vector<PartTunings> tuning = std::vector<PartTunings> ((std::size_t) kNumPresets);
 #endif
 };
 
