@@ -256,10 +256,12 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // an NPZ envelope strike at 0.0, with round robins (its captures); the chime's rows play its two own-mode
     // entries, CTIP and CEDGE, at 0.5, where they were fitted. The parts' BELL and BOW entries are the
     // builder's and play nowhere. Every stick box is fixed; the rows play the cymbals' shared notes, slot
-    // 5's being RIM's (F3). No blend knobs, no pedal, no sizzle chain; no wireframe yet. The six labels are
-    // drawn unspaced (letter spacing 0): CHINA TIP and HATS TIP end clear of the stick box, the four others
-    // run into it at any spacing (docs/UI_SPEC.md section 4).
-    { "primal_stack", "20\" 13\" 9\" PRIMAL STACK", nullptr, nullptr, {{
+    // 5's being RIM's (F3). No blend knobs, no pedal, no sizzle chain. Its wireframe (2026-12-12) is the
+    // stack, kStackBellShape: its bell, with the hats and the china under it (CymbalShapes.h), each row
+    // striking its own piece (CymbalShape::stackRows). The six labels are drawn unspaced (letter spacing
+    // 0): CHINA TIP and HATS TIP end clear of the stick box, the four others run into it at any spacing
+    // (docs/UI_SPEC.md section 4).
+    { "primal_stack", "20\" 13\" 9\" PRIMAL STACK", nullptr, &ui::kStackBellShape, {{
         { "EDGE", "EDGE", StickDisplay::tip, Stick::none, "CHINA TIP", 0.0f, kRowNote, false, 0, 0.0 },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "CHINA EDGE", 0.0f, kRowNote, false, 1, 0.0 },
         { "EDGE", "EDGE", StickDisplay::tip, Stick::none, "HATS TIP", 0.0f, kRowNote, false, 2, 0.0 },

@@ -6,13 +6,15 @@
 // and the surface lines, combined in a layer of their own as the reference does), the hardware on
 // the bell (the felt, washer and wing nut, or the rod and sleeve, CymbalHardware.h; the hi-hat's
 // clutch and rod), the glow and the flashes; on the presets with a sizzle chain, the chain while it
-// is on (ChainDrawing.h). The static geometry is uploaded once per preset;
+// is on (ChainDrawing.h). A preset whose cymbal stands on others (the hi-hat's two cymbals; PRIMAL
+// STACK's four pieces, CymbalShape::lower) draws them from the bottom up, each hiding what is under
+// it. The static geometry is uploaded once per preset;
 // per frame only the mesh's heights, slopes and glow and a few uniforms change. New frames are
 // drawn only while a hit moves the cymbal (HitTracker asks for them at 30 Hz), and on a resize
 // or a preset change. JUCE's software renderer never draws the moving cymbal, and the message
-// thread paints nothing per frame. Each preset's cymbal (its geometry, the hi-hat's bottom
-// cymbal, the hardware on its bell) is built the first time the preset is shown and kept, in
-// this view: shown again, nothing is built.
+// thread paints nothing per frame. Each preset's cymbal (its geometry, the pieces under it, the
+// hardware on its bell) is built the first time the preset is shown and kept, in this view: shown
+// again, nothing is built.
 //
 // Without OpenGL (no context, or its shaders fail) the cymbal is drawn at rest with JUCE's
 // drawing, once per preset or size: no motion, no glow. Hits then show only as the lit row.
@@ -48,14 +50,18 @@ public:
     static juce::Point<int> frameOrigin() { return { 400, 40 }; }
 
     // The preset's cymbal; with a load error, the error instead. Built the first time the preset is
-    // given (up to about 100 ms on the message thread) and kept; given again, it is reused.
+    // given (on the message thread, measured on Linux: up to about 100 ms, PRIMAL STACK's four
+    // pieces about 160 ms) and kept; given again, it is reused.
     void setPreset (int preset, const juce::String& error);
     // How many presets' cymbals it has built (each preset once; for tools/cymbal_page_test).
     int presetsBuilt() const noexcept { return numBuilt; }
-    // The cymbal the hits strike (the hi-hat's top cymbal), and the hi-hat's bottom cymbal (else
-    // none).
+    // The cymbal the hits strike (the hi-hat's top cymbal; PRIMAL STACK's bell, piece 0), and the
+    // pieces under it (CymbalShape::lower, the nearest first: the hi-hat's bottom cymbal; PRIMAL
+    // STACK's top hat, bottom hat and china, pieces 1 to 3; else none).
+    using Lower = std::array<std::shared_ptr<const wire::Geometry>, 3>;
     std::shared_ptr<const wire::Geometry> geometry() const { return shownGeometry; }
-    std::shared_ptr<const wire::Geometry> lowerGeometry() const { return shownLower; }
+    std::shared_ptr<const wire::Geometry> lowerGeometry (int k = 0) const { return shownLower[(size_t) k]; }
+    Lower lowerGeometries() const { return shownLower; }
 
     // The hi-hat's opening, 0 closed to 1 open (the pedal's smoothed openness): its top cymbal,
     // clutch and rod rise by opening x 0.7" (message thread). A new frame is drawn with it.
@@ -119,17 +125,20 @@ private:
     const Fonts& fonts;
     juce::Image background; // the backdrop, ARGB
     // Each preset's cymbal, built the first time it is shown (setPreset) and never changed after:
-    // its geometry, the hi-hat's bottom cymbal, and the hardware on its bell (none on the hi-hat).
-    // The render thread may hold them too.
+    // its geometry, the pieces under it (the hi-hat's bottom cymbal, PRIMAL STACK's hats and china),
+    // and the hardware on its bell (none on the hi-hat). The render thread may hold them too.
     struct Built
     {
         bool done = false;
-        std::shared_ptr<const wire::Geometry> geometry, lower;
+        std::shared_ptr<const wire::Geometry> geometry;
+        Lower lower;
         std::shared_ptr<const wire::CymbalHardware> hardware;
     };
     std::array<Built, kNumPresets> built;
     int numBuilt = 0;
-    std::shared_ptr<const wire::Geometry> shownGeometry, shownLower;
+    std::shared_ptr<const wire::Geometry> shownGeometry;
+    Lower shownLower;
+    bool shownHiHat = false; // the hi-hat (its top cymbal's Hardware::clutch): it opens with the pedal
     // The hardware on the bell (every preset but the hi-hat: the felt, washer and wing nut, or the
     // rod and sleeve), built with the geometry.
     std::shared_ptr<const wire::CymbalHardware> shownHardware;
@@ -156,7 +165,8 @@ private:
     bool attached = false;
     double attachedMs = 0.0;
     juce::SpinLock lock;
-    std::shared_ptr<const wire::Geometry> pendingGeometry, pendingLower;
+    std::shared_ptr<const wire::Geometry> pendingGeometry;
+    Lower pendingLower;
     std::shared_ptr<const wire::CymbalHardware> pendingHardware;
     std::shared_ptr<const wire::ChainDrawing> pendingChain; // none while the chain is off
     float pendingEnvelope = 0.0f;
