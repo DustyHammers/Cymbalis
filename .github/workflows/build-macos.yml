@@ -156,10 +156,11 @@ jobs:
       # An EDGE strike's ring is not cut by the next strike (docs/PORT_MAP.md, live-engine decision
       # "An envelope strike keeps its ring when another strike follows"): on every preset with NPZ
       # edge data, EDGE at 0.8 alone against EDGE at 0.8 then BOW, and BELL, at velocity 1e-6 0.8 s
-      # later, in memory (tools/cymbalis_edgering, a few seconds). No band of the edge's ring may
-      # fall by more than 1 dB, nor the difference in the 4 ms after the second strike be above
-      # -30 dB re the edge alone, with the cymbal-wide wander scale held (edge wander depth and rate 0;
-      # docs/PORT_MAP.md, decision 29). Every run; printed to the log and the job summary.
+      # later, in memory (tools/cymbalis_edgering, a few seconds). No band of the edge's ring above
+      # the silence floor (140 dB below a full hit) may fall by more than 1 dB, nor the difference in
+      # the 4 ms after the second strike be above -30 dB re the edge alone, with the cymbal-wide
+      # wander, LF and MF scales held (edge wander depth and rate, lf_sens_depth and mf_sens_depth 0;
+      # docs/PORT_MAP.md, decisions 24 and 29). Every run; printed to the log and the job summary.
       - name: Edge ring kept (in memory)
         timeout-minutes: 5
         run: |
