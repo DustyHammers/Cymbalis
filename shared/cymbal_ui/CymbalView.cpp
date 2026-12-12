@@ -34,13 +34,18 @@ juce::String bronzeGlsl()
 // kDark + (kLight - kDark) p and kLight x 1.15 times uRoseK, the same as both ends times uRoseK, so
 // that with uRoseK 1 every other preset's arithmetic is as before, times an exact 1.
 uniform float uRoseK;
+// The copper zones' colour: kCopper, or with uOwnCopper the shape's own, uCopper (PRIMAL STACK's
+// pieces, wire::Geometry::copper). Chosen, not mixed: every other preset's arithmetic is as before.
+uniform vec3 uCopper;
+uniform float uOwnCopper;
+vec3 copperColour() { return uOwnCopper > 0.5 ? uCopper : kCopper; }
 // metal: 0 plain, 1 lathe, 2 gold, 3 tint, 4 copper (wire::Metal); dent: the dent light factor
 vec3 bronze (float shade, float ytl, float metal, float factor, float dent, float glow)
 {
     float light = clamp (((shade - 0.86) / 0.14) * 0.8 + 0.2 * ytl, 0.0, 1.0);
     vec3 c = (kDark + (kLight - kDark) * pow (0.25 + 0.75 * light, 1.4)) * uRoseK;
     if (metal > 3.5)
-        c = min (kCopper * factor * (0.95 + 0.55 * light), vec3 (1.0));
+        c = min (copperColour() * factor * (0.95 + 0.55 * light), vec3 (1.0));
     else if (metal > 2.5)
         c = c * 0.15 + kGold * (0.62 + 0.38 * light) * factor;
     else if (metal > 1.5)
@@ -183,7 +188,7 @@ vec3 colourAt (vec3 e, out vec2 p)
         return surface * (0.50 + 0.35 * ytl) * aKind.y; // gold lathing
     if (aKind.x < 5.5)
         return kGold * (0.50 + 0.35 * ytl) * aKind.y;   // the dented mesh's gold lathing
-    return kCopper * aKind.w * (0.45 + 0.35 * ytl) * aKind.y; // grooves in a copper zone (copperK)
+    return copperColour() * aKind.w * (0.45 + 0.35 * ytl) * aKind.y; // grooves in a copper zone (copperK)
 }
 void main()
 {
@@ -438,7 +443,8 @@ struct CymbalView::Gpu
     GLuint rimVao = 0, rimVbo = 0; // the rim strikes' flashes, uploaded each frame they show
     GLuint texture = 0;
     // The hi-hat's clutch and rod (flat: lines already on screen), and the polygons that hide
-    // what is behind its top cymbal and its clutch and rod (fill).
+    // what is behind its top cymbal and its clutch and rod, or behind each of PRIMAL STACK's pieces
+    // but the lowest (fill).
     GLuint flatVao = 0, flatVbo = 0, flatIndex = 0, fillVao = 0, fillVbo = 0;
     int flatSegments = 0;
     // The hardware on the bell (every preset but the hi-hat): its lines, uploaded
@@ -530,8 +536,8 @@ struct CymbalView::Gpu
     Layer lowerLayer;
     bool lowerDrawn = false;
 
-    // One cymbal's buffers: the preset's cymbal (or the hi-hat's top cymbal), and the hi-hat's
-    // bottom cymbal.
+    // One cymbal's buffers: the preset's cymbal (the hi-hat's top cymbal, PRIMAL STACK's bell), and
+    // the pieces under it (the hi-hat's bottom cymbal; PRIMAL STACK's top hat, bottom hat and china).
     struct Part
     {
         GLuint meshVao = 0, meshVbo = 0, meshIndex = 0, staticTexture = 0, stateTexture = 0;
@@ -654,12 +660,13 @@ struct CymbalView::Gpu
             glBindVertexArray (0);
         }
 
-        // The cymbal at `nowMs` with the hits, raised by `lift`, into the state texture.
-        void evaluate (const wire::Hit* hits, int numHits, double nowMs, double lift)
+        // The cymbal at `nowMs` with the hits, raised by `lift`, into the state texture; on a stack,
+        // as its piece `piece` (wire::evaluate).
+        void evaluate (const wire::Hit* hits, int numHits, double nowMs, double lift, int piece = 0)
         {
             const auto& geo = *geometry;
             frame.lift = lift;
-            wire::evaluate (geo, hits, numHits, nowMs, frame, disp);
+            wire::evaluate (geo, hits, numHits, nowMs, frame, disp, piece);
             for (size_t x = 0; x < (size_t) geo.numVertices(); ++x)
             {
                 state[4 * x] = frame.height[x];
@@ -672,7 +679,9 @@ struct CymbalView::Gpu
             glBindTexture (GL_TEXTURE_2D, 0);
         }
     };
-    std::array<Part, 2> parts; // the cymbal (the hi-hat's top), the hi-hat's bottom cymbal
+    // The cymbal (the hi-hat's top, PRIMAL STACK's bell), then the pieces under it (its lower, the
+    // nearest first): parts[k] is piece k (wire::Hit::piece).
+    std::array<Part, 4> parts;
     bool lowerEvaluated = false; // the bottom cymbal never moves: its state is set once
     // The top cymbal's lift, tilt and spin the clutch and rod were last uploaded with.
     std::array<double, 4> shownPose { -1.0, 0.0, 0.0, 0.0 };
@@ -680,7 +689,8 @@ struct CymbalView::Gpu
     std::array<wire::Hit, wire::kMaxHits> hits {};
     int numHits = 0;
     float opening = 0.0f;
-    // The hi-hat's polygons this frame (fill): their points, and each fan's first point and count.
+    // The hi-hat's or the stack's polygons this frame (fill): their points, and each fan's first point
+    // and count.
     std::vector<float> fans;
     std::vector<std::array<int, 2>> fanRanges;
     std::vector<std::array<float, 2>> hull;
@@ -1067,13 +1077,14 @@ void CymbalView::setPreset (int preset, const juce::String& loadError)
         if (! b.done)
         {
             // A preset without a wireframe: nothing is drawn. The hi-hat: its top cymbal (the one
-            // the hits strike) and its bottom cymbal.
+            // the hits strike) and its bottom cymbal; PRIMAL STACK: its bell, hats and china.
             const auto* shape = kPresets[(size_t) preset].shape;
             b.geometry = shape != nullptr ? std::make_shared<const wire::Geometry> (*shape) : nullptr;
-            b.lower = shape != nullptr && shape->lower != nullptr ? std::make_shared<const wire::Geometry> (*shape->lower) : nullptr;
+            for (int k = 0; shape != nullptr && k < shape->numLower; ++k)
+                b.lower[(size_t) k] = std::make_shared<const wire::Geometry> (*shape->lower[(size_t) k]);
             // Every preset but the hi-hat (which keeps its clutch and rod): the felt, washer and wing
             // nut on its bell top, or the shape's rod and sleeve (CymbalShape::hardware), at 75 %.
-            b.hardware = b.geometry != nullptr && b.lower == nullptr
+            b.hardware = b.geometry != nullptr && shape->hardware != Hardware::clutch
                              ? std::make_shared<const wire::CymbalHardware> (wire::hardwareFor (*shape, b.geometry->restHeight (0.0)))
                              : nullptr;
             b.done = true;
@@ -1081,6 +1092,7 @@ void CymbalView::setPreset (int preset, const juce::String& loadError)
         }
         shownGeometry = b.geometry;
         shownLower = b.lower;
+        shownHiHat = b.geometry != nullptr && b.geometry->shape.hardware == Hardware::clutch;
         shownHardware = b.hardware;
         // The sizzle chain and its sizzler: built when it is first switched on (setChain), off
         // until then.
@@ -1090,7 +1102,7 @@ void CymbalView::setPreset (int preset, const juce::String& loadError)
         shownEnvelope = 0.0f;
         // On the hi-hat, its opening and wobble, for screen readers (and tools/cymbalis_uitest):
         // hiHatDescription, made when asked for.
-        setTitle (shownLower != nullptr ? "HI-HAT" : "");
+        setTitle (shownHiHat ? "HI-HAT" : "");
     }
     error = loadError;
     {
@@ -1128,7 +1140,7 @@ void CymbalView::setOpening (float o)
         pendingOpening = o;
         hitsMoving = numPendingHits > 0;
     }
-    if (shownLower == nullptr)
+    if (! shownHiHat)
         return; // only the hi-hat opens
     if (! glActive.load())
         repaint();
@@ -1208,7 +1220,7 @@ void CymbalView::resetStats() noexcept
 // 0.00123 of 0.00213, bottom tilt 0" (the last frame's).
 juce::String CymbalView::hiHatDescription() const
 {
-    if (shownLower == nullptr)
+    if (! shownHiHat)
         return {};
     const auto s = stats();
     return "open " + juce::String (shownOpening, 3) + "; wobble " + juce::String (s.wobble, 3) + ", top tilt " + juce::String (s.tiltDrawn, 6)
@@ -1346,7 +1358,8 @@ void CymbalView::renderOpenGL()
     auto& g = *gpu;
     auto& top = g.parts[0];
     auto& bottom = g.parts[1];
-    std::shared_ptr<const wire::Geometry> newGeometry, newLower;
+    std::shared_ptr<const wire::Geometry> newGeometry;
+    Lower newLower;
     std::shared_ptr<const wire::CymbalHardware> newHardware;
     std::shared_ptr<const wire::ChainDrawing> newChain;
     bool geometryChanged = false, chainChanged = false, hardwareChanged = false;
@@ -1358,7 +1371,10 @@ void CymbalView::renderOpenGL()
             chainChanged = true;
         }
         g.chainEnvelope = pendingEnvelope;
-        if (pendingGeometry != top.geometry || pendingLower != bottom.geometry)
+        bool lowerChanged = false;
+        for (size_t k = 0; k < pendingLower.size(); ++k)
+            lowerChanged = lowerChanged || pendingLower[k] != g.parts[k + 1].geometry;
+        if (pendingGeometry != top.geometry || lowerChanged)
         {
             newGeometry = pendingGeometry;
             newLower = pendingLower;
@@ -1377,7 +1393,8 @@ void CymbalView::renderOpenGL()
     if (geometryChanged)
     {
         top.upload (std::move (newGeometry));
-        bottom.upload (std::move (newLower));
+        for (size_t k = 0; k < newLower.size(); ++k)
+            g.parts[k + 1].upload (std::move (newLower[k]));
         g.lowerEvaluated = false;
         g.lowerDrawn = false;
         g.shownPose[0] = -1.0;
@@ -1416,17 +1433,32 @@ void CymbalView::renderOpenGL()
     else
     {
         const auto& geo = *top.geometry;
-        const bool hiHat = bottom.geometry != nullptr;
+        const bool hiHat = bottom.geometry != nullptr && geo.shape.hardware == Hardware::clutch;
+        // PRIMAL STACK: its pieces (parts 0 .. numPieces - 1), each at its height on the stand.
+        int numPieces = 1;
+        while (numPieces < (int) g.parts.size() && g.parts[(size_t) numPieces].geometry != nullptr)
+            ++numPieces;
+        const bool stack = ! hiHat && numPieces > 1;
         // The hi-hat's top cymbal, its clutch and rod rise with the pedal's opening, and swing
         // with the hits by 0.15 + 0.85 x the opening (closed, the bottom cymbal holds the top one
-        // still); the bottom cymbal stays, and never moves: its state is set once.
-        const double lift = hiHat ? (double) g.opening * wire::kHiHatMaxGap : 0.0;
+        // still); the bottom cymbal stays, and never moves: its state is set once. Every other
+        // cymbal at its height (CymbalShape::z: 0 but on the stack).
+        const double nowMs = juce::Time::getMillisecondCounterHiRes();
+        const double lift = hiHat ? (double) g.opening * wire::kHiHatMaxGap : geo.shape.z;
         top.frame.wobble = hiHat ? 0.15 + 0.85 * (double) g.opening : 1.0;
-        top.evaluate (g.hits.data(), g.numHits, juce::Time::getMillisecondCounterHiRes(), lift);
+        top.evaluate (g.hits.data(), g.numHits, nowMs, lift);
         if (hiHat && ! g.lowerEvaluated)
         {
             bottom.evaluate (nullptr, 0, 0.0, 0.0);
             g.lowerEvaluated = true;
+        }
+        // The stack's other pieces, each with every hit: its own hits flex and flash it, and all of
+        // them wobble it, the whole stack as one (wire::evaluate).
+        for (int k = 1; stack && k < numPieces; ++k)
+        {
+            auto& part = g.parts[(size_t) k];
+            part.frame.wobble = 1.0;
+            part.evaluate (g.hits.data(), g.numHits, nowMs, part.geometry->shape.z, k);
         }
 
         // The hi-hat's polygons, as triangle fans: the top cymbal's outline on screen (its rim, as
@@ -1434,9 +1466,7 @@ void CymbalView::renderOpenGL()
         // hide the cymbal lines behind them. The clutch and rod's lines, when the opening changed.
         g.fans.clear();
         g.fanRanges.clear();
-        if (hiHat)
-        {
-            const auto fan = [&g] (const auto& points, auto pointAt) {
+        const auto fan = [&g] (const auto& points, auto pointAt) {
                 const int first = (int) g.fans.size() / 2;
                 double cx = 0.0, cy = 0.0;
                 for (size_t k = 0; k < points.size(); ++k)
@@ -1455,30 +1485,48 @@ void CymbalView::renderOpenGL()
                     g.fans.push_back ((float) q[1]);
                 }
                 g.fanRanges.push_back ({ first, (int) g.fans.size() / 2 - first });
-            };
-            fan (geo.rimVertices, [&] (size_t k) {
+        };
+        // A piece's outline on screen: its rim, as it moves.
+        const auto rimFan = [&fan] (const Gpu::Part& part) {
+            const auto& pg = *part.geometry;
+            fan (pg.rimVertices, [&] (size_t k) {
                 std::array<double, 2> q {};
-                wire::projectVertex (geo, top.frame, geo.camera, (int) geo.rimVertices[k], q[0], q[1]);
+                wire::projectVertex (pg, part.frame, pg.camera, (int) pg.rimVertices[k], q[0], q[1]);
                 return q;
             });
-            const double zb = geo.restHeight (0.0) + lift; // the top cymbal's bell top
-            for (const auto& solid : wire::hiHatHardware().solids)
-            {
-                wire::silhouette (geo.camera, top.frame, solid, zb, g.hull);
-                fan (g.hull, [&g] (size_t k) { return std::array<double, 2> { g.hull[k][0], g.hull[k][1] }; });
-            }
+        };
+        const auto uploadFans = [&g] {
             glBindVertexArray (g.fillVao);
             glBindBuffer (GL_ARRAY_BUFFER, g.fillVbo);
             glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (g.fans.size() * sizeof (float)), g.fans.data(), GL_STREAM_DRAW);
             glEnableVertexAttribArray (0);
             glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
             glBindVertexArray (0);
+        };
+        if (hiHat)
+        {
+            rimFan (top);
+            const double zb = geo.restHeight (0.0) + lift; // the top cymbal's bell top
+            for (const auto& solid : wire::hiHatHardware().solids)
+            {
+                wire::silhouette (geo.camera, top.frame, solid, zb, g.hull);
+                fan (g.hull, [&g] (size_t k) { return std::array<double, 2> { g.hull[k][0], g.hull[k][1] }; });
+            }
+            uploadFans();
             const std::array<double, 4> pose { lift, top.frame.tiltX, top.frame.tiltY, top.frame.spinDeg };
             if (pose != g.shownPose)
             {
                 g.uploadHardware (geo.camera, top.frame, zb);
                 g.shownPose = pose;
             }
+        }
+        // The stack: the outline of every piece but the lowest (fan k: piece k's), which hides the
+        // pieces under it.
+        if (stack)
+        {
+            for (int k = 0; k + 1 < numPieces; ++k)
+                rimFan (g.parts[(size_t) k]);
+            uploadFans();
         }
         // Every other preset: the hardware on the bell; its silhouettes made
         // again when the cymbal's tilt or spin changed.
@@ -1505,6 +1553,12 @@ void CymbalView::renderOpenGL()
             glUniform2f (Gpu::at (p, "uY"), (float) f.yTop, (float) f.yBottom);
             glUniform2f (Gpu::at (p, "uViewPx"), viewW, viewH);
         };
+        // A cymbal's copper colour (wire::Geometry::copper; the shaders' copperColour()).
+        const auto copper = [] (const juce::OpenGLShaderProgram& p, const Gpu::Part& part) {
+            const auto& pg = *part.geometry;
+            glUniform3f (Gpu::at (p, "uCopper"), pg.copper.r, pg.copper.g, pg.copper.b);
+            glUniform1f (Gpu::at (p, "uOwnCopper"), pg.shape.hasCopperColour ? 1.0f : 0.0f);
+        };
         // Segments first to first + count of a quad buffer: two triangles each.
         const auto segments = [] (int first, int count) {
             glDrawElements (GL_TRIANGLES, 6 * count, GL_UNSIGNED_INT, (const void*) ((size_t) first * 6 * sizeof (std::uint32_t)));
@@ -1517,6 +1571,7 @@ void CymbalView::renderOpenGL()
             glUniform1i (Gpu::at (*g.mesh, "uState"), 2);
             glUniform1f (Gpu::at (*g.mesh, "uPerVertex"), part.geometry->perVertexColour ? 1.0f : 0.0f);
             glUniform1f (Gpu::at (*g.mesh, "uRoseK"), (float) part.geometry->shape.roseK);
+            copper (*g.mesh, part);
             glActiveTexture (GL_TEXTURE1);
             glBindTexture (GL_TEXTURE_2D, part.staticTexture);
             glActiveTexture (GL_TEXTURE2);
@@ -1541,6 +1596,7 @@ void CymbalView::renderOpenGL()
             common (*g.surface, part);
             glUniform1f (Gpu::at (*g.surface, "uGlowGain"), 0.0f);
             glUniform1f (Gpu::at (*g.surface, "uRoseK"), (float) part.geometry->shape.roseK);
+            copper (*g.surface, part);
             glBindVertexArray (part.surfaceVao);
             segments (0, part.surfaceSegments);
         };
@@ -1682,7 +1738,84 @@ void CymbalView::renderOpenGL()
             else
                 glEnable (GL_BLEND);
         };
-        if (! hiHat)
+        // A cymbal standing on others (the hi-hat's, the stack's pieces): its mesh, its surface lines and
+        // its glow, together (the reference blooms each cymbal as it draws it, so a cymbal over it
+        // hides its glow too).
+        const auto cymbal = [&] (const Gpu::Part& part) {
+            glEnable (GL_BLEND);
+            glBlendFunc (GL_ONE, GL_ONE);
+            glBlendEquation (GL_MAX);
+            drawMesh (part, 0.0f);
+            overwrite();
+            drawSurface (part);
+            glEnable (GL_BLEND);
+            glBlendEquation (GL_FUNC_ADD);
+            drawMesh (part, kGlowPerUnit);
+        };
+        // Hides what is under fan `fanIndex` (g.fans): multiplied by `keep` in the layer; without a
+        // layer, the background there.
+        const auto hide = [&] (size_t fanIndex, float keep) {
+            g.fill->use();
+            glUniform2f (Gpu::at (*g.fill, "uOrigin"), origin.x, origin.y);
+            glUniform1f (Gpu::at (*g.fill, "uPx"), px);
+            glUniform2f (Gpu::at (*g.fill, "uViewPx"), viewW, viewH);
+            glUniform3f (Gpu::at (*g.fill, "uColour"), keep, keep, keep);
+            glUniform1f (Gpu::at (*g.fill, "uUseTexture"), layered ? 0.0f : 1.0f);
+            glUniform1f (Gpu::at (*g.fill, "uFlip"), 0.0f);
+            glUniform1i (Gpu::at (*g.fill, "uTexture"), 0);
+            glActiveTexture (GL_TEXTURE0);
+            glBindTexture (GL_TEXTURE_2D, g.texture);
+            if (layered)
+            {
+                // multiplies what is there by `keep`
+                glEnable (GL_BLEND);
+                glBlendFunc (GL_ZERO, GL_SRC_COLOR);
+                glBlendEquation (GL_FUNC_ADD);
+            }
+            else
+                glDisable (GL_BLEND);
+            glBindVertexArray (g.fillVao);
+            const auto range = g.fanRanges[fanIndex];
+            glDrawArrays (GL_TRIANGLE_FAN, range[0], range[1]);
+            glBlendFunc (GL_ONE, GL_ONE);
+        };
+        // A frame's flashes where its hits struck, added (round, and a rim strike's arc on the rim,
+        // wire::Frame::rimStrip).
+        const auto flashes = [&] (const wire::Frame& f) {
+            glEnable (GL_BLEND);
+            glBlendFunc (GL_ONE, GL_ONE);
+            glBlendEquation (GL_FUNC_ADD);
+            if (f.numFlashes > 0)
+            {
+                g.flash->use();
+                glBindVertexArray (g.flashVao);
+                glUniform2f (Gpu::at (*g.flash, "uViewPx"), viewW, viewH);
+                for (int k = 0; k < f.numFlashes; ++k)
+                {
+                    const auto& fl = f.flashes[(size_t) k];
+                    glUniform2f (Gpu::at (*g.flash, "uCentrePx"), (fl.x - origin.x) * px, (fl.y - origin.y) * px);
+                    glUniform1f (Gpu::at (*g.flash, "uExtentPx"), 3.0f * fl.radius * px);
+                    glUniform3f (Gpu::at (*g.flash, "uColour"), wire::colour::flash.r * fl.intensity, wire::colour::flash.g * fl.intensity,
+                                 wire::colour::flash.b * fl.intensity);
+                    glDrawArrays (GL_TRIANGLE_STRIP, 0, 4);
+                }
+            }
+            if (f.numRimArcs > 0)
+            {
+                g.rim->use();
+                glBindVertexArray (g.rimVao);
+                glBindBuffer (GL_ARRAY_BUFFER, g.rimVbo);
+                glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) ((size_t) f.numRimArcs * wire::kRimStripFloats * sizeof (float)), f.rimStrip.data(),
+                              GL_STREAM_DRAW);
+                glUniform2f (Gpu::at (*g.rim, "uOrigin"), origin.x, origin.y);
+                glUniform1f (Gpu::at (*g.rim, "uPx"), px);
+                glUniform2f (Gpu::at (*g.rim, "uViewPx"), viewW, viewH);
+                glUniform1f (Gpu::at (*g.rim, "uPixel"), 1.0f / px);
+                for (int k = 0; k < f.numRimArcs; ++k)
+                    glDrawArrays (GL_TRIANGLE_STRIP, k * wire::kRimStripVertices, wire::kRimStripVertices);
+            }
+        };
+        if (! hiHat && ! stack)
         {
             if (geo.perVertexColour)
             {
@@ -1714,6 +1847,27 @@ void CymbalView::renderOpenGL()
                 chainBeads();
             }
         }
+        else if (stack)
+        {
+            // PRIMAL STACK, as stack_draw: its pieces from the bottom up (the china, the bottom hat,
+            // the top hat, the bell), each hiding the ones under it where it is in front of them (its
+            // outline as it moves, to 0) before it is drawn, with its glow and its own hits' flashes
+            // (a piece over them hides them too, as in the reference, which draws each piece's flash
+            // with it); then the bell's hardware: its silhouettes keep 0.08 of the lines behind them,
+            // and its own lines over all. Without a layer, what is hidden shows the background.
+            for (int k = numPieces - 1; k >= 0; --k)
+            {
+                if (k < numPieces - 1)
+                    hide ((size_t) k, 0.0f);
+                cymbal (g.parts[(size_t) k]);
+                flashes (g.parts[(size_t) k].frame);
+            }
+            if (bellHardware && layered)
+            {
+                bellFill (0, 0.08f);
+                bellLines();
+            }
+        }
         else
         {
             // The hi-hat, as hihat_draw: the bottom cymbal; hidden where the top cymbal is in
@@ -1721,42 +1875,6 @@ void CymbalView::renderOpenGL()
             // lines behind them (to 0.08); then the clutch and rod. Each cymbal's glow goes with
             // it (the reference blooms each cymbal as it draws it), so it is hidden with it.
             // Without a layer, what is hidden shows the background instead.
-            const auto cymbal = [&] (const Gpu::Part& part) {
-                glEnable (GL_BLEND);
-                glBlendFunc (GL_ONE, GL_ONE);
-                glBlendEquation (GL_MAX);
-                drawMesh (part, 0.0f);
-                overwrite();
-                drawSurface (part);
-                glEnable (GL_BLEND);
-                glBlendEquation (GL_FUNC_ADD);
-                drawMesh (part, kGlowPerUnit);
-            };
-            const auto hide = [&] (size_t fanIndex, float keep) {
-                g.fill->use();
-                glUniform2f (Gpu::at (*g.fill, "uOrigin"), origin.x, origin.y);
-                glUniform1f (Gpu::at (*g.fill, "uPx"), px);
-                glUniform2f (Gpu::at (*g.fill, "uViewPx"), viewW, viewH);
-                glUniform3f (Gpu::at (*g.fill, "uColour"), keep, keep, keep);
-                glUniform1f (Gpu::at (*g.fill, "uUseTexture"), layered ? 0.0f : 1.0f);
-                glUniform1f (Gpu::at (*g.fill, "uFlip"), 0.0f);
-                glUniform1i (Gpu::at (*g.fill, "uTexture"), 0);
-                glActiveTexture (GL_TEXTURE0);
-                glBindTexture (GL_TEXTURE_2D, g.texture);
-                if (layered)
-                {
-                    // multiplies what is there by `keep`
-                    glEnable (GL_BLEND);
-                    glBlendFunc (GL_ZERO, GL_SRC_COLOR);
-                    glBlendEquation (GL_FUNC_ADD);
-                }
-                else
-                    glDisable (GL_BLEND);
-                glBindVertexArray (g.fillVao);
-                const auto range = g.fanRanges[fanIndex];
-                glDrawArrays (GL_TRIANGLE_FAN, range[0], range[1]);
-                glBlendFunc (GL_ONE, GL_ONE);
-            };
             // The bottom cymbal never moves: drawn once into its own layer, which the lines'
             // layer starts from each frame.
             bool lowerRemade = false;
@@ -1804,11 +1922,12 @@ void CymbalView::renderOpenGL()
             drawTexture (g.layer.texture, true);
         }
 
-        // The glow around the bright mesh lines, added (the hi-hat's went with its cymbals).
+        // The glow around the bright mesh lines, added (the hi-hat's and the stack's went with their
+        // cymbals).
         glEnable (GL_BLEND);
         glBlendFunc (GL_ONE, GL_ONE);
         glBlendEquation (GL_FUNC_ADD);
-        if (! hiHat)
+        if (! hiHat && ! stack)
             drawMesh (top, kGlowPerUnit);
 
         // The bell hardware hides the glow of the lines behind it too (the reference blooms the
@@ -1846,38 +1965,9 @@ void CymbalView::renderOpenGL()
             glBlendEquation (GL_FUNC_ADD);
         }
 
-        // The flashes where the hits struck, added.
-        const auto& f = top.frame;
-        if (f.numFlashes > 0)
-        {
-            g.flash->use();
-            glBindVertexArray (g.flashVao);
-            glUniform2f (Gpu::at (*g.flash, "uViewPx"), viewW, viewH);
-            for (int k = 0; k < f.numFlashes; ++k)
-            {
-                const auto& fl = f.flashes[(size_t) k];
-                glUniform2f (Gpu::at (*g.flash, "uCentrePx"), (fl.x - origin.x) * px, (fl.y - origin.y) * px);
-                glUniform1f (Gpu::at (*g.flash, "uExtentPx"), 3.0f * fl.radius * px);
-                glUniform3f (Gpu::at (*g.flash, "uColour"), wire::colour::flash.r * fl.intensity, wire::colour::flash.g * fl.intensity,
-                             wire::colour::flash.b * fl.intensity);
-                glDrawArrays (GL_TRIANGLE_STRIP, 0, 4);
-            }
-        }
-        // A rim strike's flash on the rim, added (wire::Frame::rimStrip).
-        if (f.numRimArcs > 0)
-        {
-            g.rim->use();
-            glBindVertexArray (g.rimVao);
-            glBindBuffer (GL_ARRAY_BUFFER, g.rimVbo);
-            glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) ((size_t) f.numRimArcs * wire::kRimStripFloats * sizeof (float)), f.rimStrip.data(),
-                          GL_STREAM_DRAW);
-            glUniform2f (Gpu::at (*g.rim, "uOrigin"), origin.x, origin.y);
-            glUniform1f (Gpu::at (*g.rim, "uPx"), px);
-            glUniform2f (Gpu::at (*g.rim, "uViewPx"), viewW, viewH);
-            glUniform1f (Gpu::at (*g.rim, "uPixel"), 1.0f / px);
-            for (int k = 0; k < f.numRimArcs; ++k)
-                glDrawArrays (GL_TRIANGLE_STRIP, k * wire::kRimStripVertices, wire::kRimStripVertices);
-        }
+        // The flashes where the hits struck, added (the stack's went with its pieces).
+        if (! stack)
+            flashes (top.frame);
         glDisable (GL_BLEND);
     }
     glBindVertexArray (0);
@@ -1891,7 +1981,8 @@ void CymbalView::renderOpenGL()
         counts.wobble = f.wobble;
         counts.tiltDrawn = std::hypot (f.tiltX, f.tiltY);
         counts.tiltFull = f.wobble > 0.0 ? counts.tiltDrawn / f.wobble : 0.0;
-        counts.tiltBottom = bottom.geometry != nullptr ? std::hypot (bottom.frame.tiltX, bottom.frame.tiltY) : 0.0;
+        const bool hiHat = bottom.geometry != nullptr && top.geometry->shape.hardware == Hardware::clutch;
+        counts.tiltBottom = hiHat ? std::hypot (bottom.frame.tiltX, bottom.frame.tiltY) : 0.0;
     }
     ++counts.frames;
     counts.totalMs += ms;
@@ -1919,7 +2010,7 @@ void CymbalView::paint (juce::Graphics& g)
     }
     if (shownGeometry == nullptr)
         return;
-    const float opening = shownLower != nullptr ? shownOpening : 0.0f;
+    const float opening = shownHiHat ? shownOpening : 0.0f;
     const bool chain = shownChainOn && shownChain != nullptr;
     if (! still.isValid() || std::abs (scale - stillScale) > 1.0e-3f * scale || stillGeometry != shownGeometry.get()
         || ! juce::exactlyEqual (opening, stillOpening) || chain != stillChain)
@@ -1938,7 +2029,8 @@ void CymbalView::paint (juce::Graphics& g)
 // clearing the lines behind them (to 0.08), and its lines lightening it all. The hi-hat as in
 // renderOpenGL, at its opening: the bottom cymbal, hidden inside the top cymbal's outline, the top
 // cymbal, the clutch and rod's silhouettes clearing the lines behind them (to 0.08), and the
-// clutch and rod lightening it all.
+// clutch and rod lightening it all. PRIMAL STACK's pieces from the bottom up, each at its height and
+// hiding the ones under it inside its outline, then the hardware on its bell.
 juce::Image CymbalView::renderStill (float scale) const
 {
     const int w = juce::jmax (1, juce::roundToInt ((float) getWidth() * scale)), h = juce::jmax (1, juce::roundToInt ((float) getHeight() * scale));
@@ -1961,7 +2053,7 @@ juce::Image CymbalView::renderStill (float scale) const
         juce::Graphics (i).fillAll (juce::Colours::black);
         return i;
     };
-    const bool hiHat = shownLower != nullptr;
+    const bool hiHat = shownHiHat;
     const double lift = hiHat ? (double) shownOpening * wire::kHiHatMaxGap : 0.0;
 
     // A cymbal at rest, raised by `lift`: its mesh into `layer`; its surface lines over one another
@@ -2009,7 +2101,7 @@ juce::Image CymbalView::renderStill (float scale) const
                     double sx = 0.0, sy = 0.0;
                     wire::projectSurface (geo.surface[k + e], f, cam, sx, sy);
                     p[e] = { (float) (sx - origin.x), (float) (sy - origin.y) };
-                    c[e] = wire::surfaceColour (geo.surface[k + e], ytl (sy - origin.y), geo.shape.roseK);
+                    c[e] = wire::surfaceColour (geo.surface[k + e], ytl (sy - origin.y), geo.shape.roseK, geo.copper);
                 }
                 const double dent = 0.5 * (geo.surface[k].dent + geo.surface[k + 1].dent);
                 lg.setColour (toColour (wire::lineDent ({ 0.5f * (c[0].r + c[1].r), 0.5f * (c[0].g + c[1].g), 0.5f * (c[0].b + c[1].b) }, dent)));
@@ -2030,31 +2122,32 @@ juce::Image CymbalView::renderStill (float scale) const
             lg.fillPath (path);
         }
     };
+    // A cymbal's outline at rest, raised by `raise`: its rim, which hides what is under it.
+    const auto outline = [] (const wire::Geometry& geo, double raise) {
+        wire::Frame f;
+        f.resize (geo);
+        f.lift = raise;
+        std::vector<float> disp ((size_t) geo.numVertices(), 0.0f);
+        wire::evaluate (geo, nullptr, 0, 0.0, f, disp);
+        juce::Path rim;
+        for (size_t k = 0; k < geo.rimVertices.size(); ++k)
+        {
+            double sx = 0.0, sy = 0.0;
+            wire::projectVertex (geo, f, geo.camera, (int) geo.rimVertices[k], sx, sy);
+            if (k == 0)
+                rim.startNewSubPath ((float) sx, (float) sy);
+            else
+                rim.lineTo ((float) sx, (float) sy);
+        }
+        rim.closeSubPath();
+        return rim;
+    };
     juce::Image hardware;
     if (hiHat)
     {
-        drawCymbal (*shownLower, 0.0);
+        drawCymbal (*shownLower[0], 0.0);
         const auto& geo = *shownGeometry;
-        {
-            // the top cymbal's outline: its rim, raised
-            wire::Frame f;
-            f.resize (geo);
-            f.lift = lift;
-            std::vector<float> disp ((size_t) geo.numVertices(), 0.0f);
-            wire::evaluate (geo, nullptr, 0, 0.0, f, disp);
-            juce::Path rim;
-            for (size_t k = 0; k < geo.rimVertices.size(); ++k)
-            {
-                double sx = 0.0, sy = 0.0;
-                wire::projectVertex (geo, f, geo.camera, (int) geo.rimVertices[k], sx, sy);
-                if (k == 0)
-                    rim.startNewSubPath ((float) sx, (float) sy);
-                else
-                    rim.lineTo ((float) sx, (float) sy);
-            }
-            rim.closeSubPath();
-            hide (rim, 1.0f);
-        }
+        hide (outline (geo, lift), 1.0f); // the top cymbal's outline: its rim, raised
         drawCymbal (geo, lift);
         const double zb = geo.restHeight (0.0) + lift;
         const wire::Frame atRest; // no tilt or spin
@@ -2082,7 +2175,21 @@ juce::Image CymbalView::renderStill (float scale) const
     }
     else
     {
-        drawCymbal (*shownGeometry, 0.0);
+        // PRIMAL STACK's pieces under its bell, from the bottom up (the china, the bottom hat, the top
+        // hat), each at its height on the stand and hiding the ones under it inside its outline.
+        int numLower = 0;
+        while (numLower < (int) shownLower.size() && shownLower[(size_t) numLower] != nullptr)
+            ++numLower;
+        for (int k = numLower - 1; k >= 0; --k)
+        {
+            const auto& piece = *shownLower[(size_t) k];
+            if (k < numLower - 1)
+                hide (outline (piece, piece.shape.z), 1.0f);
+            drawCymbal (piece, piece.shape.z);
+        }
+        if (numLower > 0)
+            hide (outline (*shownGeometry, shownGeometry->shape.z), 1.0f);
+        drawCymbal (*shownGeometry, shownGeometry->shape.z); // at height 0 but on the stack
         // The bell's hardware: the sizzler while the chain is on, in place of the rod and sleeve.
         const auto& bellHardware = shownChainOn && shownSizzler != nullptr ? shownSizzler : shownHardware;
         if (bellHardware != nullptr)
@@ -2090,7 +2197,8 @@ juce::Image CymbalView::renderStill (float scale) const
             // The bell hardware at rest: its silhouettes clear the lines behind
             // them (to 0.08), and its lines lighten it all.
             const auto& geo = *shownGeometry;
-            const wire::Frame atRest; // no tilt, spin or lift
+            wire::Frame atRest; // no tilt or spin; raised with the cymbal (the stack's bell)
+            atRest.lift = geo.shape.z;
             std::vector<std::array<float, 2>> hull;
             for (const auto& solid : bellHardware->solids)
             {

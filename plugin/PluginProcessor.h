@@ -139,6 +139,15 @@ public:
     std::shared_ptr<const cymbalis::BakeData> presetBake (int preset) const { return library->preset (preset).bake; }
     cymbalis::Tuning tuning (int preset) const { return instrument->tuning (preset); }
     void setTuning (int preset, const cymbalis::Tuning& t) { instrument->setTuning (preset, t); }
+    // The same per part of a preset made of parts (cymbalis::partCount; part 0 of any other preset
+    // is the calls above). A new PITCH rebuilds that part alone.
+    std::shared_ptr<const cymbalis::BakeData> presetBake (int preset, int part) const
+    {
+        const auto& parts = library->preset (preset).parts;
+        return (size_t) part < parts.size() ? parts[(size_t) part].bake : nullptr;
+    }
+    cymbalis::Tuning tuning (int preset, int part) const { return instrument->tuning (preset, part); }
+    void setTuning (int preset, int part, const cymbalis::Tuning& t) { instrument->setTuning (preset, part, t); }
 
     // Meters: the output after the Volume and Pan knobs (peak since the last read, RMS over about
     // 300 ms, clip latched until resetClip), and the last hit before the Volume knob (its row
@@ -158,6 +167,10 @@ public:
     bool onsetPeaks (int preset, int entry, std::array<float, cymbalis::kExcitationBands>& out) const noexcept
     {
         return instrument->onsetPeaks (preset, entry, out);
+    }
+    bool onsetPeaks (int preset, int part, int entry, std::array<float, cymbalis::kExcitationBands>& out) const noexcept
+    {
+        return instrument->onsetPeaks (preset, part, entry, out);
     }
 #endif
 

@@ -54,9 +54,9 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
 - **Visibility.** The page sets each group's visibility: after a preset change while it shows (`refresh`) and on `setShown`. The pedal starts hidden (add it with `addChildComponent`).
 - **Mouse.** The groups take no clicks themselves; their controls do.
 - **The cymbal area is drawn by OpenGL, on top of the other components.** Nothing may overlap it: no other group, and no popup.
-- **Each preset's cymbal is built once** (2026-12-10). Its geometry, the hi-hat's bottom cymbal and the hardware on its bell take 6 to 100 ms to build on the message thread (measured on Linux; 14" HI HATS the longest). `CymbalView` builds them the first time a preset shows and keeps them: shown again, the preset builds nothing. Only a page that shows builds (section 4, "Pages").
+- **Each preset's cymbal is built once** (2026-12-10). Its geometry, the pieces under it (the hi-hat's bottom cymbal; since 2026-12-12 20" 13" 9" PRIMAL STACK's hats and china under its bell, `CymbalShape::lower`) and the hardware on its bell take 6 to about 165 ms to build on the message thread (measured on Linux; 20" 13" 9" PRIMAL STACK's four pieces the longest, 14" HI HATS about 100 ms). `CymbalView` builds them the first time a preset shows and keeps them: shown again, the preset builds nothing. Only a page that shows builds (section 4, "Pages").
   - **Where they are kept.** In the view, one entry per preset (`CymbalView::built`), as `std::shared_ptr<const ...>`: not static or global, so each page has its own and frees it with the page. The render thread may hold the shown preset's too; nothing changes them once built.
-  - **Memory.** What one preset's entry holds (measured on Linux, 2026-12-10: the bytes allocated for its geometry, bottom cymbal and hardware). A page holds the presets it has shown since it was made, 29.3 MB with all nine; until 2026-12-10 the view held only the shown preset's.
+  - **Memory.** What one preset's entry holds (measured on Linux, 2026-12-10; 20" 13" 9" PRIMAL STACK 2026-12-12, the others measured again then and unchanged: the bytes allocated for its geometry, the pieces under it and its hardware). A page holds the presets it has shown since it was made, 39.6 MB with all ten (29.3 MB without the stack); until 2026-12-10 the view held only the shown preset's.
 
     | Preset | MB |
     |---|---|
@@ -69,6 +69,7 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
     | 16" THIN CRASH | 2.72 |
     | 18" MEDIUM-THIN CRASH | 3.79 |
     | 14" HI HATS (both cymbals) | 6.23 |
+    | 20" 13" 9" PRIMAL STACK (four pieces) | 10.34 |
 
   - **What is not kept.** The sizzle chain's beads and its sizzler are built when the chain first switches on for the shown preset, as before. The OpenGL upload is unchanged: the render thread uploads a preset's geometry each time it becomes the shown one.
 
@@ -109,6 +110,7 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
 - **Building.** Add `shared/cymbal_ui` after `shared/cymbal` (from the Cymbalis submodule) and link `cymbalis_cymbal_ui` into the plugin target.
 - **The model.** Implement `CymbalPageModel` over the cymbal its CYMBAL tab shows: that kit instrument's preset, rows and sticks, its pedal and chain, its hit FIFO (`popHit`, `clearHits`), and five parameters of Modalis's own, host parameters or not (its plan, section 5).
 - **The rest.** Give the fonts (from its own binary data), the cymbal area's backdrop and a popup layer. Place the groups after its own mockups. Call `refresh` on its timer, `setShown` when its tabs change, and `clicked` from its mouse listener.
+- **20" 13" 9" PRIMAL STACK's drawing** (2026-12-12; `docs/UI_SPEC.md` section 11) arrives with its sound at the same pin move of the submodule: four pieces at their true sizes, the bell 9" across, each row striking its own piece. It needs nothing new from the model (its hits are `HitEvent`s as before). A kit page that draws its cymbals smaller than Cymbalis does should check that the stack still reads: the bell is drawn at 0.375 of the common radius (129 design units), and the hats and china largely hide one another. Building it takes about 160 ms on the message thread the first time it shows (Linux), and it keeps 10.3 MB (section 3).
 - **Later, with mockups.** The CYMBAL tab's sizzle-chain button and hit-variation knob(s), and how the tab chooses a kit cymbal and its preset.
 
 ## 8. Checks
@@ -125,6 +127,9 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
   - a hidden page drops its hits;
   - a hidden page's preset changes build no cymbal (`CymbalView::presetsBuilt` counts the builds), and shown again it shows the last preset, and its load error, as a page shown throughout does: the same groups shown, each drawn pixel for pixel the same;
   - each preset's cymbal is built once: every preset shown a second time builds nothing.
+
+  Since 2026-12-12 its presets include 20" 13" 9" PRIMAL STACK, which draws its four pieces (`docs/UI_SPEC.md` section 11).
+- **PRIMAL STACK's drawing, pixel for pixel, locally** (2026-12-12). `CymbalisSnapshot` at the branch head before the drawing and with it: every preset but 20" 13" 9" PRIMAL STACK equal at both default sizes. In memory, against the same head: every other preset's still drawing at 1, 1.5 and 2 times, and the hi-hat's at five openings, equal; their hit model (hits and frames) bit for bit. No images are kept anywhere.
 
   Nothing of Cymbalis's shell is compiled into it (no processor, editor, `plugin/` include path or binary data).
 - **Behaviour.** The mouse test, the UI test in every mode and the hit display timing (`docs/BUILDS.md`, "What CI runs") pass unchanged.

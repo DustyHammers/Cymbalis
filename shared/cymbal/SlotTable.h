@@ -1,11 +1,12 @@
 #pragma once
 
 // The articulation rows (docs/UI_SPEC.md sections 7-8): five on every preset, and a sixth, the rim
-// strike's, that only 20" THIN FLAT RIDE plays; and the nine presets (UI_SPEC section 8,
+// strike's, that only 20" THIN FLAT RIDE plays; and the ten presets (UI_SPEC section 8,
 // docs/PORT_MAP.md "Live-engine decisions"). Each preset maps every row to the bake entries it plays
 // with TIP and with SHOULDER (by entry name in the preset's bake, tools/bake_preset.py or
 // tools/bake_hihat.py), or to none, says how its stick box shows and, where it offers both sticks,
-// which one a row starts with.
+// which one a row starts with. A preset made of parts (20" 13" 9" PRIMAL STACK; docs/PORT_MAP.md,
+// live-engine decision 41) has a bake per part, and each row names its part.
 //
 // Part of the cymbal instrument layer (shared/cymbal, docs/INSTRUMENT.md): plain C++, no JUCE. The
 // wireframe shapes it points to are the cymbal page's data (shared/cymbal_ui/CymbalShapes.h, also plain C++).
@@ -88,10 +89,36 @@ struct PresetSlot
     // resources/presets/archive/): the row then draws as usual and plays nothing. Otherwise a missing
     // entry is the preset's load error.
     bool mayBeMissing = false;
+    // A preset made of parts (PresetInfo::numParts): the part whose bake has the row's entries.
+    int part = 0;
+    // The row's own strike position (0 edge .. 1 bell), or below 0: its slot's (SlotInfo::basePosition,
+    // or the blend knobs' where they move it). A preset made of parts strikes each row where its data was
+    // fitted, which need not be its slot's base position.
+    double position = -1.0;
 };
 
 // The row a preset doesn't have (every preset's sixth but 20" THIN FLAT RIDE's).
 constexpr PresetSlot kNoRow { "", "", StickDisplay::dash, Stick::none };
+
+// A preset made of parts (docs/PORT_MAP.md, "PRIMAL STACK"; live-engine decision 41): several bakes, each
+// played by an engine of its own, all summed into the preset's one stereo output before Volume and Pan.
+// The parts are grouped into pieces (the cymbals of the stack): the TUNING page and the tuning files work
+// per piece, and a piece's whole values (PITCH, NOISE LEVEL ...) are one set written to each of its parts.
+constexpr int kMaxParts = 5;
+constexpr int kMaxPieces = 3;
+
+struct PresetPart
+{
+    const char* id;       // the part's id (tuning files, sessions)
+    const char* bakeFile; // resources/presets/; embedded packed, as a preset's
+    int piece;            // its piece (PresetInfo::pieces)
+};
+
+struct PresetPiece
+{
+    const char* id;   // the piece's id (tuning files)
+    const char* name; // its name on the TUNING page
+};
 
 struct PresetInfo
 {
@@ -109,9 +136,15 @@ struct PresetInfo
     bool blendKnobs = true;
     // A pedal (the hi-hat's, a MIDI CC): the editor shows it and its PEDAL row.
     bool pedal = false;
+    // A preset made of parts (bakeFile nullptr): its parts, each with a bake, and their pieces. 0: one
+    // bake, bakeFile, played as part 0.
+    int numParts = 0;
+    std::array<PresetPart, kMaxParts> parts {};
+    int numPieces = 0;
+    std::array<PresetPiece, kMaxPieces> pieces {};
 };
 
-constexpr int kNumPresets = 9;
+constexpr int kNumPresets = 10;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -218,10 +251,50 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
         kNoRow,
     }}, "BELL", true, false, true },
+    // 20" 13" 9" PRIMAL STACK (docs/PORT_MAP.md, "PRIMAL STACK"; live-engine decisions 38-41): a stack of
+    // three pieces, CHINA, HATS and CHIME, in five parts. Each china and hats row plays its part's EDGE entry,
+    // an NPZ envelope strike at 0.0, with round robins (its captures); the chime's rows play its two own-mode
+    // entries, CTIP and CEDGE, at 0.5, where they were fitted. The parts' BELL and BOW entries are the
+    // builder's and play nowhere. Every stick box is fixed; the rows play the cymbals' shared notes, slot
+    // 5's being RIM's (F3). No blend knobs, no pedal, no sizzle chain. Its wireframe (2026-12-12) is the
+    // stack, kStackBellShape: its bell, with the hats and the china under it (CymbalShapes.h), each row
+    // striking its own piece (CymbalShape::stackRows). The six labels are drawn unspaced (letter spacing
+    // 0): CHINA TIP and HATS TIP end clear of the stick box, the four others run into it at any spacing
+    // (docs/UI_SPEC.md section 4).
+    { "primal_stack", "20\" 13\" 9\" PRIMAL STACK", nullptr, &ui::kStackBellShape, {{
+        { "EDGE", "EDGE", StickDisplay::tip, Stick::none, "CHINA TIP", 0.0f, kRowNote, false, 0, 0.0 },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "CHINA EDGE", 0.0f, kRowNote, false, 1, 0.0 },
+        { "EDGE", "EDGE", StickDisplay::tip, Stick::none, "HATS TIP", 0.0f, kRowNote, false, 2, 0.0 },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "HATS EDGE", 0.0f, kRowNote, false, 3, 0.0 },
+        { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "CHIME TIP", 0.0f, kRowNote, false, 4, 0.5 },
+        { "CEDGE", "CEDGE", StickDisplay::shoulder, Stick::none, "CHIME EDGE", 0.0f, kRowNote, false, 4, 0.5 },
+    }}, "BELL", false, false, false, 5, {{
+        { "china_tip", "primal_stack_china_tip.bake.json", 0 },
+        { "china_edge", "primal_stack_china_edge.bake.json", 0 },
+        { "hats_tip", "primal_stack_hats_tip.bake.json", 1 },
+        { "hats_edge", "primal_stack_hats_edge.bake.json", 1 },
+        { "chime", "primal_stack_chime.bake.json", 2 },
+    }}, 3, {{ { "china", "CHINA" }, { "hats", "HATS" }, { "chime", "CHIME" } }} },
 }};
 
 constexpr int kDefaultMidiChannel = 16;
 constexpr int kDefaultPedalCc = 1; // the hi-hat pedal's MIDI CC (the mod wheel), per instance
+
+// How many parts a preset plays (1 for a preset with one bake), and the bake file of each.
+constexpr int partCount (int preset) noexcept
+{
+    return kPresets[(size_t) preset].numParts > 0 ? kPresets[(size_t) preset].numParts : 1;
+}
+constexpr const char* partBakeFile (int preset, int part) noexcept
+{
+    return kPresets[(size_t) preset].numParts > 0 ? kPresets[(size_t) preset].parts[(size_t) part].bakeFile
+                                                  : kPresets[(size_t) preset].bakeFile;
+}
+// The part a row plays (0 on a preset with one bake).
+constexpr int rowPart (int preset, int slot) noexcept
+{
+    return kPresets[(size_t) preset].numParts > 0 ? kPresets[(size_t) preset].slots[(size_t) slot].part : 0;
+}
 
 // Whether a preset has this row (an entry to play).
 inline bool rowPlays (int preset, int slot) noexcept
@@ -275,7 +348,8 @@ inline const char* stickName (Stick s) noexcept
 }
 
 // Strike position of a slot for the current blend knobs (UI_SPEC section 9). A preset whose
-// rows the knobs do not move (PresetInfo::blendKnobs) strikes each row at its base position.
+// rows the knobs do not move (PresetInfo::blendKnobs) strikes each row at its base position, or at
+// the row's own (PresetSlot::position) where the preset gives one.
 inline double slotPosition (const SlotInfo& s, double blend1, double blend2) noexcept
 {
     switch (s.blend)
@@ -285,6 +359,17 @@ inline double slotPosition (const SlotInfo& s, double blend1, double blend2) noe
         case Blend::none: break;
     }
     return s.basePosition;
+}
+
+// Where a preset strikes a row: its own position if it has one, else as slotPosition, the knobs moving
+// it only on a preset with blend knobs.
+inline double rowPosition (int preset, int slot, double blend1, double blend2) noexcept
+{
+    const auto& p = kPresets[(size_t) preset];
+    const auto& s = kSlots[(size_t) slot];
+    if (p.slots[(size_t) slot].position >= 0.0)
+        return p.slots[(size_t) slot].position;
+    return p.blendKnobs ? slotPosition (s, blend1, blend2) : s.basePosition;
 }
 
 } // namespace cymbalis

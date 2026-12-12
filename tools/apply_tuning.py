@@ -3,6 +3,13 @@
 
     python tools/apply_tuning.py nova_ride.tuning.json
     python tools/apply_tuning.py nova_ride.tuning.json --bake resources/presets/nova_ride.bake.json --dry-run
+    python tools/apply_tuning.py primal_stack.tuning.json [--bakes resources/presets] [--dry-run]
+
+A preset made of parts (20" 13" 9" PRIMAL STACK; docs/TUNING.md, "Presets made of parts") has one file with a
+section per piece. Each piece's cymbal values go into each of its parts' bakes
+(<bakes>/<preset>_<part>.bake.json, found by their stack blocks), its re-hit weights and each row's articulation
+values into the row's part and entry (rows found by the bakes' stack_row labels: CHINA TIP is china_tip). Every
+part is checked before any bake is written; a piece the file leaves out keeps its parts' bakes as they are.
 
 The tuning file is what the Tuning window's SAVE button writes (docs/TUNING.md). It is
 validated before anything is written:
@@ -49,6 +56,9 @@ tuning block it already has). Then:
   * FIXED PHASES and SPACED STEREO (fixed_phases, spaced_stereo: tests, on by default since 2026-12-08;
     docs/PORT_MAP.md, live-engine decision 36) always go into the tuning block, true or false; a file without
     one leaves the bake's value (on, unless its tuning block says off), with a note;
+  * a stack part's PITCH (pitch_semitones, -12 to 12) and, where the part has noise, NOISE LEVEL
+    (noise_level_db, -24 to 6 dB; bakes with a stack block only) go into the tuning block where they differ
+    from 0;
   * the sizzle chain's values (chain_level_db, chain_edge_db, chain_bow_db, chain_bell_db,
     chain_velocity, chain_stop_db, chain_swing, chain_damping; bakes with a chain block only) go
     into the tuning block where they differ from their defaults (0, +4, 0, -10 dB, 1.25, -28 dB,
@@ -98,6 +108,7 @@ CYMBAL_KEYS = [
     'rehit_damp_amount', 'rehit_damp_time_ms',
     'chain_level_db', 'chain_edge_db', 'chain_bow_db', 'chain_bell_db',
     'chain_velocity', 'chain_stop_db', 'chain_swing', 'chain_damping',
+    'pitch_semitones', 'noise_level_db',
 ]
 # The plugin's own whole-cymbal mechanisms (plugin/dsp/Tuning.h): their neutral values (the
 # bake's own) and allowed ranges; (lo, hi, whole) with whole = a whole number.
@@ -137,6 +148,10 @@ PLUGIN_KEYS = {
     'chain_stop_db': (-28.0, (-50.0, -10.0, False)),
     'chain_swing': (1.2, (0.0, 3.0, False)),
     'chain_damping': (0.35, (0.0, 1.0, False)),
+    # A part of a preset made of parts (its bake has a stack block; docs/PORT_MAP.md, live-engine decisions 39
+    # and 40): its piece's PITCH and, on a piece with noise, NOISE LEVEL.
+    'pitch_semitones': (0.0, (-12.0, 12.0, False)),
+    'noise_level_db': (0.0, (-24.0, 6.0, False)),
 }
 # Re-hit damping weight of each articulation, {id: weight}; neutral 1.
 WEIGHTS_KEY = 'rehit_damp_weights'
@@ -170,6 +185,9 @@ HIHAT_KEYS = ('hh_tip_open_level', 'hh_tip_open_tick_db', 'hh_ring_floor', FREE_
 # RIDE, 20" PAPER-THIN RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE). Its on/off switch is
 # session state, not in tuning files.
 CHAIN_KEYS = tuple(k for k in PLUGIN_KEYS if k.startswith('chain_'))
+# A stack part's values (bakes with a stack block only); NOISE LEVEL only where the part has noise.
+NOISE_LEVEL_KEY = 'noise_level_db'
+STACK_KEYS = ('pitch_semitones', NOISE_LEVEL_KEY)
 # Per-band cymbal values (22 values, lowest band first): name -> (range, unit, neutral value).
 CYMBAL_BAND_KEYS = {
     'ring_length_bands': ((0.25, 4.0), 'x', 1.0),
@@ -343,23 +361,10 @@ def band_values(name, v, lo, hi, unit):
     return vals
 
 
-def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('tuning', help='tuning file written by the Tuning window (SAVE)')
-    ap.add_argument('--bake', help='bake to update (default: resources/presets/<preset>.bake.json)')
-    ap.add_argument('--dry-run', action='store_true', help='print the changes without writing the bake')
-    args = ap.parse_args()
-
-    with open(args.tuning) as f:
-        tun = json.load(f)
-    if tun.get('format') != FORMAT:
-        fail(f'{args.tuning} is not a Cymbalis tuning file (format {tun.get("format")!r})')
-    if tun.get('version') != VERSION:
-        fail(f'tuning file version {tun.get("version")!r}; this tool reads version {VERSION}')
-    preset = tun.get('preset')
-    if not isinstance(preset, str) or not preset:
-        fail('the tuning file has no preset id')
-    bake_path = args.bake or os.path.join(REPO, 'resources', 'presets', preset + '.bake.json')
+def apply_one(tun, bake_path, source):
+    """Applies one bake's tuning (a file for a preset with one bake, or a part's share of a stack file) to the bake
+    at bake_path; returns the new bake (nothing written)."""
+    preset = tun['preset']
     if os.path.basename(bake_path) != preset + '.bake.json':
         fail(f'the tuning file is for preset {preset!r}, but the bake is {os.path.basename(bake_path)}')
     with open(bake_path) as f:
@@ -410,6 +415,10 @@ def main():
             fail(f'{key}: the bake is not the hi-hat')
         if key in CHAIN_KEYS and not bake.get('chain'):
             fail(f'{key}: the bake has no sizzle chain')
+        if key in STACK_KEYS and not bake.get('stack'):
+            fail(f'{key}: the bake is not a part of a preset made of parts')
+        if key == NOISE_LEVEL_KEY and not (bake.get('stack') or {}).get('noise'):
+            fail(f'{key}: the part has no noise')
         if key in (RESTART_KEY, ENVELOPE_KEY, HITVAR_KEY, ZERO_START_KEY, MERGE_FADE_KEY, FIXED_PHASES_KEY,
                    SPACED_KEY, FREE_RING_KEY):
             if not isinstance(v, bool):
@@ -513,7 +522,7 @@ def main():
             'version': VERSION,
             'applied_by': 'tools/apply_tuning.py',
             'applied_utc': now,
-            'source': os.path.basename(args.tuning),
+            'source': source,
             'source_date': tun.get('date'),
             'cymbal': new_cymbal,
             'articulations': new_arts,
@@ -525,7 +534,7 @@ def main():
         slot = bake['slots'][ids[aid]]
         lt = slot.get('level_trim') or {}
         lt['gain_db'] = round(db, 2)
-        lt['set_by'] = f'tools/apply_tuning.py from {os.path.basename(args.tuning)} ({now}); the measurement ' \
+        lt['set_by'] = f'tools/apply_tuning.py from {source} ({now}); the measurement ' \
                        'fields describe the trim before that'
         slot['level_trim'] = lt
 
@@ -537,7 +546,7 @@ def main():
             slot[SLOT_BANDS_KEY] = {
                 'band_edges_hz': BAND_EDGES_HZ,
                 'gains_db': [round(g, 3) for g in gains],
-                'set_by': f'tools/apply_tuning.py from {os.path.basename(args.tuning)} ({now})',
+                'set_by': f'tools/apply_tuning.py from {source} ({now})',
             }
         else:
             slot.pop(SLOT_BANDS_KEY, None)
@@ -553,7 +562,7 @@ def main():
                 'speed': [round(v, 4) for v in speeds],
                 'delay_ms_soft': [round(d, 3) for d in delays_soft],
                 'speed_soft': [round(v, 4) for v in speeds_soft],
-                'set_by': f'tools/apply_tuning.py from {os.path.basename(args.tuning)} ({now})',
+                'set_by': f'tools/apply_tuning.py from {source} ({now})',
             }
         else:
             slot.pop(SLOT_SHIFT_KEY, None)
@@ -568,7 +577,7 @@ def main():
                 'gains_db': [round(g, 3) for g in gains],
                 'gains_db_soft': [round(g, 3) for g in gains_soft],
                 'time_ms': round(ms, 3),
-                'set_by': f'tools/apply_tuning.py from {os.path.basename(args.tuning)} ({now})',
+                'set_by': f'tools/apply_tuning.py from {source} ({now})',
             }
         else:
             slot.pop(SLOT_ATTACK_KEY, None)
@@ -594,11 +603,127 @@ def main():
                 print(f'  {"":14s} onset speed soft {" ".join(f"{v:g}" for v in sh["speed_soft"])}')
     print('  tuning block: ' + (json.dumps(new_cymbal) if new_cymbal else 'no cymbal values'))
     print('  stereo gains: ' + ('the bake\'s own, kept (gain_l, gain_r)' if STEREO_KEY in bake else 'none (the pick vectors)'))
+    return bake
+
+
+def row_id(label):
+    """A stack row's id in tuning files: its label in lower case, spaces as underscores (CHINA TIP: china_tip)."""
+    return label.lower().replace(' ', '_')
+
+
+def stack_parts(tun, bake_dir):
+    """A stack file's parts, by piece, from the parts' bakes (<bake_dir>/<preset>_<part>.bake.json, each with a stack
+    block naming the preset, the part and its piece) and the file's piece sections: {piece: [(part, path, bake)]},
+    and the rows {row id: (part, entry name)} from the bakes' stack_row blocks."""
+    preset = tun['preset']
+    pieces, rows = {}, {}
+    for name in sorted(os.listdir(bake_dir)):
+        if not (name.startswith(preset + '_') and name.endswith('.bake.json')):
+            continue
+        path = os.path.join(bake_dir, name)
+        with open(path) as f:
+            bake = json.load(f)
+        st = bake.get('stack') or {}
+        if st.get('preset') != preset:
+            continue
+        part = name[len(preset) + 1:-len('.bake.json')]
+        if st.get('part') != part:
+            fail(f'{name}: its stack block names part {st.get("part")!r}')
+        pieces.setdefault(st.get('piece'), []).append((part, path, bake))
+        for slot in bake['slots']:
+            if slot.get('stack_row'):
+                rows[row_id(slot['stack_row']['label'])] = (part, slot['name'])
+    if not pieces:
+        fail(f'no bake in {bake_dir} is a part of {preset!r}')
+    return pieces, rows
+
+
+def apply_stack(tun, bake_dir, source):
+    """A stack file (docs/TUNING.md, "Presets made of parts"): each piece's cymbal values into each of its parts'
+    bakes, each row's values into its part's entry. Returns [(path, new bake)]; nothing written."""
+    pieces, rows = stack_parts(tun, bake_dir)
+    sections = tun.get('pieces')
+    if not isinstance(sections, dict):
+        fail('the stack file\'s pieces must be an object, a section per piece')
+    out = []
+    for piece, sec in sections.items():
+        if piece not in pieces:
+            fail(f'{tun["preset"]} has no piece {piece!r} (it has {sorted(pieces)})')
+        if not isinstance(sec, dict):
+            fail(f'{piece} must hold the piece\'s values')
+        for key in sec:
+            if key not in ('parts', 'cymbal', 'articulations'):
+                fail(f'unknown value {key!r} for {piece}')
+        parts = [p for p, _, _ in pieces[piece]]
+        if 'parts' in sec and sorted(sec['parts']) != sorted(parts):
+            fail(f'{piece}: the file names parts {sec["parts"]}, but the piece has {parts}')
+        arts = sec.get('articulations') or {}
+        for rid, vals in arts.items():
+            if rid not in rows or rows[rid][0] not in parts:
+                fail(f'{piece}: no row {rid!r} on this piece (its rows: '
+                     f'{sorted(r for r, (p, _) in rows.items() if p in parts)})')
+            part, entry = rows[rid]
+            if vals.get('part', part) != part or vals.get('entry', entry) != entry:
+                fail(f'{rid}: the file says part {vals.get("part")!r}, entry {vals.get("entry")!r}; '
+                     f'the row plays {part!r}, {entry!r}')
+        cymbal = dict(sec.get('cymbal') or {})
+        weights = cymbal.pop(WEIGHTS_KEY, None)
+        if weights is not None and not isinstance(weights, dict):
+            fail(f'{piece}.{WEIGHTS_KEY} must map row ids to weights')
+        for rid in weights or {}:
+            if rid not in rows or rows[rid][0] not in parts:
+                fail(f'{piece}.{WEIGHTS_KEY}: no row {rid!r} on this piece')
+        for part, path, bake in pieces[piece]:
+            ids = {s['name']: articulation_id(s) for s in bake['slots']}
+            sub_cymbal = dict(cymbal)
+            mine = {ids[rows[rid][1]]: w for rid, w in (weights or {}).items() if rows[rid][0] == part}
+            if mine:
+                sub_cymbal[WEIGHTS_KEY] = mine
+            sub = {
+                'format': FORMAT, 'version': VERSION, 'preset': f'{tun["preset"]}_{part}',
+                'bake_format_version': tun.get('bake_format_version'), 'date': tun.get('date'),
+                'cymbal': sub_cymbal,
+                'articulations': {ids[rows[rid][1]]: {k: v for k, v in vals.items() if k not in ('part', 'entry')}
+                                  for rid, vals in arts.items() if rows[rid][0] == part},
+            }
+            out.append((path, apply_one(sub, path, source)))
+    return out
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument('tuning', help='tuning file written by the Tuning window (SAVE)')
+    ap.add_argument('--bake', help='bake to update (default: resources/presets/<preset>.bake.json)')
+    ap.add_argument('--bakes', help='a stack file\'s bakes: the directory with <preset>_<part>.bake.json '
+                                    '(default: resources/presets)')
+    ap.add_argument('--dry-run', action='store_true', help='print the changes without writing the bake')
+    args = ap.parse_args()
+
+    with open(args.tuning) as f:
+        tun = json.load(f)
+    if tun.get('format') != FORMAT:
+        fail(f'{args.tuning} is not a Cymbalis tuning file (format {tun.get("format")!r})')
+    if tun.get('version') != VERSION:
+        fail(f'tuning file version {tun.get("version")!r}; this tool reads version {VERSION}')
+    preset = tun.get('preset')
+    if not isinstance(preset, str) or not preset:
+        fail('the tuning file has no preset id')
+    source = os.path.basename(args.tuning)
+    if 'pieces' in tun:
+        if args.bake:
+            fail('a stack file names its bakes by part: use --bakes DIR, not --bake')
+        results = apply_stack(tun, args.bakes or os.path.join(REPO, 'resources', 'presets'), source)
+    else:
+        if args.bakes:
+            fail('--bakes is for a stack file (one with pieces); this file is for one bake')
+        bake_path = args.bake or os.path.join(REPO, 'resources', 'presets', preset + '.bake.json')
+        results = [(bake_path, apply_one(tun, bake_path, source))]
     if args.dry_run:
-        print('  (dry run: nothing written)')
+        print('(dry run: nothing written)')
         return
-    with open(bake_path, 'w') as f:
-        f.write(dump_json(bake) + '\n')
+    for path, bake in results:
+        with open(path, 'w') as f:
+            f.write(dump_json(bake) + '\n')
 
 
 if __name__ == '__main__':

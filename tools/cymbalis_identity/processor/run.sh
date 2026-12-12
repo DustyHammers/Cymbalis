@@ -2,9 +2,10 @@
 # tools/cymbalis_identity/processor/run.sh — Cymbalis's processor at REF (default origin/main) against the
 # working tree's, in memory (main.cpp here): both are built as programs (CymbalisProcessorIdentity, the
 # tree's processor and editor sources with main.cpp, target.cmake), REF's saves its sessions, both run every
-# case (REF's sessions loaded in the session cases) and print a hash per case of every output sample's bits,
-# of what the editor reads and of the session saved; the two must print the same. Nothing is written but the
-# two builds (in --work, else a temporary directory removed afterwards); no audio leaves memory.
+# case (REF's sessions loaded in the session cases; REF's presets only) and print a hash per case of every
+# output sample's bits, of what the editor reads and of the session saved; the two must print the same.
+# Nothing is written but the two builds (in --work, else a temporary directory removed afterwards); no audio
+# leaves memory.
 #
 #   tools/cymbalis_identity/processor/run.sh [--ref REF] [--full] [--lean] [--work DIR] [--juce DIR] [--jobs N]
 #                                             [-DVAR=VALUE]... [-- RUN OPTIONS]
@@ -76,9 +77,11 @@ REF_BIN="$WORK/ref-$NAME/$BIN"
 TEST_BIN="$WORK/test-$NAME/$BIN"
 
 SESSIONS=$("$REF_BIN" save)
-echo "REF saved $(echo "$SESSIONS" | wc -l | tr -d ' ') sessions; running both..." >&2
-REF_OUT=$("$REF_BIN" run ${FULL[@]+"${FULL[@]}"} ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} <<< "$SESSIONS")
-TEST_OUT=$("$TEST_BIN" run ${FULL[@]+"${FULL[@]}"} ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} <<< "$SESSIONS")
+# REF's presets: both runs compare only those (a preset the working tree adds has nothing to match).
+PRESETS=$("$REF_BIN" presets)
+echo "REF saved $(echo "$SESSIONS" | wc -l | tr -d ' ') sessions; running both on REF's presets ($PRESETS)..." >&2
+REF_OUT=$("$REF_BIN" run ${FULL[@]+"${FULL[@]}"} --presets "$PRESETS" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} <<< "$SESSIONS")
+TEST_OUT=$("$TEST_BIN" run ${FULL[@]+"${FULL[@]}"} --presets "$PRESETS" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} <<< "$SESSIONS")
 
 CASES=$(echo "$TEST_OUT" | grep -c . || true)
 if [ "$REF_OUT" = "$TEST_OUT" ] && [ "$CASES" -gt 0 ]; then

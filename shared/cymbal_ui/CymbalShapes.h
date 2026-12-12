@@ -30,11 +30,14 @@ enum class Hammer
 // What stands on the bell (2026-12-04; the reference's `hardware`): the felt, washer and wing nut
 // (bell_hardware, every preset's but the hi-hat's), or a plastic sleeve with a threaded rod
 // (rod_and_sleeve: every ride since 2026-12-05, 20" THIN FLAT RIDE since 2026-12-04). CymbalHardware
-// builds either (wire::hardwareFor).
+// builds either (wire::hardwareFor). The hi-hat's top cymbal has its clutch and rod (since 2026-12-12
+// marked here, Hardware::clutch, as it was by its `lower` cymbal until then): it rises with the
+// pedal's opening.
 enum class Hardware
 {
     feltStack, // the felt, washer and wing nut
-    rodSleeve  // the sleeve and the threaded rod
+    rodSleeve, // the sleeve and the threaded rod
+    clutch     // the hi-hat's clutch and rod (CymbalModel's hiHatHardware), on its top cymbal
 };
 
 struct ProfilePoint
@@ -189,6 +192,19 @@ inline constexpr std::array<double, 200> kRavenPhotoLum { {
     130.5, 141.3, 140.9, 140.4,
 } };
 
+// A row's hit display on a stack of pieces (2026-12-12, 20" 13" 9" PRIMAL STACK; the reference's
+// STACK_ROWS, STACK_POS and STACK_MOT): the piece it strikes (0 the shape itself, k its lower[k - 1]),
+// as an edge or a bow hit (the zone's flex: the reference's art), where (a fraction of that piece's R),
+// and the wobble each of its hits gives the whole stack: tilt amplitude, settling time tau (s), sway
+// frequency (Hz) and spin (degrees), each times the velocity.
+struct StackRow
+{
+    int piece = 0;
+    bool edge = false;
+    double radius = 0.0;
+    double amplitude = 0.0, tau = 1.0, frequency = 0.0, spin = 0.0;
+};
+
 struct CymbalShape
 {
     const char* key;   // the reference's key
@@ -236,7 +252,7 @@ struct CymbalShape
     // in place of every gold zone's edges and the goldLines.
     double copperK = 1.0;
     bool hasEdgeLines = false;
-    std::array<double, 2> edgeLines {};
+    std::array<double, 3> edgeLines {}; // three since 2026-12-12 (PRIMAL STACK's china)
     int numEdgeLines = 0;
     // 2026-11-22 (16" THIN CRASH): drawn at drawScale x the common on-screen radius (draw_scale), the
     // camera distance in radii divided by it, so the cymbal is drawn smaller in the same place, seen
@@ -244,18 +260,34 @@ struct CymbalShape
     // cymbal at its true size against the others: R / 12 (kTrueSize), 24" at the common radius.
     // The hi-hat keeps 1 (its own scale, above).
     double drawScale = 1.0;
-    // The hi-hat (hihat_draw): this shape is its top cymbal, which rises with the pedal and
-    // carries the clutch and rod; `lower` is its bottom cymbal, drawn under it and hidden where
-    // the top cymbal is in front of it. nullptr for a single cymbal.
-    const CymbalShape* lower = nullptr;
+    // The pieces under this one on its stand (the hi-hat's hihat_draw, 2026-11-20; a stack of them,
+    // PRIMAL STACK's stack_draw, 2026-12-12), the nearest first: each drawn before the ones above it
+    // and hidden where those are in front of it. The hi-hat: its bottom cymbal, under its top cymbal
+    // (this shape, which rises with the pedal and carries the clutch and rod). PRIMAL STACK: the top
+    // hat, the bottom hat and the china, under its bell (this shape). None for a single cymbal.
+    std::array<const CymbalShape*, 3> lower {};
+    int numLower = 0;
+    // 2026-12-12 (PRIMAL STACK): the piece's height on the stand, fractions of its R (the reference's
+    // _hh_make z_off): the whole piece raised by it (wire::Frame::lift). 0 on every other shape (the
+    // hi-hat's top cymbal is raised by the pedal's opening instead).
+    double z = 0.0;
     // 2026-11-27 (NOVA RIDE): the rose bronze's two ends (colour::roseDark and roseLight) scaled by
     // roseK (rose_k) wherever they are used: the mesh and hammering, the rose share of the gold, tint
     // and lathe colours, the dent highlight (wire::bronze, and the shaders' uRoseK). 1: every other
     // preset.
     double roseK = 1.0;
     // 2026-12-04 (20" THIN FLAT RIDE): what stands on the bell. The felt stack: every other preset
-    // (the hi-hat draws its clutch and rod instead, whatever this says).
+    // (the hi-hat's top cymbal its clutch and rod, Hardware::clutch).
     Hardware hardware = Hardware::feltStack;
+    // 2026-12-12 (PRIMAL STACK): the copper zones' own colour (copper_colour, RGB 0 .. 255) in place of
+    // COPPER (wire::colour::copper, SWISH's), where hasCopperColour. Every other shape keeps COPPER.
+    bool hasCopperColour = false;
+    std::array<int, 3> copperColour {};
+    // 2026-12-12 (PRIMAL STACK): each row's hit display on the stack (StackRow), where hasStackRows;
+    // indexed by the row (slot). Every other shape strikes its one cymbal at the row's position
+    // (wire::makeHit).
+    bool hasStackRows = false;
+    std::array<StackRow, 6> stackRows {};
 };
 
 // Every cymbal at its true size against the others (2026-12-05, approved from the project
@@ -637,8 +669,148 @@ inline constexpr CymbalShape kHiHatTopShape = [] {
     s.dents.zones = { { { 0.16, 0.35, 90, 0.022, 0.030, 0.6, 0.95, 1.0 },     // the bell
                         { 0.40, 0.79, 420, 0.028, 0.042, 0.55, 0.95, 1.1 } } }; // the bow
     s.dents.numZones = 2;
-    s.lower = &kHiHatBottomShape;
+    s.lower = { { &kHiHatBottomShape } };
+    s.numLower = 1;
+    s.hardware = Hardware::clutch;
     return s;
+}();
+
+// 20" 13" 9" PRIMAL STACK (2026-12-12, approved by the owner from the project session's mockups
+// STACK_drawing_mockup.png, STACK_20in_B_page.png and STACK_hits_mockup.mp4; the reference's
+// stack_draw): four pieces on one stand, from the bottom up a 20" china, a pair of 13" hats closed on
+// it (the bottom hat bell down onto the china, the top hat bell up, their rims together) and a 9" bell
+// upside down on the hats, its centre resting on the top hat's bell, with felts of 0.12" between them
+// (kStackGap); the felt, washer and wing nut on the bell hold it all. Raw, unlathed and hand-hammered:
+// no gold, no lathe lines, the flat brightness table; each piece's copper zones in colour B
+// (kStackCopper), a greyer, darker raw bronze than SWISH's copper. Every piece at its true size, seen
+// from the hi-hat's camera (787, 430; scale 345). Each piece is drawn over the ones under it and hides
+// them where it is in front (CymbalView).
+inline constexpr std::array<int, 3> kStackCopper { { 0x80, 0x68, 0x58 } }; // colour B (the reference's BGR 88, 104, 128)
+constexpr double kStackGap = 0.12;                                       // the felt between two pieces, inches
+
+// What every piece shares: unlathed, the flat table, dents in the mesh with the lines following them,
+// colour B, true size, the stack's camera.
+constexpr CymbalShape stackPiece (CymbalShape s)
+{
+    s.hammer = Hammer::none;
+    s.hammerZone = { 0.0, 0.0 };
+    s.zoneEdges = false;
+    s.photoLum = &kPaperThinPhotoLum; // the same flat table: 0 for the first four entries, then 100
+    s.bellLine = false;
+    s.dented = true;
+    s.dents.linesFollowDents = true;
+    s.hasEdgeLines = true;
+    s.hasCopperColour = true;
+    s.copperColour = kStackCopper;
+    s.drawScale = kTrueSize (s.R);
+    s.cx = 787.0;
+    s.cy = 430.0;
+    s.scale = 345.0;
+    return s;
+}
+
+// The china ('st_china'): 22" SWISH's profile scaled to R 10 (radii and heights x 10 / 11); the bell and
+// bow darkest, the turned-up flange a lighter raw bronze.
+inline constexpr CymbalShape kStackChinaShape = [] {
+    CymbalShape s {};
+    s.key = "st_china";
+    s.R = 10.0;
+    s.bell = 0.19;
+    const double k = s.R / 11.0;
+    s.numProfile = kSwishShape.numProfile;
+    for (int i = 0; i < s.numProfile; ++i)
+        s.profile[(std::size_t) i] = { kSwishShape.profile[(std::size_t) i].r * k, kSwishShape.profile[(std::size_t) i].z * k };
+    s.goldStep = 0.02;
+    s.copper = { { { 0.0, 0.19, 0.30 }, { 0.19, 0.78, 0.33 }, { 0.78, 1.0, 0.55 } } };
+    s.numCopper = 3;
+    s.copperK = 0.35;
+    s.edgeLines = { { 0.19, 0.78, 0.985 } };
+    s.numEdgeLines = 3;
+    s.dents.ringStep = 5;
+    s.dents.depth = 1.6;
+    s.dents.contrast = 8.0;
+    s.dents.zones = { { { 0.04, 0.18, 50, 0.016, 0.024, 0.6, 0.95, 1.0 },
+                        { 0.21, 0.77, 520, 0.018, 0.028, 0.5, 0.9, 1.0 },
+                        { 0.80, 0.98, 160, 0.020, 0.030, 0.45, 0.8, 0.7 } } };
+    s.dents.numZones = 3;
+    return stackPiece (s);
+}();
+
+// The 13" hats: the hi-hat's profile x 6.5 / 7; the bell's copper darker on the top hat than on the
+// bottom one, the bow the same. The bottom hat bell down ('st_hh_bot'), the top hat bell up
+// ('st_hh_top'), their rims together at kStackZHats: the china's bell top, a felt and a hat's height.
+constexpr double kStackHatR = 6.5;
+constexpr double kStackHatHeight = kHiHatProfile[0].z * kStackHatR / 7.0;                        // a hat's bell top, inches
+constexpr double kStackZHats = kStackHatHeight + kStackGap + kStackChinaShape.profile[0].z;      // STACK_Z_HATS, inches
+constexpr double kStackBellHeight = 1.45;                                                          // the bell's height at its centre
+constexpr double kStackZBell = kStackZHats + kStackHatHeight + kStackGap + kStackBellHeight;      // STACK_Z_BELL, inches
+constexpr CymbalShape stackHat (bool top)
+{
+    CymbalShape s {};
+    s.key = top ? "st_hh_top" : "st_hh_bot";
+    s.R = kStackHatR;
+    s.bell = 0.37;
+    s.numProfile = (int) kHiHatProfile.size();
+    for (std::size_t i = 0; i < kHiHatProfile.size(); ++i)
+        s.profile[i] = { kHiHatProfile[i].r * kStackHatR / 7.0, kHiHatProfile[i].z * kStackHatR / 7.0 };
+    s.goldStep = 0.03;
+    s.copper = { { { 0.0, 0.37, top ? 0.50 : 0.40 }, { 0.37, 1.0, 0.38 } } };
+    s.numCopper = 2;
+    s.copperK = 0.38;
+    s.edgeLines = { { 0.37, 0.985 } };
+    s.numEdgeLines = 2;
+    s.dents.ringStep = 5;
+    s.dents.depth = 2.4;
+    s.dents.contrast = 10.0;
+    s.dents.zones = { { { 0.06, 0.35, 70, 0.024, 0.034, 0.6, 0.95, 1.0 },
+                        { 0.40, 0.95, 330, 0.030, 0.046, 0.55, 0.95, 1.1 } } };
+    s.dents.numZones = 2;
+    s.inverted = ! top;
+    s.z = kStackZHats / kStackHatR;
+    return stackPiece (s);
+}
+inline constexpr CymbalShape kStackHatBottomShape = stackHat (false);
+inline constexpr CymbalShape kStackHatTopShape = stackHat (true);
+
+// The 9" bell ('st_bell'), upside down: a deep bowl to about 2.5" out, then a nearly flat flange; the
+// bowl dark and hammered, the flange a lighter raw bronze. Its rim a felt and its own height above the
+// top hat's bell top (the reference's STACK_Z_BELL). The preset's shape: the felt, washer and wing nut
+// on it, the hats and the china under it, and the rows' hit display.
+inline constexpr CymbalShape kStackBellShape = [] {
+    CymbalShape s {};
+    s.key = "st_bell";
+    s.R = 4.5;
+    s.bell = 0.57;
+    s.profile = { { { 0.0, kStackBellHeight }, { 0.5, 1.42 }, { 1.0, 1.30 }, { 1.5, 1.05 }, { 1.9, 0.72 }, { 2.2, 0.42 }, { 2.45, 0.20 },
+                    { 2.65, 0.11 }, { 3.5, 0.05 }, { 4.5, 0.0 } } };
+    s.numProfile = 10;
+    s.goldStep = 0.03;
+    s.copper = { { { 0.0, 0.57, 0.28 }, { 0.57, 1.0, 0.62 } } };
+    s.numCopper = 2;
+    s.copperK = 0.4;
+    s.edgeLines = { { 0.57, 0.985 } };
+    s.numEdgeLines = 2;
+    s.dents.ringStep = 4;
+    s.dents.depth = 1.8;
+    s.dents.contrast = 9.0;
+    s.dents.zones = { { { 0.08, 0.55, 110, 0.030, 0.042, 0.6, 0.95, 1.0 } } };
+    s.dents.numZones = 1;
+    s.inverted = true;
+    s.z = kStackZBell / s.R;
+    s.lower = { { &kStackHatTopShape, &kStackHatBottomShape, &kStackChinaShape } };
+    s.numLower = 3;
+    // Each row on its piece (1 the top hat, 3 the china, 0 this bell; the bottom hat is never struck):
+    // TIP at the bow left showing, EDGE at the edge (STACK_POS); and its wobble of the whole stack
+    // (STACK_MOT), most on CHINA EDGE but less than other presets' edges (kMotion's edge: 0.025, 1.3,
+    // 1.4, 0.15).
+    s.hasStackRows = true;
+    s.stackRows = { { { 3, false, 0.76, 0.003, 0.4, 2.0, 0.0 },     // CHINA TIP
+                      { 3, true, 0.97, 0.010, 0.9, 1.4, 0.05 },     // CHINA EDGE
+                      { 1, false, 0.70, 0.0015, 0.3, 2.2, 0.0 },    // HATS TIP
+                      { 1, true, 0.97, 0.004, 0.5, 1.8, 0.02 },     // HATS EDGE
+                      { 0, false, 0.78, 0.001, 0.3, 2.4, 0.0 },     // CHIME TIP
+                      { 0, true, 0.97, 0.002, 0.4, 2.0, 0.0 } } }; // CHIME EDGE
+    return stackPiece (s);
 }();
 
 } // namespace cymbalis::ui

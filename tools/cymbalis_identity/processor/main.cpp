@@ -9,8 +9,12 @@
 //
 //   CymbalisProcessorIdentity save
 //       sessions this build saves, one per line (name, then the bytes in hex), for both builds to load
-//   CymbalisProcessorIdentity run [--full] [--rate SR]... [--block N]... [--case PREFIX]... < SESSIONS
-//       every case; the sessions read from standard input (REF's, from save) load in the session cases
+//   CymbalisProcessorIdentity presets
+//       this build's preset ids, on one line, comma-separated
+//   CymbalisProcessorIdentity run [--full] [--rate SR]... [--block N]... [--case PREFIX]... [--presets IDS] < SESSIONS
+//       every case; the sessions read from standard input (REF's, from save) load in the session cases.
+//       --presets (REF's, from presets): only those presets' rows cases and onset peaks, so that a preset
+//       the working tree adds is left out of the comparison
 //
 // The processor is driven as a host drives it (prepareToPlay, processBlock with MIDI, parameters set
 // between blocks, getStateInformation, setStateInformation), with one difference: its loader thread is
@@ -69,6 +73,9 @@ constexpr std::pair<double, int> kReduced[] = { { 44100.0, 37 }, { 44100.0, 4096
 
 constexpr int kNova = 0, kStine = 1, kHammered = 2, kSwish = 3, kRaven = 4, kPaperThin = 5, kHiHat = 8;
 constexpr int kBell = 0, kBow = 1, kEdge = 2;
+
+// The presets compared (run --presets): all of them unless given.
+std::array<bool, cymbalis::kNumPresets> compared = [] { std::array<bool, cymbalis::kNumPresets> a {}; a.fill (true); return a; }();
 
 // copyXmlToBinary and getXmlFromBinary (protected statics of AudioProcessor), for the session edits.
 struct XmlBinary : juce::AudioProcessor
@@ -204,7 +211,7 @@ public:
     {
 #if CYMBALIS_TUNING
         for (int k = 0; k < cymbalis::kNumPresets; ++k)
-            for (int e = 0; e < cymbalis::kMaxArticulations; ++e)
+            for (int e = 0; e < cymbalis::kMaxArticulations && compared[(std::size_t) k]; ++e)
             {
                 std::array<float, cymbalis::kExcitationBands> peaks {};
                 const bool set = p->onsetPeaks (k, e, peaks);
@@ -733,7 +740,8 @@ std::vector<Case> cases (const std::vector<std::pair<std::string, juce::MemoryBl
 {
     std::vector<Case> c;
     for (int k = 0; k < cymbalis::kNumPresets; ++k)
-        c.push_back ({ std::string ("rows/") + cymbalis::kPresets[(size_t) k].id, [k] (Script& s, double, int) { rows (s, k); } });
+        if (compared[(std::size_t) k])
+            c.push_back ({ std::string ("rows/") + cymbalis::kPresets[(size_t) k].id, [k] (Script& s, double, int) { rows (s, k); } });
     c.push_back ({ "velocity", [] (Script& s, double, int) { velocity (s); } });
     c.push_back ({ "hihat_pedal", [] (Script& s, double, int) { hihatPedal (s); } });
     c.push_back ({ "preset_switch", [] (Script& s, double, int) { presetSwitch (s); } });
@@ -800,7 +808,8 @@ std::vector<std::pair<std::string, juce::MemoryBlock>> readSessions (std::istrea
 int usage()
 {
     std::fprintf (stderr, "usage: CymbalisProcessorIdentity save\n"
-                          "       CymbalisProcessorIdentity run [--full] [--rate SR]... [--block N]... [--case PREFIX]... < SESSIONS\n");
+                          "       CymbalisProcessorIdentity presets\n"
+                          "       CymbalisProcessorIdentity run [--full] [--rate SR]... [--block N]... [--case PREFIX]... [--presets IDS] < SESSIONS\n");
     return 2;
 }
 } // namespace
@@ -815,6 +824,13 @@ int main (int argc, char** argv)
     {
         for (const auto& [name, data] : savedSessions())
             std::printf ("%s %s\n", name.c_str(), juce::String::toHexString (data.getData(), (int) data.getSize(), 0).toRawUTF8());
+        return 0;
+    }
+    if (mode == "presets")
+    {
+        for (int k = 0; k < cymbalis::kNumPresets; ++k)
+            std::printf ("%s%s", k == 0 ? "" : ",", cymbalis::kPresets[(std::size_t) k].id);
+        std::printf ("\n");
         return 0;
     }
     if (mode != "run")
@@ -834,6 +850,12 @@ int main (int argc, char** argv)
             blocks.push_back (std::atoi (argv[++i]));
         else if (a == "--case" && i + 1 < argc)
             only.push_back (argv[++i]);
+        else if (a == "--presets" && i + 1 < argc)
+        {
+            const std::string ids = "," + std::string (argv[++i]) + ",";
+            for (int k = 0; k < cymbalis::kNumPresets; ++k)
+                compared[(std::size_t) k] = ids.find ("," + std::string (cymbalis::kPresets[(std::size_t) k].id) + ",") != std::string::npos;
+        }
         else
             return usage();
     }

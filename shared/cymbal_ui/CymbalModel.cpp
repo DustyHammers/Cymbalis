@@ -17,10 +17,6 @@ constexpr int kM = 7;                                                    // m = 
 
 // The wobble of the reference (MOT): amplitude, decay (s), frequency (Hz) and spin (degrees),
 // per zone.
-struct Motion
-{
-    double amplitude, tau, frequency, spin;
-};
 constexpr std::array<Motion, 4> kMotion { {
     { 0.002, 0.3, 2.6, 0.0 },   // bell
     { 0.006, 0.5, 2.0, 0.0 },   // bow
@@ -223,7 +219,7 @@ void Camera::project (double X, double Y, double Z, double& sx, double& sy) cons
 
 
 
-Rgb bronze (double shade, double ytl, Metal metal, double factor, double dent, double glow, double roseK) noexcept
+Rgb bronze (double shade, double ytl, Metal metal, double factor, double dent, double glow, double roseK, Rgb copperColour) noexcept
 {
     const double light = std::clamp (((shade - 0.86) / 0.14) * 0.8 + 0.2 * ytl, 0.0, 1.0);
     const double base = std::pow (0.25 + 0.75 * light, 1.4);
@@ -246,9 +242,9 @@ Rgb bronze (double shade, double ytl, Metal metal, double factor, double dent, d
     // the colours themselves: with roseK 1 they are the colours exactly.
     const auto rose = [roseK] (Rgb c) { return Rgb { (float) (c.r * roseK), (float) (c.g * roseK), (float) (c.b * roseK) }; };
     const Rgb dark = rose (roseDark), bright = rose (roseLight);
-    return { channel (dark.r, bright.r, colour::lathe.r, colour::gold.r, colour::copper.r, hot.r),
-             channel (dark.g, bright.g, colour::lathe.g, colour::gold.g, colour::copper.g, hot.g),
-             channel (dark.b, bright.b, colour::lathe.b, colour::gold.b, colour::copper.b, hot.b) };
+    return { channel (dark.r, bright.r, colour::lathe.r, colour::gold.r, copperColour.r, hot.r),
+             channel (dark.g, bright.g, colour::lathe.g, colour::gold.g, copperColour.g, hot.g),
+             channel (dark.b, bright.b, colour::lathe.b, colour::gold.b, copperColour.b, hot.b) };
 }
 
 Rgb lineDent (Rgb c, double f) noexcept
@@ -260,7 +256,18 @@ Rgb lineDent (Rgb c, double f) noexcept
 }
 
 //==============================================================================
-Geometry::Geometry (const CymbalShape& s) : shape (s), bell (s.bell), camera (s), zSign (s.inverted ? -1.0 : 1.0)
+namespace
+{
+// A shape's copper zones' colour: its own (0 .. 255) where it has one, else COPPER.
+Rgb copperOf (const CymbalShape& s)
+{
+    if (! s.hasCopperColour)
+        return colour::copper;
+    return { (float) s.copperColour[0] / 255.0f, (float) s.copperColour[1] / 255.0f, (float) s.copperColour[2] / 255.0f };
+}
+} // namespace
+
+Geometry::Geometry (const CymbalShape& s) : shape (s), bell (s.bell), camera (s), copper (copperOf (s)), zSign (s.inverted ? -1.0 : 1.0)
 {
     const auto started = std::chrono::steady_clock::now();
     // The profile in fractions of R, and scipy's PCHIP slopes (Fritsch-Carlson, with its
@@ -1000,17 +1007,20 @@ double radiusFraction (double position, double bell) noexcept
     const double atBell = 0.6 * bell, atBow = 0.5 * (bell + 0.95), atEdge = 0.97;
     return p >= 0.5 ? atBow + (atBell - atBow) * (p - 0.5) * 2.0 : atEdge + (atBow - atEdge) * p * 2.0;
 }
-Hit makeHit (const Geometry& g, double startMs, double position, double velocity, bool shoulder, double angle, bool rim)
+namespace
+{
+// A hit at radius r in its zone (set_hits): its mode weights, the largest 1 (times kRimFlex on a rim
+// strike, whose weights are the edge's at r = kRimFlexRadius).
+Hit hitAt (const Geometry& g, double startMs, double r, Zone zone, double velocity, bool shoulder, double angle)
 {
     Hit h;
     h.startMs = startMs;
     h.velocity = (float) std::clamp (velocity, 0.0, 1.0);
     h.shoulder = shoulder;
     h.angle = (float) angle;
-    // A rim strike: on the rim, its weights the edge's at kRimFlexRadius (below).
-    const double r = rim ? kRimFlexRadius : radiusFraction (position, g.bell);
+    const bool rim = zone == Zone::rim;
     h.radius = rim ? 1.0f : (float) r;
-    h.zone = rim ? Zone::rim : r < g.bell ? Zone::bell : r >= 0.9 ? Zone::edge : Zone::bow;
+    h.zone = zone;
     const double v = h.velocity;
     double top = 1.0e-12;
     std::array<double, kModes> w {};
@@ -1027,6 +1037,20 @@ Hit makeHit (const Geometry& g, double startMs, double position, double velocity
     for (int k = 0; k < kModes; ++k)
         h.weight[(size_t) k] = rim ? (float) (w[(size_t) k] / top * kRimFlex) : (float) (w[(size_t) k] / top);
     return h;
+}
+} // namespace
+
+Hit makeHit (const Geometry& g, double startMs, double position, double velocity, bool shoulder, double angle, bool rim)
+{
+    // A rim strike: on the rim, its weights the edge's at kRimFlexRadius.
+    const double r = rim ? kRimFlexRadius : radiusFraction (position, g.bell);
+    const Zone zone = rim ? Zone::rim : r < g.bell ? Zone::bell : r >= 0.9 ? Zone::edge : Zone::bow;
+    return hitAt (g, startMs, r, zone, velocity, shoulder, angle);
+}
+
+Hit makeHitAt (const Geometry& g, double startMs, double radius, bool edge, double velocity, bool shoulder, double angle)
+{
+    return hitAt (g, startMs, radius, edge ? Zone::edge : Zone::bow, velocity, shoulder, angle);
 }
 
 void Frame::resize (const Geometry& g)
@@ -1081,7 +1105,7 @@ void rimArcStrip (const Geometry& g, double ang, double lift, double k, float* s
 }
 } // namespace
 
-void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Frame& out, std::vector<float>& disp) noexcept
+void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Frame& out, std::vector<float>& disp, int piece) noexcept
 {
     const int nv = g.numVertices();
     const bool dented = g.shape.dented;
@@ -1108,8 +1132,10 @@ void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Fr
             continue;
         out.moving = true;
         const double v = hit.velocity, ang = hit.angle;
+        // Only a hit on this piece flexes it and flashes on it (a stack's; every hit elsewhere).
+        const bool own = (int) hit.piece == piece;
         // The plate modes (modal): each decays with tau and flexes at its visual rate.
-        for (int k = 0; k < kModes; ++k)
+        for (int k = 0; own && k < kModes; ++k)
         {
             const double w = hit.weight[(size_t) k];
             if (w < 0.05)
@@ -1146,8 +1172,9 @@ void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Fr
                     d[j] += amp * (cm[j] * ca + sm[j] * sa);
             }
         }
-        // The wobble: a slow tilt around the strike's direction, and a little spin.
-        const auto& mot = kMotion[(size_t) hit.zone];
+        // The wobble: a slow tilt around the strike's direction, and a little spin (a stack's rows
+        // their own, Hit::motion).
+        const auto& mot = hit.ownMotion ? hit.motion : kMotion[(size_t) hit.zone];
         const double ramp = (1.0 - std::exp (-age / 0.02)) * std::exp (-age / mot.tau);
         const double c = std::cos (twoPi * mot.frequency * age), s = std::sin (twoPi * mot.frequency * age);
         const double ux = std::cos (ang), uy = std::sin (ang);
@@ -1156,6 +1183,8 @@ void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Fr
         spin += mot.spin * v * ramp * c;
         // The flash where it struck, at the cymbal's rest position; a rim strike's on the rim.
         const double T = flashSeconds (v);
+        if (! own)
+            continue;
         if (age < T && hit.zone == Zone::rim)
         {
             if (out.rimStrip.size() >= (size_t) (out.numRimArcs + 1) * kRimStripFloats)
@@ -1288,12 +1317,12 @@ Rgb segmentColour (const Geometry& g, const Frame& f, int k, double shadeA, doub
     const float* m = g.segmentMetal.data() + 4 * k;
     if (g.perVertexColour)
     {
-        const auto ca = bronze (shadeA, ytlA, (Metal) (int) m[0], m[1], g.vertexDent[a], f.glow[a], g.shape.roseK);
-        const auto cb = bronze (shadeB, ytlB, (Metal) (int) m[2], m[3], g.vertexDent[b], f.glow[b], g.shape.roseK);
+        const auto ca = bronze (shadeA, ytlA, (Metal) (int) m[0], m[1], g.vertexDent[a], f.glow[a], g.shape.roseK, g.copper);
+        const auto cb = bronze (shadeB, ytlB, (Metal) (int) m[2], m[3], g.vertexDent[b], f.glow[b], g.shape.roseK, g.copper);
         return { 0.5f * (ca.r + cb.r), 0.5f * (ca.g + cb.g), 0.5f * (ca.b + cb.b) };
     }
     return bronze (0.5 * (shadeA + shadeB), 0.5 * (ytlA + ytlB), (Metal) (int) m[0], m[1], 0.5 * (g.vertexDent[a] + g.vertexDent[b]),
-                   0.5 * (f.glow[a] + f.glow[b]), g.shape.roseK);
+                   0.5 * (f.glow[a] + f.glow[b]), g.shape.roseK, g.copper);
 }
 
 void projectSurface (const SurfaceVertex& v, const Frame& f, const Camera& cam, double& sx, double& sy) noexcept
@@ -1303,10 +1332,10 @@ void projectSurface (const SurfaceVertex& v, const Frame& f, const Camera& cam, 
     cam.project (X, Y, v.z + f.lift - 2.2 * (X * f.tiltX + Y * f.tiltY), sx, sy);
 }
 
-Rgb surfaceColour (const SurfaceVertex& v, double ytl, double roseK) noexcept
+Rgb surfaceColour (const SurfaceVertex& v, double ytl, double roseK, Rgb copperColour) noexcept
 {
     const auto scaled = [] (Rgb c, double k) { return Rgb { (float) (c.r * k), (float) (c.g * k), (float) (c.b * k) }; };
-    const auto surfaceBronze = [&] { return bronze (0.9, ytl, (Metal) (int) v.metal, v.factor, 1.0, 0.0, roseK); };
+    const auto surfaceBronze = [&] { return bronze (0.9, ytl, (Metal) (int) v.metal, v.factor, 1.0, 0.0, roseK, copperColour); };
     switch ((SurfaceKind) (int) v.kind)
     {
         case SurfaceKind::hammer: return scaled (surfaceBronze(), v.param);
@@ -1315,7 +1344,7 @@ Rgb surfaceColour (const SurfaceVertex& v, double ytl, double roseK) noexcept
         case SurfaceKind::edge: return scaled (colour::gold, (0.55 + 0.40 * ytl) * v.param);
         case SurfaceKind::goldLathe: return scaled (surfaceBronze(), (0.50 + 0.35 * ytl) * v.param);
         case SurfaceKind::goldLine: return scaled (colour::gold, (0.50 + 0.35 * ytl) * v.param);
-        case SurfaceKind::copperGroove: return scaled (colour::copper, v.factor * (0.45 + 0.35 * ytl) * v.param);
+        case SurfaceKind::copperGroove: return scaled (copperColour, v.factor * (0.45 + 0.35 * ytl) * v.param);
     }
     return {};
 }

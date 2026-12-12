@@ -119,7 +119,7 @@ void CymbalPage::showPreset (int preset, const juce::String& error)
     shownPreset = preset;
     shownError = error;
     cymbalView->setPreset (preset, shownError);
-    hitTracker->setGeometry (cymbalView->geometry());
+    hitTracker->setGeometry (cymbalView->geometry(), cymbalView->lowerGeometries());
     applyVisibility(); // the preset's rows, knobs and pedal
     shownOpening = -1.0f;
     rowsColumn.repaint();

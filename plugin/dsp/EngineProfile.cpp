@@ -23,6 +23,7 @@ const char* const partNames[kParts] = {
     "  own decay per mode",
     "  NPZ band envelope",
     "  onset shift",
+    "  stack noise voice",
     "  onset ramp",
     "  attack band gains",
     "  onset peak readout (tuning)",
@@ -48,6 +49,7 @@ const char* const partNames[kParts] = {
     "free ring (kernel)",
     "onset ramp ends inside a block",
     "stick click render",
+    "stack noise layer",
     "output gain",
 };
 

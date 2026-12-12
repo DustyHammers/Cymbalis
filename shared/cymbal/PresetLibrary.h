@@ -3,8 +3,10 @@
 // The preset library: the baked presets (kPresets, SlotTable.h), parsed once and then only read. Each
 // preset's packed bake comes from the owner (Cymbalis: its binary data), is unpacked without JUCE
 // (BakeUnpack.h) and loaded as a bake; each row's TIP and SHOULDER entries are looked up in it; a bake
-// with doublets gets its twin bake, built here once. A preset that fails keeps its error text and
-// plays nothing.
+// with doublets gets its twin bake, built here once. A preset made of parts (20" 13" 9" PRIMAL STACK)
+// has a bake per part, each loaded so, and each row's entries are looked up in its part's bake; a
+// part keeps its packed bytes, for a bake at another pitch (atPitch). A preset that fails (any of its
+// parts) keeps its error text and plays nothing.
 //
 // Held as std::shared_ptr<const PresetLibrary>: any number of cymbals (CymbalInstrument) may share
 // one library, on any threads, since nothing in it changes after load().
@@ -19,19 +21,31 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <vector>
 
 namespace cymbalis
 {
 
-// One baked preset, parsed.
-struct PresetData
+// One part of a baked preset, parsed (a preset with one bake has one part).
+struct PartData
 {
-    std::shared_ptr<const BakeData> bake; // null when it failed to load
+    std::shared_ptr<const BakeData> bake; // null when the preset failed to load
     // The bake with its twins built (doublets, bakeWithTwins): a cymbal is built from it while an
     // articulation's DOUBLETS is above 0 (doubletsOn). Null for a bake without doublets.
     std::shared_ptr<const BakeData> twinBake;
-    // Bake entry of each row for TIP [0] and SHOULDER [1]; -1 = the row is silent (a row the preset
-    // doesn't have, or one its bake may lack, PresetSlot::mayBeMissing).
+    // A stack part (a bake with a stack block): its packed bake, for PresetLibrary::atPitch. Empty otherwise.
+    std::vector<unsigned char> packed;
+};
+
+// One baked preset, parsed.
+struct PresetData
+{
+    // Its parts (partCount, SlotTable.h); `bake` and `twinBake` are part 0's.
+    std::array<PartData, kMaxParts> parts;
+    std::shared_ptr<const BakeData> bake;     // part 0's; null when it failed to load
+    std::shared_ptr<const BakeData> twinBake; // part 0's
+    // Bake entry of each row for TIP [0] and SHOULDER [1], in the row's part (rowPart); -1 = the row is
+    // silent (a row the preset doesn't have, or one its bake may lack, PresetSlot::mayBeMissing).
     std::array<std::array<int, 2>, kNumSlots> entry {};
     std::string error; // why it failed to load; empty when it loaded
 };
@@ -51,6 +65,10 @@ public:
     const PresetData& preset (int index) const noexcept { return presets[(std::size_t) index]; }
     // Whether the preset's bake has a sizzle chain (docs/PORT_MAP.md, "Sizzle chain").
     bool hasChain (int index) const noexcept;
+    // A stack part's bake at PITCH `semitones` (docs/PORT_MAP.md, live-engine decision 40): built from its
+    // packed bake (loadBakeFromJson). Allocates and takes a while: never on an audio thread. Throws
+    // BakeError for a part without a stack block, or one that failed to load.
+    std::shared_ptr<const BakeData> atPitch (int index, int part, double semitones) const;
 
 private:
     PresetLibrary() = default;

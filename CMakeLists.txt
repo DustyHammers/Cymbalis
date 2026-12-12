@@ -84,9 +84,9 @@ juce_add_plugin(Cymbalis
 
 # ---------------------------------------------------------------------------
 # Packed presets. The JSON bakes in resources/presets/ (nl_amount 0, written by
-# tools/bake_preset.py; the hi-hat's by tools/bake_hihat.py) are the source; at build time
-# tools/pack_bake packs each into the compact form the plugin embeds (plugin/PackedBake.h,
-# docs/BUILDS.md).
+# tools/bake_preset.py; the hi-hat's by tools/bake_hihat.py; 20" 13" 9" PRIMAL STACK's five parts' by
+# tools/add_stack_rows.py) are the source; at build time tools/pack_bake packs each into the compact form
+# the plugin embeds (plugin/PackedBake.h, docs/BUILDS.md).
 # ---------------------------------------------------------------------------
 juce_add_console_app(CymbalisPackBake PRODUCT_NAME "cymbalis_pack_bake")
 target_sources(CymbalisPackBake PRIVATE tools/pack_bake/main.cpp plugin/PackedBake.cpp)
@@ -118,7 +118,8 @@ target_link_libraries(CymbalisUnpackCheck
 )
 
 set(CYMBALIS_PACKED_PRESETS)
-foreach(preset nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin azcrash crash18 hihat)
+foreach(preset nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin azcrash crash18 hihat
+               primal_stack_china_tip primal_stack_china_edge primal_stack_hats_tip primal_stack_hats_edge primal_stack_chime)
     set(json "${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/${preset}.bake.json")
     set(packed "${CMAKE_CURRENT_BINARY_DIR}/presets/${preset}.bake.pack")
     add_custom_command(OUTPUT "${packed}"

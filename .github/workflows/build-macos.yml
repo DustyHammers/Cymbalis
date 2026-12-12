@@ -156,10 +156,11 @@ jobs:
       # An EDGE strike's ring is not cut by the next strike (docs/PORT_MAP.md, live-engine decision
       # "An envelope strike keeps its ring when another strike follows"): on every preset with NPZ
       # edge data, EDGE at 0.8 alone against EDGE at 0.8 then BOW, and BELL, at velocity 1e-6 0.8 s
-      # later, in memory (tools/cymbalis_edgering, a few seconds). No band of the edge's ring may
-      # fall by more than 1 dB, nor the difference in the 4 ms after the second strike be above
-      # -30 dB re the edge alone, with the cymbal-wide wander scale held (edge wander depth and rate 0;
-      # docs/PORT_MAP.md, decision 29). Every run; printed to the log and the job summary.
+      # later, in memory (tools/cymbalis_edgering, a few seconds). No band of the edge's ring above
+      # the silence floor (140 dB below a full hit) may fall by more than 1 dB, nor the difference in
+      # the 4 ms after the second strike be above -30 dB re the edge alone, with the cymbal-wide
+      # wander, LF and MF scales held (edge wander depth and rate, lf_sens_depth and mf_sens_depth 0;
+      # docs/PORT_MAP.md, decisions 24 and 29). Every run; printed to the log and the job summary.
       - name: Edge ring kept (in memory)
         timeout-minutes: 5
         run: |
@@ -233,7 +234,9 @@ jobs:
       # every preset with both off (the old behaviour, --switches-off) and the six with them off and the chain on,
       # at 44.1 and 96 kHz / 256, then every preset with HIT VARIATION on at STICK SCATTER 1.00 in and BRIGHTNESS
       # SPREAD 1 dB/oct (--hit-scatter, --brightness-spread) and the six with it and the chain on, at 44.1 and
-      # 96 kHz / 256. Printed to the log and the job summary only; nothing is uploaded.
+      # 96 kHz / 256; then 20" 13" 9" PRIMAL STACK, its five parts in a dense stack pattern (--stack), with its
+      # noise layer and without it (--no-noise), at 44.1, 48 and 96 kHz / 256. Printed to the log and the job
+      # summary only; nothing is uploaded.
       - name: CPU benchmark (fast engine, all slots playing)
         run: |
           CPU=$(sysctl -n machdep.cpu.brand_string)
@@ -286,6 +289,15 @@ jobs:
               echo
               "$BENCH" --bake "$BAKE" --seconds 60 --block 256 --sample-rate 44100 --sample-rate 96000 --chain --hit-scatter 1 --brightness-spread 1
             done
+            # 20" 13" 9" PRIMAL STACK: its five parts' bakes, a dense stack pattern at 100 BPM, 44.1, 48 and 96 kHz.
+            echo
+            echo "#### primal_stack (its five parts)"
+            echo
+            "$BENCH" --stack resources/presets --seconds 60 --block 256
+            echo
+            echo "#### primal_stack (its five parts), the noise layer off"
+            echo
+            "$BENCH" --stack resources/presets --seconds 60 --block 256 --no-noise
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
 

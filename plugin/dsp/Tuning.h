@@ -158,6 +158,12 @@ struct CymbalTuning : ChainSettings
     double hitScatterIn = 0.0;
     double plateThicknessMm = 1.0;
     double hitBrightnessSpreadDb = 0.0;
+    // A preset made of parts (docs/TUNING.md, "PITCH", "NOISE LEVEL"; docs/PORT_MAP.md, live-engine decisions 39
+    // and 40), on a part's bake with a stack block: PITCH, the part's pitch (semitones, -12 .. +12; a change
+    // rebuilds the part, as RING LENGTH does); NOISE LEVEL, its round-robin strikes' band noise (dB, -24 .. +6,
+    // parts with noise only), for strikes after the change. Elsewhere they stay at 0 and do nothing.
+    double pitchSemitones = 0.0;
+    double noiseLevelDb = 0.0;
     // 14" HI HATS (docs/TUNING.md; bakes with a hihat block), at a strike's openness o at its note-on:
     // TIP OPEN LEVEL, how much of the closed tip/edge level difference an open TIP strike drops
     // at full opening ((1 - value x o) x the difference, %, 0 .. 100); TIP OPEN TICK, the TIP's
@@ -269,6 +275,9 @@ constexpr const char* kHitScatterKey = "hit_scatter_in";                    // S
 constexpr const char* kPlateThicknessKey = "plate_thickness_mm";            // PLATE THICKNESS, mm
 constexpr const char* kHitBrightnessSpreadKey = "hit_brightness_spread_db"; // BRIGHTNESS SPREAD, dB per octave
 constexpr double kHitScatterMax = 2.0, kPlateThicknessMin = 0.4, kPlateThicknessMax = 3.0, kHitBrightnessSpreadMax = 2.0;
+constexpr const char* kPitchKey = "pitch_semitones";     // PITCH, semitones (stack parts)
+constexpr const char* kNoiseLevelKey = "noise_level_db";   // NOISE LEVEL, dB (stack parts with noise)
+constexpr double kPitchMin = -12.0, kPitchMax = 12.0, kNoiseLevelMin = -24.0, kNoiseLevelMax = 6.0;
 constexpr const char* kHhTipOpenLevelKey = "hh_tip_open_level";  // TIP OPEN LEVEL, %
 constexpr const char* kHhTipOpenTickKey = "hh_tip_open_tick_db"; // TIP OPEN TICK, dB
 constexpr const char* kHhRingFloorKey = "hh_ring_floor";         // RING FLOOR, %
