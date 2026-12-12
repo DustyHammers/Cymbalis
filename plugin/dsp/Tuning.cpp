@@ -59,6 +59,8 @@ const std::vector<CymbalKey>& cymbalKeys()
         { kHitScatterKey, &CymbalTuning::hitScatterIn },
         { kPlateThicknessKey, &CymbalTuning::plateThicknessMm },
         { kHitBrightnessSpreadKey, &CymbalTuning::hitBrightnessSpreadDb },
+        { kPitchKey, &CymbalTuning::pitchSemitones },
+        { kNoiseLevelKey, &CymbalTuning::noiseLevelDb },
         { kHhTipOpenLevelKey, &CymbalTuning::hhTipOpenLevel },
         { kHhTipOpenTickKey, &CymbalTuning::hhTipOpenTickDb },
         { kHhRingFloorKey, &CymbalTuning::hhRingFloor },
@@ -656,6 +658,13 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
         || ! (t.cymbal.hitBrightnessSpreadDb >= 0.0 && t.cymbal.hitBrightnessSpreadDb <= kHitBrightnessSpreadMax))
         throw std::runtime_error("tuning: hit_scatter_in must lie in 0 to 2, plate_thickness_mm in 0.4 to 3 and "
                                  "hit_brightness_spread_db in 0 to 2");
+    if (! (t.cymbal.pitchSemitones >= kPitchMin && t.cymbal.pitchSemitones <= kPitchMax)
+        || ! (t.cymbal.noiseLevelDb >= kNoiseLevelMin && t.cymbal.noiseLevelDb <= kNoiseLevelMax))
+        throw std::runtime_error("tuning: pitch_semitones must lie in -12 to 12 and noise_level_db in -24 to 6");
+    if (t.cymbal.pitchSemitones != 0.0 && ! b.stack.present)
+        throw std::runtime_error("tuning: pitch_semitones is for a stack part's bake (a stack block)");
+    if (t.cymbal.noiseLevelDb != 0.0 && ! b.stack.noise)
+        throw std::runtime_error("tuning: noise_level_db is for a stack part with noise");
     if (! (t.cymbal.hhTipOpenLevel >= 0.0 && t.cymbal.hhTipOpenLevel <= kHhTipOpenLevelMax)
         || ! (t.cymbal.hhTipOpenTickDb >= 0.0 && t.cymbal.hhTipOpenTickDb <= kHhTipOpenTickMax)
         || ! (t.cymbal.hhRingFloor >= 0.0 && t.cymbal.hhRingFloor <= kHhRingFloorMax))

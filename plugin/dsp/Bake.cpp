@@ -693,6 +693,128 @@ int BakeData::slotIndex(const std::string& name) const
 
 namespace
 {
+// ---- A preset made of parts (docs/PORT_MAP.md, live-engine decisions 38 to 40)
+
+// A capture's frames x 22 table (mode_share, noise_rms), checked: values finite within lo .. hi (hi < 0: none).
+void readStackTable(const json::Value& t, const std::string& name, double lo, double hi, double& frameS, int& frames,
+                    std::vector<double>& out, std::vector<std::string>& rep)
+{
+    frameS = t.at("frame_dur_s").number();
+    if (!(frameS > 0.0) || !std::isfinite(frameS))
+        throw BakeError(name + ".frame_dur_s must be above 0");
+    const auto shape = shapeOf(t.at("data"));
+    if (shape.size() != 2 || shape[0] < 1 || shape[1] != size_t(kExcitationBands))
+        throw BakeError(name + ".data: expected frames x 22 bands");
+    out = readArray(t.at("data"), name + ".data", {shape[0], shape[1]}, rep);
+    for (double x : out)
+        if (!std::isfinite(x) || x < lo || (hi >= lo && x > hi))
+            throw BakeError(name + ".data: a value is not finite or outside its range");
+    frames = static_cast<int>(shape[0]);
+}
+
+// The stack block (tools/add_stack_rows.py): the part, its rows and their captures (the bands whose upper edge
+// is at or below 300 Hz keep share 1 and noise 0).
+void readStack(const json::Value& root, BakeData& b, std::vector<std::string>& rep)
+{
+    const auto& slotArr = root.at("slots").array();
+    const json::Value* st = root.find("stack");
+    if (st == nullptr || st->isNull())
+    {
+        for (const auto& s : slotArr)
+            if (const json::Value* r = s.find("stack_row"); r != nullptr && !r->isNull())
+                throw BakeError("slots[].stack_row without a stack block");
+        return;
+    }
+    auto& sp = b.stack;
+    if (st->at("format").string() != "cymbalis-stack-part-1")
+        throw BakeError("stack: format must be \"cymbalis-stack-part-1\"");
+    sp.present = true;
+    sp.preset = st->at("preset").string();
+    sp.part = st->at("part").string();
+    sp.piece = st->at("piece").string();
+    sp.dataPitch = st->at("data_pitch_semitones").number();
+    sp.noise = st->at("noise").boolean();
+    sp.noiseOutputGainDb = st->at("noise_output_gain_db").number();
+    sp.builtPitch = 0.0; // the modes as baked
+    if (!(sp.dataPitch >= kPitchMin && sp.dataPitch <= kPitchMax) || !std::isfinite(sp.noiseOutputGainDb))
+        throw BakeError("stack: data_pitch_semitones must lie in -12 to 12 and noise_output_gain_db be finite");
+    sp.bandEdgesHz = readArray(st->at("band_edges_hz"), "stack.band_edges_hz", {size_t(kExcitationBands) + 1}, rep);
+    for (size_t j = 1; j < sp.bandEdgesHz.size(); ++j)
+        if (!(sp.bandEdgesHz[j] > sp.bandEdgesHz[j - 1]))
+            throw BakeError("stack.band_edges_hz must rise");
+    if (b.hihat.present || !b.addedModes.empty())
+        throw BakeError("stack: a stack part has no hi-hat block or added modes");
+    int rows = 0, captures = 0;
+    for (size_t i = 0; i < slotArr.size() && i < b.slots.size(); ++i)
+    {
+        const json::Value* r = slotArr[i].find("stack_row");
+        if (r == nullptr || r->isNull())
+            continue;
+        SlotData& slot = b.slots[i];
+        StackRow& row = slot.stack;
+        const std::string name = "slots[" + slot.name + "].stack_row";
+        row.present = true;
+        row.label = r->at("label").string();
+        row.roundRobin = r->at("round_robin").boolean();
+        ++rows;
+        if (!row.roundRobin)
+        {
+            if (r->find("captures") != nullptr)
+                throw BakeError(name + ": a row that is not round robin has no captures");
+            row.gainDb = r->at("gain_db").number();
+            if (!std::isfinite(row.gainDb))
+                throw BakeError(name + ".gain_db is not finite");
+            row.gain = std::pow(10.0, row.gainDb / 20.0);
+            continue;
+        }
+        if (!b.edgeNpz.present || slot.ownModes.present || slot.envelopeNpz.present || slot.position != 0.0)
+            throw BakeError(name + ": a round-robin row strikes the bake's NPZ edge envelopes (an EDGE entry)");
+        if (b.edgeNpz.numBands != kExcitationBands)
+            throw BakeError(name + ": the envelopes need 22 bands");
+        const auto& caps = r->at("captures").array();
+        if (caps.empty() || caps.size() > size_t(kMaxStackCaptures))
+            throw BakeError(name + ": a round-robin row has 1 to " + std::to_string(kMaxStackCaptures) + " captures");
+        for (size_t k = 0; k < caps.size(); ++k)
+        {
+            const auto& c = caps[k];
+            const std::string cn = name + ".captures[" + std::to_string(k) + "]";
+            StackCapture cap;
+            if (const json::Value* src = c.find("source"); src != nullptr && src->isString())
+                cap.source = src->string();
+            cap.velocity = c.at("velocity").number();
+            const auto& vel = b.edgeNpz.velocities;
+            const auto at = std::find(vel.begin(), vel.end(), cap.velocity);
+            if (at == vel.end())
+                throw BakeError(cn + ".velocity " + fmt("%.17g", cap.velocity) + " is not one of edge_npz.velocities");
+            cap.envRow = static_cast<int>(at - vel.begin());
+            cap.gainDb = c.at("gain_db").number();
+            if (!std::isfinite(cap.gainDb))
+                throw BakeError(cn + ".gain_db is not finite");
+            cap.gain = std::pow(10.0, cap.gainDb / 20.0);
+            readStackTable(c.at("mode_share"), cn + ".mode_share", 0.0, 1.0, cap.shareFrameS, cap.shareFrames, cap.share, rep);
+            const json::Value* nz = c.find("noise_rms");
+            if ((nz != nullptr && !nz->isNull()) != sp.noise)
+                throw BakeError(cn + (sp.noise ? ": noise_rms missing" : ": noise_rms on a part without noise"));
+            if (sp.noise)
+                readStackTable(*nz, cn + ".noise_rms", 0.0, -1.0, cap.noiseFrameS, cap.noiseFrames, cap.noise, rep);
+            for (size_t j = 0; j < size_t(kExcitationBands); ++j)
+                if (sp.bandEdgesHz[j + 1] <= 300.0)
+                {
+                    for (int f = 0; f < cap.shareFrames; ++f)
+                        cap.share[size_t(f) * size_t(kExcitationBands) + j] = 1.0;
+                    for (int f = 0; f < cap.noiseFrames; ++f)
+                        cap.noise[size_t(f) * size_t(kExcitationBands) + j] = 0.0;
+                }
+            row.captures.push_back(std::move(cap));
+            ++captures;
+        }
+    }
+    if (rows == 0)
+        throw BakeError("stack: no entry has a stack_row");
+    rep.push_back("stack        part " + sp.part + " of " + sp.preset + " (" + sp.piece + "): " + std::to_string(rows) + " rows, " +
+                  std::to_string(captures) + " captures" + (sp.noise ? " with noise" : "") + fmt(", data at pitch %+g", sp.dataPitch));
+}
+
 std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::string& path)
 {
     auto bake = std::make_shared<BakeData>();
@@ -1412,6 +1534,8 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
             rep.push_back("numpy rng ok render phases: first " + std::to_string(head.size()) +
                           " uniform(0, 2pi) values match numpy");
         }
+        // A preset made of parts: the part's rows (tools/add_stack_rows.py).
+        readStack(root, b, rep);
     }
     catch (const json::ParseError& e)
     {
