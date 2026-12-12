@@ -1,0 +1,217 @@
+// cymbalis_bench --stack (Stack.h): the CPU cost of 20" 13" 9" PRIMAL STACK, a preset made of parts
+// (docs/PORT_MAP.md, "PRIMAL STACK"), per part and for the whole preset, on a dense pattern.
+
+#include "Stack.h"
+
+#include "Bake.h"
+#include "FastEngine.h"
+
+#include <algorithm>
+#include <array>
+#include <chrono>
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+#include <map>
+#include <memory>
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+namespace
+{
+// The preset's parts, in its order (shared/cymbal/SlotTable.h), each a bake of its own.
+constexpr const char* kParts[] = { "china_tip", "china_edge", "hats_tip", "hats_edge", "chime" };
+constexpr int kNumParts = 5;
+
+struct Hit
+{
+    int64_t sample;
+    int part, slot;
+    double velocity, position;
+};
+} // namespace
+
+int runStack(int argc, char** argv)
+{
+    std::string dir;
+    std::vector<double> rates;
+    std::vector<int> blocks;
+    double seconds = 60.0;
+    bool noNoise = false;
+    double fixedVelocity = -1.0;
+    for (int i = 1; i < argc; ++i)
+    {
+        const std::string a = argv[i];
+        auto next = [&]() -> std::string {
+            if (i + 1 >= argc) throw std::runtime_error("missing value for " + a);
+            return argv[++i];
+        };
+        if (a == "--stack") dir = next();
+        else if (a == "--sample-rate") rates.push_back(std::stod(next()));
+        else if (a == "--block") blocks.push_back(std::stoi(next()));
+        else if (a == "--seconds") seconds = std::stod(next());
+        else if (a == "--no-noise") noNoise = true;
+        else if (a == "--velocity") fixedVelocity = std::stod(next());
+        else
+        {
+            std::fprintf(stderr, "usage: cymbalis_bench --stack DIR [--sample-rate SR ...] [--block N ...] [--seconds S] [--no-noise] [--velocity V]\n");
+            return 2;
+        }
+    }
+    if (dir.empty() || fixedVelocity > 1.0) return 2;
+    if (rates.empty()) rates = {44100.0, 48000.0, 96000.0};
+    if (blocks.empty()) blocks = {256};
+
+    // The parts' bakes (each at its tuning block's PITCH, as the plugin loads it), and the rows: each
+    // part's entries with a stack_row block (tools/add_stack_rows.py), by label.
+    std::array<std::shared_ptr<const cymbalis::BakeData>, kNumParts> bakes;
+    std::map<std::string, std::pair<int, int>> rows; // label -> part, slot
+    for (int p = 0; p < kNumParts; ++p)
+    {
+        auto b = cymbalis::loadBake(dir + "/primal_stack_" + kParts[p] + ".bake.json");
+        if (! b->stack.present)
+            throw std::runtime_error(std::string(kParts[p]) + ": the bake has no stack block");
+        if (noNoise)
+        {
+            auto copy = std::make_shared<cymbalis::BakeData>(*b);
+            copy->stack.noise = false;
+            b = copy;
+        }
+        for (size_t s = 0; s < b->slots.size(); ++s)
+            if (b->slots[s].stack.present)
+                rows[b->slots[s].stack.label] = {p, static_cast<int>(s)};
+        bakes[size_t(p)] = b;
+    }
+    for (const char* label : {"CHINA TIP", "CHINA EDGE", "HATS TIP", "HATS EDGE", "CHIME TIP", "CHIME EDGE"})
+        if (rows.find(label) == rows.end())
+            throw std::runtime_error(std::string("no part plays ") + label);
+
+    std::printf("PRIMAL STACK, the dense pattern at 100 BPM (60 s): eighth notes on HATS TIP, every fourth on HATS EDGE;\n"
+                "CHINA EDGE on beat 1 of every bar, CHINA TIP on beats 2 to 4 of every other bar; CHIME on beat 1 of every\n"
+                "other bar, TIP and EDGE in turn. %s %s\n\n",
+                fixedVelocity >= 0.0 ? ("Every strike at velocity " + std::to_string(fixedVelocity).substr(0, 4) + ".").c_str()
+                                     : "Velocities 0.55 to 1.0 in turn.",
+                noNoise ? "Without the noise layer (each part's bake with its noise off)." : "With the noise layer (as baked).");
+    std::printf("| Sample rate | Host block | Strikes | Whole preset (%% of one core) |");
+    for (const char* p : kParts) std::printf(" %s |", p);
+    std::printf(" Block p99 (us) | Worst block (us) | Block budget (us) | Real time | Peak | Noise voices together, most (faded by the cap / cut) |\n|---|---|---|---|");
+    for (int p = 0; p < kNumParts; ++p) std::printf("---|");
+    std::printf("---|---|---|---|---|---|\n");
+
+    bool ok = true;
+    for (const double sr : rates)
+        for (const int block : blocks)
+        {
+            std::array<std::unique_ptr<cymbalis::FastEngine>, kNumParts> engines;
+            for (int p = 0; p < kNumParts; ++p)
+            {
+                engines[size_t(p)] = std::make_unique<cymbalis::FastEngine>(bakes[size_t(p)]);
+                engines[size_t(p)]->prepare(sr);
+            }
+            // The pattern: 100 BPM in 4/4, an eighth note every 0.3 s, a bar every 2.4 s.
+            const double eighth = 60.0 / 100.0 / 2.0;
+            const double vel[] = {0.55, 0.7, 0.85, 1.0, 0.6, 0.9, 0.75};
+            std::vector<Hit> hits;
+            auto add = [&](double t, const char* label, int k) {
+                const auto& r = rows.at(label);
+                const auto& slot = bakes[size_t(r.first)]->slots[size_t(r.second)];
+                hits.push_back({static_cast<int64_t>(t * sr), r.first, r.second, fixedVelocity >= 0.0 ? fixedVelocity : vel[k % 7],
+                                slot.position});
+            };
+            int k = 0;
+            for (int e = 0; double(e) * eighth < seconds; ++e, ++k)
+            {
+                const double t = double(e) * eighth;
+                const int bar = e / 8, inBar = e % 8;
+                add(t, e % 4 == 3 ? "HATS EDGE" : "HATS TIP", k);
+                if (inBar == 0)
+                    add(t, "CHINA EDGE", k + 2);
+                if (bar % 2 == 1 && (inBar == 2 || inBar == 4 || inBar == 6))
+                    add(t, "CHINA TIP", k + 4);
+                if (bar % 2 == 0 && inBar == 0)
+                    add(t, (bar / 2) % 2 == 0 ? "CHIME TIP" : "CHIME EDGE", k + 1);
+            }
+            std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.sample < b.sample; });
+
+            const int64_t total = static_cast<int64_t>(seconds * sr);
+            std::vector<float> L(static_cast<size_t>(block)), R(static_cast<size_t>(block)), pl(static_cast<size_t>(block)), pr(static_cast<size_t>(block));
+            std::array<double, kNumParts> partSeconds {};
+            double worstBlock = 0.0, wholeSeconds = 0.0;
+            std::vector<double> blockTimes;
+            blockTimes.reserve(size_t(total / block + 1));
+            float peak = 0.0f;
+            bool finite = true;
+            size_t h = 0;
+            using clock = std::chrono::steady_clock;
+            for (int64_t start = 0; start < total; start += block)
+            {
+                const int n = static_cast<int>(std::min<int64_t>(block, total - start));
+                std::fill(L.begin(), L.begin() + n, 0.0f);
+                std::fill(R.begin(), R.begin() + n, 0.0f);
+                double blockSeconds = 0.0;
+                // Each part renders the block, split at its own strikes, into its scratch, then is added
+                // into the preset's output (as the instrument does).
+                for (int p = 0; p < kNumParts; ++p)
+                {
+                    auto& engine = *engines[size_t(p)];
+                    const auto t0 = clock::now();
+                    int pos = 0;
+                    for (size_t j = h; j < hits.size() && hits[j].sample < start + n; ++j)
+                    {
+                        if (hits[j].part != p)
+                            continue;
+                        const int at = static_cast<int>(hits[j].sample - start);
+                        if (at > pos)
+                        {
+                            engine.process(pl.data() + pos, pr.data() + pos, at - pos);
+                            pos = at;
+                        }
+                        engine.strike(hits[j].slot, hits[j].velocity, hits[j].position);
+                    }
+                    if (pos < n) engine.process(pl.data() + pos, pr.data() + pos, n - pos);
+                    for (int i = 0; i < n; ++i)
+                    {
+                        L[size_t(i)] += pl[size_t(i)];
+                        R[size_t(i)] += pr[size_t(i)];
+                    }
+                    const double dt = std::chrono::duration<double>(clock::now() - t0).count();
+                    partSeconds[size_t(p)] += dt;
+                    blockSeconds += dt;
+                }
+                while (h < hits.size() && hits[h].sample < start + n)
+                    ++h;
+                wholeSeconds += blockSeconds;
+                worstBlock = std::max(worstBlock, blockSeconds);
+                blockTimes.push_back(blockSeconds);
+                for (int i = 0; i < n; ++i)
+                {
+                    finite = finite && std::isfinite(L[size_t(i)]) && std::isfinite(R[size_t(i)]);
+                    peak = std::max({peak, std::fabs(L[size_t(i)]), std::fabs(R[size_t(i)])});
+                }
+            }
+            std::sort(blockTimes.begin(), blockTimes.end());
+            const double p99 = blockTimes[std::min(blockTimes.size() - 1, blockTimes.size() * 99 / 100)];
+            const double audio = double(total) / sr;
+            const double cpu = 100.0 * wholeSeconds / audio;
+            std::printf("| %.0f Hz | %d | %zu | %.2f %% |", sr, block, hits.size(), cpu);
+            for (int p = 0; p < kNumParts; ++p)
+                std::printf(" %.2f %% |", 100.0 * partSeconds[size_t(p)] / audio);
+            std::string voices;
+            for (int p = 0; p < kNumParts; ++p)
+            {
+                const auto& noise = engines[size_t(p)]->stackNoise();
+                if (! noise.built() || noNoise)
+                    continue;
+                voices += (voices.empty() ? "" : ", ") + std::string(kParts[p]) + " " + std::to_string(noise.peakVoices()) + " ("
+                          + std::to_string(noise.voicesFaded()) + " / " + std::to_string(noise.voicesCut()) + ")";
+            }
+            std::printf(" %.0f | %.0f | %.0f | %.1fx%s | %s | %s |\n", 1e6 * p99, 1e6 * worstBlock, 1e6 * block / sr,
+                        audio / wholeSeconds, audio / wholeSeconds < 3.0 ? " (under 3x on this machine)" : "",
+                        finite ? std::to_string(peak).c_str() : "NOT FINITE", voices.empty() ? "none" : voices.c_str());
+            ok = ok && finite;
+        }
+    if (! ok)
+        std::fprintf(stderr, "cymbalis_bench: the stack failed (a sample not finite)\n");
+    return ok ? 0 : 1;
+}
