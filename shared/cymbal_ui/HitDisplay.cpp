@@ -12,9 +12,10 @@ HitTracker::~HitTracker()
     stopTimer();
 }
 
-void HitTracker::setGeometry (std::shared_ptr<const wire::Geometry> g)
+void HitTracker::setGeometry (std::shared_ptr<const wire::Geometry> g, CymbalView::Lower lower)
 {
     geometry = std::move (g);
+    lowerPieces = std::move (lower);
     numHits = 0;
     litUntilMs.fill (0.0);
     step (juce::Time::getMillisecondCounterHiRes());
@@ -117,7 +118,24 @@ void HitTracker::addHit (const HitEvent& e, double now)
     // 4 to 5 o'clock: 45 degrees clockwise from 3 o'clock, +-12 degrees at random.
     const double angle = juce::degreesToRadians (45.0 + 24.0 * (random.nextDouble() - 0.5));
     const double velocity = juce::jlimit (0.0, 1.0, (double) e.velocity);
-    hits[(size_t) numHits++] = wire::makeHit (*geometry, now, e.position, velocity, e.stick == (std::int8_t) Stick::shoulder, angle, e.rim);
+    const bool shoulder = e.stick == (std::int8_t) Stick::shoulder;
+    const auto& shape = geometry->shape;
+    if (shape.hasStackRows)
+    {
+        // PRIMAL STACK (stack_draw): the row strikes its own piece at its own radius, as a bow or an
+        // edge hit (StackRow), and gives the whole stack the row's wobble. The angle as on every preset.
+        const auto& row = shape.stackRows[(size_t) e.slot];
+        const auto& piece = row.piece == 0 ? geometry : lowerPieces[(size_t) (row.piece - 1)];
+        if (piece == nullptr)
+            return;
+        auto h = wire::makeHitAt (*piece, now, row.radius, row.edge, velocity, shoulder, angle);
+        h.piece = (std::uint8_t) row.piece;
+        h.ownMotion = true;
+        h.motion = { row.amplitude, row.tau, row.frequency, row.spin };
+        hits[(size_t) numHits++] = h;
+    }
+    else
+        hits[(size_t) numHits++] = wire::makeHit (*geometry, now, e.position, velocity, shoulder, angle, e.rim);
     litUntilMs[(size_t) e.slot] = now + 1000.0 * wire::flashSeconds (velocity);
 }
 

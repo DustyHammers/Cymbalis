@@ -244,7 +244,8 @@ struct HitTiming::Result
     juce::String renderer;                        // its renderer
     int meshSegments = 0, segmentsBefore = 0, surfaceSegments = 0, dents = 0; // its geometry
     double buildMs = 0.0;                         // and how long that took to build
-    int lowerSegments = 0, lowerBefore = 0, lowerSurface = 0, lowerDents = 0; // HI-HAT: its bottom cymbal
+    int lowerSegments = 0, lowerBefore = 0, lowerSurface = 0, lowerDents = 0; // HI-HAT: its bottom cymbal; PRIMAL STACK: its hats and china
+    int lowerPieces = 0;
     double lowerBuildMs = 0.0;
     int hardwareLines = 0;                        // HI-HAT: the clutch and rod
     cymbalis::ui::CymbalView::Stats gl;           // its frames over the timed part
@@ -414,11 +415,12 @@ HitTiming::HitTiming (std::function<void (int)> f) : finished (std::move (f))
         }
     // Once more with 20" PAPER-THIN RIDE selected, and once each with 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA
     // PAPER-THIN RIDE, 16" THIN CRASH, 18" MEDIUM-THIN CRASH, 20" THIN FLAT RIDE (the dented meshes;
-    // 20" THIN FLAT RIDE's with its rod and sleeve) and 14" HI HATS (two dented cymbals, its clutch and
-    // rod, the pedal moving).
+    // 20" THIN FLAT RIDE's with its rod and sleeve), 14" HI HATS (two dented cymbals, its clutch and
+    // rod, the pedal moving) and 20" 13" 9" PRIMAL STACK (four dented pieces, one wobble).
     for (const auto* shape : { &cymbalis::ui::kHammeredShape, &cymbalis::ui::kSwishShape, &cymbalis::ui::kRavenShape,
                                &cymbalis::ui::kPaperThinShape, &cymbalis::ui::kAzCrashShape,
-                               &cymbalis::ui::kCrash18Shape, &cymbalis::ui::kStineShape, &cymbalis::ui::kHiHatTopShape })
+                               &cymbalis::ui::kCrash18Shape, &cymbalis::ui::kStineShape, &cymbalis::ui::kHiHatTopShape,
+                               &cymbalis::ui::kStackBellShape })
         for (int p = 0; p < cymbalis::kNumPresets; ++p)
             if (cymbalis::kPresets[(size_t) p].shape == shape)
                 for (const auto e : { Editor::none, Editor::idle, Editor::hits })
@@ -524,15 +526,20 @@ void HitTiming::timerCallback()
                     r.dents = geo->numDents;
                     r.buildMs = geo->buildMs;
                 }
-                if (const auto lower = c.view->lowerGeometry())
-                {
-                    r.lowerSegments = (int) lower->lineIndices.size() / 2;
-                    r.lowerBefore = lower->segmentsBeforeSimplifying;
-                    r.lowerSurface = (int) lower->surface.size() / 2;
-                    r.lowerDents = lower->numDents;
-                    r.lowerBuildMs = lower->buildMs;
+                // The pieces under it: the hi-hat's bottom cymbal (and its clutch and rod), PRIMAL STACK's
+                // hats and china.
+                for (const auto& lower : c.view->lowerGeometries())
+                    if (lower != nullptr)
+                    {
+                        ++r.lowerPieces;
+                        r.lowerSegments += (int) lower->lineIndices.size() / 2;
+                        r.lowerBefore += lower->segmentsBeforeSimplifying;
+                        r.lowerSurface += (int) lower->surface.size() / 2;
+                        r.lowerDents += lower->numDents;
+                        r.lowerBuildMs += lower->buildMs;
+                    }
+                if (const auto geo = c.view->geometry(); geo != nullptr && geo->shape.hardware == cymbalis::ui::Hardware::clutch)
                     r.hardwareLines = (int) cymbalis::ui::wire::hiHatHardware().lines.size();
-                }
                 r.gl = c.view->stats();
                 r.glWallMs = now - run->glStartMs;
                 r.hitsSum = run->hitsSum;
@@ -619,7 +626,12 @@ void HitTiming::report()
                 if (r.segmentsBefore > 0)
                     std::printf (" (%d before simplifying, %d dents)", r.segmentsBefore, r.dents);
                 std::printf (", %d surface line segments; built in %.0f ms\n", r.surfaceSegments, r.buildMs);
-                if (r.lowerSegments > 0)
+                if (r.lowerSegments > 0 && r.hardwareLines == 0) // PRIMAL STACK
+                    std::printf ("    the %d pieces under it: %d mesh segments (%d before simplifying, %d dents), %d surface line segments; "
+                                 "built in %.0f ms; in all %d segments\n",
+                                 r.lowerPieces, r.lowerSegments, r.lowerBefore, r.lowerDents, r.lowerSurface, r.lowerBuildMs,
+                                 r.meshSegments + r.surfaceSegments + r.lowerSegments + r.lowerSurface);
+                else if (r.lowerSegments > 0)
                     std::printf ("    its bottom cymbal: %d mesh segments (%d before simplifying, %d dents), %d surface line segments; "
                                  "built in %.0f ms; the clutch and rod: %d line segments; in all %d segments\n",
                                  r.lowerSegments, r.lowerBefore, r.lowerDents, r.lowerSurface, r.lowerBuildMs, r.hardwareLines,

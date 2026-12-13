@@ -11,7 +11,9 @@
 //   - bands: the edge's level change (dB) in seven bands over 0.05-2 s after the second strike,
 //     both channels' energy (one FFT of the stretch, Hann window);
 //   - dip: the difference's energy over the 4 ms after the second strike, dB re the edge alone
-//     there (both channels).
+//     there (both channels);
+//   - the edge alone's level in each band over the stretch's first 0.1 s (its loudest part), for
+//     the silence floor (fullHitPeak; cymbalis_edgering's main.cpp).
 
 #include "Bake.h"
 
@@ -33,11 +35,15 @@ constexpr double kEdgeVelocity = 0.8;
 constexpr double kSecondVelocity = 1e-6;
 constexpr double kBandsFrom = 0.05, kBandsTo = 2.0; // s after the second strike
 constexpr double kDipS = 0.004;
+constexpr double kStartS = 0.1; // the stretch's start, for the band levels at the silence floor
 
 struct Result
 {
     double band[kBands] {}; // dB, with the second strike against the edge alone
     double dipDb = -400.0;  // dB re the edge alone
+    // The edge alone's level in each band over the stretch's first kStartS: 10 log10 of its mean
+    // square, per channel (dB re full scale; -400 for none).
+    double aloneStartDb[kBands] {};
 };
 
 // Renders `total` samples in blocks, split at each strike as the plugin does.
@@ -65,6 +71,21 @@ void render(E& e, const std::vector<std::pair<int64_t, int>>& hits, const std::v
         if (pos < n)
             e.process(L.data() + start + pos, R.data() + start + pos, n - pos);
     }
+}
+
+// A full hit's peak: `slot` alone at velocity 1.0, the largest sample of either channel over its
+// first second (48 kHz, 128-sample blocks).
+template <class E>
+double fullHitPeak(const std::shared_ptr<const BakeData>& bake, int slot)
+{
+    std::vector<float> L, R;
+    E e(bake);
+    e.prepare(kSampleRate);
+    render(e, { { 0, slot } }, { 1.0 }, { bake->slots[size_t(slot)].position }, int64_t(kSampleRate), L, R);
+    double peak = 0.0;
+    for (size_t i = 0; i < L.size(); ++i)
+        peak = std::max(peak, double(std::max(std::fabs(L[i]), std::fabs(R[i]))));
+    return peak;
 }
 
 // In-place radix-2 FFT (size a power of two).
@@ -150,6 +171,28 @@ Result measure(const std::shared_ptr<const BakeData>& bake, int edge, int second
     bandEnergy(Lb, Rb, i0, i1, eb);
     for (int b = 0; b < kBands; ++b)
         r.band[b] = ea[b] > 0.0 && eb[b] > 0.0 ? 10.0 * std::log10(eb[b] / ea[b]) : 0.0;
+    {
+        // Mean square from the band energy (Parseval, one side of the spectrum): 2 E / (n sum w^2),
+        // over both channels, so halved per channel.
+        const size_t s1 = i0 + size_t(std::lround(kStartS * kSampleRate));
+        const size_t len = s1 - i0;
+        size_t n = 1;
+        while (n < len)
+            n <<= 1;
+        double w2 = 0.0;
+        for (size_t i = 0; i < len; ++i)
+        {
+            const double w = 0.5 - 0.5 * std::cos(2.0 * 3.14159265358979323846 * double(i) / double(len - 1));
+            w2 += w * w;
+        }
+        double es[kBands];
+        bandEnergy(La, Ra, i0, s1, es);
+        for (int b = 0; b < kBands; ++b)
+        {
+            const double ms = es[b] / (double(n) * w2);
+            r.aloneStartDb[b] = ms > 0.0 ? 10.0 * std::log10(ms) : -400.0;
+        }
+    }
     double ref = 0.0, diff = 0.0;
     const size_t d1 = size_t(at + int64_t(std::lround(kDipS * kSampleRate)));
     for (size_t i = size_t(at); i < d1; ++i)

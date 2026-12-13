@@ -233,9 +233,15 @@ public:
 
 private:
     void timerCallback() override;
-    void rebuild();           // rows for the current preset
+    void rebuild();           // rows for the current preset (and piece)
     void showValues();        // the current values in every row
+    // A whole value (the cymbal's, or on a preset made of parts the piece's): the edit in each part
+    // of the piece.
     void change (const std::function<void (Tuning&)>& edit);
+    // An articulation's value: the edit in that part alone.
+    void changePart (int part, const std::function<void (Tuning&)>& edit);
+    // The shown values: the part the page shows the whole values from (the piece's first).
+    Tuning shownTuning() const { return processor.tuning (preset, parts.front()); }
     void save();
     void load();
 
@@ -243,9 +249,30 @@ private:
     const ui::Assets& assets;
     TuningLookAndFeel lookAndFeel;
     int preset = -1;
-    std::shared_ptr<const BakeData> bake;
+    std::shared_ptr<const BakeData> bake; // the shown part's (parts.front())
+    PartBakes bakes {};                   // every part's (partCount)
+    bool stack = false;                   // a preset made of parts: the page shows one piece
+    int piece = 0;                        // the piece shown (kept while the editor is open)
+    std::vector<int> parts { 0 };         // the parts a whole value acts on: the piece's, else { 0 }
+
+    // An articulation the page shows: a bake entry of a part (a row of the piece, on a preset made of
+    // parts), with its name and its ARTICULATION header.
+    struct Shown
+    {
+        int part;
+        size_t entry;
+        juce::String name, header;
+    };
+    std::vector<Shown> shown;
+    // The names of the shown articulations `scope` acts on, joined by ", " (empty for Scope::all).
+    juce::String actsOn (Scope scope) const;
 
     juce::TextButton saveButton { "SAVE..." }, loadButton { "LOAD..." }, resetAllButton { "RESET ALL" };
+    // A preset made of parts: PIECE and a radio button per piece, after the preset name (or on a
+    // line of their own under it where the top bar is too narrow).
+    std::array<juce::TextButton, kMaxPieces> pieceButtons;
+    juce::Rectangle<int> pieceLabel; // set in resized()
+    bool pieceLine = false;          // the piece buttons on their own line
     juce::Viewport viewport;
     juce::Component list;
     std::vector<std::unique_ptr<juce::Component>> headers;

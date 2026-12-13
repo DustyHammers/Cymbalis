@@ -31,6 +31,7 @@ enum Part : int
     strikeDecay,       // wash_damp and the component's own decay per mode
     strikeEnvelope,    // NPZ band envelope (startEnvelope)
     strikeOnsetShift,  // onset shift and its velocity layers
+    strikeNoise,       // PRIMAL STACK's noise voice (StackNoise::strike)
     strikeRamp,        // onset ramp: peak times, velocity tilt, ramp coefficients
     strikeAttack,      // attack band gains and their velocity layers
     strikeOnsetPeaks,  // peak readout for the Tuning window (tuning build)
@@ -57,6 +58,7 @@ enum Part : int
     kernel,            // the free ring, per block
     kinks,             // onset ramps ending inside a block (renderKinks)
     stickRender,       // stick clicks (renderStick)
+    stackNoise,        // PRIMAL STACK's noise layer (StackNoise::process)
     outputGain,        // output gain
     kParts
 };

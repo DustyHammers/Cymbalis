@@ -90,6 +90,13 @@ History:
   wobble MOT['rim'] (a fifth of the edge's tilt, settling in less than half its time, a little spin);
   its flex an edge hit's weights taken at r = RIM_FLEX_R (every mode is zero at r = 1.0) x RIM_FLEX,
   with the bow's and bell's tau; no round flash: rim_flash lights the outermost rim instead.
+- 2026-12-12, approved by the owner from the project session's mockups (STACK_drawing_mockup.png,
+  STACK_20in_B_page.png, STACK_hits_mockup.mp4): 20" 13" 9" PRIMAL STACK, four pieces on one stand
+  (st_china, st_hh_bot, st_hh_top, st_bell; stack_draw). Raw and unlathed, in colour B: a shape's
+  copper_colour replaces COPPER for its copper zones and grooves, on the stack's pieces only (every
+  other entry keeps COPPER). Each row lands on its own piece at STACK_POS; one wobble for the whole
+  stack (STACK_MOT, stack_wobble). The mockups' angles: the reference gives each hit one angle, for
+  its flash, its flex and the wobble alike (the mockup drew the wobble's angles separately).
 """
 import math
 import numpy as np
@@ -970,7 +977,8 @@ class Cymbal2:
         kk = np.full(self.RR.shape, self.c.get('copper_k', 1.0))
         for z in self.c.get('copper', []):
             if len(z) > 2: kk = np.where((self.RR >= z[0]) & (self.RR <= z[1]), z[2], kk)
-        Cc = np.minimum(COPPER * kk[..., None] * (0.95 + 0.55 * light)[..., None], 255)
+        # copper_colour (PRIMAL STACK's pieces, 2026-12-12): the shape's own copper colour in place of COPPER
+        Cc = np.minimum(self.c.get('copper_colour', COPPER) * kk[..., None] * (0.95 + 0.55 * light)[..., None], 255)
         C = np.where(self.copper_mask[..., None], Cc, C)
         # dent walls: shadowed sides fade, lit sides brighten toward the highlight
         f = np.clip(1 + self.dent_contrast * dshade, 0.25, 1.9)[..., None]
@@ -1008,7 +1016,7 @@ class Cymbal2:
                 if kind == 'g' and zk:
                     # grooves in a copper (dark) zone take the zone's colour (16" CRASH)
                     k = zk[-1][2] if len(zk[-1]) > 2 else self.c.get('copper_k', 1.0)
-                    c = COPPER * k * (0.45 + 0.35 * yt[q]) * inten; th = 2
+                    c = self.c.get('copper_colour', COPPER) * k * (0.45 + 0.35 * yt[q]) * inten; th = 2
                 elif kind == 'g':
                     c = GOLD * (0.30 + 0.32 * yt[q]) * inten; th = 2
                 elif kind == 'G':
@@ -1169,7 +1177,158 @@ def hihat_draw(openness=0.0, cx=787, cy=430, scale=HIHAT_SCALE, max_gap_in=0.7):
     return img
 
 
-BELL_HARDWARE_SCALE = 0.75                          # the felt, washer and wing nut drawn at 75 % of their true size (2026-11-28)
+# =====================================================================================
+# PRIMAL STACK (2026-12-12, approved by the owner from the project session's mockups STACK_drawing_mockup.png,
+# STACK_20in_B_page.png and STACK_hits_mockup.mp4, made with stack_mock.py and stack_motion.py): on one
+# stand, from the bottom up, a 20" china, a pair of 13" hats closed on it (the bottom hat bell down onto
+# the china, the top hat bell up, their rims together) and a 9" bell upside down on the hats, its centre
+# resting on the top hat's bell; felts of 0.12" between the pieces; the felt, washer and wing nut on the
+# bell (bell_hardware, as on the crashes) hold it all. Raw, unlathed and hand-hammered: no gold, no lathe
+# lines, no photo shading (the flat table); each piece's copper zones in colour B (copper_colour,
+# STACK_COPPER), a greyer, darker raw bronze than SWISH's COPPER, which every other preset keeps. Every piece
+# at its true size (draw_scale R / 12), seen from the hi-hat's camera (787, 430; scale 345). Each piece hides
+# what is behind it, drawn in order: the china, the bottom hat, the top hat, the bell.
+# =====================================================================================
+
+STACK_COPPER = np.array([88, 104, 128], np.float32)   # BGR: colour B, the stack's raw bronze (its pieces only)
+STACK_GAP = 0.12                                       # the felt between two pieces, inches
+
+
+def _stack_china(R):
+    """The china: 22" SWISH's profile scaled to R (radii and heights x R / 11). The bell and bow darkest,
+    the turned-up flange a lighter raw bronze."""
+    k = R / 11.0
+    prof = [(r * k, z * k) for r, z in [(0.0, 1.85), (0.6, 1.81), (1.2, 1.63), (1.6, 1.33), (1.9, 1.02), (2.1, 0.86), (2.3, 0.79),
+                                      (4.5, 0.66), (7.0, 0.42), (8.4, 0.24), (8.75, 0.22), (9.4, 0.30), (10.2, 0.50), (11.0, 0.78)]]
+    return dict(title=f'{2*R:.0f}" CHINA', R=R, bell=0.19, hammer=None, hammer_zone=(0, 0), profile=prof,
+                lathe=[], fine_lathe=[], gold=[], gold_step=0.02, photo_lum=[0.0] * 4 + [100.0] * 196, bell_line=False,
+                zone_edges=False, ring_step=5, dent_depth=1.6, dent_contrast=8.0, lum_gamma=1.0, lines_follow_dents=True,
+                copper=[(0.0, 0.19, 0.30), (0.19, 0.78, 0.33), (0.78, 1.0, 0.55)], copper_k=0.35,
+                edge_lines=[0.19, 0.78, 0.985],
+                dent_zones=[(0.04, 0.18, 50, (0.016, 0.024), (0.6, 0.95), 1.0),
+                            (0.21, 0.77, 520, (0.018, 0.028), (0.5, 0.9), 1.0),
+                            (0.80, 0.98, 160, (0.020, 0.030), (0.45, 0.8), 0.7)],
+                draw_scale=R / 12, copper_colour=STACK_COPPER)
+
+
+STACK_HAT_R = 6.5                                      # 13" hats: the hi-hat's PROFILE x 6.5 / 7
+STACK_HAT_PROFILE = [(r * STACK_HAT_R / 7.0, z * STACK_HAT_R / 7.0) for r, z in PROFILE]
+
+
+def _stack_hat(top):
+    """A 13" hat: the bell copper darker on the top hat than on the bottom one, the bow the same."""
+    return dict(title='13" HATS ' + ('TOP' if top else 'BOTTOM'), R=STACK_HAT_R, bell=0.37, hammer=None, hammer_zone=(0, 0),
+                profile=STACK_HAT_PROFILE, lathe=[], fine_lathe=[], gold=[], gold_step=0.03, photo_lum=[0.0] * 4 + [100.0] * 196,
+                bell_line=False, zone_edges=False, ring_step=5, dent_depth=2.4, dent_contrast=10.0, lum_gamma=1.0, lines_follow_dents=True,
+                copper=[(0.0, 0.37, 0.50 if top else 0.40), (0.37, 1.0, 0.38)], copper_k=0.38, edge_lines=[0.37, 0.985],
+                dent_zones=[(0.06, 0.35, 70, (0.024, 0.034), (0.6, 0.95), 1.0),
+                            (0.40, 0.95, 330, (0.030, 0.046), (0.55, 0.95), 1.1)],
+                draw_scale=STACK_HAT_R / 12, copper_colour=STACK_COPPER)
+
+
+STACK_BELL_R = 4.5                                     # the 9" bell: a deep bowl to about 2.5" out, then a nearly flat flange
+STACK_BELL_PROFILE = [(0.0, 1.45), (0.5, 1.42), (1.0, 1.30), (1.5, 1.05), (1.9, 0.72), (2.2, 0.42), (2.45, 0.20), (2.65, 0.11),
+                      (3.5, 0.05), (4.5, 0.0)]
+CYMBALS['st_china'] = _stack_china(10.0)
+CYMBALS['st_hh_bot'] = _stack_hat(False)
+CYMBALS['st_hh_top'] = _stack_hat(True)
+CYMBALS['st_bell'] = dict(
+    title='9" BELL', R=STACK_BELL_R, bell=0.57, hammer=None, hammer_zone=(0, 0), profile=STACK_BELL_PROFILE,
+    lathe=[], fine_lathe=[], gold=[], gold_step=0.03, photo_lum=[0.0] * 4 + [100.0] * 196, bell_line=False, zone_edges=False,
+    ring_step=4, dent_depth=1.8, dent_contrast=9.0, lum_gamma=1.0, lines_follow_dents=True,
+    # the bowl dark and hammered, the flange a lighter raw bronze
+    copper=[(0.0, 0.57, 0.28), (0.57, 1.0, 0.62)], copper_k=0.4, edge_lines=[0.57, 0.985],
+    dent_zones=[(0.08, 0.55, 110, (0.030, 0.042), (0.6, 0.95), 1.0)],
+    draw_scale=STACK_BELL_R / 12, copper_colour=STACK_COPPER)
+for k in ('st_china', 'st_hh_bot', 'st_hh_top', 'st_bell'):
+    DENTED.add(k)
+
+# The stack's heights (inches, the china's rim at 0): each piece raised so that it rests on the one under it
+# across a felt. The bottom hat's rim at z_hb (bell down, its bell top a felt above the china's), the top
+# hat's rim on it (closed), the bell's rim at z_bl (bell down, its centre a felt above the top hat's bell).
+STACK_Z_HATS = STACK_HAT_PROFILE[0][1] + STACK_GAP + _stack_china(10.0)['profile'][0][1]
+STACK_Z_BELL = STACK_Z_HATS + STACK_HAT_PROFILE[0][1] + STACK_GAP + STACK_BELL_PROFILE[0][1]
+
+# The hit display (stack_motion.py). Each row lands on its piece ('china'; 'hats', the top hat; 'bell'), its
+# TIP at the bow ('bow') and its EDGE at the edge ('edge'), at STACK_POS, a fraction of that piece's R: the
+# china's bow is mostly under the hats, so its tip lands on the bow left showing; the bell's tip on its
+# flange. The bottom hat is never struck: no flash, no flex. The angle is chosen as on every preset.
+STACK_POS = {'china': {'bow': 0.76, 'edge': 0.97}, 'hats': {'bow': 0.70, 'edge': 0.97}, 'bell': {'bow': 0.78, 'edge': 0.97}}
+STACK_ROWS = {'CHINA TIP': ('china', 'bow'), 'CHINA EDGE': ('china', 'edge'), 'HATS TIP': ('hats', 'bow'),
+              'HATS EDGE': ('hats', 'edge'), 'CHIME TIP': ('bell', 'bow'), 'CHIME EDGE': ('bell', 'edge')}
+# One wobble for the whole stack (the wing nut clamps it): every piece and the hardware tilt and spin
+# together, from every hit, per row (tilt A, settle tau s, sway f Hz, spin degrees) x v, in MOT's sway shape
+# with its 20 ms ramp; most on CHINA EDGE, but less than other presets' edges (a crash's edge is MOT['edge'],
+# (0.025, 1.3, 1.4, 0.15)).
+STACK_MOT = {('china', 'edge'): (0.010, 0.9, 1.4, 0.05), ('china', 'bow'): (0.003, 0.4, 2.0, 0.0),
+             ('hats', 'edge'): (0.004, 0.5, 1.8, 0.02), ('hats', 'bow'): (0.0015, 0.3, 2.2, 0.0),
+             ('bell', 'edge'): (0.002, 0.4, 2.0, 0.0), ('bell', 'bow'): (0.001, 0.3, 2.4, 0.0)}
+
+
+def stack_wobble(hits, t):
+    """The stack's wobble at t from all its hits (t_hit, piece, art, v, angle): the tilt T and the spin, as
+    Cymbal2.wobble with STACK_MOT for MOT."""
+    T = np.zeros(2); spin = 0.0
+    for (th, piece, art, v, a) in hits:
+        age = t - th
+        if age < 0:
+            continue
+        A, tau, f, sp = STACK_MOT[(piece, art)]
+        ramp = (1 - math.exp(-age / 0.02)) * math.exp(-age / tau)
+        u = np.array([math.cos(a), math.sin(a)]); p = np.array([-u[1], u[0]])
+        d = math.cos(2 * math.pi * f * age) * u + 0.85 * math.sin(2 * math.pi * f * age) * p
+        T += A * v * ramp * d; spin += sp * v * ramp * math.cos(2 * math.pi * f * age)
+    return T, spin
+
+
+_STACK_CACHE = {}
+
+
+def stack_cymbals(cx=787, cy=430, scale=345):
+    """The stack's four pieces, from the bottom up: 'china', 'hb' (the bottom hat), 'hats' (the top hat) and
+    'bell', each raised by its height (_hh_make's z_off, in its own R) and the hats' bottom and the bell bell
+    down."""
+    key = (cx, cy, scale)
+    if key not in _STACK_CACHE:
+        _STACK_CACHE[key] = {'china': Cymbal2('st_china', cx=cx, cy=cy, scale=scale),
+                             'hb': _hh_make('st_hh_bot', cx, cy, scale, STACK_Z_HATS / STACK_HAT_R, True),
+                             'hats': _hh_make('st_hh_top', cx, cy, scale, STACK_Z_HATS / STACK_HAT_R, False),
+                             'bell': _hh_make('st_bell', cx, cy, scale, STACK_Z_BELL / STACK_BELL_R, True)}
+        for k in ('china', 'hats', 'bell'):
+            _STACK_CACHE[key][k].pos_r = STACK_POS[k]
+    return _STACK_CACHE[key]
+
+
+def stack_draw(hits=(), t=0.0, cx=787, cy=430, scale=345):
+    """PRIMAL STACK at time t (seconds) with its hits, each (t_hit, row, v) with row a key of STACK_ROWS (none:
+    at rest), as a BGR float image. Each hit flexes and flashes its own piece, at STACK_POS, and every hit
+    wobbles the whole stack (stack_wobble); a hit's angle (45 degrees +- 12, seeded as set_hits) is the same
+    for its flash, its flex and its wobble. Each piece hides what is behind it: the convex hull of its points
+    at rest (blurred with a sigma of 1), as hihat_draw. The felt, washer and wing nut on the bell, at rest
+    (bell_hardware, as on every preset here)."""
+    P = stack_cymbals(cx, cy, scale)
+    rng = np.random.default_rng(3)
+    struck = [(th, *STACK_ROWS[row], v, math.radians(45 + rng.uniform(-12, 12))) for (th, row, v) in hits]
+    for name, c in P.items():
+        own = [h for h in struck if h[1] == name]          # the bottom hat ('hb') has none
+        c.set_hits([(th, art, v) for (th, _, art, v, _) in own])
+        c.pre = [(th, art, v, h[4], w) for (th, art, v, _, w), h in zip(c.pre, own)]
+        if struck:                                         # moving with the stack: a hit of v 0 long past
+            c.pre.append((-100.0, 'bow', 0.0, 0.0, np.zeros(len(MODES))))
+        c.wobble = (lambda tt, h=struck: stack_wobble(h, tt))
+    img = np.zeros((1024, 1536, 3), np.float32)
+    for k in ('china', 'hb', 'hats', 'bell'):
+        c = P[k]
+        if k != 'china':
+            sx, sy, _ = c.project(c.XX, c.YY, c.Z0)
+            hull = cv2.convexHull(np.stack([sx.ravel(), sy.ravel()], 1).astype(np.float32) * 4).astype(np.int32)
+            m = np.zeros(img.shape[:2], np.uint8); cv2.fillPoly(m, [hull], 255, cv2.LINE_AA, shift=2)
+            img = img * (1 - cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), 1.0)[..., None])
+        img = c.draw(img, t, animate=bool(struck))
+    return bell_hardware(P['bell'], img)
+
+
+BELL_HARDWARE_SCALE = 0.75                         # the felt, washer and wing nut drawn at 75 % of their true size (2026-11-28)
 FELT = np.array([138, 140, 144], np.float32)       # BGR of #908C8A: the felt; its fibres at 0.8 (#73706E)
 WASHER = np.array([93, 93, 96], np.float32)        # #605D5D
 STEEL_NUT = np.array([168, 170, 174], np.float32)  # #AEAAA8: the wing nut, the clutch's steel

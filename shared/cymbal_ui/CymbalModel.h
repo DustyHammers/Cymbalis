@@ -83,7 +83,10 @@ enum class Metal : std::uint8_t
 // copperK for copper (min (COPPER x copperK x (0.95 + 0.55 light), 1), replaces the bronze); the dent light factor
 // `dent` (1: no dent); the glow g that mixes it toward HOT; and the shape's roseK (CymbalShape::roseK),
 // which scales ROSE_DARK and ROSE_LIGHT wherever they are used.
-Rgb bronze (double shade, double ytl, Metal metal, double factor, double dent = 1.0, double glow = 0.0, double roseK = 1.0) noexcept;
+// copperColour is the copper zones' colour: COPPER, or the shape's own (CymbalShape::copperColour, PRIMAL
+// STACK's pieces; Geometry::copper).
+Rgb bronze (double shade, double ytl, Metal metal, double factor, double dent = 1.0, double glow = 0.0, double roseK = 1.0,
+            Rgb copperColour = colour::copper) noexcept;
 
 enum class Zone : std::uint8_t
 {
@@ -129,6 +132,8 @@ public:
     const CymbalShape& shape;
     double bell;
     Camera camera; // the shape's
+    // Its copper zones' colour (see bronze): COPPER, or the shape's own where it has one.
+    Rgb copper;
     // 1, or -1 for a cymbal bell down (CymbalShape::inverted): its heights and dents mirrored.
     double zSign = 1.0;
 
@@ -222,6 +227,13 @@ private:
     double strengthAt (double r) const noexcept;
 };
 
+// The wobble a hit gives the cymbal (the reference's MOT): the tilt's amplitude, its settling time tau
+// (s), its sway frequency (Hz) and the spin (degrees), each times the velocity.
+struct Motion
+{
+    double amplitude, tau, frequency, spin;
+};
+
 // A strike, as the cymbal shows it.
 struct Hit
 {
@@ -230,8 +242,14 @@ struct Hit
     bool shoulder = false;
     Zone zone = Zone::bow;
     float angle = 0.0f;  // radians, clockwise on screen from 3 o'clock (the reference's 45 degrees +- 12)
-    float radius = 0.0f; // fraction of R
+    float radius = 0.0f; // fraction of R, of its piece's
     std::array<float, kModes> weight {}; // each mode's share, the largest 1
+    // 2026-12-12 (PRIMAL STACK): the piece it strikes (0: the shape itself; k: its lower[k - 1]), which
+    // alone it flexes and flashes on (evaluate); and, where ownMotion, the wobble it gives the whole
+    // stack (CymbalShape::stackRows) in place of its zone's. 0 and its zone's on every other preset.
+    std::uint8_t piece = 0;
+    bool ownMotion = false;
+    Motion motion {};
 };
 
 // Radius fraction of a strike position p (0 edge, 0.5 bow, 1 bell; UI_SPEC section 10):
@@ -248,6 +266,10 @@ constexpr double kRimFlex = 0.3;
 // kRimFlexRadius, each times kRimFlex.
 Hit makeHit (const Geometry& g, double startMs, double position, double velocity, bool shoulder, double angle,
              bool rim = false);
+// A hit on a stack's piece g (2026-12-12, PRIMAL STACK; the reference's stack_draw): at `radius` (a
+// fraction of the piece's R) as an edge or a bow hit (the zone's preference and flex), its weights as
+// makeHit's; then the caller sets its piece and its own wobble.
+Hit makeHitAt (const Geometry& g, double startMs, double radius, bool edge, double velocity, bool shoulder, double angle);
 
 // The flash duration of a hit, T = 0.25 + 0.25 v seconds.
 inline double flashSeconds (double velocity) noexcept { return 0.25 + 0.25 * velocity; }
@@ -316,9 +338,10 @@ struct Frame
 
 // Evaluates the cymbal at nowMs with the hits (modal, wobble and flashes of the reference).
 // `scratch` holds the flex; it and `out` are sized by Frame::resize first, so this allocates
-// nothing.
+// nothing. On a stack of pieces (PRIMAL STACK) g is piece `piece` (Hit::piece): only that piece's
+// hits flex and flash it, and every hit wobbles it (one wobble for the whole stack).
 void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Frame& out,
-               std::vector<float>& scratch) noexcept;
+               std::vector<float>& scratch, int piece = 0) noexcept;
 
 // The light per vertex (the reference's shade, of the smooth surface), from the frame's slopes
 // and tilt: used by the still drawing; the OpenGL path does the same in its vertex shader.
@@ -331,8 +354,8 @@ Rgb segmentColour (const Geometry& g, const Frame& f, int k, double shadeA, doub
 // Screen position of a surface vertex, with the frame's tilt and spin.
 void projectSurface (const SurfaceVertex& v, const Frame& f, const Camera& cam, double& sx, double& sy) noexcept;
 // The colour of a surface vertex at ytl, on a shape whose rose bronze is scaled by roseK
-// (CymbalShape::roseK).
-Rgb surfaceColour (const SurfaceVertex& v, double ytl, double roseK) noexcept;
+// (CymbalShape::roseK) and whose copper is copperColour (Geometry::copper).
+Rgb surfaceColour (const SurfaceVertex& v, double ytl, double roseK, Rgb copperColour = colour::copper) noexcept;
 
 //==============================================================================
 // The hi-hat (the reference's hihat_draw, UI_SPEC section 11): its top cymbal rises with the

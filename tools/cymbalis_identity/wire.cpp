@@ -15,13 +15,17 @@
 //       Per shape: every shape but 20" MEDIUM NOVA RIDE and the redrawn ones bit for bit as REF; on
 //       those (NOVA's roseK 0.62; since 2026-12-04 20" THIN FLAT RIDE's own shape and 20" PAPER-THIN
 //       RIDE's new drawing), how many colours differ; a shape REF does not have (18" MEDIUM-THIN CRASH against a REF from before it, 20" THIN FLAT
-//       RIDE's against one from before 2026-12-04) is named, its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
+//       RIDE's against one from before 2026-12-04, PRIMAL STACK's four pieces against one from before
+//       2026-12-12) is named, its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
-//       (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096). Exit status 1 if one
-//       fails.
+//       (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096); and its
+//       copper colour (wire::Geometry::copper) to 8 bits: PRIMAL STACK's pieces colour B #806858,
+//       every other shape COPPER #C46E42. Exit status 1 if one fails.
 //
-// REF's model may predate CymbalShape::roseK and bronze()'s roseK: the calls below fall back to
-// REF's own signatures (roseK 1) where it has none.
+// REF's model may predate CymbalShape::roseK and bronze()'s roseK, or a shape's own copper colour
+// (wire::Geometry::copper, bronze()'s and surfaceColour()'s copperColour): the calls below fall back
+// to REF's own signatures (roseK 1, COPPER) where it has none. Each colour is taken with the shape's
+// copper, as the still drawing and the shaders do.
 
 #include "ui/CymbalModel.h"
 
@@ -46,6 +50,8 @@ struct Named
     // RIDE's new drawing): its colours are counted against REF, not required bit for bit, as
     // 20" MEDIUM NOVA RIDE's.
     bool redrawn = false;
+    // One of PRIMAL STACK's pieces (2026-12-12): its copper colour B.
+    bool stack = false;
 };
 const Named kShapes[] = {
     { &kNovaShape, "20\" MEDIUM NOVA RIDE" },
@@ -63,6 +69,12 @@ const Named kShapes[] = {
     { &kHiHatBottomShape, "14\" HI HATS bottom" },
 #ifndef WIRE_REF_WITHOUT_CRASH18 // REF from before CRASH 18" (wire.sh): a new shape, last, so the others keep their files
     { &kCrash18Shape, "18\" MEDIUM-THIN CRASH" },
+#endif
+#ifndef WIRE_REF_WITHOUT_STACK // REF from before 2026-12-12 (wire.sh): PRIMAL STACK's pieces, new, last
+    { &kStackChinaShape, "PRIMAL STACK china", false, true },
+    { &kStackHatBottomShape, "PRIMAL STACK bottom hat", false, true },
+    { &kStackHatTopShape, "PRIMAL STACK top hat", false, true },
+    { &kStackBellShape, "PRIMAL STACK bell", false, true },
 #endif
 };
 
@@ -91,6 +103,31 @@ wire::Rgb bronzeK (double shade, double ytl, M metal, double factor, double dent
     return wire::bronze (shade, ytl, metal, factor, dent, glow);
 }
 
+// The geometry's copper colour, or COPPER where the model has none.
+template <class G>
+auto copperIn (const G& g, int) -> decltype (wire::Rgb (g.copper))
+{
+    return g.copper;
+}
+template <class G>
+wire::Rgb copperIn (const G&, long)
+{
+    return wire::colour::copper;
+}
+
+// bronze() with roseK and the shape's copper, or as bronzeK() where the model takes no copper.
+template <class M>
+auto bronzeC (double shade, double ytl, M metal, double factor, double dent, double glow, double k, wire::Rgb c, int)
+    -> decltype (wire::bronze (shade, ytl, metal, factor, dent, glow, k, c))
+{
+    return wire::bronze (shade, ytl, metal, factor, dent, glow, k, c);
+}
+template <class M>
+wire::Rgb bronzeC (double shade, double ytl, M metal, double factor, double dent, double glow, double k, wire::Rgb, long)
+{
+    return bronzeK (shade, ytl, metal, factor, dent, glow, k, 0);
+}
+
 // surfaceColour() with roseK, or without it.
 template <class V>
 auto surfaceK (const V& v, double ytl, double k, int) -> decltype (wire::surfaceColour (v, ytl, k))
@@ -101,6 +138,18 @@ template <class V>
 wire::Rgb surfaceK (const V& v, double ytl, double, long)
 {
     return wire::surfaceColour (v, ytl);
+}
+
+// surfaceColour() with roseK and the shape's copper, or as surfaceK() where the model takes no copper.
+template <class V>
+auto surfaceC (const V& v, double ytl, double k, wire::Rgb c, int) -> decltype (wire::surfaceColour (v, ytl, k, c))
+{
+    return wire::surfaceColour (v, ytl, k, c);
+}
+template <class V>
+wire::Rgb surfaceC (const V& v, double ytl, double k, wire::Rgb, long)
+{
+    return surfaceK (v, ytl, k, 0);
 }
 
 std::string fileOf (const std::string& dir, size_t i)
@@ -121,6 +170,7 @@ std::vector<float> colours (const CymbalShape& shape)
 {
     const double k = roseOf (shape, 0);
     const wire::Geometry g (shape);
+    const wire::Rgb c = copperIn (g, 0);
     std::vector<float> out;
     wire::Frame f;
     f.resize (g);
@@ -158,7 +208,7 @@ std::vector<float> colours (const CymbalShape& shape)
         {
             double sx = 0.0, sy = 0.0;
             wire::projectSurface (v, f, g.camera, sx, sy);
-            put (out, surfaceK (v, ytlOf (sy), k, 0));
+            put (out, surfaceC (v, ytlOf (sy), k, c, 0));
         }
     }
     for (double sh : { 0.0, 0.5, 0.86, 0.9, 0.93, 0.97, 1.0 })
@@ -167,7 +217,7 @@ std::vector<float> colours (const CymbalShape& shape)
                 for (double factor : { 0.3, 0.8, 1.0, 1.15 })
                     for (double dent : { 0.25, 0.7, 1.0, 1.3, 1.9, 2.5 })
                         for (double glow : { 0.0, 0.4, 1.0 })
-                            put (out, bronzeK (sh, y, (wire::Metal) m, factor, dent, glow, k, 0));
+                            put (out, bronzeC (sh, y, (wire::Metal) m, factor, dent, glow, k, c, 0));
     return out;
 }
 
@@ -231,9 +281,13 @@ int compare (const std::string& refDir, const std::string& dir)
         // 20" MEDIUM NOVA RIDE's darker rose bronze (2026-11-27); every other shape as REF, bit for bit.
         const bool nova = kShapes[i].shape == &kNovaShape;
         const int want[6] = { nova ? 0x45 : 0x70, nova ? 0x2e : 0x4a, nova ? 0x24 : 0x3a, nova ? 0x8a : 0xde, nova ? 0x6d : 0xb0, nova ? 0x5d : 0x96 };
-        const bool endsOk = std::memcmp (got, want, sizeof (got)) == 0;
-        std::printf ("%-34s roseK %g: rose ends #%02X%02X%02X, #%02X%02X%02X (%s); ", kShapes[i].name, k, got[0], got[1], got[2], got[3],
-                     got[4], got[5], endsOk ? "as expected" : "FAILED");
+        // Its copper colour: PRIMAL STACK's pieces colour B, every other shape COPPER.
+        const wire::Rgb copper = copperIn (wire::Geometry (shape), 0);
+        const int gotCopper[3] = { byteOf (copper.r), byteOf (copper.g), byteOf (copper.b) };
+        const int wantCopper[3] = { kShapes[i].stack ? 0x80 : 0xc4, kShapes[i].stack ? 0x68 : 0x6e, kShapes[i].stack ? 0x58 : 0x42 };
+        const bool endsOk = std::memcmp (got, want, sizeof (got)) == 0 && std::memcmp (gotCopper, wantCopper, sizeof (gotCopper)) == 0;
+        std::printf ("%-34s roseK %g: rose ends #%02X%02X%02X, #%02X%02X%02X, copper #%02X%02X%02X (%s); ", kShapes[i].name, k, got[0], got[1],
+                     got[2], got[3], got[4], got[5], gotCopper[0], gotCopper[1], gotCopper[2], endsOk ? "as expected" : "FAILED");
         if (a.empty() && n != 0)
         {
             std::printf ("new in the working tree, not in REF (%zu colours)\n", n / 3);

@@ -15,8 +15,8 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
 |---|---|
 | `SlotTable.h` | The presets (`kPresets`), the rows (`kSlots`), their default notes and sticks, the note sets, the hi-hat's own notes. Moved from `plugin/`; the editor and the tools include it from here. |
 | `BakeUnpack.h` | A packed bake (format 1, `docs/BUILDS.md`, "The compiled-in presets") unpacked with the system zlib: the same JSON tree, and for damaged data the same error text, as the JUCE unpack in `plugin/PackedBake.h`. |
-| `PresetLibrary.h` | Every preset parsed once, then only read (section 1.1). |
-| `CymbalInstrument.h` | One cymbal playing one preset of a library (section 1.2). |
+| `PresetLibrary.h` | Every preset parsed once, then only read (section 1.1); a preset made of parts, each part's bake (section 1.5). |
+| `CymbalInstrument.h` | One cymbal playing one preset of a library (section 1.2): one engine, or one per part (section 1.5). |
 | `NoteMap.h` | Cymbalis's note map: MIDI channel, notes per row, MIDI learn, pedal CC, sticks (section 1.3). |
 | `SessionState.h` | The settings a session saves, as plain data (section 1.4). |
 | `test/instrument_test.cpp` | The layer's own test, without JUCE (section 8). |
@@ -49,10 +49,11 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
 - **The hi-hat's pedal.** `setPedal (value, sample)` takes 0 (closed) to 127 (open), from that sample on. `pedalOpenness()` is the engine's smoothed openness at the end of the last block, for the editor.
 - **The sizzle chain.** `setChainOn (preset, on)` is a switch per preset, which the cymbal of that preset takes at every block. `chainEnvelope()` gives its envelope for the editor.
 - **Hit events.** Each strike pushes a `HitEvent` (row, stick, rim, position, engine velocity) into a 64-event single-producer, single-consumer FIFO (`popHit`, `clearHits`). A full FIFO drops the event.
-- **Strike reports.** A `StrikeObserver` (`setStrikeObserver`) hears each strike's row, entry, engine velocity and sample, on the audio thread. Cymbalis's LAST HIT meter uses it.
+- **Strike reports.** A `StrikeObserver` (`setStrikeObserver`) hears each strike's row, entry, engine velocity, sample and part (section 1.5), on the audio thread. Cymbalis's LAST HIT meter uses it.
 - **Tuning** (`CYMBALIS_TUNING`, `docs/TUNING.md`).
   - `tuning (preset)` and `setTuning (preset, t)` hold a `Tuning` per preset. `setTuning` does its work off the audio thread: the excitation gains, stereo gains, SPACED STEREO's half angles, the EDGE VOICE FROM BOW table and the per-band decay coefficients. It hands them to the audio thread through a triple buffer, which the next block takes.
   - `onsetPeaks` gives when each band of an entry's last strike peaked.
+  - On a preset made of parts each of these is per part (section 1.5).
   - The tuning file's text (`tuning::toJson` / `fromJson`) stays in Cymbalis's tuning code, which uses JUCE: the layer exchanges `Tuning` structs only.
 
 ### 1.3 Cymbalis's note map
@@ -94,6 +95,18 @@ The functions in `namespace session`:
 
 The owner writes and reads the text. Cymbalis writes it as XML, and writes the tuning as tuning files, only where they differ from the bake.
 
+### 1.5 Presets made of parts
+
+Since 2026-12-12 (`docs/PORT_MAP.md`, live-engine decision 41 and "PRIMAL STACK") a preset may be made of **parts**: several bakes, each played by a `FastEngine` of its own, grouped into **pieces**, the cymbals of a stack. The first is 20" 13" 9" PRIMAL STACK: pieces CHINA, HATS and CHIME, parts `china_tip`, `china_edge`, `hats_tip`, `hats_edge` and `chime`.
+
+- **The table** (`SlotTable.h`). `PresetInfo::numParts` and `parts` (each a `PresetPart`: id, bake file, piece) and `numPieces` and `pieces` (each a `PresetPiece`: id, name); its `bakeFile` is null. Each row (`PresetSlot`) names its `part` and may give its own strike `position` (the stack's rows strike where their data was fitted, not at their slot's base position). At most `kMaxParts` 5 parts and `kMaxPieces` 3 pieces. Helpers: `partCount`, `partBakeFile`, `rowPart`, `rowPosition`. A preset with one bake has `numParts` 0 and is part 0 of itself: everything below is then exactly as before.
+- **The library.** `PresetData::parts` holds each part's bake (`bake` and `twinBake` stay part 0's). Each row's TIP and SHOULDER entries are looked up in its part's bake. A preset fails, and plays nothing, if any of its parts fails. A stack part keeps its packed bytes, from which `atPitch (preset, part, semitones)` builds its bake at another PITCH (decision 40; it allocates and takes a while, so the loader calls it, never the audio thread).
+- **The cymbal.** One `Cymbal` holds every part's engine; all are built, prepared, swapped and faded together, and rendered into the same block: part 0 into the owner's buffer, each other part into a scratch buffer and added. `strikeRow` strikes the row's part's engine at `rowPosition`. Hit events carry the row (part 2's hit display finds the piece from it); strike reports also carry the part (`StrikeReport::part`, 0 on a preset with one bake).
+- **Rebuilds per part.** A new ring length, DOUBLETS leaving or reaching 0, or a stack part's new PITCH rebuilds only the parts it touches: the loader builds new engines for them (`buildCymbal (preset, rate, parts)`), the audio thread takes them into the playing cymbal at the start of a block and fades their old engines out over 30 ms, and the other parts ring on untouched.
+- **Tuning per part.** `tuning (preset, part)`, `setTuning (preset, part, t)` and `onsetPeaks (preset, part, entry, out)`; the calls without a part are part 0's. A tuning message through the triple buffer carries every part of the preset. The TUNING page and tuning files work per piece and write a piece's values to each of its parts (`docs/TUNING.md`, "Presets made of parts").
+- **Sessions.** `SessionState::tuning` is per preset and part. Cymbalis writes a `Tuning` element per part that differs from its bake, with a `part` attribute naming it (`preset="primal_stack" part="hats_tip"`); a part without one loads its bake's values.
+- **Tests only.** `forceCapture (k)` (every round-robin strike plays capture k) and `testStackNoise (on, k)` (the noise layer off or on, its streams restarted as sequence k), between blocks, for the stack's reference check (`docs/PORT_MAP.md`, "PRIMAL STACK", "Checks"). Nothing in the plugin calls them.
+
 ## 2. Threads
 
 The owner drives everything. The layer creates no thread and has nothing static or global: several instruments may live in one process, each rendering on whatever thread calls it.
@@ -108,8 +121,8 @@ The owner drives everything. The layer creates no thread and has nothing static 
 | `setPreset`, `presetIndex`, `setChainOn`, `chainOn`, `chainEnvelope`, `pedalOpenness`; the note map's settings | Any thread (atomics). |
 | `popHit`, `clearHits` | One reader (Cymbalis: the editor's message thread). |
 | `presetError` | Any thread but the audio thread (it returns a `std::string`). |
-| `tuning`, `setTuning` (`CYMBALIS_TUNING`) | Off the audio thread (Cymbalis: the message thread). `setTuning` takes a mutex that the audio thread never takes. |
-| `onsetPeaks` | Any thread (a reader may see two strikes' values mixed for a moment). |
+| `tuning`, `setTuning` (`CYMBALIS_TUNING`; per part, section 1.5) | Off the audio thread (Cymbalis: the message thread). `setTuning` takes a mutex that the audio thread never takes. |
+| `onsetPeaks` (per part, section 1.5) | Any thread (a reader may see two strikes' values mixed for a moment). |
 | `session::capture`, `session::apply`, `toAttributes`, `fromAttributes` | Off the audio thread (they allocate). |
 
 Inside the instrument, `std::mutex` guards only the loader against `prepare` (`buildLock`) and the tuning writer against the loader (`tuningLock`). The audio thread takes neither; it hands cymbals over through atomic pointers and tuning through the triple buffer.
@@ -186,7 +199,8 @@ The root `CMakeLists.txt` adds `shared/dhpool`, `plugin/dsp` and `shared/cymbal`
   - every preset loads from its packed bake (a test packer using the system zlib);
   - three instruments sharing one library each play bit for bit what they play alone, on one thread and with their blocks on a dhpool job pool of 2 and 3 threads;
   - the note map's rules;
-  - the saved state's round trip and its fall-backs, numbers read as JUCE reads them included.
+  - the saved state's round trip and its fall-backs, numbers read as JUCE reads them included;
+  - 20" 13" 9" PRIMAL STACK (since 2026-12-12): each row strikes its part's entry at its own position with its fixed stick; a CHINA PITCH change while HATS and CHIME play leaves their output bit for bit the same, and CHINA struck after it plays at its new pitch; CHINA's parts at PITCH 0 a half octave above −6.
 - **The unpack check.** `CymbalisUnpackCheck` runs on every run: every packed preset, and damaged copies of each, unpacked by the layer and by the JUCE unpack, must give the same tree bit for bit or the same error text.
 - **The processor identity check.** `tools/cymbalis_identity/processor/run.sh` builds Cymbalis's processor at a REF (default `origin/main`) and at the working tree, as two programs with the same driver (`main.cpp`, `target.cmake`). Both run the same scripted sessions through `processBlock`. For each case they print a hash of every output sample's bits, of what the editor reads after each block, and of the session `getStateInformation` then saves (with each tuning file's save time masked). The two must print the same.
   - **The cases:**

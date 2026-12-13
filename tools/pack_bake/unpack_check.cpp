@@ -151,16 +151,18 @@ int main (int argc, char** argv)
     }
     int failures = 0;
 
-    for (const auto& p : cymbalis::kPresets)
-    {
-        const auto a = cymbalis::packed::packName (p.bakeFile);
-        const auto b = cymbalis::packed::resourceName (p.bakeFile).toStdString();
-        if (a != b)
+    for (int k = 0; k < cymbalis::kNumPresets; ++k)
+        for (int part = 0; part < cymbalis::partCount (k); ++part) // every bake, each part's in a preset made of parts
         {
-            std::printf ("%s: packed name %s, the JUCE code's %s: DIFFERENT\n", p.name, a.c_str(), b.c_str());
-            ++failures;
+            const char* file = cymbalis::partBakeFile (k, part);
+            const auto a = cymbalis::packed::packName (file);
+            const auto b = cymbalis::packed::resourceName (file).toStdString();
+            if (a != b)
+            {
+                std::printf ("%s: packed name %s, the JUCE code's %s: DIFFERENT\n", file, a.c_str(), b.c_str());
+                ++failures;
+            }
         }
-    }
     for (const char* name : { "nova_ride.bake.json", "x.json.json", "no_extension", "" })
         if (cymbalis::packed::packName (name) != cymbalis::packed::resourceName (name).toStdString())
         {

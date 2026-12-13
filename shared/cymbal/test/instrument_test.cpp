@@ -69,8 +69,12 @@ void flushDenormals()
 std::map<std::string, std::vector<std::uint8_t>> packPresets (const std::string& dir)
 {
     std::map<std::string, std::vector<std::uint8_t>> packs;
-    for (const auto& p : kPresets)
-        packs[packed::packName (p.bakeFile)] = test::pack (json::parseFile (dir + "/" + p.bakeFile));
+    for (int k = 0; k < kNumPresets; ++k)
+        for (int part = 0; part < partCount (k); ++part)
+        {
+            const std::string file = partBakeFile (k, part);
+            packs[packed::packName (file)] = test::pack (json::parseFile (dir + "/" + file));
+        }
     return packs;
 }
 
@@ -94,21 +98,27 @@ void libraryChecks (const std::string& dir, const std::map<std::string, std::vec
     {
         const auto& info = kPresets[(std::size_t) k];
         const auto& p = library.preset (k);
-        bool ok = p.bake != nullptr && p.error.empty();
-        if (ok)
+        bool ok = p.bake != nullptr && p.error.empty() && p.bake == p.parts[0].bake && p.twinBake == p.parts[0].twinBake;
+        std::vector<std::shared_ptr<const BakeData>> bakes;
+        for (int part = 0; ok && part < partCount (k); ++part)
         {
-            const auto bake = loadBake (dir + "/" + info.bakeFile);
-            ok = (p.twinBake != nullptr) == bake->doublets.present && p.bake->numModes == bake->numModes
-                 && p.bake->slots.size() == bake->slots.size() && library.hasChain (k) == bake->chain.present;
-            for (std::size_t s = 0; ok && s < (std::size_t) kNumSlots; ++s)
-            {
-                const auto& slot = info.slots[s];
-                const int tip = *slot.tipEntry == 0 ? -1 : bake->slotIndex (slot.tipEntry);
-                const int shoulder = *slot.shoulderEntry == 0 ? -1 : bake->slotIndex (slot.shoulderEntry);
-                ok = p.entry[s][0] == tip && p.entry[s][1] == shoulder;
-            }
+            const auto& d = p.parts[(std::size_t) part];
+            const auto bake = loadBake (dir + "/" + partBakeFile (k, part));
+            ok = d.bake != nullptr && (d.twinBake != nullptr) == bake->doublets.present && d.bake->numModes == bake->numModes
+                 && d.bake->slots.size() == bake->slots.size() && d.packed.empty() != bake->stack.present;
+            bakes.push_back (bake);
         }
-        check (ok, std::string (info.name) + " loads, its rows' entries and twin bake its bake's" + (p.error.empty() ? "" : " (" + p.error + ")"));
+        ok = ok && library.hasChain (k) == bakes[0]->chain.present;
+        for (std::size_t s = 0; ok && s < (std::size_t) kNumSlots; ++s)
+        {
+            const auto& slot = info.slots[s];
+            const auto& bake = bakes[(std::size_t) rowPart (k, (int) s)];
+            const int tip = *slot.tipEntry == 0 ? -1 : bake->slotIndex (slot.tipEntry);
+            const int shoulder = *slot.shoulderEntry == 0 ? -1 : bake->slotIndex (slot.shoulderEntry);
+            ok = p.entry[s][0] == tip && p.entry[s][1] == shoulder;
+        }
+        check (ok, std::string (info.name) + " loads, its rows' entries (in their parts) and twin bakes its bakes'"
+                       + (p.error.empty() ? "" : " (" + p.error + ")"));
     }
 
     // A missing packed bake and a damaged one: those presets' errors; the others load.
@@ -227,18 +237,21 @@ struct Player
 };
 
 constexpr int kBlocks = 240;
-const Script kScripts[3] = {
-    { 0, 3, 60, 61, true },    // 20" MEDIUM NOVA RIDE, 22" SWISH and back during the fade, the chain on
-    { 8, 8, -1, -1, false },   // 14" HI HATS with its pedal
-    { 1, 7, 90, 150, true },   // 20" THIN FLAT RIDE with its chain, then 18" MEDIUM-THIN CRASH, then back
+constexpr int kStack = 9; // 20" 13" 9" PRIMAL STACK, a preset made of parts
+constexpr int kNumScripts = 4;
+const Script kScripts[kNumScripts] = {
+    { 0, 3, 60, 61, true },        // 20" MEDIUM NOVA RIDE, 22" SWISH and back during the fade, the chain on
+    { 8, 8, -1, -1, false },       // 14" HI HATS with its pedal
+    { 1, 7, 90, 150, true },       // 20" THIN FLAT RIDE with its chain, then 18" MEDIUM-THIN CRASH, then back
+    { kStack, 2, 120, 180, false } // 20" 13" 9" PRIMAL STACK, its five parts, then 20" PAPER-THIN RIDE, then back
 };
 
 void severalChecks (const std::shared_ptr<const PresetLibrary>& library)
 {
     std::printf ("several\n");
     // Each alone.
-    std::vector<std::uint64_t> alone[3];
-    for (int k = 0; k < 3; ++k)
+    std::vector<std::uint64_t> alone[kNumScripts];
+    for (int k = 0; k < kNumScripts; ++k)
     {
         Player p (library, kScripts[k]);
         for (int b = 0; b < kBlocks; ++b)
@@ -256,12 +269,12 @@ void severalChecks (const std::shared_ptr<const PresetLibrary>& library)
             players.push_back (std::make_unique<Player> (library, s));
         bool same = true;
         for (int b = 0; b < kBlocks; ++b)
-            for (int k = 0; k < 3; ++k)
+            for (int k = 0; k < kNumScripts; ++k)
             {
                 players[(std::size_t) k]->settings (b);
                 same = same && players[(std::size_t) k]->render (b) == alone[k][(std::size_t) b];
             }
-        check (same, "three cymbals sharing one library, on one thread: each the same as alone, bit for bit");
+        check (same, "four cymbals sharing one library, on one thread: each the same as alone, bit for bit");
     }
     // Together, their blocks on a job pool's threads (as Modalis renders its cymbals).
     for (int threads : { 2, 3 })
@@ -278,7 +291,7 @@ void severalChecks (const std::shared_ptr<const PresetLibrary>& library)
         {
             std::vector<std::unique_ptr<Player>>* players;
             int block;
-            std::uint64_t hash[3];
+            std::uint64_t hash[kNumScripts];
         } ctx { &players, 0, {} };
         bool same = true;
         for (int b = 0; b < kBlocks; ++b)
@@ -286,18 +299,18 @@ void severalChecks (const std::shared_ptr<const PresetLibrary>& library)
             ctx.block = b;
             for (auto& p : players)
                 p->settings (b); // off the audio path, as a loader thread would
-            pool.run (3, nullptr, [] (void* c, int job) {
+            pool.run (kNumScripts, nullptr, [] (void* c, int job) {
                 auto& x = *static_cast<Context*> (c);
                 x.hash[job] = (*x.players)[(std::size_t) job]->render (x.block);
             }, &ctx);
-            for (int k = 0; k < 3; ++k)
+            for (int k = 0; k < kNumScripts; ++k)
                 same = same && ctx.hash[k] == alone[k][(std::size_t) b];
         }
         const auto stats = pool.stats();
         std::uint64_t workerJobs = 0;
         for (const auto& w : stats.workers)
             workerJobs += w.jobs;
-        check (same, "three cymbals with their blocks on a job pool of " + std::to_string (threads)
+        check (same, "four cymbals with their blocks on a job pool of " + std::to_string (threads)
                          + " threads (" + std::to_string (workerJobs) + " blocks on its workers): each the same as alone, bit for bit");
     }
 }
@@ -359,6 +372,131 @@ void noteChecks (const std::shared_ptr<const PresetLibrary>& library)
 }
 
 // ---------------------------------------------------------------------------------------------
+// A preset made of parts: every row strikes its part, at its position; a change of PITCH (CYMBALIS_TUNING)
+// rebuilds only that piece's parts, the others playing on bit for bit.
+struct StackObserver : StrikeObserver
+{
+    std::vector<StrikeReport> reports;
+    void struck (const StrikeReport& r) noexcept override
+    {
+        if (reports.size() < reports.capacity())
+            reports.push_back (r);
+    }
+};
+
+void stackChecks (const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("stack\n");
+    const auto& info = kPresets[(std::size_t) kStack];
+    {
+        CymbalInstrument c (library);
+        StackObserver o;
+        o.reports.reserve (16);
+        c.setStrikeObserver (&o);
+        c.setPreset (kStack);
+        c.prepare (48000.0);
+        std::vector<float> l (512), r (512);
+        std::vector<HitEvent> hits;
+        float peak = 0.0f;
+        for (int row = 0; row < kNumSlots; ++row)
+        {
+            c.loaderTick();
+            CymbalInstrument::BlockInputs in;
+            in.blend1 = 0.7; // no blend knobs on the stack: its rows strike at their own positions
+            in.blend2 = 0.3;
+            c.beginBlock (l.data(), r.data(), 512, in);
+            c.strikeRow (row, Stick::tip, 1.0, 100);
+            c.endBlock();
+            HitEvent e;
+            while (c.popHit (e))
+                hits.push_back (e);
+            for (int i = 0; i < 512; ++i)
+                peak = std::max ({ peak, std::abs (l[(std::size_t) i]), std::abs (r[(std::size_t) i]) });
+        }
+        bool ok = o.reports.size() == (std::size_t) kNumSlots && hits.size() == (std::size_t) kNumSlots;
+        for (int row = 0; ok && row < kNumSlots; ++row)
+        {
+            const auto& rep = o.reports[(std::size_t) row];
+            const auto& slot = info.slots[(std::size_t) row];
+            const auto& bake = library->preset (kStack).parts[(std::size_t) slot.part].bake;
+            ok = rep.row == row && rep.part == slot.part && rep.entry == bake->slotIndex (slot.tipEntry)
+                 && hits[(std::size_t) row].slot == row && ! hits[(std::size_t) row].rim
+                 && hits[(std::size_t) row].position == (float) slot.position
+                 && hits[(std::size_t) row].stick == (std::int8_t) (slot.stick == StickDisplay::tip ? Stick::tip : Stick::shoulder);
+        }
+        check (ok && peak > 0.01f && peak < 4.0f, "20\" 13\" 9\" PRIMAL STACK: each row strikes its part's entry at its own position, "
+                                                  "with its fixed stick (peak " + std::to_string (peak) + ")");
+    }
+#if CYMBALIS_TUNING
+    // The same playing (HATS and CHIME rows, CHINA silent) with and without CHINA's PITCH moved from -6 to 0 at
+    // block 20: the same output, bit for bit (CHINA's parts are rebuilt, the others ring on), until CHINA TIP
+    // is struck at block 60, which then plays at its new pitch.
+    const auto play = [&] (bool movePitch) {
+        CymbalInstrument c (library);
+        c.setPreset (kStack);
+        c.prepare (48000.0);
+        std::vector<float> l (256), r (256);
+        std::vector<std::uint64_t> hashes;
+        for (int b = 0; b < 80; ++b)
+        {
+            if (b == 20 && movePitch)
+                for (int part : { 0, 1 }) // CHINA's parts: china_tip, china_edge
+                {
+                    auto t = c.tuning (kStack, part);
+                    t.cymbal.pitchSemitones = 0.0;
+                    c.setTuning (kStack, part, t);
+                }
+            c.loaderTick();
+            c.beginBlock (l.data(), r.data(), 256, {});
+            if (b < 60 && b % 10 == 0)
+                c.strikeRow (2 + (b / 10) % 4, Stick::tip, 0.9, (b * 7) % 256); // HATS TIP .. CHIME EDGE
+            if (b == 60)
+                c.strikeRow (0, Stick::tip, 0.9, 10); // CHINA TIP
+            c.endBlock();
+            std::uint64_t h = 0xcbf29ce484222325ULL;
+            for (int i = 0; i < 256; ++i)
+                for (float x : { l[(std::size_t) i], r[(std::size_t) i] })
+                {
+                    std::uint32_t u;
+                    std::memcpy (&u, &x, sizeof u);
+                    h = (h ^ u) * 0x100000001b3ULL;
+                }
+            hashes.push_back (h);
+        }
+        return hashes;
+    };
+    const auto still = play (false);
+    const auto moved = play (true);
+    bool before = true, after = true;
+    for (std::size_t i = 0; i < still.size(); ++i)
+        (i < 60 ? before : after) = (i < 60 ? before : after) && still[i] == moved[i];
+    check (before && ! after, "a CHINA PITCH change while HATS and CHIME play: their output bit for bit the same; CHINA "
+                              "struck later plays at its new pitch");
+    // CHINA struck after its PITCH moved plays the bake at 0 (its modes 2^(6/12) higher than at -6).
+    {
+        CymbalInstrument c (library);
+        c.setPreset (kStack);
+        c.prepare (48000.0);
+        auto t = c.tuning (kStack, 0);
+        t.cymbal.pitchSemitones = 0.0;
+        c.setTuning (kStack, 0, t);
+        std::vector<float> l (256), r (256);
+        for (int i = 0; i < 4; ++i)
+        {
+            c.loaderTick();
+            c.beginBlock (l.data(), r.data(), 256, {});
+            c.endBlock();
+        }
+        const auto base = library->preset (kStack).parts[0].bake;
+        const auto at0 = library->atPitch (kStack, 0, 0.0);
+        check (base->stack.builtPitch == -6.0 && at0->stack.builtPitch == 0.0
+                   && std::abs (at0->freqHz[0] / base->freqHz[0] - std::pow (2.0, 0.5)) < 1e-12,
+               "CHINA's part at PITCH 0: its bake built at 0, its modes a half octave above -6");
+    }
+#endif
+}
+
+// ---------------------------------------------------------------------------------------------
 void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
 {
     std::printf ("session\n");
@@ -377,6 +515,10 @@ void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
     auto t = a.tuning (3);
     t.cymbal.ringLength = 1.25;
     a.setTuning (3, t);
+    auto hats = a.tuning (kStack, 3); // HATS EDGE's part
+    hats.cymbal.pitchSemitones = -2.0;
+    hats.cymbal.noiseLevelDb = -6.0;
+    a.setTuning (kStack, 3, hats);
 #endif
     const auto saved = session::capture (a, am);
     const auto attributes = session::toAttributes (saved);
@@ -402,6 +544,8 @@ void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
         same = againAttributes[i].name == attributes[i].name && againAttributes[i].value == attributes[i].value;
 #if CYMBALIS_TUNING
     same = same && b.tuning (3).cymbal.ringLength == 1.25 && b.tuning (0).cymbal.ringLength == library->preset (0).bake->tuning.cymbal.ringLength;
+    same = same && b.tuning (kStack, 3).cymbal.pitchSemitones == -2.0 && b.tuning (kStack, 3).cymbal.noiseLevelDb == -6.0
+           && b.tuning (kStack, 2).cymbal.pitchSemitones == 0.0 && b.tuning (kStack, 0).cymbal.pitchSemitones == -6.0;
 #endif
     check (same, "settings come back the same through capture, toAttributes, fromAttributes and apply");
 
@@ -440,6 +584,7 @@ int main (int argc, char** argv)
     libraryChecks (dir, packs, *library);
     severalChecks (library);
     noteChecks (library);
+    stackChecks (library);
     sessionChecks (library);
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;

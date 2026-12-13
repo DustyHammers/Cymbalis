@@ -22,8 +22,9 @@ public:
     HitTracker (CymbalPageModel& model, CymbalView& view);
     ~HitTracker() override;
 
-    // The current preset's cymbal: the hits so far go.
-    void setGeometry (std::shared_ptr<const wire::Geometry> g);
+    // The current preset's cymbal, and the pieces under it (CymbalView::lowerGeometries; PRIMAL
+    // STACK's, whose rows strike them, CymbalShape::stackRows): the hits so far go.
+    void setGeometry (std::shared_ptr<const wire::Geometry> g, CymbalView::Lower lower = {});
 
     // Called on the page's refresh (the owner's timer): takes the new hits from the model.
     void poll();
@@ -48,6 +49,7 @@ private:
     CymbalPageModel& model;
     CymbalView& view;
     std::shared_ptr<const wire::Geometry> geometry;
+    CymbalView::Lower lowerPieces;
     juce::Random random;
     std::array<wire::Hit, wire::kMaxHits> hits {};
     int numHits = 0;

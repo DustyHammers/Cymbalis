@@ -36,6 +36,8 @@ The panel uses plain JUCE controls in the editor's palette and font:
 
 Everything acts on the current preset; choosing another preset in the CYMBAL box shows its values. Each preset keeps its own tuning while you switch.
 
+On a preset made of parts (20" 13" 9" PRIMAL STACK) the page shows one piece at a time, with WHOLE CHINA (HATS, CHIME) in place of WHOLE CYMBAL: "Presets made of parts" below.
+
 ## The values
 
 Changes apply live:
@@ -47,6 +49,7 @@ Changes apply live:
 - **Energy cascade** and **loud-band damping** values apply from the next control point; **re-hit damping** values from the next strike.
 - **Ring length is the exception:** it rebuilds the engine through the preset-switch path. The cymbal stops (30 ms fade) and restarts, and the change applies when the slider is released.
 - **DOUBLETS** applies from the next strike, but moving the first of a preset's DOUBLETS values above 0, or the last one back to 0, rebuilds the engine through the same path (the cymbal is built with its twin lanes, or without them): the cymbal stops (30 ms fade) and restarts. See "DOUBLETS" below.
+- **PITCH** (a piece of a preset made of parts) rebuilds that piece's parts through the same path when the slider is released; the other pieces ring on. **NOISE LEVEL** applies from the next strike. See "Presets made of parts" below.
 
 The values travel to the audio thread without locks or allocation.
 
@@ -250,6 +253,8 @@ In the panel, the **BANDS** section below the articulations works like a graphic
 
 | Group | Value | Key | Range | Presets | Notes |
 |---|---|---|---|---|---|
+| Piece | PITCH | `pitch_semitones` | −12 to +12 semitones, 0.1 steps | 20" 13" 9" PRIMAL STACK, per piece | Every mode of the piece, the envelopes with them (`docs/PORT_MAP.md`, live-engine decision 40). The bakes: CHINA −6, HATS and CHIME 0. Rebuilds the piece's parts when released. See "Presets made of parts" below |
+| | NOISE LEVEL | `noise_level_db` | −24 to +6 dB | 20" 13" 9" PRIMAL STACK: CHINA and HATS | The level of the noise layer, the short, noisy share of each strike (decision 39). Default 0 dB. From the next strike |
 | Cymbal | ZERO START (test) | `zero_start` | on/off | all | **A test, pending the owner's decision.** Each new strike starts every mode where its output is zero (its polarity still random), so a strike never makes the output jump. Off: exactly as before. Default off. From the next strike. See "Zero start (test)" below |
 | | MERGE FADE (test) | `merge_fade` | on/off | all but 14" HI HATS | **A test, pending the owner's decision.** When 24 strikes ring and two that still follow their envelopes must be merged, their level moves to the merged level over one control block instead of at once, so the ring doesn't jump. Off: exactly as before. Default off. See "Merge fade (test)" below |
 | | FIXED PHASES (test) | `fixed_phases` | on/off | all | **A test, on by default** (since 2026-12-08). Every strike starts each mode at the same phase (a fixed set per preset), so repeated hits keep their stereo image. Off: the old behaviour, exactly. Default on. From the next strike. See "Fixed phases (test)" below |
@@ -667,6 +672,7 @@ Added 2026-12-04 (`docs/PORT_MAP.md`, "Sizzle chain", and live-engine decision 3
 - `effective` is a full copy of every value for reference (DOUBLETS only where it is written, above); nothing reads it.
 - `entry` names the bake entry (slot) of an articulation.
 - `preset` is the preset id (`nova_ride`, `stine_flat_ride`, `hammered_thin_ride`, `swish`, `raven`); `bake_format_version` is the bake's `format_version`.
+- A preset made of parts (`primal_stack`) has a section per piece instead of `cymbal` and `articulations`: "Presets made of parts" below.
 
 ## The round trip
 
@@ -677,7 +683,7 @@ Added 2026-12-04 (`docs/PORT_MAP.md`, "Sizzle chain", and live-engine decision 3
    python tools/apply_tuning.py nova_ride.tuning.json
    ```
 
-   - The tool first validates the file: its format and version, the preset id against `resources/presets/<preset>.bake.json`, the bake format, and every articulation and value it names. `--bake PATH` picks another bake (its file name must still be `<preset>.bake.json`); `--dry-run` prints the result without writing.
+   - The tool first validates the file: its format and version, the preset id against `resources/presets/<preset>.bake.json`, the bake format, and every articulation and value it names. `--bake PATH` picks another bake (its file name must still be `<preset>.bake.json`); `--dry-run` prints the result without writing. A file of a preset made of parts goes into each part's bake (`--bakes DIR`: "Presets made of parts" below).
    - It applies the file's changes on top of the bake's current values: the bake's own values and any `tuning` block it already has.
    - Each articulation's **level** goes into `slots[].level_trim.gain_db` (with a `set_by` note).
    - Each articulation's **band gains** go into its excitation data, `slots[].excitation_band_gains_db`: `{"band_edges_hz": [23 edges], "gains_db": [22 gains], "set_by"}`. An articulation whose bands are all 0 dB has no entry; applying FLAT removes it.
@@ -704,3 +710,74 @@ Added 2026-12-04 (`docs/PORT_MAP.md`, "Sizzle chain", and live-engine decision 3
    The TUNING page applies the values live with the same functions, so the tuned bake plays what was heard while tuning.
 
 Re-baking a preset (`tools/bake_preset.py`) drops its trims, its band gains, its onset shifts, its attack data and its tuning block. `Engine`, the retired Python-matching path, refuses a bake with a tuning block, band gains, onset shifts or attack data.
+
+## Presets made of parts
+
+Since 2026-12-12 (`docs/PORT_MAP.md`, live-engine decisions 38–41 and "PRIMAL STACK"; `docs/INSTRUMENT.md` section 1.5) a preset may be made of parts, each a bake of its own, grouped into pieces. The only one is 20" 13" 9" PRIMAL STACK (`primal_stack`):
+
+| Piece (id) | Parts | Rows | PITCH (bake) | NOISE LEVEL |
+|---|---|---|---|---|
+| CHINA (`china`) | `china_tip`, `china_edge` | CHINA TIP, CHINA EDGE | −6 | yes |
+| HATS (`hats`) | `hats_tip`, `hats_edge` | HATS TIP, HATS EDGE | 0 | yes |
+| CHIME (`chime`) | `chime` | CHIME TIP, CHIME EDGE | 0 | no |
+
+Each part has every tuning value of its own, but the TUNING page and tuning files work per **piece**: a piece's whole values are one set, written to each of its parts, and each of its rows has its articulation values, in its part's entry. The approved mockups are the project session's (`STACK_Tuning_Pieces.png`, `STACK_Tuning_Page_China.png`, 2026-12-12); they are not in the repo.
+
+**The page.**
+
+- **The piece bar.** After the preset name, the top bar shows **PIECE** and a button per piece, **CHINA | HATS | CHIME** (radio buttons, bronze when on). Where the bar is too narrow for them after the name and MODIFIED, they take a line of their own below it. The page shows one piece at a time; it opens on the first piece (CHINA), and the choice is kept while the editor is open (not in the session).
+- **ARTICULATIONS** shows the piece's two rows, each under its own header: `ARTICULATION  CHINA TIP  (bow, tip)` and `ARTICULATION  CHINA EDGE  (edge, shoulder)`, with the values every articulation has (level, velocity curve and the rest). The rows' names stand for the articulation ids (CHINA TIP is `china_tip`).
+- **BANDS:** its articulation box lists the piece's two rows and opens on the TIP row.
+- **WHOLE CHINA** (WHOLE HATS, WHOLE CHIME; "affects both china articulations") replaces WHOLE CYMBAL. It starts with the **PIECE** group: PITCH, then NOISE LEVEL on CHINA and HATS. Then come the groups every preset has (CYMBAL with its test switches, HIT VARIATION, WANDER and the rest), for that piece: ZERO START, MERGE FADE, FIXED PHASES and SPACED STEREO are per piece. A label that names articulations uses the row names ("Weight: CHINA EDGE"); a value that acts on none of the piece's rows (one for some articulations only) is left out.
+- **A change** to a whole value is written to each of the piece's parts, and to an articulation value to its row's part and entry. MODIFIED, RESET ALL, SAVE... and LOAD... cover the whole preset, every piece. A slider's reset arrow returns that value of the piece to its bakes'.
+- **Meters:** OUTPUT is the whole preset; LAST HIT is the last strike, whichever piece; its bands are its part's.
+
+Every other preset's page is as before.
+
+**The values of a piece** (also in the "Per cymbal" table):
+
+- **PITCH** (`pitch_semitones`, −12 to +12 semitones in 0.1 steps): every mode of the piece, the envelopes with them (decision 40). The china's bakes say −6, the hats' and the chime's 0. A change rebuilds the piece's parts through the preset-switch path when the slider is released, as RING LENGTH does: they stop (30 ms fade) and restart at the new pitch, while the other pieces ring on.
+- **NOISE LEVEL** (`noise_level_db`, −24 to +6 dB, default 0; CHINA and HATS only): the level of the noise layer, the short, noisy share of each strike (decision 39). From the next strike.
+
+**The tuning file.** One per preset, `primal_stack.tuning.json`, with a section per piece under `pieces` (and the same under `effective`), instead of the `cymbal` and `articulations` of a preset with one bake:
+
+```json
+{
+  "format": "cymbalis-tuning",
+  "version": 1,
+  "preset": "primal_stack",
+  "bake_format_version": 1,
+  "date": "2026-12-12T14:02:11.000+01:00",
+  "producer": "Cymbalis",
+  "pieces": {
+    "china": {
+      "parts": [ "china_tip", "china_edge" ],
+      "cymbal": { "pitch_semitones": -4.5, "noise_level_db": -3.0, "fixed_phases": true, "spaced_stereo": true,
+                  "rehit_damp_amount": 0.5, "rehit_damp_weights": { "china_tip": 1, "china_edge": 0.5 } },
+      "articulations": {
+        "china_edge": { "level_db": -1.5, "part": "china_edge", "entry": "EDGE" }
+      }
+    },
+    "hats": { "parts": [ "hats_tip", "hats_edge" ], "cymbal": { "fixed_phases": true, "spaced_stereo": true },
+              "articulations": {} },
+    "chime": { "parts": [ "chime" ], "cymbal": { "fixed_phases": true, "spaced_stereo": true },
+               "articulations": { "chime_tip": { "vel_0.6_db": -2.0, "part": "chime", "entry": "CTIP" } } }
+  },
+  "effective": { "pieces": { "china": { "parts": [ "china_tip", "china_edge" ], "cymbal": { "...": "every value of the piece" },
+                                        "articulations": { "...": "every value of both rows" } }, "...": "" } }
+}
+```
+
+- `parts`: the piece's parts, in any order. `cymbal`: the piece's whole values, as a preset's `cymbal` block (only those that differ from the bakes; the same rules for each key as above), with `rehit_damp_weights` by row id. `articulations`: each row's values by row id (`china_tip`, `china_edge`, `hats_tip`, `hats_edge`, `chime_tip`, `chime_edge`: the row's name in lower case), as a preset's, with `part` and `entry` naming the part and the bake entry it plays.
+- A piece's whole values are written from its first part; the TUNING page keeps them the same in each.
+- **Refused**, with a message, and nothing changes: a file for another preset, or without `pieces`; an unknown piece; a piece whose `parts` are not the preset's; an unknown key in a piece's section; an unknown row, in `articulations` or in `rehit_damp_weights`; a row whose `part` or `entry` is not the one it plays; a `pitch_semitones` outside −12 to +12 or a `noise_level_db` outside −24 to +6 dB, or `noise_level_db` on CHIME; and anything the file of a preset with one bake is refused for, in any part.
+- A piece the file leaves out loads its bakes' values.
+- A session saves each part's tuning (a `Tuning` element per part, with a `part` attribute: `docs/INSTRUMENT.md` section 1.5), so the page shows each piece as it was saved.
+
+**Applying it.**
+
+```
+python tools/apply_tuning.py primal_stack.tuning.json [--bakes resources/presets] [--dry-run]
+```
+
+The tool finds the preset's parts by the `stack` blocks of `<bakes>/primal_stack_<part>.bake.json` (`--bakes DIR`, default `resources/presets`) and the rows by their `stack_row` labels. It checks every part before it writes any bake. It writes each piece's whole values into each of its parts' bakes, its re-hit weights and each row's values into the row's part and entry, by the rules of "The round trip" below, each part as a file for that bake alone. `pitch_semitones` and `noise_level_db` go into each part's tuning block where they differ from 0 (the china's −6 included). A piece the file leaves out keeps its parts' bakes as they are. `--bake` is refused for a stack file, and `--bakes` for a file for one bake.

@@ -29,6 +29,11 @@
 //
 // Dense playing instead: a strike every 24 ms, block times and strike() times (Dense.cpp).
 //
+//   cymbalis_bench --stack DIR [--sample-rate SR ...] [--block N ...] [--seconds S] [--no-noise] [--velocity V]
+//
+// 20" 13" 9" PRIMAL STACK from its five part bakes in DIR: per part and for the whole preset, on a dense
+// pattern at 100 BPM (Stack.cpp).
+//
 //   cymbalis_bench --kit [options]
 //
 // Several cymbals together through the engine pool, on one thread and on several (Kit.cpp;
@@ -36,6 +41,7 @@
 #include "Bake.h"
 #include "Dense.h"
 #include "FastEngine.h"
+#include "Stack.h"
 #if CYMBALIS_BENCH_KIT
 #include "Kit.h"
 #endif
@@ -85,6 +91,18 @@ int main(int argc, char** argv)
             return 2;
         }
 #endif
+        if (a == "--stack")
+        {
+            try
+            {
+                return runStack(argc, argv);
+            }
+            catch (const std::exception& e)
+            {
+                std::fprintf(stderr, "cymbalis_bench: %s\n", e.what());
+                return 1;
+            }
+        }
         if (a == "--dense" || kit)
         {
             try

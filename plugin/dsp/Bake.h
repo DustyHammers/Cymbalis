@@ -191,6 +191,35 @@ struct OwnModes
     std::string source;            // the data file and its MD5
 };
 
+// A preset made of parts (docs/PORT_MAP.md, live-engine decisions 38 to 40): an entry's row, written by
+// tools/add_stack_rows.py (`slots[].stack_row`). A round-robin row's capture: the envelope velocity row it
+// strikes, its gain on the part's output, its mode share (frames x 22 bands: each band's envelope value times
+// the share at the envelope's time) and its noise (frames x 22 bands: the band noise's RMS per channel on the
+// output after the bake's output gain noise_output_gain_db, at velocity 1.0). Both are at the part's built pitch
+// (StackPart::builtPitch): moved from the data's pitch when the part is built.
+struct StackCapture
+{
+    std::string source;
+    double velocity = 1.0;
+    int envRow = 0;               // its row of the envelope data (edge_npz.velocities)
+    double gainDb = 0.0, gain = 1.0;
+    double shareFrameS = 0.01;
+    int shareFrames = 0;
+    std::vector<double> share;    // shareFrames x 22
+    double noiseFrameS = 512.0 / 48000.0;
+    int noiseFrames = 0;
+    std::vector<double> noise;    // noiseFrames x 22; empty: no noise
+};
+constexpr int kMaxStackCaptures = 8; // a round-robin row's captures, at most
+struct StackRow
+{
+    bool present = false;
+    std::string label;
+    bool roundRobin = false;
+    double gainDb = 0.0, gain = 1.0; // a row that is not round robin (the chime's)
+    std::vector<StackCapture> captures;
+};
+
 struct SlotData
 {
     std::string name;
@@ -208,6 +237,7 @@ struct SlotData
     EdgeNpz envelopeNpz;
     std::string envelopeSource; // its "source": the file it was taken from and that file's MD5
     OwnModes ownModes;          // optional: the entry's own mode weights and ring times
+    StackRow stack;             // optional: the stack row that plays it (tools/add_stack_rows.py)
     double calibScalar = 1.0;  // the slot engine's _calib_scalar
     // Plugin tuning of this articulation (docs/TUNING.md): its velocity curve (level offsets
     // at velocity 0.6 and 0.3 on top of the level law) and its excitation band gains
@@ -370,6 +400,21 @@ struct BakeData
         double diameterIn = kAssumedDiameterIn;
     } geometry;
 
+    // A part of a preset made of parts (docs/PORT_MAP.md, live-engine decisions 38 to 41): the bake's optional
+    // top-level stack block, written by tools/add_stack_rows.py. dataPitch: the pitch its rows' share and noise
+    // data are at (its piece's default); builtPitch: the pitch this BakeData was built at (PITCH: its modes moved
+    // by 2^(p/12), its envelopes, share and noise data by bands, as decision 40 says); noise: whether its rows
+    // carry band noise; noiseOutputGainDb: the output gain the noise data was measured after.
+    struct StackPart
+    {
+        bool present = false;
+        std::string preset, part, piece;
+        double dataPitch = 0.0, builtPitch = 0.0;
+        bool noise = false;
+        double noiseOutputGainDb = 0.0;
+        std::vector<double> bandEdgesHz; // 23
+    } stack;
+
     EngineParams params;
 
     Pcg64 renderStream;  // strike phases: state when the plugin loads
@@ -397,6 +442,10 @@ std::shared_ptr<const BakeData> loadBakeFromText(const std::string& text, const 
 // The same from a bake's JSON already parsed, or decoded from the packed form the plugin
 // embeds (plugin/PackedBake.h): the same tree gives the same BakeData.
 std::shared_ptr<const BakeData> loadBakeFromJson(const json::Value& root, const std::string& name);
+// The same at another pitch (a stack part, docs/PORT_MAP.md, live-engine decision 40): the bake as if
+// tools/scratch/pitch.py had moved it to `pitchSemitones` (-12 .. 12), in place of its tuning block's
+// pitch_semitones. Throws BakeError for a bake without a stack block at a pitch other than 0.
+std::shared_ptr<const BakeData> loadBakeFromJson(const json::Value& root, const std::string& name, double pitchSemitones);
 
 // Whether the DOUBLETS tuning value applies to slot s of the bake: every articulation of a bake with
 // a doublets block (not the hi-hat).
