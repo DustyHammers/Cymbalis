@@ -142,6 +142,12 @@ struct PresetInfo
     std::array<PresetPart, kMaxParts> parts {};
     int numPieces = 0;
     std::array<PresetPiece, kMaxPieces> pieces {};
+    // Its six rows drawn top to bottom in slot order (20" 13" 9" PRIMAL STACK, 2026-12-13); otherwise a
+    // preset with the sixth row draws it fourth, in RIM's place (20" THIN FLAT RIDE; UI_SPEC section 3).
+    bool rowsInSlotOrder = false;
+    // Each row label drawn on two lines, broken at its first space: the piece above the stroke (20" 13" 9"
+    // PRIMAL STACK, 2026-12-13; UI_SPEC section 4).
+    bool twoLineLabels = false;
 };
 
 constexpr int kNumPresets = 10;
@@ -258,23 +264,23 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // builder's and play nowhere. Every stick box is fixed; the rows play the cymbals' shared notes, slot
     // 5's being RIM's (F3). No blend knobs, no pedal, no sizzle chain. Its wireframe (2026-12-12) is the
     // stack, kStackBellShape: its bell, with the hats and the china under it (CymbalShapes.h), each row
-    // striking its own piece (CymbalShape::stackRows). The six labels are drawn unspaced (letter spacing
-    // 0): CHINA TIP and HATS TIP end clear of the stick box, the four others run into it at any spacing
-    // (docs/UI_SPEC.md section 4).
+    // striking its own piece (CymbalShape::stackRows). Its rows are drawn in slot order, each label on two
+    // lines (the piece above the stroke, letter spacing 3.0), so that every label ends clear of the stick
+    // box (docs/UI_SPEC.md sections 3 and 4; the owner's choice B, 2026-12-13).
     { "primal_stack", "20\" 13\" 9\" PRIMAL STACK", nullptr, &ui::kStackBellShape, {{
-        { "EDGE", "EDGE", StickDisplay::tip, Stick::none, "CHINA TIP", 0.0f, kRowNote, false, 0, 0.0 },
-        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "CHINA EDGE", 0.0f, kRowNote, false, 1, 0.0 },
-        { "EDGE", "EDGE", StickDisplay::tip, Stick::none, "HATS TIP", 0.0f, kRowNote, false, 2, 0.0 },
-        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "HATS EDGE", 0.0f, kRowNote, false, 3, 0.0 },
-        { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "CHIME TIP", 0.0f, kRowNote, false, 4, 0.5 },
-        { "CEDGE", "CEDGE", StickDisplay::shoulder, Stick::none, "CHIME EDGE", 0.0f, kRowNote, false, 4, 0.5 },
+        { "EDGE", "EDGE", StickDisplay::tip, Stick::none, "CHINA TIP", 3.0f, kRowNote, false, 0, 0.0 },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "CHINA EDGE", 3.0f, kRowNote, false, 1, 0.0 },
+        { "EDGE", "EDGE", StickDisplay::tip, Stick::none, "HATS TIP", 3.0f, kRowNote, false, 2, 0.0 },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "HATS EDGE", 3.0f, kRowNote, false, 3, 0.0 },
+        { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "CHIME TIP", 3.0f, kRowNote, false, 4, 0.5 },
+        { "CEDGE", "CEDGE", StickDisplay::shoulder, Stick::none, "CHIME EDGE", 3.0f, kRowNote, false, 4, 0.5 },
     }}, "BELL", false, false, false, 5, {{
         { "china_tip", "primal_stack_china_tip.bake.json", 0 },
         { "china_edge", "primal_stack_china_edge.bake.json", 0 },
         { "hats_tip", "primal_stack_hats_tip.bake.json", 1 },
         { "hats_edge", "primal_stack_hats_edge.bake.json", 1 },
         { "chime", "primal_stack_chime.bake.json", 2 },
-    }}, 3, {{ { "china", "CHINA" }, { "hats", "HATS" }, { "chime", "CHIME" } }} },
+    }}, 3, {{ { "china", "CHINA" }, { "hats", "HATS" }, { "chime", "CHIME" } }}, true, true },
 }};
 
 constexpr int kDefaultMidiChannel = 16;
