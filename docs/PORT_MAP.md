@@ -3245,3 +3245,134 @@ The instrument layer grows presets made of parts, and the preset list grows by o
 - **Its cymbal page** (the shared components) draws the stack: part 2 is in the same pull request, so it arrives at the same pin move (`docs/CYMBAL_PAGE.md`, section 7).
 - **Any Modalis code that calls the layer's tuning** (`tuning (preset)`, `setTuning (preset, t)`, `onsetPeaks (preset, entry, ...)`) must be checked at the pin move against the per-part form: the old calls remain and act on part 0, which on this preset is `china_tip` only.
 - **Nothing else** changes for Modalis's other cymbals: they play bit for bit.
+
+## CHIME STACKS
+
+Added 2026-12-13. Two presets made of parts (decision 41), each a stack of two chimes on one stand: the larger chime bell up, the smaller flipped onto it, bell to bell, with a felt between.
+
+- **9" 6" CHIME STACK** (id `chime_stack_9_6`);
+- **10" 7" CHIME STACK** (id `chime_stack_10_7`).
+
+The 9" chime is PRIMAL STACK's chime; the 10", 7" and 6" are derived from it (below). The owner approved the sound by ear from the project session's renders and the drawing from its mockups (option A, true size; `docs/UI_SPEC.md` section 11), 2026-12-13.
+
+**No engine change.** Everything the presets use was already on `main`: presets made of parts and their pieces (decision 41, `docs/INSTRUMENT.md` section 1.5), own-mode entries (decision 35), the `stack` / `stack_row` blocks (decision 38) and PITCH per piece (decision 40). There is no noise layer (decision 39) on either preset. What changed besides the data: the two `SlotTable.h` entries, the packed list (`CMakeLists.txt`), the rows column's row tops for rows in slot order (`docs/UI_SPEC.md` section 3), `cymbalis_bench --stack --preset` and its CI step, the drawing (`CymbalShapes.h`, the reference) and the test tools' lists of shapes (`HitTiming.cpp`, `wire.cpp`).
+
+### Pieces and parts
+
+Each chime is a piece of one part: one bake and one `FastEngine`.
+
+| Preset | Piece | Part (`resources/presets/<preset>_<part>.bake.json`) | Its base bake | Modes | Own modes CTIP / CEDGE | Default PITCH | Noise | Geometry (SPACED STEREO) |
+|---|---|---|---|---|---|---|---|---|
+| `chime_stack_9_6` | 9" CHIME | `chime_9` | PRIMAL STACK's chime, `presets/primal_stack/base/primal_stack_chime.bake.json` | 1,600 | 329 / 457 | 0 | no | 9" |
+| | 6" CHIME | `chime_6` | `presets/chime_stack_9_6/base/` | 1,600 (219 unexcited) | 251 / 424 | 0 | no | 6" |
+| `chime_stack_10_7` | 10" CHIME | `chime_10` | `presets/chime_stack_10_7/base/` | 1,600 | 329 / 457 | 0 | no | 10" |
+| | 7" CHIME | `chime_7` | `presets/chime_stack_10_7/base/` | 1,600 (94 unexcited) | 298 / 457 | 0 | no | 7" |
+
+Two engines per preset, 3,200 modes, summed into one stereo output before Volume and Pan.
+
+- **The 9" part** is PRIMAL STACK's chime base bake with this preset's rows data. Its rows' gains are PRIMAL STACK's CHIME gains. It differs from PRIMAL STACK's `chime` bake only in the names in its `stack` and `stack_row` blocks, its geometry (9" here, where PRIMAL STACK's chime stays at 8", as heard) and the skip thresholds measured with it. With SPACED STEREO on (the default) that spacing is the only difference in sound: its rows play 0.015 dB (TIP) and 0.022 dB (EDGE) under PRIMAL STACK's CHIME rows (checks, below).
+- **Geometry:** each chime its own diameter, as drawn. The derived base bakes carry the scratch build's 8" geometry block; `tools/set_geometry.py` replaces it (`docs/BUILDS.md`, "CHIME STACKS").
+
+### Rows
+
+| Slot | `chime_stack_9_6` | `chime_stack_10_7` | Piece | Entry | Position | Stick box | Default note | `gain_db` (9_6 / 10_7) |
+|---|---|---|---|---|---|---|---|---|
+| 0 | `9" TIP` | `10" TIP` | the larger | `CTIP` | 0.5 | TIP, fixed | 60 (C3) | 5.822 / 5.129 |
+| 1 | `9" EDGE` | `10" EDGE` | the larger | `CEDGE` | 0.5 | SHOULDER, fixed | 62 (D3) | 5.687 / 5.054 |
+| 2 | `6" TIP` | `7" TIP` | the smaller | `CTIP` | 0.5 | TIP, fixed | 64 (E3) | 9.358 / 7.631 |
+| 3 | `6" EDGE` | `7" EDGE` | the smaller | `CEDGE` | 0.5 | SHOULDER, fixed | 61 (C#3) | 8.642 / 7.435 |
+
+- Each row plays its chime's own-mode entry (decision 35) at 0.5, where it was fitted, as PRIMAL STACK's CHIME rows do. No row is a round robin.
+- **The gains:** PRIMAL STACK's CHIME gains (TIP 5.822, EDGE 5.687 dB) plus the level that matches each chime's single hit to the 9" chime's (velocity 0.8, the first 0.5 s, RMS), from the project session's scratch `make_chime_stack_rows.py`:
+
+  | Chime | TIP | EDGE |
+  |---|---|---|
+  | 9" | 0 | 0 |
+  | 10" | −0.693 dB | −0.633 dB |
+  | 7" | +1.809 dB | +1.748 dB |
+  | 6" | +3.536 dB | +2.955 dB |
+
+  So every chime plays at the 9" chime's level. The smaller chimes need more gain: their modes are higher and ring shorter (below), and the own-mode weights are unchanged.
+- The rows play the cymbals' shared notes, each slot's own default. No blend knobs, pedal or sizzle chain (`docs/UI_SPEC.md` section 8).
+
+### The data
+
+- **Base data** (locked, `docs/BASELINE_MANIFEST.md`, "CHIME STACKS"): the three derived base bakes and the two rows data files, `presets/chime_stack_9_6/` and `presets/chime_stack_10_7/`, from the project session. The 9" part has no base bake of its own: its rows data names PRIMAL STACK's chime base bake (MD5 `522459ad5d791b823ba10611a38e9d10`). The derived base bakes are PRIMAL STACK's chime base bake with the derivation below applied, their own `preset` name and `notes` (how each was derived), and nothing else changed: each has its tuning block (output gain −11 dB) and the scratch 8" geometry block; none has level trims or skip thresholds.
+- **The build** (`docs/BUILDS.md`, "CHIME STACKS"): as PRIMAL STACK's, with the geometry block before the skip thresholds.
+- **The derivation** is the project session's scratch `derive_chime.py`, not in the repo; nothing in the repo runs it. It was checked here by re-deriving each base bake from PRIMAL STACK's (checks, below).
+
+### The derivation: a chime of another size
+
+- **The model.** The recorded chime is taken as a flat bronze plate, 9" across and 1/4" thick (h). A flat 9" × 1/4" bronze disc's lowest mode is 423 Hz in the Kirchhoff plate model (E 100 GPa, ρ 8,600 kg/m³, ν 0.34); the recording's lowest own mode is 436 Hz. The plate speed is calibrated on it: c = √(E / (ρ (1 − ν²))) × 436 / 423.
+- **Size.** Every size keeps the same 1/4" thickness. Each mode keeps its shape, scaled to the new diameter d, so its wavenumber k goes to k × 9/d.
+- **Dispersion.** The thick-plate (Mindlin, Rayleigh–Timoshenko form) bending dispersion: ω(k) = k² h c / √12 / √(1 + C (kh)²), with C = (1 + 2 / (κ² (1 − ν))) / 12 and κ² = π²/12. Each mode's k is solved from its recorded frequency (by bisection: ω rises with k), scaled by 9/d, and its new frequency read off. Low modes (kh small) move by (9/d)², as in a thin plate; high modes, whose wavelength nears the thickness, move a little less, because shear and rotary inertia slow them.
+
+  | Chime | Lowest bank mode | Lowest own mode | Shift: the body / 10 kHz | (9/d)² |
+  |---|---|---|---|---|
+  | 9" (recorded) | 118.0 Hz | 435.7 Hz | 0 | 0 |
+  | 10" | 95.6 Hz | 353.1 Hz | −3.65 / −3.42 semitones | −3.65 |
+  | 7" | 194.9 Hz | 718.8 Hz | +8.69 / +7.97 | +8.70 |
+  | 6" | 265.2 Hz | 976.5 Hz | +14.02 / +12.70 | +14.04 |
+
+- **Ring times: each mode keeps its Q.** With r = f′/f for each mode: T60′ = T60 / r (T60 × f constant); drift × r; `mode_step` recomputed from f′ and T60′ at the bake's sample rate; the own-mode entries' `ring_time_s` each divided by its mode's r.
+- **Per-mode bands, recomputed from the new frequencies,** as PITCH does (decision 40): `vel_tilt_mode_band` (500, 2,000 and 8,000 Hz), `bow_onset_mode_band` (the band edges) and `edge_npz.band_index` (floor(3 log2(f / 89.0899)), clipped).
+- **Modes above 20 kHz** leave the own-mode entries (their indices, weights and ring times) but stay in the bank, unexcited (`exc_norm` 0): 219 on the 6" (78 from CTIP, 33 from CEDGE), 94 on the 7" (31 from CTIP, none from CEDGE), none on the 10". **Why they stay:** the loader checks a bank's seeded values (`pick_l` / `pick_r`, `lfo_rate_hz` / `lfo_phase`) against the streams drawn for its count of modes ("Seeded values", in "NOVA RIDE edge v2" above), so the mode count must not change. No row strikes them.
+- **Unchanged:** the own-mode weights, the mode count and order, and everything else in the bake.
+
+### Pitch
+
+Each piece shows PITCH (decision 40), default 0, and no NOISE LEVEL (`docs/TUNING.md`, "Presets made of parts"). **Above 0, the smaller chimes' top modes pass Nyquist soonest:** the derivation keeps own modes up to 20 kHz (6" up to 19,955 Hz, 7" up to 19,999 Hz), so at 44.1 kHz they pass 22.05 kHz from PITCH +1.7 semitones (6" and 7"), and at 48 kHz from +3.2. The 9" chime's own modes (up to 15.65 kHz) pass from +5.93 at 44.1 kHz, the 10" chime's (up to 12.93 kHz) from +9.24. The engine plays them folded back below Nyquist, as it would any mode there (as on PRIMAL STACK, "Pitch" above). Not changed: the owner tunes by ear.
+
+### Checks (2026-12-13, in memory; scratch harnesses, nothing written to the repo)
+
+1. **The derivation.** Each derived base bake re-derived from PRIMAL STACK's chime base bake by the rule above (scratch, written here from its description and `derive_chime.py`'s text, not by running it): frequencies, T60, drift, `mode_step`, the three band arrays, the own-mode indices, weights and ring times, and `exc_norm` all equal the base bake's (relative difference 0); 1,600 modes each; nothing else differs but the `preset` name and `notes`.
+2. **The data.** Each part bake's `stack` and `stack_row` blocks equal a fresh `tools/add_stack_rows.py` run on its base bake and rows data; each part bake without them is its base bake but for the skip thresholds and the geometry block (and `pitch_semitones` 0 in its tuning block, which the tool writes). The bakes after the rows data and geometry, before the skip thresholds, have the project session's MD5s (`docs/BASELINE_MANIFEST.md`).
+3. **The row levels** (velocity 0.8 at 0.5, the first 0.5 s, RMS over both channels; each part's own engine against PRIMAL STACK's `chime`, CHIME TIP or CHIME EDGE):
+
+   | Part | TIP, 44.1 / 48 kHz | EDGE, 44.1 / 48 kHz |
+   |---|---|---|
+   | `chime_9` | −0.015 / −0.015 dB | −0.022 / −0.022 dB |
+   | `chime_6` | +0.000 / −0.000 dB | +0.000 / +0.000 dB |
+   | `chime_10` | +0.000 / +0.000 dB | −0.000 / −0.000 dB |
+   | `chime_7` | +0.001 / +0.000 dB | +0.000 / +0.000 dB |
+
+   Within 0.05 dB. The 9" part's −0.02 dB is its SPACED STEREO spacing (9" against PRIMAL STACK's 8").
+4. **The instrument test** (`cymbalis_instrument_test`), the unpack check (every packed bake the same tree, its damaged copies the same errors), `CymbalPageTest` and the chain-off check (66 of 66): every check passed; they walk every preset and so cover the new ones. A tuning file of each preset round-trips; `tools/apply_tuning.py --bakes resources/presets --dry-run` writes each preset's two bakes; the TUNING page shows two pieces, each with PITCH and no NOISE LEVEL.
+5. **Every other preset as on `1fbf620`:** the processor identity tool, bit for bit (output, editor reads and saved session), and `CymbalisSnapshot` pixel for pixel (`docs/CYMBAL_PAGE.md` section 8).
+
+### Cost (`cymbalis_bench --stack --preset`)
+
+The dense pattern at 100 BPM, 60 s: eighth notes on the four rows in turn (larger TIP, larger EDGE, smaller TIP, smaller EDGE); 200 strikes, velocities 0.55 to 1.0 in turn; 256-sample blocks; each part an engine of its own. On the x86 Linux build machine (one core, busy; single runs), % of one core:
+
+| Preset | Rate | Whole preset | Larger chime | Smaller chime | Real time |
+|---|---|---|---|---|---|
+| 9" 6" CHIME STACK | 44.1 kHz | 6.2 % | 3.6 | 2.6 | 16.2× |
+| | 48 kHz | 6.9 % | 4.0 | 2.9 | 14.4× |
+| | 96 kHz | 10.9 % | 6.3 | 4.6 | 9.1× |
+| 10" 7" CHIME STACK | 44.1 kHz | 6.7 % | 3.6 | 3.1 | 15.0× |
+| | 48 kHz | 7.3 % | 3.9 | 3.4 | 13.7× |
+| | 96 kHz | 12.0 % | 6.5 | 5.5 | 8.3× |
+
+- About a fifth of PRIMAL STACK's cost (31.2 % at 44.1 kHz with its own pattern, "PRIMAL STACK", "Cost") and under half of 20" MEDIUM NOVA RIDE's (15.3 %) on the same machine. The peak of the summed parts before Volume: 0.26 to 0.30 (−11.6 to −10.5 dBFS).
+- The 3× rule is CI's to judge: its CPU benchmark step runs `--stack --preset` for both at 44.1, 48 and 96 kHz.
+
+### Anything in the data that looks wrong
+
+Nothing that stops the presets; reported, not changed:
+
+- **f × T60.** The derivation's notes say the 9" recording's f × T60 is about 1–2 × 10⁴ from 0.7 to 9 kHz. The bake's bank modes there have a median of 4,690 (10th to 90th percentile 1,717 to 10,985); the own modes CTIP 5,250 (1,528 to 20,193) and CEDGE 11,747 (6,923 to 21,454). The rule keeps each mode's own Q whatever it is, so this changes nothing; the note describes the recording loosely.
+- **The 9" part's top-level `preset`** reads `primal_stack_chime`, as in the base bake it is copied from; its `stack` block names `chime_stack_9_6` / `chime_9`. Nothing reads the top-level field (the loader and `apply_tuning.py` read the `stack` block).
+- **The edge envelopes stay where they were.** The derivation recomputes `edge_npz.band_index` from the new frequencies but leaves the NPZ envelopes and their RMS correction as recorded on the 9" chime; PITCH moves them too (by −3·log2(r) bands, decision 40). Only the bakes' `EDGE` entry reads them, the builder's, which no row plays, so nothing heard changes.
+- **The `params` paths** in all four bakes name `presets/hats/...`, inherited from PRIMAL STACK's chime base bake. Provenance only; nothing reads them.
+- **Nyquist above PITCH 0** on the smaller chimes (above, "Pitch").
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule, Modalis gets:
+
+- **Two more presets made of parts**, two parts each. They need no new engine or layer code: presets made of parts came with PRIMAL STACK.
+- **Preset indices:** `kNumPresets` 10 → 12, the two new ones last. Every existing preset keeps its index and id; Modalis's kit stores preset ids.
+- **Bakes:** the kit's preset pipeline carries four more part bakes, about 1 MB packed (994,276 bytes).
+- **CPU:** each about two 1,600-mode cymbals with own-mode rows (the table above), well under one 20" MEDIUM NOVA RIDE.
+- **UI:** the cymbal page draws the stacks through the shared stack drawing (`docs/CYMBAL_PAGE.md`, section 7). The KIT page renderer needs the pieces, as for PRIMAL STACK.
+- **Nothing else:** no parameters, no saved-state format change, no dhpool change; every other cymbal plays bit for bit.
