@@ -7,6 +7,10 @@ decisions 38 to 40; docs/BUILDS.md, "PRIMAL STACK").
         resources/presets/primal_stack_hats_tip.bake.json resources/presets/primal_stack_hats_edge.bake.json \\
         resources/presets/primal_stack_chime.bake.json
 
+PRIMAL STACK's rows data names five part bakes, each piece's TIP and EDGE as captured; tools/merge_stack_part.py
+then makes each of the china's and the hats' two into one part (docs/BUILDS.md, "PRIMAL STACK"; live-engine
+decision 42).
+
 The rows data (format cymbalis-stack-rows-1, docs/BASELINE_MANIFEST.md, "PRIMAL STACK") names the preset's
 pieces (CHINA, HATS, CHIME), their parts (one bake each) and its six rows. Each bake is named
 <preset>_<part>.bake.json; the tool writes, into each:

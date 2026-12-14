@@ -18,6 +18,7 @@ namespace cymbalis
 {
 
 struct BakeData;
+struct EdgeNpz;
 
 // The 22 one-third-octave bands of the excitation band gains: band j runs from
 // 11404 x 2^((j - 21) / 3) to 11404 x 2^((j - 20) / 3) Hz, 89.1-112.2 Hz up to 11404-14368 Hz
@@ -417,6 +418,13 @@ void edgeVoiceAlpha(const BakeData& b, double* alpha);
 // a alpha_i exc_i / |exc_band|, scaled to the band's velw norm. A band whose velw or exc_norm
 // norm is 0 keeps its velw; at 0 % the table is the bake's. Off the audio thread (allocates).
 void edgeVoiceVelw(const BakeData& b, double percent, double* out);
+// The same for envelope data z with edge_npz's bands (edge_npz, or an entry's own): z's velw, edge_npz's alpha.
+void voiceVelw(const BakeData& b, const EdgeNpz& z, double percent, double* out);
+// Every velw table an NPZ strike reads, at `percent` %: edge_npz's, then the own envelope data of each
+// round-robin row on it (decision 42; StackRow::ownData), in entry order. voiceTablesSize: their length (edge_npz's
+// velw size for a bake without such rows). Off the audio thread (allocates).
+size_t voiceTablesSize(const BakeData& b);
+void voiceTables(const BakeData& b, double percent, double* out);
 
 // Per-mode weights of the LF and MF scales (multi_strike_engine_v19.py lines 391-405).
 double lfSigmoid(double freqHz, double cutoffHz) noexcept;

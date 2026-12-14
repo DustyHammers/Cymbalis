@@ -218,6 +218,13 @@ struct StackRow
     bool roundRobin = false;
     double gainDb = 0.0, gain = 1.0; // a row that is not round robin (the chime's)
     std::vector<StackCapture> captures;
+    // Decision 42: a round-robin row on its entry's own envelope data (slots[].envelope_npz; PRIMAL STACK's TIP
+    // entries). Its strikes play that data wherever they land, never edge_npz, and the piece's edge values reach
+    // it: at the values below (the bake's own, as loaded) the data plays its own remap exponent, window and
+    // frame-decay restart; at any other value, that value.
+    bool ownData = false;
+    double pieceRemapExponent = 0.5, pieceWindowS = 1.5;
+    bool pieceFrameDecayRestart = true;
 };
 
 struct SlotData
@@ -233,7 +240,8 @@ struct SlotData
     // data (slots[].envelope_npz), in edge_npz's format and read by the same reader, with its own
     // window (onset_s), velocity remap exponent and frame-decay restart. A strike on the slot
     // with an edge fraction of 0.1 or less follows it as an edge NPZ strike follows edge_npz.
-    // Nothing in it is shared with edge_npz. present false: none (every bake but NOVA RIDE).
+    // Nothing in it is shared with edge_npz. present false: none (every bake but NOVA RIDE and
+    // PRIMAL STACK's). A round-robin row on it (decision 42, stack.ownData) plays it at any position.
     EdgeNpz envelopeNpz;
     std::string envelopeSource; // its "source": the file it was taken from and that file's MD5
     OwnModes ownModes;          // optional: the entry's own mode weights and ring times
@@ -436,8 +444,10 @@ struct BakeData
     int slotIndex(const std::string& name) const;
 };
 
+// A part delta (PartDelta.h) is resolved against the base bake it names, in the same folder.
 std::shared_ptr<const BakeData> loadBake(const std::string& path);
-// The same from a bake held in memory as JSON text. `name` labels errors.
+// The same from a bake held in memory as JSON text. `name` labels errors. A part delta is refused here
+// and by loadBakeFromJson (it needs its base: delta::resolve first).
 std::shared_ptr<const BakeData> loadBakeFromText(const std::string& text, const std::string& name);
 // The same from a bake's JSON already parsed, or decoded from the packed form the plugin
 // embeds (plugin/PackedBake.h): the same tree gives the same BakeData.

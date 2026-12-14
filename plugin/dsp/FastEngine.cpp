@@ -445,9 +445,10 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     {
         remapTable_.resize(z.velocities.size());
         computeRemapTable();
-        // EDGE VOICE FROM BOW: the velw table at the bake's value (its own at 0 %).
-        velw_.resize(z.velw.size());
-        edgeVoiceVelw(b, b.tuning.cymbal.edgeVoiceFromBow, velw_.data());
+        // EDGE VOICE FROM BOW: the velw tables at the bake's value (their own at 0 %): edge_npz's, then the
+        // round-robin rows' own data's (decision 42).
+        velw_.resize(voiceTablesSize(b));
+        voiceTables(b, b.tuning.cymbal.edgeVoiceFromBow, velw_.data());
         voicePercent_ = b.tuning.cymbal.edgeVoiceFromBow;
     }
     // The edge tail (decision 29): the bake's block, on its edge data (the loader refuses it on the hi-hat).
@@ -520,6 +521,9 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     // The loader has checked that it shares edge_npz's bands and frame grid (the layout above).
     slotNpz_.assign(b.slots.size(), nullptr);
     slotRemap_.assign(b.slots.size(), {});
+    slotRemapExp_.assign(b.slots.size(), 0.0);
+    slotVelwAt_.assign(b.slots.size(), 0);
+    size_t velwAt = z.velw.size(); // the round-robin rows' own tables follow edge_npz's in velw_ (voiceTables)
     for (size_t s = 0; s < b.slots.size(); ++s)
     {
         const EdgeNpz& sz = b.slots[s].envelopeNpz;
@@ -528,15 +532,16 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         if (! envBake_ || sz.bandIndex != z.bandIndex || sz.frameDecayPeriodS != z.frameDecayPeriodS)
             throw BakeError("FastEngine: slot " + b.slots[s].name + "'s envelope data must share edge_npz's bands and frame grid");
         slotNpz_[s] = &sz;
-        auto& table = slotRemap_[s];
-        table.resize(sz.velocities.size());
-        const double v0 = sz.velocities.front(), v1 = sz.velocities.back();
-        for (size_t k = 0; k < table.size(); ++k)
+        slotRemap_[s].resize(sz.velocities.size());
+        computeSlotRemap(s, ownRemapExponent(b.slots[s]));
+        if (b.slots[s].stack.ownData)
         {
-            const double u = (sz.velocities[k] - v0) / (v1 - v0);
-            table[k] = sz.remapExponent == 0.5 ? std::sqrt(u) : std::pow(u, sz.remapExponent);
+            slotVelwAt_[s] = velwAt;
+            velwAt += sz.velw.size();
         }
     }
+    if (z.present && velwAt != velw_.size())
+        throw BakeError("FastEngine: the velw tables do not match the bake's envelope data");
     hihat_ = b.hihat.present;
     if (hihat_)
         setupHiHat();
@@ -3809,6 +3814,28 @@ void FastEngine::computeHertzRef() noexcept
     }
 }
 
+// The remap exponent of a slot's own envelope data: its own, but for a round-robin row on it (decision 42) the
+// piece's (remapExp_) once that differs from the bake's value.
+double FastEngine::ownRemapExponent(const SlotData& s) const noexcept
+{
+    const double own = s.envelopeNpz.remapExponent;
+    return s.stack.ownData && remapExp_ != s.stack.pieceRemapExponent ? remapExp_ : own;
+}
+
+// A slot's own envelope velocities normalised to 0..1, raised to `exponent` (as computeRemapTable).
+void FastEngine::computeSlotRemap(size_t slot, double exponent) noexcept
+{
+    const EdgeNpz& sz = bake_->slots[slot].envelopeNpz;
+    auto& table = slotRemap_[slot];
+    const double v0 = sz.velocities.front(), v1 = sz.velocities.back();
+    for (size_t k = 0; k < table.size(); ++k)
+    {
+        const double u = (sz.velocities[k] - v0) / (v1 - v0);
+        table[k] = exponent == 0.5 ? std::sqrt(u) : std::pow(u, exponent);
+    }
+    slotRemapExp_[slot] = exponent;
+}
+
 // Line 1049: the NPZ velocities normalised to 0..1, raised to the remap exponent (sqrt).
 void FastEngine::computeRemapTable() noexcept
 {
@@ -4594,6 +4621,11 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
         remapExp_ = c.edgeRemapExponent;
         if (! remapTable_.empty())
             computeRemapTable();
+        // Decision 42: the round-robin rows on their own data follow it (their tables are sized in prepare()).
+        for (size_t s = 0; s < slotNpz_.size(); ++s)
+            if (slotNpz_[s] != nullptr && bake_->slots[s].stack.ownData)
+                if (const double e = ownRemapExponent(bake_->slots[s]); e != slotRemapExp_[s])
+                    computeSlotRemap(s, e);
     }
     if (c.tauRefMs != params_.tauRefMs && c.tauRefMs > 0.0)
     {
@@ -5206,8 +5238,12 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     // velw tables, with a second set of random phases (Python draws both). Decision 25: a strike
     // that is not an edge strike (edge fraction 0.1 or less) on a slot with its own envelope
     // data does exactly the same with that data; the edge's data stays the edge strikes'.
-    const EdgeNpz* slotZ = edgeFrac > 0.1 ? nullptr : slotNpz_[size_t(slotIndex)];
-    const bool npzEdge = b.edgeNpz.present && edgeFrac > 0.1 && b.edgeNpz.useVelw;
+    // Decision 42: a round-robin row on its entry's own data plays it wherever the strike lands (never edge_npz),
+    // with the piece's edge values (velw_ at EDGE VOICE FROM BOW, the remap exponent; below: the window, the
+    // frame-decay restart and EDGE ONSET ENVELOPE).
+    const bool ownRow = s.stack.ownData;
+    const EdgeNpz* slotZ = edgeFrac > 0.1 && ! ownRow ? nullptr : slotNpz_[size_t(slotIndex)];
+    const bool npzEdge = b.edgeNpz.present && edgeFrac > 0.1 && b.edgeNpz.useVelw && slotZ == nullptr;
     const bool npzSlot = slotZ != nullptr && slotZ->useVelw;
     double npzLevel = 0.0;
     if (npzEdge || npzSlot)
@@ -5216,7 +5252,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         if (npzEdge)
             npzCoupling(b.edgeNpz, velw_.data(), remapTable_.data(), remapExp_, velocity, scratchBellVel_.data());
         else
-            npzCoupling(*slotZ, slotZ->velw.data(), slotRemap_[size_t(slotIndex)].data(), slotZ->remapExponent, velocity,
+            npzCoupling(*slotZ, ownRow ? velw_.data() + slotVelwAt_[size_t(slotIndex)] : slotZ->velw.data(),
+                        slotRemap_[size_t(slotIndex)].data(), slotRemapExp_[size_t(slotIndex)], velocity,
                         scratchBellVel_.data());
         npzLevel = numpyScalarPower(velocity, (npzEdge ? b.edgeNpz : *slotZ).levelVelGainPower);
         // A slot's level per velocity (decision 25), on top of the level law at the same velocity.
@@ -5386,12 +5423,21 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     comp.npz = comp.envOn ? &b.edgeNpz : nullptr;
     comp.tailOn = false; // the edge tail: startEnvelope, on edge_npz
     // Decision 25: on a slot with its own envelope data, its band envelope, window and
-    // frame-decay restart (the edge's Tuning values act on the edge's data only).
-    if (slotZ != nullptr && slotZ->envelopeActive)
+    // frame-decay restart (the edge's Tuning values act on the edge's data only). Decision 42: on a
+    // round-robin row on it, EDGE ONSET ENVELOPE switches it, and the piece's window and restart act on it
+    // once they differ from the bake's (at the bake's, the data's own).
+    if (slotZ != nullptr && slotZ->envelopeActive && (! ownRow || envOn_))
     {
         comp.envOn = true;
         comp.envWindow = slotZ->onsetS;
         comp.frameRestart = slotZ->frameDecayRestart;
+        if (ownRow)
+        {
+            if (envWindowS_ != s.stack.pieceWindowS)
+                comp.envWindow = envWindowS_;
+            if (frameRestart_ != s.stack.pieceFrameDecayRestart)
+                comp.frameRestart = frameRestart_;
+        }
         comp.npz = slotZ;
     }
     // The ring length on its envelope, kept with the strike (a later change applies from the

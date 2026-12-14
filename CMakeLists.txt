@@ -84,9 +84,9 @@ juce_add_plugin(Cymbalis
 
 # ---------------------------------------------------------------------------
 # Packed presets. The JSON bakes in resources/presets/ (nl_amount 0, written by
-# tools/bake_preset.py; the hi-hat's by tools/bake_hihat.py; 20" 13" 9" PRIMAL STACK's five parts' by
-# tools/add_stack_rows.py) are the source; at build time tools/pack_bake packs each into the compact form
-# the plugin embeds (plugin/PackedBake.h, docs/BUILDS.md).
+# tools/bake_preset.py; the hi-hat's by tools/bake_hihat.py; 20" 13" 9" PRIMAL STACK's three parts' by
+# tools/add_stack_rows.py and tools/merge_stack_part.py) are the source; at build time tools/pack_bake
+# packs each into the compact form the plugin embeds (plugin/PackedBake.h, docs/BUILDS.md).
 # ---------------------------------------------------------------------------
 juce_add_console_app(CymbalisPackBake PRODUCT_NAME "cymbalis_pack_bake")
 target_sources(CymbalisPackBake PRIVATE tools/pack_bake/main.cpp plugin/PackedBake.cpp)
@@ -119,14 +119,24 @@ target_link_libraries(CymbalisUnpackCheck
 
 set(CYMBALIS_PACKED_PRESETS)
 foreach(preset nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin azcrash crash18 hihat
-               primal_stack_china_tip primal_stack_china_edge primal_stack_hats_tip primal_stack_hats_edge primal_stack_chime
+               primal_stack_china primal_stack_hats primal_stack_chime
                chime_stack_9_6_chime_9 chime_stack_9_6_chime_6 chime_stack_10_7_chime_10 chime_stack_10_7_chime_7)
     set(json "${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/${preset}.bake.json")
     set(packed "${CMAKE_CURRENT_BINARY_DIR}/presets/${preset}.bake.pack")
+    # A part delta (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas") is packed as it is and checked
+    # against its base bake, which it names: packed again when either changes.
+    set(base_json)
+    file(READ "${json}" head LIMIT 200)
+    if(head MATCHES "\"format\": *\"cymbalis-part-delta\"")
+        file(READ "${json}" delta_text)
+        string(JSON base_file GET "${delta_text}" base file)
+        set(base_json "${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/${base_file}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${json}")
+    endif()
     add_custom_command(OUTPUT "${packed}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/presets"
         COMMAND CymbalisPackBake "${json}" "${packed}"
-        DEPENDS CymbalisPackBake "${json}"
+        DEPENDS CymbalisPackBake "${json}" ${base_json}
         COMMENT "Packing ${preset}.bake.json"
         VERBATIM)
     list(APPEND CYMBALIS_PACKED_PRESETS "${packed}")

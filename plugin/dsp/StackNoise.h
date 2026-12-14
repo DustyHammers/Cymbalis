@@ -39,7 +39,7 @@ namespace cymbalis
 class StackNoise
 {
 public:
-    static constexpr int kMaxVoices = 8;   // noise voices sounding together on one part
+    static constexpr int kMaxVoices = 16;  // noise voices sounding together on one part (decision 42: a piece's two rows)
     static constexpr int kSpareVoices = 4; // voices fading out beyond them
     static constexpr double kFadeS = 0.030;
     static constexpr double kTopHz = 24000.0; // band 21's upper edge

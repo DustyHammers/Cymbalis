@@ -100,10 +100,12 @@ struct PresetSlot
 // The row a preset doesn't have (every preset's sixth but 20" THIN FLAT RIDE's).
 constexpr PresetSlot kNoRow { "", "", StickDisplay::dash, Stick::none };
 
-// A preset made of parts (docs/PORT_MAP.md, "PRIMAL STACK"; live-engine decision 41): several bakes, each
-// played by an engine of its own, all summed into the preset's one stereo output before Volume and Pan.
-// The parts are grouped into pieces (the cymbals of the stack): the TUNING page and the tuning files work
-// per piece, and a piece's whole values (PITCH, NOISE LEVEL ...) are one set written to each of its parts.
+// A preset made of parts (docs/PORT_MAP.md, "PRIMAL STACK"; live-engine decisions 41 and 42): several bakes,
+// each played by an engine copy of its own (a part), all summed into the preset's one stereo output before
+// Volume and Pan. The parts are grouped into pieces (the cymbals of the stack): the TUNING page and the
+// tuning files work per piece, and a piece's whole values (PITCH, NOISE LEVEL ...) are one set written to
+// each of its parts. Today every piece is one part (PRIMAL STACK's three, the CHIME STACKS' two); a piece
+// of several parts still works as before (PRIMAL STACK had five parts until decision 42).
 constexpr int kMaxParts = 5;
 constexpr int kMaxPieces = 3;
 
@@ -259,27 +261,27 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         kNoRow,
     }}, "BELL", true, false, true },
     // 20" 13" 9" PRIMAL STACK (docs/PORT_MAP.md, "PRIMAL STACK"; live-engine decisions 38-41): a stack of
-    // three pieces, CHINA, HATS and CHIME, in five parts. Each china and hats row plays its part's EDGE entry,
-    // an NPZ envelope strike at 0.0, with round robins (its captures); the chime's rows play its two own-mode
-    // entries, CTIP and CEDGE, at 0.5, where they were fitted. The parts' BELL and BOW entries are the
-    // builder's and play nowhere. Every stick box is fixed; the rows play the cymbals' shared notes, slot
+    // three pieces, CHINA, HATS and CHIME, each one part (live-engine decision 42, 2026-12-14; five parts
+    // before it). Each china and hats row plays an NPZ envelope strike at 0.0 with round robins (its
+    // captures) on its piece's one mode bank: EDGE the part's EDGE entry on the part's own edge_npz, TIP its
+    // TIP entry on the entry's own envelope data (tools/merge_stack_part.py). The chime's rows play its two
+    // own-mode entries, CTIP and CEDGE, at 0.5, where they were fitted. The parts' BELL and BOW entries are
+    // the builder's and play nowhere. Every stick box is fixed; the rows play the cymbals' shared notes, slot
     // 5's being RIM's (F3). No blend knobs, no pedal, no sizzle chain. Its wireframe (2026-12-12) is the
     // stack, kStackBellShape: its bell, with the hats and the china under it (CymbalShapes.h), each row
     // striking its own piece (CymbalShape::stackRows). Its rows are drawn in slot order, each label on two
     // lines (the piece above the stroke, letter spacing 3.0), so that every label ends clear of the stick
     // box (docs/UI_SPEC.md sections 3 and 4; the owner's choice B, 2026-12-13).
     { "primal_stack", "20\" 13\" 9\" PRIMAL STACK", nullptr, &ui::kStackBellShape, {{
-        { "EDGE", "EDGE", StickDisplay::tip, Stick::none, "CHINA TIP", 3.0f, kRowNote, false, 0, 0.0 },
-        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "CHINA EDGE", 3.0f, kRowNote, false, 1, 0.0 },
-        { "EDGE", "EDGE", StickDisplay::tip, Stick::none, "HATS TIP", 3.0f, kRowNote, false, 2, 0.0 },
-        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "HATS EDGE", 3.0f, kRowNote, false, 3, 0.0 },
-        { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "CHIME TIP", 3.0f, kRowNote, false, 4, 0.5 },
-        { "CEDGE", "CEDGE", StickDisplay::shoulder, Stick::none, "CHIME EDGE", 3.0f, kRowNote, false, 4, 0.5 },
-    }}, "BELL", false, false, false, 5, {{
-        { "china_tip", "primal_stack_china_tip.bake.json", 0 },
-        { "china_edge", "primal_stack_china_edge.bake.json", 0 },
-        { "hats_tip", "primal_stack_hats_tip.bake.json", 1 },
-        { "hats_edge", "primal_stack_hats_edge.bake.json", 1 },
+        { "TIP", "TIP", StickDisplay::tip, Stick::none, "CHINA TIP", 3.0f, kRowNote, false, 0, 0.0 },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "CHINA EDGE", 3.0f, kRowNote, false, 0, 0.0 },
+        { "TIP", "TIP", StickDisplay::tip, Stick::none, "HATS TIP", 3.0f, kRowNote, false, 1, 0.0 },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "HATS EDGE", 3.0f, kRowNote, false, 1, 0.0 },
+        { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "CHIME TIP", 3.0f, kRowNote, false, 2, 0.5 },
+        { "CEDGE", "CEDGE", StickDisplay::shoulder, Stick::none, "CHIME EDGE", 3.0f, kRowNote, false, 2, 0.5 },
+    }}, "BELL", false, false, false, 3, {{
+        { "china", "primal_stack_china.bake.json", 0 },
+        { "hats", "primal_stack_hats.bake.json", 1 },
         { "chime", "primal_stack_chime.bake.json", 2 },
     }}, 3, {{ { "china", "CHINA" }, { "hats", "HATS" }, { "chime", "CHIME" } }}, true, true },
     // 9" 6" CHIME STACK and 10" 7" CHIME STACK (docs/PORT_MAP.md, "CHIME STACKS"; live-engine decision 41,

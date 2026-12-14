@@ -9,7 +9,10 @@ A preset made of parts (20" 13" 9" PRIMAL STACK; docs/TUNING.md, "Presets made o
 section per piece. Each piece's cymbal values go into each of its parts' bakes
 (<bakes>/<preset>_<part>.bake.json, found by their stack blocks), its re-hit weights and each row's articulation
 values into the row's part and entry (rows found by the bakes' stack_row labels: CHINA TIP is china_tip). Every
-part is checked before any bake is written; a piece the file leaves out keeps its parts' bakes as they are.
+part is checked before any bake is written; a piece the file leaves out keeps its parts' bakes as they are. A file
+written when PRIMAL STACK had five parts (its china and hats each a TIP part and an EDGE part, before live-engine
+decision 42) names the former parts and the entries its rows played there (CHINA TIP: part china_tip, entry EDGE):
+it applies the same, each row's values into the entry that plays it now (CHINA TIP: part china, entry TIP).
 
 The tuning file is what the Tuning window's SAVE button writes (docs/TUNING.md). It is
 validated before anything is written:
@@ -73,6 +76,14 @@ tuning block it already has). Then:
     without it, from before it, gives 0 % on a bake with NPZ edge data). A value equal to the bake's own drops out of the block (FIXED PHASES and SPACED STEREO excepted), so applying the
     same file twice gives the same bake.
 
+A part delta (tools/make_part_delta.py; docs/BUILDS.md, "Part deltas": the CHIME STACKS' chimes) is read resolved
+against its base bake (the chime rule applied first where it carries one) and written back as a delta, the rule kept
+as it was. It carries its own tuning block, so the cymbal values and the articulation values the tuning block holds
+apply as to any bake; its entries' level trims, band gains, onset shifts and attack gains are its base's, so a file
+that changes one of them for a delta part is refused (a file that gives the values the part already has is not).
+Writing a bake that a part delta in the same folder builds on prints a note: the part plays the change too, all but
+the values its delta carries.
+
 Nothing else in the bake changes: its doublets block stays as it is. Running it on resources/presets is a separate task, done
 only when Kris asks.
 """
@@ -85,6 +96,7 @@ import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bake_preset import dump_json  # noqa: E402
+import make_part_delta as part_delta  # noqa: E402
 
 FORMAT = 'cymbalis-tuning'
 VERSION = 1
@@ -235,6 +247,65 @@ def fail(msg):
     raise SystemExit('apply_tuning: ' + msg)
 
 
+def load_bake(path):
+    """The bake at path; a part delta resolved against its base bake (tools/make_part_delta.py)."""
+    try:
+        return part_delta.load(path)[0]
+    except part_delta.DeltaError as e:
+        fail(str(e))
+
+
+# The per-entry values apply_one writes outside the tuning block: a part delta's are its base's.
+DELTA_SLOT_KEYS = ('level_trim', 'excitation_band_gains_db', 'onset_shift', 'attack_band_gains')
+
+
+def without_set_by(value):
+    return {k: v for k, v in value.items() if k != 'set_by'} if isinstance(value, dict) else value
+
+
+def as_written(path, bake):
+    """What goes into the file at path: the new bake, or for a part delta its delta against its base, the entries'
+    values in DELTA_SLOT_KEYS kept as they were where only their set_by stamp changed (any other change refused)."""
+    with open(path) as f:
+        on_disk = json.load(f)
+    if not part_delta.is_delta(on_disk):
+        return bake
+    name = os.path.basename(path)
+    old = load_bake(path)
+    base_path = os.path.join(os.path.dirname(path), on_disk['base']['file'])
+    with open(base_path) as f:
+        base = json.load(f)
+    for was, slot in zip(old['slots'], bake['slots']):
+        for key in DELTA_SLOT_KEYS:
+            if part_delta.same(without_set_by(was.get(key)), without_set_by(slot.get(key)), key) is None:
+                if key in was:
+                    slot[key] = was[key]
+                else:
+                    slot.pop(key, None)
+            else:
+                fail(f'{name} is a part delta of {on_disk["base"]["file"]}: its {slot["name"]} entry\'s {key} is the '
+                     f'base\'s, and this file changes it (docs/BUILDS.md, "Part deltas"); nothing written')
+    try:
+        return part_delta.make(bake, base, on_disk['base']['file'], on_disk.get('derive'))
+    except part_delta.DeltaError as e:
+        fail(f'{name}: {e}; nothing written')
+
+
+def deltas_on(path):
+    """The part deltas in path's folder that build on the bake at path."""
+    folder, file = os.path.dirname(path), os.path.basename(path)
+    out = []
+    for name in sorted(os.listdir(folder or '.')):
+        if name.endswith('.bake.json') and name != file:
+            with open(os.path.join(folder, name)) as f:
+                head = f.read(200)
+            if part_delta.FORMAT in head:
+                with open(os.path.join(folder, name)) as f:
+                    if (json.load(f).get('base') or {}).get('file') == file:
+                        out.append(name)
+    return out
+
+
 def articulation_id(slot):
     """The entry's "articulation" key (a copied entry), else its overlay, else its name in lower case."""
     if slot.get('articulation'):
@@ -367,8 +438,7 @@ def apply_one(tun, bake_path, source):
     preset = tun['preset']
     if os.path.basename(bake_path) != preset + '.bake.json':
         fail(f'the tuning file is for preset {preset!r}, but the bake is {os.path.basename(bake_path)}')
-    with open(bake_path) as f:
-        bake = json.load(f)
+    bake = load_bake(bake_path)
     if bake.get('format') != 'cymbalis-bake':
         fail(f'{bake_path} is not a cymbalis bake')
     if tun.get('bake_format_version') != bake.get('format_version'):
@@ -606,6 +676,23 @@ def apply_one(tun, bake_path, source):
     return bake
 
 
+# The parts a preset no longer has (shared/cymbal/SessionState.cpp, kFormerParts; docs/PORT_MAP.md, live-engine
+# decision 42): (preset, former part) -> (the part in its place, the entry its row played, the entry that plays the
+# row now).
+FORMER_PARTS = {
+    ('primal_stack', 'china_tip'): ('china', 'EDGE', 'TIP'),
+    ('primal_stack', 'china_edge'): ('china', 'EDGE', 'EDGE'),
+    ('primal_stack', 'hats_tip'): ('hats', 'EDGE', 'TIP'),
+    ('primal_stack', 'hats_edge'): ('hats', 'EDGE', 'EDGE'),
+}
+
+
+def former_part_ids(preset, part):
+    """The ids of a part's former parts (FORMER_PARTS), or [part] when it has none."""
+    ids = sorted(old for (p, old), (now, _, _) in FORMER_PARTS.items() if p == preset and now == part)
+    return ids or [part]
+
+
 def row_id(label):
     """A stack row's id in tuning files: its label in lower case, spaces as underscores (CHINA TIP: china_tip)."""
     return label.lower().replace(' ', '_')
@@ -621,8 +708,7 @@ def stack_parts(tun, bake_dir):
         if not (name.startswith(preset + '_') and name.endswith('.bake.json')):
             continue
         path = os.path.join(bake_dir, name)
-        with open(path) as f:
-            bake = json.load(f)
+        bake = load_bake(path)
         st = bake.get('stack') or {}
         if st.get('preset') != preset:
             continue
@@ -655,7 +741,8 @@ def apply_stack(tun, bake_dir, source):
             if key not in ('parts', 'cymbal', 'articulations'):
                 fail(f'unknown value {key!r} for {piece}')
         parts = [p for p, _, _ in pieces[piece]]
-        if 'parts' in sec and sorted(sec['parts']) != sorted(parts):
+        former = sorted(old for p in parts for old in former_part_ids(tun['preset'], p))
+        if 'parts' in sec and sorted(sec['parts']) != sorted(parts) and sorted(sec['parts']) != former:
             fail(f'{piece}: the file names parts {sec["parts"]}, but the piece has {parts}')
         arts = sec.get('articulations') or {}
         for rid, vals in arts.items():
@@ -663,6 +750,9 @@ def apply_stack(tun, bake_dir, source):
                 fail(f'{piece}: no row {rid!r} on this piece (its rows: '
                      f'{sorted(r for r, (p, _) in rows.items() if p in parts)})')
             part, entry = rows[rid]
+            was = FORMER_PARTS.get((tun['preset'], vals.get('part')))
+            if was is not None and was[0] == part and was[2] == entry and vals.get('entry', was[1]) == was[1]:
+                continue  # a file from before decision 42: the row's former part and the entry it played there
             if vals.get('part', part) != part or vals.get('entry', entry) != entry:
                 fail(f'{rid}: the file says part {vals.get("part")!r}, entry {vals.get("entry")!r}; '
                      f'the row plays {part!r}, {entry!r}')
@@ -718,6 +808,12 @@ def main():
             fail('--bakes is for a stack file (one with pieces); this file is for one bake')
         bake_path = args.bake or os.path.join(REPO, 'resources', 'presets', preset + '.bake.json')
         results = [(bake_path, apply_one(tun, bake_path, source))]
+    # Every file's contents first (a part delta's checked), then the notes, then the writes.
+    results = [(path, as_written(path, bake)) for path, bake in results]
+    for path, _ in results:
+        for name in deltas_on(path):
+            print(f'note: {name} is a part delta of {os.path.basename(path)}: it plays these changes too, all but the '
+                  f'values its delta carries (docs/BUILDS.md, "Part deltas")')
     if args.dry_run:
         print('(dry run: nothing written)')
         return

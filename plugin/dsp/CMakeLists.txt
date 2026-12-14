@@ -3,6 +3,7 @@
 add_library(cymbalis_engine STATIC
     Json.cpp
     Bake.cpp
+    PartDelta.cpp
     Tuning.cpp
     Engine.cpp
 )

@@ -8,8 +8,12 @@
 // tree, bit for bit, and that tree must load as a bake. A bake in the table below must also
 // give EDGE VOICE FROM BOW's check values at 100 % (docs/TUNING.md), and every bake must have its
 // geometry block (tools/set_geometry.py). Otherwise the build fails here.
+//
+// A part delta (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas") is packed as it is; the checks
+// load it resolved against its base, the bake it names in IN's folder.
 #include "Bake.h"
 #include "PackedBake.h"
+#include "PartDelta.h"
 #include "Tuning.h"
 
 #include <algorithm>
@@ -98,7 +102,15 @@ int main (int argc, char** argv)
         const auto back = cymbalis::packed::unpack (packed.getData(), packed.getSize(), name);
         if (! cymbalis::packed::identical (root, back))
             throw cymbalis::BakeError (name + ": the packed preset does not unpack to the same JSON");
-        const auto bake = cymbalis::loadBakeFromJson (back, name);
+        auto tree = back;
+        std::string of;
+        if (cymbalis::delta::isDelta (back))
+        {
+            const auto base = in.getSiblingFile (cymbalis::delta::baseFile (back, name));
+            tree = cymbalis::delta::resolve (back, cymbalis::json::parseFile (base.getFullPathName().toStdString()), name);
+            of = ", a part delta of " + base.getFileName().toStdString();
+        }
+        const auto bake = cymbalis::loadBakeFromJson (tree, name);
         checkEdgeVoice (*bake, name);
         // Every preset the plugin embeds has its size (SPACED STEREO's spacing, docs/TUNING.md):
         // tools/set_geometry.py writes it. Only the archived bakes (never packed) go without.
@@ -106,8 +118,8 @@ int main (int argc, char** argv)
             throw cymbalis::BakeError (name + ": no geometry block (diameter_in): run tools/set_geometry.py on it");
         if (! out.replaceWithData (packed.getData(), packed.getSize()))
             throw cymbalis::BakeError ("cannot write " + out.getFullPathName().toStdString());
-        std::printf ("%s: %lld bytes of JSON, %lld bytes packed\n", name.c_str(), (long long) in.getSize(),
-                     (long long) packed.getSize());
+        std::printf ("%s: %lld bytes of JSON, %lld bytes packed%s\n", name.c_str(), (long long) in.getSize(),
+                     (long long) packed.getSize(), of.c_str());
         return 0;
     }
     catch (const std::exception& e)
