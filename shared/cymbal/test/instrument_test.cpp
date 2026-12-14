@@ -14,6 +14,9 @@
 //   session    the saved state: settings through capture, toAttributes, fromAttributes and apply come
 //              back the same; a former preset, an unknown preset and missing values take their
 //              fall-backs; PRIMAL STACK's tuning saved with its five former parts loads into its three.
+//   delta      a part delta (plugin/dsp/PartDelta.h, 9" 6" CHIME STACK's chime_9): the library resolves it
+//              against its base's packed bake, which it asks for by name, also for atPitch; a missing base
+//              is that preset's error; a delta that breaks a rule is refused with its reason.
 //
 //   cymbalis_instrument_test PRESETS_DIR     (resources/presets)
 //
@@ -21,6 +24,7 @@
 #include "BakeUnpack.h"
 #include "CymbalInstrument.h"
 #include "NoteMap.h"
+#include "PartDelta.h"
 #include "PresetLibrary.h"
 #include "SessionState.h"
 #include "TestPacker.h"
@@ -663,6 +667,136 @@ void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
     formerPartChecks (library);
 #endif
 }
+
+// ---------------------------------------------------------------------------------------------
+// `object` with `key`'s value replaced (or added).
+json::Value with (const json::Value& object, const std::string& key, json::Value value)
+{
+    auto members = object.object();
+    bool found = false;
+    for (auto& m : members)
+        if (m.first == key)
+        {
+            m.second = value;
+            found = true;
+        }
+    if (! found)
+        members.emplace_back (key, std::move (value));
+    return json::Value::makeObject (std::move (members));
+}
+
+void deltaChecks (const std::string& dir, const std::map<std::string, std::vector<std::uint8_t>>& packs,
+                  const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("delta\n");
+    int k96 = -1, kPrimal = -1;
+    for (int k = 0; k < kNumPresets; ++k)
+    {
+        if (std::string (kPresets[(std::size_t) k].id) == "chime_stack_9_6")
+            k96 = k;
+        if (std::string (kPresets[(std::size_t) k].id) == "primal_stack")
+            kPrimal = k;
+    }
+    const std::string file = "chime_stack_9_6_chime_9.bake.json", baseFile = "primal_stack_chime.bake.json";
+    const auto deltaTree = json::parseFile (dir + "/" + file);
+    const auto baseTree = json::parseFile (dir + "/" + baseFile);
+    check (k96 >= 0 && kPrimal >= 0 && delta::isDelta (deltaTree) && delta::baseFile (deltaTree, file) == baseFile
+               && partBakeFile (k96, 0) == file,
+           "9\" 6\" CHIME STACK's chime_9 is a part delta of " + baseFile + ", PRIMAL STACK's chime");
+    if (k96 < 0 || kPrimal < 0)
+        return;
+
+    // Resolved: the base with the 9" chime's own geometry, rows and skip thresholds; its modes the base's.
+    const auto resolved = delta::resolve (deltaTree, baseTree, file);
+    const auto& slots = resolved.at ("slots").array();
+    check (resolved.at ("geometry").at ("diameter_in").number() == 9.0 && slots.at (3).at ("stack_row").at ("label").string() == "9\" TIP"
+               && json::equal (resolved.at ("shared"), baseTree.at ("shared")) && json::equal (resolved.at ("tuning"), baseTree.at ("tuning"))
+               && ! json::equal (slots.at (0).at ("skip_threshold"), baseTree.at ("slots").array().at (0).at ("skip_threshold")),
+           "resolved: the base's tree with the delta's geometry, stack rows and skip thresholds");
+
+    // The library: the part from its delta and the base's packed bake, as loadBake makes it from the folder.
+    const auto& part = library->preset (k96).parts[0];
+    const auto fromFolder = loadBake (dir + "/" + file);
+    check (part.bake != nullptr && part.basePacked != nullptr && part.bake->numModes == fromFolder->numModes
+               && part.bake->freqHz == fromFolder->freqHz && part.bake->geometry.diameterIn == 9.0
+               && part.bake->slots.size() == fromFolder->slots.size(),
+           "the library resolves the delta against the base's packed bake, as loadBake against the base in its folder");
+    const auto at0 = library->atPitch (k96, 0, 0.0), at3 = library->atPitch (k96, 0, 3.0);
+    check (at0->freqHz == fromFolder->freqHz && at3->stack.builtPitch == 3.0
+               && std::abs (at3->freqHz[0] / at0->freqHz[0] - std::pow (2.0, 0.25)) < 1e-12,
+           "atPitch on the delta part: resolved first, then the pitch rule");
+
+    // Without the base's packed bake: both presets that need it fail, with their reasons; the others load.
+    auto partial = packs;
+    partial.erase (packed::packName (baseFile));
+    const auto lib = PresetLibrary::load (lookupIn (partial));
+    bool others = true;
+    for (int k = 0; k < kNumPresets; ++k)
+        if (k != k96 && k != kPrimal)
+            others = others && lib->preset (k).bake != nullptr;
+    check (lib->preset (k96).bake == nullptr
+               && lib->preset (k96).error == std::string (kPresets[(std::size_t) k96].name) + " (chime_9): its base bake " + baseFile
+                                                 + " is missing from the plugin"
+               && lib->preset (kPrimal).bake == nullptr && others,
+           "the base missing: \"" + lib->preset (k96).error + "\"; the other presets load");
+
+    // Refused, each with its reason.
+    const auto& base = deltaTree.at ("base");
+    const auto& entries = deltaTree.at ("entries");
+    struct Case
+    {
+        const char* what;
+        json::Value delta;
+        const char* says;
+    };
+    const Case cases[] = {
+        { "another format version", with (deltaTree, "format_version", json::Value::makeNumber (2)), "format_version 2" },
+        { "a base in a folder", with (deltaTree, "base", with (base, "file", json::Value::makeString ("../" + baseFile))), "no folder" },
+        { "another base's modes", with (deltaTree, "base", with (base, "n_modes", json::Value::makeNumber (1599))), "1599 modes" },
+        { "another base's frequencies",
+          with (deltaTree, "base", with (base, "freq_hz_fnv1a64", json::Value::makeString ("0x0000000000000001"))), "checksum" },
+        { "a value outside the delta's", with (deltaTree, "extra", json::Value::makeNumber (1)), "not 'extra'" },
+        { "a top-level value it may not replace",
+          with (deltaTree, "replace", with (deltaTree.at ("replace"), "shared", baseTree.at ("shared"))), "in replace, not 'shared'" },
+        { "an entry value it may not replace",
+          with (deltaTree, "entries", with (entries, "CTIP", with (entries.at ("CTIP"), "level_trim", json::Value::makeObject ({})))),
+          "in entry CTIP, not 'level_trim'" },
+        { "an entry the base lacks", with (deltaTree, "entries", with (entries, "NOPE", json::Value::makeObject ({}))), "no entry NOPE" },
+        { "a removed value", with (deltaTree, "replace", with (deltaTree.at ("replace"), "tuning", json::Value::makeNull())), "cannot remove" },
+    };
+    for (const auto& c : cases)
+    {
+        std::string error;
+        try
+        {
+            delta::resolve (c.delta, baseTree, file);
+        }
+        catch (const BakeError& e)
+        {
+            error = e.what();
+        }
+        check (error.find (c.says) != std::string::npos, std::string ("refused: ") + c.what + ": \"" + error + "\"");
+    }
+    std::string chain, alone;
+    try
+    {
+        delta::resolve (deltaTree, deltaTree, file);
+    }
+    catch (const BakeError& e)
+    {
+        chain = e.what();
+    }
+    try
+    {
+        loadBakeFromJson (deltaTree, file);
+    }
+    catch (const BakeError& e)
+    {
+        alone = e.what();
+    }
+    check (chain.find ("no chains of deltas") != std::string::npos, "refused: a delta of a delta: \"" + chain + "\"");
+    check (alone.find ("part delta") != std::string::npos, "refused: a delta loaded without its base: \"" + alone + "\"");
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -681,6 +815,7 @@ int main (int argc, char** argv)
     noteChecks (library);
     stackChecks (library);
     sessionChecks (library);
+    deltaChecks (dir, packs, library);
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

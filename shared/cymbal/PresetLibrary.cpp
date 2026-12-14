@@ -1,18 +1,41 @@
 #include "PresetLibrary.h"
 
 #include "BakeUnpack.h"
+#include "PartDelta.h"
 
 #include <exception>
+#include <map>
 #include <utility>
 
 namespace cymbalis
 {
+
+namespace
+{
+// A part's JSON tree from its packed bake. A part delta (PartDelta.h) is resolved against its base, whose packed
+// bytes `baseBytes (baseFile, size)` gives (null when there are none).
+template <typename BaseBytes>
+json::Value partTree (const void* data, std::size_t size, const std::string& name, BaseBytes&& baseBytes)
+{
+    auto root = packed::read (data, size, name);
+    if (! delta::isDelta (root))
+        return root;
+    const std::string base = delta::baseFile (root, name);
+    std::size_t baseSize = 0;
+    const void* baseData = baseBytes (base, baseSize);
+    if (baseData == nullptr)
+        throw BakeError (name + ": its base bake " + base + " is missing from the plugin");
+    return delta::resolve (root, packed::read (baseData, baseSize, base), name);
+}
+} // namespace
 
 // The baked presets are data, parsed here once. A preset that cannot be loaded stays silent and
 // keeps its error.
 std::shared_ptr<const PresetLibrary> PresetLibrary::load (const PackedLookup& lookup)
 {
     std::shared_ptr<PresetLibrary> library (new PresetLibrary());
+    // Part deltas' bases: their packed bytes, kept once each for the stack parts built on them (atPitch).
+    std::map<std::string, std::shared_ptr<const std::vector<unsigned char>>> bases;
     for (std::size_t k = 0; k < library->presets.size(); ++k)
     {
         const auto& info = kPresets[k];
@@ -30,14 +53,35 @@ std::shared_ptr<const PresetLibrary> PresetLibrary::load (const PackedLookup& lo
                     throw BakeError (std::string ("the ") + info.name + " preset is missing from the plugin");
                 const std::string name = info.numParts > 0 ? std::string (info.name) + " (" + info.parts[(std::size_t) part].id + ")"
                                                            : std::string (info.name);
-                auto bake = loadBakeFromJson (packed::read (data, size, name), name);
+                // A part delta's base: its file and packed bytes.
+                std::string baseFile;
+                const void* baseData = nullptr;
+                std::size_t baseSize = 0;
+                auto bake = loadBakeFromJson (partTree (data, size, name,
+                                                        [&] (const std::string& base, std::size_t& n) {
+                                                            baseFile = base;
+                                                            baseData = lookup (packed::packName (base), n);
+                                                            baseSize = n;
+                                                            return baseData;
+                                                        }),
+                                              name);
                 auto& p = preset.parts[(std::size_t) part];
                 // Doublets: the bake with its twins built, for a cymbal with DOUBLETS above 0 (built once, here).
                 if (bake->doublets.present)
                     p.twinBake = bakeWithTwins (*bake);
                 // A stack part: its packed bake, for its bake at another pitch (atPitch).
                 if (bake->stack.present)
+                {
                     p.packed.assign (static_cast<const unsigned char*> (data), static_cast<const unsigned char*> (data) + size);
+                    if (baseData != nullptr)
+                    {
+                        auto& kept = bases[baseFile];
+                        if (kept == nullptr)
+                            kept = std::make_shared<const std::vector<unsigned char>> (static_cast<const unsigned char*> (baseData),
+                                                                                       static_cast<const unsigned char*> (baseData) + baseSize);
+                        p.basePacked = kept;
+                    }
+                }
                 p.bake = std::move (bake);
             }
             auto entryFor = [&] (const BakeData& bake, const char* name, bool mayBeMissing) {
@@ -77,7 +121,13 @@ std::shared_ptr<const BakeData> PresetLibrary::atPitch (int index, int part, dou
         throw BakeError (std::string ("the ") + kPresets[(std::size_t) index].name + " preset has no stack part " + std::to_string (part));
     const auto& info = kPresets[(std::size_t) index];
     const std::string name = std::string (info.name) + " (" + info.parts[(std::size_t) part].id + ")";
-    return loadBakeFromJson (packed::read (p.packed.data(), p.packed.size(), name), name, semitones);
+    const auto tree = partTree (p.packed.data(), p.packed.size(), name, [&] (const std::string&, std::size_t& size) -> const void* {
+        if (p.basePacked == nullptr)
+            return nullptr;
+        size = p.basePacked->size();
+        return p.basePacked->data();
+    });
+    return loadBakeFromJson (tree, name, semitones);
 }
 
 bool PresetLibrary::hasChain (int index) const noexcept

@@ -123,10 +123,20 @@ foreach(preset nova_ride stine_flat_ride hammered_thin_ride swish raven paperthi
                chime_stack_9_6_chime_9 chime_stack_9_6_chime_6 chime_stack_10_7_chime_10 chime_stack_10_7_chime_7)
     set(json "${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/${preset}.bake.json")
     set(packed "${CMAKE_CURRENT_BINARY_DIR}/presets/${preset}.bake.pack")
+    # A part delta (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas") is packed as it is and checked
+    # against its base bake, which it names: packed again when either changes.
+    set(base_json)
+    file(READ "${json}" head LIMIT 200)
+    if(head MATCHES "\"format\": *\"cymbalis-part-delta\"")
+        file(READ "${json}" delta_text)
+        string(JSON base_file GET "${delta_text}" base file)
+        set(base_json "${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/${base_file}")
+        set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${json}")
+    endif()
     add_custom_command(OUTPUT "${packed}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${CMAKE_CURRENT_BINARY_DIR}/presets"
         COMMAND CymbalisPackBake "${json}" "${packed}"
-        DEPENDS CymbalisPackBake "${json}"
+        DEPENDS CymbalisPackBake "${json}" ${base_json}
         COMMENT "Packing ${preset}.bake.json"
         VERBATIM)
     list(APPEND CYMBALIS_PACKED_PRESETS "${packed}")

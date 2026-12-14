@@ -1,5 +1,7 @@
 #include "Bake.h"
 
+#include "PartDelta.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -884,6 +886,9 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
 
     try
     {
+        if (delta::isDelta(root))
+            throw BakeError(path + ": a part delta (PartDelta.h): it loads with its base bake, through loadBake(path) or "
+                                   "the instrument layer's preset library, not on its own");
         if (root.at("format").string() != "cymbalis-bake")
             throw BakeError("not a cymbalis bake file");
         b.formatVersion = static_cast<int>(root.at("format_version").number());
@@ -1804,6 +1809,14 @@ std::shared_ptr<const BakeData> loadBake(const std::string& path)
     try
     {
         root = json::parseFile(path);
+        // A part delta: resolved against its base bake, the file it names in the same folder.
+        if (delta::isDelta(root))
+        {
+            const auto slash = path.find_last_of("/\\");
+            const std::string folder = slash == std::string::npos ? std::string() : path.substr(0, slash + 1);
+            const std::string name = path.substr(folder.size());
+            root = delta::resolve(root, json::parseFile(folder + delta::baseFile(root, name)), name);
+        }
     }
     catch (const json::ParseError& e)
     {

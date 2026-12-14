@@ -3371,14 +3371,14 @@ Each chime is a piece of one part: one bake and one `FastEngine`.
 
 | Preset | Piece | Part (`resources/presets/<preset>_<part>.bake.json`) | Its base bake | Modes | Own modes CTIP / CEDGE | Default PITCH | Noise | Geometry (SPACED STEREO) |
 |---|---|---|---|---|---|---|---|---|
-| `chime_stack_9_6` | 9" CHIME | `chime_9` | PRIMAL STACK's chime, `presets/primal_stack/base/primal_stack_chime.bake.json` | 1,600 | 329 / 457 | 0 | no | 9" |
+| `chime_stack_9_6` | 9" CHIME | `chime_9` (a part delta of PRIMAL STACK's `chime`, below) | PRIMAL STACK's chime, `presets/primal_stack/base/primal_stack_chime.bake.json` | 1,600 | 329 / 457 | 0 | no | 9" |
 | | 6" CHIME | `chime_6` | `presets/chime_stack_9_6/base/` | 1,600 (219 unexcited) | 251 / 424 | 0 | no | 6" |
 | `chime_stack_10_7` | 10" CHIME | `chime_10` | `presets/chime_stack_10_7/base/` | 1,600 | 329 / 457 | 0 | no | 10" |
 | | 7" CHIME | `chime_7` | `presets/chime_stack_10_7/base/` | 1,600 (94 unexcited) | 298 / 457 | 0 | no | 7" |
 
 Two engines per preset, 3,200 modes, summed into one stereo output before Volume and Pan.
 
-- **The 9" part** is PRIMAL STACK's chime base bake with this preset's rows data. Its rows' gains are PRIMAL STACK's CHIME gains. It differs from PRIMAL STACK's `chime` bake only in the names in its `stack` and `stack_row` blocks, its geometry (9" here, where PRIMAL STACK's chime stays at 8", as heard) and the skip thresholds measured with it. With SPACED STEREO on (the default) that spacing is the only difference in sound: its rows play 0.015 dB (TIP) and 0.022 dB (EDGE) under PRIMAL STACK's CHIME rows (checks, below).
+- **The 9" part** is PRIMAL STACK's chime base bake with this preset's rows data. Its rows' gains are PRIMAL STACK's CHIME gains. It differs from PRIMAL STACK's `chime` bake only in the names in its `stack` and `stack_row` blocks, its geometry (9" here, where PRIMAL STACK's chime stays at 8", as heard) and the skip thresholds measured with it. With SPACED STEREO on (the default) that spacing is the only difference in sound: its rows play 0.015 dB (TIP) and 0.022 dB (EDGE) under PRIMAL STACK's CHIME rows (checks, below). Since 2026-12-14 it is committed as a part delta of PRIMAL STACK's `chime` bake ("The 9" part as a delta", below).
 - **Geometry:** each chime its own diameter, as drawn. The derived base bakes carry the scratch build's 8" geometry block; `tools/set_geometry.py` replaces it (`docs/BUILDS.md`, "CHIME STACKS").
 
 ### Rows
@@ -3408,6 +3408,15 @@ Two engines per preset, 3,200 modes, summed into one stereo output before Volume
 - **Base data** (locked, `docs/BASELINE_MANIFEST.md`, "CHIME STACKS"): the three derived base bakes and the two rows data files, `presets/chime_stack_9_6/` and `presets/chime_stack_10_7/`, from the project session. The 9" part has no base bake of its own: its rows data names PRIMAL STACK's chime base bake (MD5 `522459ad5d791b823ba10611a38e9d10`). The derived base bakes are PRIMAL STACK's chime base bake with the derivation below applied, their own `preset` name and `notes` (how each was derived), and nothing else changed: each has its tuning block (output gain −11 dB) and the scratch 8" geometry block; none has level trims or skip thresholds.
 - **The build** (`docs/BUILDS.md`, "CHIME STACKS"): as PRIMAL STACK's, with the geometry block before the skip thresholds.
 - **The derivation** is the project session's scratch `derive_chime.py`, not in the repo; nothing in the repo runs it. It was checked here by re-deriving each base bake from PRIMAL STACK's (checks, below).
+
+### The 9" part as a delta (2026-12-14)
+
+The 9" part's bake is PRIMAL STACK's compiled-in `chime` bake but for a few values, so `resources/presets/chime_stack_9_6_chime_9.bake.json` is a **part delta** of it (`docs/BUILDS.md`, "Part deltas"; `plugin/dsp/PartDelta.h`): 4,073 bytes of JSON in place of 955,012, 1,402 bytes packed in place of 238,049.
+
+- **What it carries:** `base`, `primal_stack_chime.bake.json` with its 1,600 modes and its `shared.freq_hz` checksum (`0x8ad4ef0b5169de2e`); `replace`, the geometry block (9") and the `stack` block (`chime_stack_9_6` / `chime_9`); `entries`, the skip thresholds of BELL, BOW, EDGE, CTIP and CEDGE (measured with the 9" geometry) and CTIP's and CEDGE's `stack_row` (9" TIP and 9" EDGE). Everything else is the base's: the mode bank, the own-mode entries, the tuning block (PITCH 0, as on PRIMAL STACK's chime), the top-level `preset` and `notes`.
+- **Made** by `tools/make_part_delta.py` from the full part bake, built from the base data in a work folder as before (`docs/BUILDS.md`, "CHIME STACKS", step 6).
+- **It follows PRIMAL STACK's chime:** a re-tune, a re-bake or new skip thresholds of `primal_stack_chime` change the 9" part too, all but the values the delta carries; a new mode bank makes it refuse to load until it is made again. `tools/apply_tuning.py` prints a note when it writes a bake that a delta builds on, and refuses to write an entry's level trim, band gains, onset shift or attack band gains into a delta (they are the base's).
+- **Checks** (2026-12-14): the delta resolved by the plugin's loader equals the full bake committed until then, every value bit for bit and the keys in order (83,278 values); so does `tools/make_part_delta.py`'s resolver. The steps of `docs/BUILDS.md` from the base data give that full bake (MD5 `979f9e78433114c96de727cc149b1422`) and then the committed delta, byte for byte. The processor identity tool against `2301d79` (the reduced set, every preset): 9" 6" CHIME STACK's rows case (its four rows, at 44.1 kHz with blocks of 37 and 4,096 and at 96 kHz with 128) plays bit for bit, as does every other case but PRIMAL STACK's three rows cases, which decision 42 changes. The instrument test covers resolving, `atPitch` on a delta, a missing base and the refusals.
 
 ### The derivation: a chime of another size
 

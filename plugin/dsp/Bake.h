@@ -444,8 +444,10 @@ struct BakeData
     int slotIndex(const std::string& name) const;
 };
 
+// A part delta (PartDelta.h) is resolved against the base bake it names, in the same folder.
 std::shared_ptr<const BakeData> loadBake(const std::string& path);
-// The same from a bake held in memory as JSON text. `name` labels errors.
+// The same from a bake held in memory as JSON text. `name` labels errors. A part delta is refused here
+// and by loadBakeFromJson (it needs its base: delta::resolve first).
 std::shared_ptr<const BakeData> loadBakeFromText(const std::string& text, const std::string& name);
 // The same from a bake's JSON already parsed, or decoded from the packed form the plugin
 // embeds (plugin/PackedBake.h): the same tree gives the same BakeData.
