@@ -981,10 +981,10 @@ A test switch (2026-12-07; `docs/TUNING.md`, "Spaced stereo (test)"), off by def
 39. **The noise layer and NOISE LEVEL** (2026-12-12, the owner's; "PRIMAL STACK" below, "The noise layer"). The captures carry energy the bank's modes do not hold (tracks shorter than 150 ms, or not within 0.25 % of a mode), about half of each hit early on; band noise carries it. A strike on a capture with `noise_rms` (512-sample frames at 48 kHz × 22 bands) adds band noise, independent on left and right, made at the strike from the data as `noise_reference.py` makes it: short-time frames of white Gaussian noise scaled band by band to the data, overlap-added, centred at the strike and after it, nothing before it (`plugin/dsp/StackNoise.*`). No samples are stored or played.
     - **Gain.** 10^(`gain_db`/20) × the engine velocity × NOISE LEVEL (`noise_level_db`, a TUNING value per piece, −24 to +6 dB, default 0, on the CHINA and HATS pieces), read from the next strike. The noise is added before the output gain, scaled by the inverse of the gain the data was measured at (`noise_output_gain_db`, −11 dB), so the output gain, Volume and Pan act on it as on the modes; SPACED STEREO, FIXED PHASES and the stereo gains do not.
     - **Time.** Each band is read at its envelope time (the strike's onset shift and ring length, as for the modes), so RING LENGTH stretches the noise with its band. A strike's noise ends one frame past its data (about 8 s on the china, 2 s on the hats).
-    - **Voices.** At most 16 sound together on a part (8 before decision 42); a ninth fades the oldest out over 30 ms (a raised cosine) in one of 4 spare voices; with none free the oldest fading one stops at once. All allocated in `prepare()`.
+    - **Voices.** At most 16 sound together on a part (8 before decision 42); a seventeenth fades the oldest out over 30 ms (a raised cosine) in one of 4 spare voices; with none free the oldest fading one stops at once. All allocated in `prepare()`.
     - **Its stream.** A `Pcg64` of its own (`noiseStream`: the render stream mixed with constants of its own), Gaussian by a 128-layer ziggurat.
 40. **A piece's PITCH** (2026-12-12, the owner's: the china at −6 "to give a sense of larger cymbals"; "PRIMAL STACK" below, "Pitch"). PITCH (`pitch_semitones`, a TUNING value per piece, −12 to +12, 0.1 steps; the china's default −6, the hats' and the chime's 0). A part played at pitch p is exactly its bake after `tools/scratch/pitch.py` (the project session's) with −p semitones, loaded as the loader loads that bake: with r = 2^(p/12), every mode's frequency, drift and contact-step phase × r; the modes' bands recomputed (`vel_tilt_mode_band`, `bow_onset_mode_band`, `edge_npz.band_index`); the NPZ envelopes and RMS correction moved by −3·log2(r) bands (linear between bands, the top band held). Everything else stays (ring times, own-mode weights and ring times, `lf_sigmoid`, `mf_bandpass`, levels). The shift is made before every derivation of the loader (`loadBakeFromJson (root, name, pitch)`); at 0 the bake loads as baked. The share and noise data are at the piece's default pitch (`data_pitch_semitones`): at pitch p band b reads band b + (default − p)/4, linear, clamped at the ends; the bands whose upper edge is at or below 300 Hz keep share 1 and noise 0. A PITCH change rebuilds that piece's parts on the loader thread when the slider is released, as RING LENGTH does; the other parts ring on. A bake without a `stack` block refuses a pitch other than 0, as does one with added modes, doublets, an edge tail or a hi-hat block; an entry's own envelope data moves with `edge_npz`'s (decision 42).
-41. **Presets made of parts** (2026-12-12; `docs/INSTRUMENT.md`, "Presets made of parts"). A preset may name several parts, each a bake and a `FastEngine` of its own, grouped into pieces (the cymbals of a stack). `PresetLibrary` loads each part; `CymbalInstrument` builds, prepares, swaps and fades a preset's parts together and renders them into the same block, summed before Volume and Pan; each row strikes its part's entry at its own position. Tuning, the triple buffer, the ring-length and pitch rebuilds and `onsetPeaks` work per part; the TUNING page and tuning files work per piece (`docs/TUNING.md`, "Presets made of parts"). A preset with one bake is part 0 of itself and plays exactly as before. The first such preset is 20" 13" 9" PRIMAL STACK: three pieces, five parts.
+41. **Presets made of parts** (2026-12-12; `docs/INSTRUMENT.md`, "Presets made of parts"). A preset may name several parts, each a bake and a `FastEngine` of its own, grouped into pieces (the cymbals of a stack). `PresetLibrary` loads each part; `CymbalInstrument` builds, prepares, swaps and fades a preset's parts together and renders them into the same block, summed before Volume and Pan; each row strikes its part's entry at its own position. Tuning, the triple buffer, the ring-length and pitch rebuilds and `onsetPeaks` work per part; the TUNING page and tuning files work per piece (`docs/TUNING.md`, "Presets made of parts"). A preset with one bake is part 0 of itself and plays exactly as before. The first such preset is 20" 13" 9" PRIMAL STACK: three pieces, five parts until decision 42, three since.
 42. **A round-robin row on its entry's own envelope data** (2026-12-14, the owner's: PRIMAL STACK's CHINA and HATS on one engine copy each, approved by ear from the project session's renders; "PRIMAL STACK" below). Each piece's TIP part becomes an entry `TIP` of its EDGE part's bake, carrying the TIP part's `edge_npz` as its own `envelope_npz` (decision 25), so one copy of the engine plays both rows of a piece and its cymbal-wide state (re-hit damping, the LF/MF build-up, cascade, merges, wander) hears both, as one cymbal would. Five changes let that entry play its data exactly as the TIP part's `EDGE` entry played it; a bake without such an entry plays bit for bit as before.
     - **A. The row** (`readStack`). A round-robin row may strike an entry at 0.0 without own modes whose `envelope_npz` is present (`StackRow::ownData`); its captures' velocities must then be among that data's `velocities`, not `edge_npz`'s. Every other check stays.
     - **B. Its data wherever it lands** (`FastEngine::strike`). A strike on such a row uses its entry's data (`slotZ`) at any position and never `edge_npz`. Decision 25 hands a strike below 0.45 to `edge_npz`, so without this the row would play the EDGE row's data. HIT VARIATION's position spread keeps a strike on its side of 0.45, so the row's strikes stay envelope strikes. Every other entry with its own data (20" MEDIUM NOVA RIDE's BOW2) keeps decision 25's rule.
@@ -3163,40 +3163,77 @@ Its CPU cost (`cymbalis_bench`, 60 s, every slot playing, this container): 4.45 
 
 ## PRIMAL STACK
 
-Added 2026-12-12 (part 1 of 2: the sound, the pieces in the instrument layer, the rows, the TUNING page and the tuning files; part 2, the drawing and the hit display, followed the same day: `docs/UI_SPEC.md` section 11). **20" 13" 9" PRIMAL STACK** (id `primal_stack`; the owner's working name, "for now") is a stack of three pieces on one stand: a china stack at the bottom (CHINA), closed hats sitting on it (HATS) and a 9" bell upside down on the hats (CHIME). The owner chose every setting by ear from the project session's renders (2026-12-11/12). The live-engine decisions are 38 to 41 above.
+Added 2026-12-12 (part 1 of 2: the sound, the pieces in the instrument layer, the rows, the TUNING page and the tuning files; part 2, the drawing and the hit display, followed the same day: `docs/UI_SPEC.md` section 11). **20" 13" 9" PRIMAL STACK** (id `primal_stack`; the owner's working name, "for now") is a stack of three pieces on one stand: a china stack at the bottom (CHINA), closed hats sitting on it (HATS) and a 9" bell upside down on the hats (CHIME). The owner chose every setting by ear from the project session's renders (2026-12-11/12). The live-engine decisions are 38 to 42 above.
 
 ### Pieces and parts
 
-A **piece** is what the owner sees and tunes. A **part** is one bake and one `FastEngine`. Each captured row of the china and the hats was built as its own bank (its TIP and its EDGE have different modes, as heard), so those pieces have two parts each.
+A **piece** is what the owner sees and tunes. A **part** is one bake and one engine copy (`FastEngine`). Since 2026-12-14 (decision 42) **each piece is one part.**
 
-| Piece | Parts (`resources/presets/primal_stack_<part>.bake.json`) | Modes per part | Default PITCH | Noise layer | Geometry (SPACED STEREO) |
+- **Until then** each captured row of the china and the hats was built as its own bank (its TIP and its EDGE have slightly different modes), so those pieces had two parts each: `china_tip` and `china_edge`, `hats_tip` and `hats_edge`. That was five engine copies and 7,826 modes. Each copy had its own cymbal-wide state (re-hit damping, the LF/MF build-up, cascade, merges, wander), so a TIP hit never touched the EDGE row's ring.
+- **Now** each of the china and the hats is its EDGE part's bake with one entry more, `TIP`. That entry is the TIP part's `EDGE` entry carrying the TIP part's `edge_npz` as its own envelope data (decision 25; `tools/merge_stack_part.py`, "The data" below). One copy plays both rows of a piece on the EDGE part's bank, as one plate would.
+- **The two banks are index-aligned:** the same mode count, the same envelope bands mode for mode and the same frame-decay period. The tool checks this and prints the figures:
+
+| Piece | Frequencies, TIP part against EDGE part | Ring times, TIP / EDGE |
+|---|---|---|
+| CHINA | within 0.049 % mode for mode (largest at mode 22) | median 1.021, extremes 0.23 and 3.55 |
+| HATS | within 0.050 % (mode 423) | median 1.019, extremes 0.37 and 2.01 |
+
+So the TIP row keeps its own attack (its envelope data, captures, gains and articulation values) and loses only its own bank. Check 2 below measures what that changes.
+
+| Piece | Part (`resources/presets/primal_stack_<part>.bake.json`) | Modes | Default PITCH | Noise layer | Geometry (SPACED STEREO) |
 |---|---|---|---|---|---|
-| CHINA | `china_tip`, `china_edge` | 1,600 | −6 semitones | yes | 18" |
-| HATS | `hats_tip`, `hats_edge` | 1,513 | 0 | yes | 14" |
+| CHINA | `china` (entries `TIP` and `EDGE`) | 1,600 | −6 semitones | yes | 18" |
+| HATS | `hats` (entries `TIP` and `EDGE`) | 1,513 | 0 | yes | 14" |
 | CHIME | `chime` (one bank, both rows) | 1,600 | 0 | no | 8" |
 
-Five engines, 7,826 modes in all, summed into one stereo output before Volume and Pan. The drawing's 20" / 13" / 9" is part 2's and changes no sound.
+Three engine copies, 4,713 modes in all, summed into one stereo output before Volume and Pan. The drawing's 20" / 13" / 9" is part 2's and changes no sound.
 
 ### Rows
 
 | Slot | Label | Piece | Part | Entry | Position | Stick box | Captures (envelope velocity, `gain_db`) |
 |---|---|---|---|---|---|---|---|
-| 0 | CHINA TIP | CHINA | `china_tip` | `EDGE` | 0.0 | TIP, fixed | 4: 0.178 +16.20, 0.330 +9.98, 0.682 +5.98, 1.0 +1.03 |
-| 1 | CHINA EDGE | CHINA | `china_edge` | `EDGE` | 0.0 | SHOULDER, fixed | 2: 0.617 +9.29, 1.0 +6.40 |
-| 2 | HATS TIP | HATS | `hats_tip` | `EDGE` | 0.0 | TIP, fixed | 1: 1.0 +5.67 |
-| 3 | HATS EDGE | HATS | `hats_edge` | `EDGE` | 0.0 | SHOULDER, fixed | 1: 1.0 +9.11 |
+| 0 | CHINA TIP | CHINA | `china` | `TIP` | 0.0 | TIP, fixed | 4: 0.178 +16.20, 0.330 +9.98, 0.682 +5.98, 1.0 +1.03 |
+| 1 | CHINA EDGE | CHINA | `china` | `EDGE` | 0.0 | SHOULDER, fixed | 2: 0.617 +9.29, 1.0 +6.40 |
+| 2 | HATS TIP | HATS | `hats` | `TIP` | 0.0 | TIP, fixed | 1: 1.0 +5.67 |
+| 3 | HATS EDGE | HATS | `hats` | `EDGE` | 0.0 | SHOULDER, fixed | 1: 1.0 +9.11 |
 | 4 | CHIME TIP | CHIME | `chime` | `CTIP` | 0.5 | TIP, fixed | not round robin: +5.82 dB |
 | 5 | CHIME EDGE | CHIME | `chime` | `CEDGE` | 0.5 | SHOULDER, fixed | not round robin: +5.69 dB |
 
-- Every china and hats row plays its part's `EDGE` entry, an NPZ envelope strike at 0.0: that is how each was built (the TIP rows' envelope data are the bow captures). The parts' `BELL` and `BOW` entries are the builder's and play nowhere. The chime's rows are its two own-mode entries (decision 35), struck at 0.5, where they were fitted.
+- Every china and hats row plays an NPZ envelope strike at 0.0, which is how each was built.
+  - The EDGE rows play their part's `EDGE` entry on the bake's `edge_npz`, as before.
+  - The TIP rows play the `TIP` entry on its own envelope data (decision 42): the TIP part's `edge_npz`, the bow captures.
+  - The parts' `BELL` and `BOW` entries are the builder's and play nowhere.
+- The chime's rows are its two own-mode entries (decision 35), struck at 0.5, where they were fitted.
 - For the hats the owner asked for one capture per row: their round robins changed pitch from hit to hit.
 - The rows play the cymbals' shared notes, each slot's own default (60 to 65; slot 5's is RIM's, F3). No blend knobs, pedal or sizzle chain (`docs/UI_SPEC.md` section 8). Its drawing, each row striking its own piece, is part 2's (`docs/UI_SPEC.md` section 11).
 
 ### The data
 
-- **Base data** (locked, `docs/BASELINE_MANIFEST.md`, "PRIMAL STACK"): the five part bakes in `presets/primal_stack/base/` and the rows data `presets/primal_stack/data/primal_stack_rows.json`, from the project session, built from captures and recordings that are not in the repo. Each base bake has a tuning block (output gain −11 dB, the values chosen) and a geometry block; none has level trims or skip thresholds.
-- **The build** (`docs/BUILDS.md`, "PRIMAL STACK"): copy the base bake; `tools/add_stack_rows.py` (a `stack` block on each bake, a `stack_row` block on each entry a row plays, the piece's `pitch_semitones` and, with noise, `noise_level_db` in its tuning block); no level trims (the rows' gains carry the levels); the skip thresholds; the geometry block. Each part is packed and compiled in as any bake.
-- **The tool's checks:** each capture's velocity one of its part's `edge_npz.velocities`; frame and band counts; finite values, share 0..1, noise ≥ 0; nothing else in the bake changes; a bake that already has the block is refused. The loader reads the block with checks of the same kind; a bake without it loads and plays as before.
+- **Base data** (locked, `docs/BASELINE_MANIFEST.md`, "PRIMAL STACK"): the five base bakes in `presets/primal_stack/base/` (still one per captured row) and the rows data `presets/primal_stack/data/primal_stack_rows.json`, from the project session, built from captures and recordings that are not in the repo. Each base bake has a tuning block (output gain −11 dB, the values chosen) and a geometry block; none has level trims or skip thresholds. Decision 42 changed none of it.
+- **The build** (`docs/BUILDS.md`, "PRIMAL STACK"):
+  1. Copy the five base bakes; `tools/add_stack_rows.py` on all five, as before (a `stack` block on each bake, a `stack_row` block on each entry a row plays, the piece's `pitch_semitones` and, with noise, `noise_level_db` in its tuning block). No level trims: the rows' gains carry the levels.
+  2. `tools/merge_stack_part.py` merges each piece's TIP part into its EDGE part: `china` from `china_tip` and `china_edge`, `hats` from `hats_tip` and `hats_edge`.
+  3. The skip thresholds and the geometry block on the three bakes as built.
+
+  The four intermediate part bakes are not kept. Each of the three is packed and compiled in as any bake.
+- **`add_stack_rows.py`'s checks:** each capture's velocity is one of its part's `edge_npz.velocities`; frame and band counts; finite values, share 0..1, noise ≥ 0; nothing else in the bake changes; a bake that already has the block is refused. The loader reads the block with checks of the same kind; a bake without it loads and plays as before.
+- **`merge_stack_part.py`** writes the EDGE part's bake with one entry more, `TIP`, after its last entry:
+  - The entry is a copy of the TIP part's `EDGE` entry (calibration, params, effective values, onset gains, `stack_row` and the rest), without a skip threshold (step 3 measures it).
+  - Its `envelope_npz` is the TIP part's `edge_npz` fields, plus `remap_exponent` and `frame_decay_restart` from the TIP part's tuning block (0.5 and false for both pieces) and `source`, the TIP part's base bake and its MD5.
+  - The tuning block is the EDGE part's, with a `tip` articulation from the TIP part's `edge` articulation where it has one (neither piece's has).
+  - The stack block's `part` becomes the piece.
+- **`merge_stack_part.py` refuses** anything unexpected:
+  - two stack parts of the same preset and piece, each with a round-robin row on its `EDGE` entry, their stack blocks equal but for `part`;
+  - index-aligned banks (above);
+  - equal whole (`cymbal`) tuning values, and no edge value but the two the entry carries;
+  - no `TIP` entry or `tip` articulation yet;
+  - the TIP entry starting with exactly the per-articulation values the TIP part's `EDGE` entry had, the stick click included (printed);
+  - the output, minus the new entry, the stack block's `part` and the `tip` articulation, equal to the EDGE bake number for number.
+- **As built:**
+  - Each bake minus its `TIP` entry is its EDGE part's bake as built before (all but `stack.part`).
+  - The `TIP` entry is the TIP part's `EDGE` entry but for its name and skip threshold, and its envelope data are that part's `edge_npz`.
+  - The skip thresholds of `BELL`, `BOW` and `EDGE` are as before. `TIP`'s is measured on the EDGE part's bank: china 5.009·10⁻⁷ (before, 4.999·10⁻⁷), hats 5.284·10⁻⁷ (5.279·10⁻⁷).
+  - `primal_stack_chime.bake.json` is byte for byte as before.
 
 ### The noise layer (decision 39)
 
@@ -3205,7 +3242,7 @@ Five engines, 7,826 modes in all, summed into one stereo output before Volume an
 - **The design: the reference's frames.** `tools/noise_reference.py` (the noise the owner heard) is a short-time synthesis: frames of 2048 samples (periodic Hann) every 512, centred at the strike and after it, Gaussian white noise from the strike on (zeros before it), each band of each frame's spectrum scaled to its target energy, inverse transform, the window again, overlap-added and divided by the summed squared windows (scipy's `istft`; the first hop has three frames, not four), nothing before the strike. The engine does exactly that, voice by voice: one complex FFT for left and right together (x_L + i x_R) per frame, frame k centred k·H after the strike. A band's target at frame k is the data at the band's envelope time for k·H after the strike (the onset shift and ring length as the band's envelope reads it), linear between the data's frames, 0 from one frame past its last, times the strike's amplitude. The data is per-channel RMS of the band's noise; its energy in a frame is that mean square times C[b], the reference's ratio of a band's STFT energy to its mean square (measured on unit white noise, numpy's seed 0), kept so the noise is the reference's to the hundredth of a dB. A filter bank with per-sample envelopes failed the check in the project session's own trial (up to 5 dB in the first 50 ms), so it was not tried again.
 - **The bands:** the envelopes' 22; band 0 takes every bin below its upper edge (112 Hz), band 21 every bin above its lower edge (11.4 kHz) up to 24 kHz. `noise_rms` is 0 below 300 Hz.
 - **Other sample rates.** Frames are in seconds and band edges in hertz: N = 2048 at 44.1 and 48 kHz, 4096 at 88.2 and 96 kHz (8192 above), hop N/4, so a frame lasts about as long at every rate; the bins above 24 kHz stay silent at the higher rates, so band 21 holds what it holds at 48 kHz. Checked within the `full` tolerances at 44.1 and 96 kHz (below).
-- **Voices.** At most 8 sounding on a part; a ninth strike fades the oldest out over 30 ms in one of 4 spare voices; with none free, the oldest fading one stops at once. Everything is allocated in `prepare()`; `strike()` and `process()` neither allocate nor lock. The dense pattern below reaches 6 voices on `china_tip` and `hats_tip`, 4 on `china_edge`, 2 on `hats_edge`: the cap is never reached (no voice faded or cut).
+- **Voices.** At most 16 sounding on a part (8 until decision 42); a seventeenth strike fades the oldest out over 30 ms in one of 4 spare voices; with none free, the oldest fading one stops at once. Everything is allocated in `prepare()`; `strike()` and `process()` neither allocate nor lock. The dense pattern below reaches 10 voices on `china` and 7 on `hats` (with five parts: 6 on `china_tip` and `hats_tip`, 4 on `china_edge`, 2 on `hats_edge`): the cap is never reached (no voice faded or cut).
 - **Profile parts:** `strikeNoise` (a strike's noise set-up) and `stackNoise` (the voices' rendering).
 
 ### Pitch (decision 40)
@@ -3213,7 +3250,7 @@ Five engines, 7,826 modes in all, summed into one stereo output before Volume an
 - `tools/scratch/pitch.py` (the project session's) is the rule; the loader applies it to the parsed bake before its own derivations (`Bake.cpp`), at the part's build on the loader thread. A PITCH change rebuilds only that piece's parts when the slider is released (`CymbalInstrument`: `scheduledPitch`, `bakeAtPitch`; `PresetLibrary::atPitch` from the part's packed bake); the others ring on.
 - **Checked** (scratch, in memory): the plugin's load of `pitch.py`'s output against the plugin at pitch p, every array, for `china_tip` and `china_edge` at −6, 0, +3 and −12 and for the chime at 0 and +2: equal (0, or within 2.2·10⁻¹⁶). The share and noise band moves exact for every part at 0, −6 and +2. The instrument test: a CHINA PITCH change while HATS and CHIME play leaves their output bit for bit the same, and CHINA struck after it plays at its new pitch; CHINA's parts at PITCH 0 are built at 0, their modes a half octave above −6.
 - **Two things in the data** (ported as they are): `hats_tip`'s baked `edge_npz.band_index` for mode 542 (3,592.0069 Hz) is 15 where the band formula gives 16 (it sits on a band edge), so at PITCH 0 the bake's own band plays and at any other pitch the recomputed one; and the chime's baked `mode_step` phases differ from the loader's own recomputation by up to 5·10⁻⁴, which the pitch rule follows exactly.
-- **Above 0 the top modes pass Nyquist.** The china and hats banks reach 21.1 and 21.5 kHz: at +3 semitones 78 modes of each china part and 86 of each hats part are above 22.05 kHz (at +6: 183 and 185; the chime from +6), and the engine plays them folded back below it, as it would any mode there. Not changed: the rule is "exactly as `pitch.py`", and the owner tunes by ear.
+- **Above 0 the top modes pass Nyquist.** The china and hats banks reach 21.1 and 21.5 kHz: at +3 semitones 78 modes of the china's bank and 86 of the hats' are above 22.05 kHz (at +6: 183 and 185; the chime from +6; while each piece had two banks, the same counts held for each), and the engine plays them folded back below it, as it would any mode there. Not changed: the rule is "exactly as `pitch.py`", and the owner tunes by ear.
 
 ### Checks (2026-12-12, in memory; scratch harnesses, nothing written to the repo)
 
@@ -3230,30 +3267,91 @@ Five engines, 7,826 modes in all, summed into one stereo output before Volume an
     - **The check now holds the LF and MF scales and judges a band only above the floor** (decision 24, "The check holds the LF and MF scales"): 62 cases, all passed. 26 bands are under the floor and not judged: the HATS parts' 12–22 kHz, CHINA TIP's 6–22 kHz (it rises, +34 to +70 dB, the second strike's own tones) and 20" MEDIUM NOVA RIDE's 12–22 kHz with BOW2 first (+0.3 dB at most). The HATS parts' judged bands change by 0.2 dB at most and their 4 ms difference is −52.2 to −75.5 dB.
     - In PRIMAL STACK the HATS parts are only ever struck on their own row (EDGE), so their BOW and BELL never sound; a HATS TIP after a HATS TIP plays the same LF/MF rise as any second strike on any preset, up to the 2.9 dB above.
 
+### One engine copy per piece: checks (2026-12-14, in memory; scratch harnesses, nothing written to the repo)
+
+Two harness builds strike through the instrument layer: `2301d79`'s tree, with five parts, and this one, with three. Their output was compared in memory.
+
+1. **The EDGE rows are unchanged.**
+   - Each case is a lone 12 s strike on CHINA EDGE or HATS EDGE, on a new `CymbalInstrument`.
+   - Conditions: 48 kHz; velocity 0.3, 0.6 and 1.0; HIT VARIATION off; stick click off; each capture forced; at the piece's default PITCH, at 0 and at +3.
+   - **27 of 27 cases are bit for bit** against the EDGE part before.
+2. **The TIP rows: only the bank differs.**
+   - **(a) Control.** The TIP part's bake with its `EDGE` entry's data in a `TIP` entry with own envelope data, on the TIP part's own bank, struck as in 1: **45 of 45 cases are bit for bit** against the TIP part before. A to C play the data exactly.
+   - **(b) The merged TIP row against the TIP part before,** on the same 45 cases: 1/3-octave band envelopes (20 ms frames, left and right power), over the cells within 50 dB of the part's loudest.
+
+| Row | PITCH | Cases | Mean band difference | Overall level difference | 95th percentile of the band difference |
+|---|---|---|---|---|---|
+| CHINA TIP | −6 (default) | 12 | −0.055 dB | +0.011 dB | 1.86 dB |
+| | 0 | 12 | −0.005 dB | +0.025 dB | 1.93 dB |
+| | +3 | 12 | −0.014 dB | −0.000 dB | 2.08 dB |
+| HATS TIP | 0 (default) | 3 | −0.049 dB | −0.008 dB | 0.98 dB |
+| | +3 | 3 | −0.019 dB | +0.001 dB | 1.12 dB |
+
+   - The band differences are beating between the slightly different mode frequencies. The project session's scratch version gave china −0.07 dB (95 % within 2.45 dB) and hats −0.09 dB (1.60 dB).
+3. **Pitch.**
+   - At −6, 0 and +3, for both pieces, the TIP entry's envelope data equal what the loader made of the TIP part's `edge_npz` at that pitch, array for array. That covers the velocities, `velw`, envelopes, frame and band counts, band index, RMS correction and flags.
+   - The only array that differs is EDGE VOICE FROM BOW's per-mode weight (`voiceAlpha`). The loader computes it from the bank's ring times, and the TIP row now uses its piece's (decision 42, E).
+4. **Round robins.** Over 2,000 strikes per row the counts and the sequence are the same as before.
+   - CHINA TIP: 517 / 479 / 529 / 475. CHINA EDGE: 1,000 each. Never the same capture twice in a row.
+   - HATS TIP and HATS EDGE always play their one capture.
+5. **Interaction** (figures only). CHINA EDGE at 0.9, then CHINA TIP at 0.6 every second from 1.0 s, HIT VARIATION on. The table gives the level in the 0.18 s before each TIP hit, relative to the crash's first 0.5 s:
+
+| Before the TIP hit at | 1 s | 2 s | 3 s | 4 s | 5 s | 6 s |
+|---|---|---|---|---|---|---|
+| Two engine copies (before) | −22.59 dB | −30.56 | −36.53 | −42.18 | −47.03 | −50.17 |
+| One engine copy | −22.59 dB | −30.08 | −35.88 | −41.27 | −46.40 | −49.28 |
+| Difference | 0.00 | +0.48 | +0.66 | +0.91 | +0.63 | +0.89 |
+
+   - The crash alone plays bit for bit. The TIP train alone differs by −0.24 to +0.70 dB, which is its bank. HIT VARIATION off moves the differences by 0.05 dB at most.
+   - The one copy is up to 0.9 dB louder in these windows, so the TIP hits do not cut the tail. The project session's scratch version gave "within 0.8 dB through 6 s".
+6. **Every other preset bit for bit.**
+   - The processor identity tool against `2301d79`, with PRIMAL STACK left out (`-- --presets` with the other eleven): 105 cases bit for bit in output, editor reads and saved sessions.
+   - With PRIMAL STACK, its three cases differ, all of them: `rows/primal_stack` at 44.1 kHz / 37, 44.1 kHz / 4096 and 96 kHz / 128. Output and editor reads differ; the saved sessions are the same.
+7. **CPU:** "Cost" below.
+8. **Sessions and tuning files,** through the plugin's own code: a scratch console app with the processor, built in both trees as the processor identity tool is (`-DCMAKE_PROJECT_Cymbalis_INCLUDE`).
+   - `2301d79`'s build tuned the five parts and saved a session (`getStateInformation`) and a tuning file (`toJsonStack`). The changes: each piece's PITCH, RING LENGTH, and NOISE LEVEL and OUTPUT GAIN on the CHINA; each row's level, CHINA TIP's brightness and the re-hit damping weights; an unplayed BELL level. In the session the CHINA's two parts' OUTPUT GAIN and BELL level differ (`china_tip` +2.0 dB and −6 dB, `china_edge` +1.5 dB and −3 dB), as no TUNING page writes them.
+   - This build loaded the session (`setStateInformation`) and read the file (`fromJsonStack`). Each of the three parts' tuning, every value as `tuning::toJson` writes it, equals the expected tuning set by hand on the part's bake: the whole values and the BELL level from the EDGE part (`china_edge`'s +1.5 dB and −3 dB), CHINA TIP's level, brightness and re-hit weight on the `TIP` entry. Saved again and loaded again, the session names `china`, `hats` and `chime` and gives the same values.
+   - `tools/apply_tuning.py` with the five-part file, and with the three-part file this build wrote, on copies of the three bakes: the bakes are the same but for the file's name and the times in the `set_by` stamps.
+   - The committed test of the same rule is `instrument_test`'s (struct level, no JUCE); a committed test through the JUCE reader would need a test target of its own.
+
+Also passed: the instrument test (`cymbalis_instrument_test`), with the three-part checks and the former-part migration, and the unpack check. The sessions and tuning files from before: `docs/INSTRUMENT.md` section 1.5 and `docs/TUNING.md`, "Presets made of parts".
+
 ### Cost (`cymbalis_bench --stack`)
 
-The dense pattern at 100 BPM, 60 s: eighth notes on HATS TIP with HATS EDGE on every fourth, CHINA EDGE on beat 1 of every bar, CHINA TIP on beats 2–4 of every other bar, the CHIME on beat 1 of every other bar (TIP and EDGE in turn); 274 strikes, velocities 0.55 to 1.0 in turn; 256-sample blocks; each part an engine of its own, as the instrument plays them. On the x86 Linux build machine (one core; single runs), % of one core:
+The dense pattern at 100 BPM, 60 s: eighth notes on HATS TIP with HATS EDGE on every fourth, CHINA EDGE on beat 1 of every bar, CHINA TIP on beats 2–4 of every other bar, the CHIME on beat 1 of every other bar (TIP and EDGE in turn); 274 strikes, velocities 0.55 to 1.0 in turn; 256-sample blocks; each part an engine copy of its own, as the instrument plays them. On the x86 Linux build machine (one core; single runs, before and after in the same session, 2026-12-14), % of one core. Before is 2301d79 (five parts), after is decision 42 (three):
 
-| | Rate | Whole preset | `china_tip` | `china_edge` | `hats_tip` | `hats_edge` | `chime` | Real time |
-|---|---|---|---|---|---|---|---|---|
-| With the noise | 44.1 kHz | 31.2 % | 7.7 | 8.8 | 7.6 | 6.2 | 0.9 | 3.2× |
-| | 48 kHz | 33.0 % | 8.2 | 9.3 | 8.0 | 6.6 | 1.0 | 3.0× |
-| | 96 kHz | 68.7 % | 16.9 | 19.4 | 16.7 | 13.8 | 2.0 | 1.5× |
-| Without it | 44.1 kHz | 26.0 % | 6.8 | 7.1 | 5.8 | 5.5 | 0.9 | 3.8× |
-| | 48 kHz | 28.2 % | 7.4 | 7.7 | 6.3 | 5.9 | 1.0 | 3.5× |
-| | 96 kHz | 53.0 % | 13.8 | 14.4 | 11.8 | 11.3 | 1.7 | 1.9× |
+| | Rate | Whole preset | `china` | `hats` | `chime` | Real time |
+|---|---|---|---|---|---|---|
+| With the noise, before | 44.1 kHz | 38.6 % | 9.6 + 10.7 | 9.6 + 7.7 | 1.1 | 2.6× |
+| | 48 kHz | 41.8 % | 10.5 + 11.7 | 10.1 + 8.4 | 1.2 | 2.4× |
+| | 96 kHz | 79.0 % | 19.5 + 22.3 | 19.1 + 16.0 | 2.2 | 1.3× |
+| With the noise, after | 44.1 kHz | 24.0 % | 12.2 | 10.7 | 1.1 | 4.2× |
+| | 48 kHz | 26.6 % | 13.6 | 11.8 | 1.2 | 3.8× |
+| | 96 kHz | 50.2 % | 24.8 | 23.3 | 2.1 | 2.0× |
+| Without it, before | 44.1 kHz | 32.6 % | 8.5 + 8.8 | 7.3 + 6.9 | 1.1 | 3.1× |
+| | 48 kHz | 35.6 % | 9.3 + 9.6 | 8.0 + 7.6 | 1.2 | 2.8× |
+| | 96 kHz | 67.6 % | 17.5 + 18.3 | 15.1 + 14.6 | 2.2 | 1.5× |
+| Without it, after | 44.1 kHz | 18.9 % | 9.6 | 8.3 | 1.1 | 5.3× |
+| | 48 kHz | 20.6 % | 10.4 | 9.0 | 1.2 | 4.9× |
+| | 96 kHz | 37.5 % | 18.8 | 16.6 | 2.1 | 2.7× |
 
-- **Against one cymbal:** 20" MEDIUM NOVA RIDE (2,304 modes) on the same machine, `cymbalis_bench`: 15.3 % at 44.1 kHz and 27.6 % at 96. The stack's modes cost about two NOVAs (five 900-mode cymbals); the noise adds about a fifth at 44.1 and 48 kHz and three tenths at 96.
+Before, each piece's figure is its two parts' (`china_tip` + `china_edge`, `hats_tip` + `hats_edge`). The chime is the same part before and after. This section's figures before decision 42 (earlier single runs on this machine) were 31.2 % / 33.0 % / 68.7 % with the noise; the table's before and after come from one session so that they compare.
+
+- **Against one cymbal:** 20" MEDIUM NOVA RIDE (2,304 modes) on the same machine and day, `cymbalis_bench`: 18.0 % at 44.1 kHz, 18.8 % at 48 and 31.5 % at 96. Without the noise the stack's three engine copies (4,713 modes) now cost about one NOVA (five parts, 7,826 modes, cost about 1.8); with the noise about 1.3 (2.1 before). The noise costs about what it did (5.1 / 6.0 / 12.7 points after, 6.0 / 6.2 / 11.4 before): 16 noise voices per piece now, 8 per part before. The most that sounded together: china 10, hats 7 (before, per part: 6 and 4, 6 and 2); none faded by the cap or cut.
 - **The 3× rule is CI's to judge** (as for the sizzle chain above: this machine runs about 2.4× slower than CI's Apple Silicon runner, where 20" MEDIUM NOVA RIDE at 96 kHz with its chain gave 15.6 % against 37.6 % here). CI's CPU benchmark step runs `--stack` with and without the noise, at 44.1, 48 and 96 kHz; its figures are in the pull request.
-- **Headroom** (the same pattern, the peak of the summed parts before Volume; 48 kHz): every strike at velocity 1.0, 0.555 (−5.1 dBFS) with the noise and 0.430 (−7.3 dBFS) without; at 0.8, 0.444 (−7.1 dBFS) and 0.342 (−9.3 dBFS).
+- **Headroom** (the same pattern, the peak of the summed parts before Volume; 48 kHz): every strike at velocity 1.0, 0.549 (−5.2 dBFS) with the noise and 0.472 (−6.5 dBFS) without; at 0.8, 0.440 (−7.1 dBFS) and 0.373 (−8.6 dBFS). With five parts: 0.555 (−5.1 dBFS) and 0.430 (−7.3 dBFS); 0.444 (−7.1 dBFS) and 0.342 (−9.3 dBFS). Without the noise the peak is 0.8 dB higher at 1.0 and 0.7 dB at 0.8; with it, 0.1 dB lower and the same. With the pattern's velocities in turn the peak is 0.498 at 48 kHz with the noise (0.554 before) and 0.375 without (0.345 before).
 
 ### Merge impact (Modalis)
 
 The instrument layer grows presets made of parts, and the preset list grows by one (last). Modalis gets both at its next pin move of the Cymbalis submodule:
 
-- **Its kit** can place PRIMAL STACK as one cymbal, with five engines inside that one instrument (rendered one after another on the worker that renders the instrument). Its CPU budget should count it as about five cymbals' worth of modes on one instrument: 7,826 modes, about two 20" MEDIUM NOVA RIDEs, plus the noise (the table above).
+- **Its kit** can place PRIMAL STACK as one cymbal, with three engine copies inside that one instrument (rendered one after another on the worker that renders the instrument; five until decision 42). Its CPU budget should count it as 4,713 modes on one instrument (the modes of about two 20" MEDIUM NOVA RIDEs), plus the noise; in CPU on this machine it costs about one NOVA without the noise and 1.3 with it (the table above). With five parts it was 7,826 modes; the budget for the stack drops by about the bench's difference (at 48 kHz on this machine, 41.8 % → 26.6 % of one core with the noise).
 - **Its cymbal page** (the shared components) draws the stack: part 2 is in the same pull request, so it arrives at the same pin move (`docs/CYMBAL_PAGE.md`, section 7).
-- **Any Modalis code that calls the layer's tuning** (`tuning (preset)`, `setTuning (preset, t)`, `onsetPeaks (preset, entry, ...)`) must be checked at the pin move against the per-part form: the old calls remain and act on part 0, which on this preset is `china_tip` only.
+- **Any Modalis code that calls the layer's tuning** (`tuning (preset)`, `setTuning (preset, t)`, `onsetPeaks (preset, entry, ...)`) must be checked at the pin move against the per-part form: the old calls remain and act on part 0, which on this preset is `china` (both CHINA rows; `china_tip` only until decision 42).
+- **Decision 42** (2026-12-14) changes the preset's parts, not its interface. The preset list, the rows, their notes and the layer's calls stay as they were, and `kMaxParts` stays 5.
+  - **Sessions:** a session saved with the five-part layout loads through the shared migration in `SessionState.h`: `formerParts`, `formerPart`, `formerArticulationIds` and `fromFormerParts` (`docs/INSTRUMENT.md` section 1.5). Modalis gets it at the same pin move. If Modalis stores PRIMAL STACK's tuning per part, its own session reader must call it as Cymbalis's `readTuningState` does.
+  - **The former part ids** `china_tip`, `china_edge`, `hats_tip` and `hats_edge` remain in the shared code only in `SessionState.cpp`'s table of former parts and the instrument test. Any Modalis code that names those parts must move to `china` and `hats` (entries `TIP` and `EDGE`). The same strings as row ids (CHINA TIP is `china_tip` in tuning files) are unchanged.
+  - The packed PRIMAL STACK bakes are 288 kB smaller: 1,421,586 → 1,133,102 bytes.
 - **Nothing else** changes for Modalis's other cymbals: they play bit for bit.
 
 ## CHIME STACKS

@@ -60,7 +60,7 @@ Since 2026-11-26 CI is lean while the presets are being developed (Kris: "we are
   - the edge ring check (`tools/cymbalis_edgering`, a few seconds; `docs/PORT_MAP.md`, "An envelope strike keeps its ring when another strike follows"; the wander, LF and MF scales held, and a band judged only above the silence floor);
   - the edge attack check (`tools/cymbalis_edgeclick`, about 15 seconds; `docs/PORT_MAP.md`, "An envelope strike's contact plays at its envelope level"), on EDGE and on any slot with envelope data of its own (20" MEDIUM NOVA RIDE's BOW2);
   - the brightness unit test (`tools/cymbalis_brightness`, well under a second; `docs/PORT_MAP.md`, live-engine decision 26): below velocity 0.3 brightness never raises a mode above its gain at the 0.3 tilt, and at 0.3 and above it is the old law, bit for bit;
-  - the CPU benchmark (about 2 minutes, about 3 with the sizzle chain's runs: the six presets with a chain, with it on, `--chain`; all with FIXED PHASES and SPACED STEREO as the bakes have them, on by default since 2026-12-08; about two minutes more with both off, the old behaviour: every preset, `--switches-off`, and the six with the chain on; and since 2026-12-08 about a minute and a half more with HIT VARIATION's stick scatter and brightness spread at STICK SCATTER 1.00 in and BRIGHTNESS SPREAD 1 dB/oct: every preset, `--hit-scatter 1 --brightness-spread 1`, and the six with the chain on; at 44.1 and 96 kHz / 256; and since 2026-12-12 20" 13" 9" PRIMAL STACK, its five parts in a dense stack pattern at 100 BPM, with its noise layer and without it, `--stack resources/presets` and `--no-noise`, at 44.1, 48 and 96 kHz / 256 (both 2.4 minutes on the Linux build machine), each printing the whole preset and each part, `docs/PORT_MAP.md`, "PRIMAL STACK", "Cost"; and since 2026-12-13 9" 6" CHIME STACK and 10" 7" CHIME STACK, each its two parts with its four rows in turn on eighth notes at 100 BPM, `--stack resources/presets --preset chime_stack_9_6` and `--preset chime_stack_10_7`, at 44.1, 48 and 96 kHz / 256 (they have no noise layer; 15 seconds each on the Linux build machine), `docs/PORT_MAP.md`, "CHIME STACKS", "Cost"; the 3× real-time check in `CLAUDE.md`);
+  - the CPU benchmark (about 2 minutes, about 3 with the sizzle chain's runs: the six presets with a chain, with it on, `--chain`; all with FIXED PHASES and SPACED STEREO as the bakes have them, on by default since 2026-12-08; about two minutes more with both off, the old behaviour: every preset, `--switches-off`, and the six with the chain on; and since 2026-12-08 about a minute and a half more with HIT VARIATION's stick scatter and brightness spread at STICK SCATTER 1.00 in and BRIGHTNESS SPREAD 1 dB/oct: every preset, `--hit-scatter 1 --brightness-spread 1`, and the six with the chain on; at 44.1 and 96 kHz / 256; and since 2026-12-12 20" 13" 9" PRIMAL STACK, its three parts (five until 2026-12-14) in a dense stack pattern at 100 BPM, with its noise layer and without it, `--stack resources/presets` and `--no-noise`, at 44.1, 48 and 96 kHz / 256 (both 2.4 minutes on the Linux build machine), each printing the whole preset and each part, `docs/PORT_MAP.md`, "PRIMAL STACK", "Cost"; and since 2026-12-13 9" 6" CHIME STACK and 10" 7" CHIME STACK, each its two parts with its four rows in turn on eighth notes at 100 BPM, `--stack resources/presets --preset chime_stack_9_6` and `--preset chime_stack_10_7`, at 44.1, 48 and 96 kHz / 256 (they have no noise layer; 15 seconds each on the Linux build machine), `docs/PORT_MAP.md`, "CHIME STACKS", "Cost"; the 3× real-time check in `CLAUDE.md`);
   - the sizzle chain off, its reduced set (`CymbalisChainOff`: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 20" PAPER-THIN RIDE at 48 kHz, 512-sample blocks, HIT VARIATION on; 66 cases, about two minutes on the Linux build machine, as case D's no-chain controls run on all three since the bounce damping; `docs/PORT_MAP.md`, "Sizzle chain", "Off is off");
   - the bundle checks: both architectures, minimum macOS 11.0, no AVX in the Intel slice, the JUCE splash screen off;
   - ad-hoc code signing;
@@ -97,7 +97,7 @@ The plugin is an instrument. Note-ons on MIDI channel 16 (selectable in the edit
 
 ## The compiled-in presets
 
-The plugin plays twelve presets: eight baked from the Python engine's data with NL off; 14" HI HATS, baked from its captures by its own tool (it is not a V19 preset); since 2026-12-12, 20" 13" 9" PRIMAL STACK, made of five parts' bakes from the project session ("PRIMAL STACK" below); and since 2026-12-13, 9" 6" CHIME STACK and 10" 7" CHIME STACK, two parts' bakes each ("CHIME STACKS" below). Choose one in the CYMBAL box:
+The plugin plays twelve presets: eight baked from the Python engine's data with NL off; 14" HI HATS, baked from its captures by its own tool (it is not a V19 preset); since 2026-12-12, 20" 13" 9" PRIMAL STACK, made of three parts' bakes from the project session (five until 2026-12-14) ("PRIMAL STACK" below); and since 2026-12-13, 9" 6" CHIME STACK and 10" 7" CHIME STACK, two parts' bakes each ("CHIME STACKS" below). Choose one in the CYMBAL box:
 
 | Preset | Bake | Source |
 |---|---|---|
@@ -110,7 +110,7 @@ The plugin plays twelve presets: eight baked from the Python engine's data with 
 | 16" THIN CRASH | `resources/presets/azcrash.bake.json` | `presets/azcrash/` |
 | 18" MEDIUM-THIN CRASH | `resources/presets/crash18.bake.json` | `presets/crash18/` |
 | 14" HI HATS | `resources/presets/hihat.bake.json` | `presets/hihat/` (`tools/bake_hihat.py`) |
-| 20" 13" 9" PRIMAL STACK | `resources/presets/primal_stack_<part>.bake.json`, five parts | `presets/primal_stack/` (`tools/add_stack_rows.py`; "PRIMAL STACK" below) |
+| 20" 13" 9" PRIMAL STACK | `resources/presets/primal_stack_<part>.bake.json`, three parts (`china`, `hats`, `chime`) | `presets/primal_stack/` (`tools/add_stack_rows.py`, `tools/merge_stack_part.py`; "PRIMAL STACK" below) |
 | 9" 6" CHIME STACK | `resources/presets/chime_stack_9_6_<part>.bake.json`, two parts (`chime_9`, `chime_6`) | `presets/chime_stack_9_6/` and PRIMAL STACK's chime base bake (`tools/add_stack_rows.py`; "CHIME STACKS" below) |
 | 10" 7" CHIME STACK | `resources/presets/chime_stack_10_7_<part>.bake.json`, two parts (`chime_10`, `chime_7`) | `presets/chime_stack_10_7/` (`tools/add_stack_rows.py`; "CHIME STACKS" below) |
 
@@ -282,36 +282,41 @@ python tools/set_geometry.py resources/presets/crash18.bake.json --diameter-in 1
 python tools/set_geometry.py resources/presets/hihat.bake.json --diameter-in 14
 ```
 
-**PRIMAL STACK** (2026-12-12; `docs/PORT_MAP.md`, live-engine decisions 38 to 41 and "PRIMAL STACK"; `docs/BASELINE_MANIFEST.md`, "PRIMAL STACK"). 20" 13" 9" PRIMAL STACK is made of five parts, each a bake of its own: `resources/presets/primal_stack_<part>.bake.json` for `china_tip`, `china_edge`, `hats_tip`, `hats_edge` and `chime` (`docs/INSTRUMENT.md` section 1.5). Their base bakes, `presets/primal_stack/base/`, are locked files from the project session, built outside the repo from captures and recordings that are not in it, so `tools/bake_preset.py` cannot remake them. Each part's bake is made in this order:
+**PRIMAL STACK** (2026-12-12; `docs/PORT_MAP.md`, live-engine decisions 38 to 42 and "PRIMAL STACK"; `docs/BASELINE_MANIFEST.md`, "PRIMAL STACK"). 20" 13" 9" PRIMAL STACK is made of three parts, one per piece, each a bake of its own: `resources/presets/primal_stack_<part>.bake.json` for `china`, `hats` and `chime` (`docs/INSTRUMENT.md` section 1.5). Until 2026-12-14 (decision 42) it had five, the china and the hats two each (`china_tip`, `china_edge`, `hats_tip`, `hats_edge`). Their base bakes, `presets/primal_stack/base/`, are still five: locked files from the project session, one per captured row, built outside the repo from captures and recordings that are not in it, so `tools/bake_preset.py` cannot remake them. The three bakes are made in this order:
 
-1. **Copy** the base bake: `presets/primal_stack/base/primal_stack_<part>.bake.json` to `resources/presets/`.
+1. **Copy** the five base bakes: `presets/primal_stack/base/primal_stack_<part>.bake.json` to a work folder (they are intermediates: only the three bakes the build ends with are in `resources/presets/`).
 2. **The rows data:** `tools/add_stack_rows.py` with `presets/primal_stack/data/primal_stack_rows.json` and the five bakes, all in one run (below). It writes each part's `stack` block, each played entry's `stack_row` block (round-robin captures with their gains, mode share and noise, or a row gain) and the piece's `pitch_semitones` and `noise_level_db` into the tuning block. It checks the data and that nothing else in the bake changes, and refuses a bake that already has a `stack` block, so it runs once, on fresh copies.
-3. **No level trims.** The rows' gains carry the levels: the bakes have no `level_trim` (`docs/PORT_MAP.md`, live-engine decision 38). Never run `tools/set_level_trims.py` on them.
-4. **The skip thresholds**, measured as for any preset, with the rows data in place (`cymbalis_trims --skip-thresholds`, then `tools/set_skip_thresholds.py`; every entry of each bake, the builder's BELL and BOW, which play nowhere, included).
-5. **The geometry block** as heard (`tools/set_geometry.py`): the china's parts 18", the hats' 14", the chime 8". SPACED STEREO uses them. The drawing's 20" / 13" / 9" (part 2) changes no sound.
+3. **One part per piece:** `tools/merge_stack_part.py` merges each piece's TIP part into its EDGE part (decision 42): `primal_stack_china` from `china_tip` and `china_edge`, `primal_stack_hats` from `hats_tip` and `hats_edge`. The output is the EDGE part's bake with one entry more, `TIP`, a copy of the TIP part's `EDGE` entry with that part's `edge_npz` as its own envelope data. It refuses parts whose mode banks are not index-aligned, whose whole tuning values differ, or that it has merged already (`docs/PORT_MAP.md`, "PRIMAL STACK", "The data"). The chime is one part already.
+4. **No level trims.** The rows' gains carry the levels: the bakes have no `level_trim` (`docs/PORT_MAP.md`, live-engine decision 38). Never run `tools/set_level_trims.py` on them.
+5. **The skip thresholds**, measured as for any preset, with the rows data in place, on the three bakes (`cymbalis_trims --skip-thresholds`, then `tools/set_skip_thresholds.py`; every entry of each bake, the builder's BELL and BOW, which play nowhere, included).
+6. **The geometry block** as heard (`tools/set_geometry.py`): the china 18", the hats 14", the chime 8". SPACED STEREO uses them. The drawing's 20" / 13" / 9" (part 2) changes no sound.
 
 ```
+W=build/primal_stack_parts && mkdir -p $W
 for p in china_tip china_edge hats_tip hats_edge chime; do
-  cp presets/primal_stack/base/primal_stack_$p.bake.json resources/presets/
+  cp presets/primal_stack/base/primal_stack_$p.bake.json $W/
 done
 python tools/add_stack_rows.py presets/primal_stack/data/primal_stack_rows.json \
-    resources/presets/primal_stack_china_tip.bake.json resources/presets/primal_stack_china_edge.bake.json \
-    resources/presets/primal_stack_hats_tip.bake.json resources/presets/primal_stack_hats_edge.bake.json \
-    resources/presets/primal_stack_chime.bake.json
-for p in china_tip china_edge hats_tip hats_edge chime; do
+    $W/primal_stack_china_tip.bake.json $W/primal_stack_china_edge.bake.json \
+    $W/primal_stack_hats_tip.bake.json $W/primal_stack_hats_edge.bake.json \
+    $W/primal_stack_chime.bake.json
+python tools/merge_stack_part.py $W/primal_stack_china_tip.bake.json $W/primal_stack_china_edge.bake.json \
+    resources/presets/primal_stack_china.bake.json --piece china
+python tools/merge_stack_part.py $W/primal_stack_hats_tip.bake.json $W/primal_stack_hats_edge.bake.json \
+    resources/presets/primal_stack_hats.bake.json --piece hats
+cp $W/primal_stack_chime.bake.json resources/presets/
+for p in china hats chime; do
   build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/primal_stack_$p.bake.json --skip-thresholds --json skip_$p.json
   python tools/set_skip_thresholds.py resources/presets/primal_stack_$p.bake.json skip_$p.json
 done
-python tools/set_geometry.py resources/presets/primal_stack_china_tip.bake.json --diameter-in 18
-python tools/set_geometry.py resources/presets/primal_stack_china_edge.bake.json --diameter-in 18
-python tools/set_geometry.py resources/presets/primal_stack_hats_tip.bake.json --diameter-in 14
-python tools/set_geometry.py resources/presets/primal_stack_hats_edge.bake.json --diameter-in 14
+python tools/set_geometry.py resources/presets/primal_stack_china.bake.json --diameter-in 18
+python tools/set_geometry.py resources/presets/primal_stack_hats.bake.json --diameter-in 14
 python tools/set_geometry.py resources/presets/primal_stack_chime.bake.json --diameter-in 8
 ```
 
-- **Packing:** each part is packed by `tools/pack_bake` and compiled in as the other bakes are (`primal_stack_<part>.bake.pack`); the unpack check covers all five.
-- **Tuning:** `tools/apply_tuning.py` writes the preset's one tuning file into the five bakes (`--bakes resources/presets`; `docs/TUNING.md`, "Presets made of parts"). The tools that rewrite a bake in place keep the `stack` and `stack_row` blocks.
-- **Checked** (`docs/PORT_MAP.md`, "PRIMAL STACK", check 1): the five bakes' `stack` and `stack_row` blocks are those of a fresh `tools/add_stack_rows.py` run, and each bake without them is its base bake but for the skip thresholds and the geometry block's `set_by`.
+- **Packing:** each part is packed by `tools/pack_bake` and compiled in as the other bakes are (`primal_stack_<part>.bake.pack`); the unpack check covers all three. Packed, the three are 1,133,102 bytes (the five before decision 42: 1,421,586).
+- **Tuning:** `tools/apply_tuning.py` writes the preset's one tuning file into the three bakes (`--bakes resources/presets`; `docs/TUNING.md`, "Presets made of parts"); a file saved with the five parts applies the same. The tools that rewrite a bake in place keep the `stack` and `stack_row` blocks and the `TIP` entry's envelope data.
+- **Checked** (2026-12-14): these steps from the base bakes give the three bakes in `resources/presets/` byte for byte. Before decision 42 (`docs/PORT_MAP.md`, "PRIMAL STACK", check 1): the five bakes' `stack` and `stack_row` blocks were those of a fresh `tools/add_stack_rows.py` run, and each bake without them was its base bake but for the skip thresholds and the geometry block's `set_by`.
 
 **CHIME STACKS** (2026-12-13; `docs/PORT_MAP.md`, "CHIME STACKS"; `docs/BASELINE_MANIFEST.md`, "CHIME STACKS"). 9" 6" CHIME STACK and 10" 7" CHIME STACK are made of two parts each, one per chime: `resources/presets/chime_stack_9_6_<part>.bake.json` for `chime_9` and `chime_6`, `resources/presets/chime_stack_10_7_<part>.bake.json` for `chime_10` and `chime_7`. Their base bakes are locked files from the project session: the 6", 10" and 7" chimes' in `presets/chime_stack_9_6/base/` and `presets/chime_stack_10_7/base/`, derived from PRIMAL STACK's chime outside the repo; the 9" chime has none of its own and is PRIMAL STACK's chime base bake, `presets/primal_stack/base/primal_stack_chime.bake.json`. Each part's bake is made as PRIMAL STACK's are, with the geometry block before the skip thresholds:
 

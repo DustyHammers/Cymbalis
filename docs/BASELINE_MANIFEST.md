@@ -466,7 +466,7 @@ Made in the project session (the packages "Stine rim strike", data version 1, "S
 
 # PRIMAL STACK (2026-12-12)
 
-The base data of 20" 13" 9" PRIMAL STACK (`primal_stack`): a china stack, closed hats sitting on it and a 9" bell upside down on the hats (CHIME), three pieces of one preset. Made in the project session (the package "Primal Stack, part 1", 2026-12-11/12; not in this repo) from captures and recordings that never enter this repo, SPEAR files included. The five base bakes are in the plugin's bake format (version 1) but were built outside the repo, so `tools/bake_preset.py` cannot remake them: they are locked source data, as the preset files above are. The compiled-in bakes are built from them (`docs/BUILDS.md`, "PRIMAL STACK"). Added only: no existing file changes. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+The base data of 20" 13" 9" PRIMAL STACK (`primal_stack`): a china stack, closed hats sitting on it and a 9" bell upside down on the hats (CHIME), three pieces of one preset. Made in the project session (the package "Primal Stack, part 1", 2026-12-11/12; not in this repo) from captures and recordings that never enter this repo, SPEAR files included. The five base bakes are in the plugin's bake format (version 1) but were built outside the repo, so `tools/bake_preset.py` cannot remake them: they are locked source data, as the preset files above are. The compiled-in bakes are built from them (`docs/BUILDS.md`, "PRIMAL STACK"): five base bakes, three compiled-in parts since 2026-12-14 (notes below). Added only: no existing file changes. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
 
 | File | What it is | MD5 |
 |---|---|---|
@@ -479,9 +479,10 @@ The base data of 20" 13" 9" PRIMAL STACK (`primal_stack`): a china stack, closed
 
 ## Notes
 
-- **The base bakes.** Each part is one bank of modes and one `FastEngine`. Each has a tuning block (output gain −11 dB and the values the owner chose) and a geometry block; none has level trims, skip thresholds or a sizzle chain. The china's bakes are at the captured pitch, with its tail extension already in them. The parts' BELL and BOW entries are the builder's and play nowhere.
+- **The base bakes.** Each is one bank of modes, one per captured row of the china and the hats (until decision 42 each was a part and one `FastEngine` of its own). Each has a tuning block (output gain −11 dB and the values the owner chose) and a geometry block; none has level trims, skip thresholds or a sizzle chain. The china's bakes are at the captured pitch, with its tail extension already in them. The parts' BELL and BOW entries are the builder's and play nowhere.
 - **The rows data.** The pieces and their parts (each piece's default `pitch_semitones` and `noise_level_db`, and whether it has noise); the six rows (part, entry, position, stick); for each china and hats row its round-robin captures (CHINA TIP 4, CHINA EDGE 2, HATS TIP 1, HATS EDGE 1), each with its envelope velocity row, `gain_db`, `mode_share` (10 ms frames × 22 bands) and `noise_rms` (512-sample frames at 48 kHz × 22 bands); for the chime rows a `gain_db`. Its `units` say what each number is. Sources are named by piece and capture only. `tools/add_stack_rows.py` writes it into the part bakes (`docs/BUILDS.md`, "PRIMAL STACK"; `docs/PORT_MAP.md`, live-engine decisions 38 to 40).
 - **Approval.** Every setting chosen by ear by the owner from the project session's renders (2026-12-11/12).
+- **One part per piece** (2026-12-14; `docs/PORT_MAP.md`, live-engine decision 42). The base data are unchanged: the six files above, their MD5s checked again that day. The build has one step more: after `tools/add_stack_rows.py`, `tools/merge_stack_part.py` merges each piece's TIP part into its EDGE part (`china_tip` into `china_edge`, `hats_tip` into `hats_edge`), so the compiled-in bakes are three, `primal_stack_china`, `primal_stack_hats` and `primal_stack_chime` (`docs/BUILDS.md`, "PRIMAL STACK"). The four former part bakes in `resources/presets/` are gone; the base bakes stay one per captured row.
 
 # CHIME STACKS (2026-12-13)
 

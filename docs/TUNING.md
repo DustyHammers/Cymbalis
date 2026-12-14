@@ -713,13 +713,13 @@ Re-baking a preset (`tools/bake_preset.py`) drops its trims, its band gains, its
 
 ## Presets made of parts
 
-Since 2026-12-12 (`docs/PORT_MAP.md`, live-engine decisions 38–41 and "PRIMAL STACK"; `docs/INSTRUMENT.md` section 1.5) a preset may be made of parts, each a bake of its own, grouped into pieces. The first is 20" 13" 9" PRIMAL STACK (`primal_stack`):
+Since 2026-12-12 (`docs/PORT_MAP.md`, live-engine decisions 38–41 and "PRIMAL STACK"; `docs/INSTRUMENT.md` section 1.5) a preset may be made of parts, each a bake of its own, grouped into pieces. The first is 20" 13" 9" PRIMAL STACK (`primal_stack`). Since 2026-12-14 (decision 42) each of its pieces is one part; until then the china and the hats were two parts each (the former parts below), each row on its part's `EDGE` entry:
 
-| Piece (id) | Parts | Rows | PITCH (bake) | NOISE LEVEL |
-|---|---|---|---|---|
-| CHINA (`china`) | `china_tip`, `china_edge` | CHINA TIP, CHINA EDGE | −6 | yes |
-| HATS (`hats`) | `hats_tip`, `hats_edge` | HATS TIP, HATS EDGE | 0 | yes |
-| CHIME (`chime`) | `chime` | CHIME TIP, CHIME EDGE | 0 | no |
+| Piece (id) | Part | Rows (entry) | Former parts (until 2026-12-14) | PITCH (bake) | NOISE LEVEL |
+|---|---|---|---|---|---|
+| CHINA (`china`) | `china` | CHINA TIP (`TIP`), CHINA EDGE (`EDGE`) | `china_tip`, `china_edge` | −6 | yes |
+| HATS (`hats`) | `hats` | HATS TIP (`TIP`), HATS EDGE (`EDGE`) | `hats_tip`, `hats_edge` | 0 | yes |
+| CHIME (`chime`) | `chime` | CHIME TIP (`CTIP`), CHIME EDGE (`CEDGE`) | — | 0 | no |
 
 Since 2026-12-13 9" 6" CHIME STACK (`chime_stack_9_6`) and 10" 7" CHIME STACK (`chime_stack_10_7`) are made of parts too (`docs/PORT_MAP.md`, "CHIME STACKS"): two pieces each, a chime each, one part per piece, and no noise layer, so each piece has PITCH and no NOISE LEVEL:
 
@@ -762,27 +762,28 @@ Every other preset's page is as before.
   "producer": "Cymbalis",
   "pieces": {
     "china": {
-      "parts": [ "china_tip", "china_edge" ],
+      "parts": [ "china" ],
       "cymbal": { "pitch_semitones": -4.5, "noise_level_db": -3.0, "fixed_phases": true, "spaced_stereo": true,
                   "rehit_damp_amount": 0.5, "rehit_damp_weights": { "china_tip": 1, "china_edge": 0.5 } },
       "articulations": {
-        "china_edge": { "level_db": -1.5, "part": "china_edge", "entry": "EDGE" }
+        "china_edge": { "level_db": -1.5, "part": "china", "entry": "EDGE" }
       }
     },
-    "hats": { "parts": [ "hats_tip", "hats_edge" ], "cymbal": { "fixed_phases": true, "spaced_stereo": true },
+    "hats": { "parts": [ "hats" ], "cymbal": { "fixed_phases": true, "spaced_stereo": true },
               "articulations": {} },
     "chime": { "parts": [ "chime" ], "cymbal": { "fixed_phases": true, "spaced_stereo": true },
                "articulations": { "chime_tip": { "vel_0.6_db": -2.0, "part": "chime", "entry": "CTIP" } } }
   },
-  "effective": { "pieces": { "china": { "parts": [ "china_tip", "china_edge" ], "cymbal": { "...": "every value of the piece" },
+  "effective": { "pieces": { "china": { "parts": [ "china" ], "cymbal": { "...": "every value of the piece" },
                                         "articulations": { "...": "every value of both rows" } }, "...": "" } }
 }
 ```
 
-- `parts`: the piece's parts, in any order. `cymbal`: the piece's whole values, as a preset's `cymbal` block (only those that differ from the bakes; the same rules for each key as above), with `rehit_damp_weights` by row id. `articulations`: each row's values by row id (`china_tip`, `china_edge`, `hats_tip`, `hats_edge`, `chime_tip`, `chime_edge`: the row's name in lower case), as a preset's, with `part` and `entry` naming the part and the bake entry it plays.
+- `parts`: the piece's parts, in any order. `cymbal`: the piece's whole values, as a preset's `cymbal` block (only those that differ from the bakes; the same rules for each key as above), with `rehit_damp_weights` by row id. `articulations`: each row's values by row id (`china_tip`, `china_edge`, `hats_tip`, `hats_edge`, `chime_tip`, `chime_edge`: the row's name in lower case), as a preset's, with `part` and `entry` naming the part and the bake entry it plays (CHINA TIP: `china`, `TIP`).
 - A piece's whole values are written from its first part; the TUNING page keeps them the same in each.
 - **Refused**, with a message, and nothing changes: a file for another preset, or without `pieces`; an unknown piece; a piece whose `parts` are not the preset's; an unknown key in a piece's section; an unknown row, in `articulations` or in `rehit_damp_weights`; a row whose `part` or `entry` is not the one it plays; a `pitch_semitones` outside −12 to +12 or a `noise_level_db` outside −24 to +6 dB, or `noise_level_db` on a piece without noise (CHIME, and every chime of the chime stacks: "this part has no noise"); and anything the file of a preset with one bake is refused for, in any part.
 - A piece the file leaves out loads its bakes' values.
+- **Files saved before 2026-12-14** (PRIMAL STACK with five parts) load as they did. Such a file lists a piece's former parts (`"parts": [ "china_tip", "china_edge" ]`) and gives each row the part and entry it played then (CHINA TIP: `"part": "china_tip", "entry": "EDGE"`). The TUNING page's LOAD... and `tools/apply_tuning.py` take both lists, and put each row's values into the entry that plays it now (CHINA TIP's into `china`'s `TIP`). The piece's whole values are one set in either file. A row's former part goes only with that row (CHINA EDGE with `"part": "china_tip"` is refused). Sessions saved then load too (`docs/INSTRUMENT.md` section 1.5): there the whole values come from the EDGE part's `Tuning` element. SAVE... writes the three-part form.
 - A session saves each part's tuning (a `Tuning` element per part, with a `part` attribute: `docs/INSTRUMENT.md` section 1.5), so the page shows each piece as it was saved.
 
 **Applying it.**
@@ -791,4 +792,4 @@ Every other preset's page is as before.
 python tools/apply_tuning.py primal_stack.tuning.json [--bakes resources/presets] [--dry-run]
 ```
 
-The tool finds the preset's parts by the `stack` blocks of `<bakes>/<preset>_<part>.bake.json` (`primal_stack_<part>`, `chime_stack_9_6_<part>`, `chime_stack_10_7_<part>`) (`--bakes DIR`, default `resources/presets`) and the rows by their `stack_row` labels. It checks every part before it writes any bake. It writes each piece's whole values into each of its parts' bakes, its re-hit weights and each row's values into the row's part and entry, by the rules of "The round trip" below, each part as a file for that bake alone. `pitch_semitones` and `noise_level_db` go into each part's tuning block where they differ from 0 (the china's −6 included). A piece the file leaves out keeps its parts' bakes as they are. `--bake` is refused for a stack file, and `--bakes` for a file for one bake.
+The tool finds the preset's parts by the `stack` blocks of `<bakes>/<preset>_<part>.bake.json` (`primal_stack_<part>`, `chime_stack_9_6_<part>`, `chime_stack_10_7_<part>`) (`--bakes DIR`, default `resources/presets`) and the rows by their `stack_row` labels. It checks every part before it writes any bake. It writes each piece's whole values into each of its parts' bakes, its re-hit weights and each row's values into the row's part and entry, by the rules of "The round trip" below, each part as a file for that bake alone. `pitch_semitones` and `noise_level_db` go into each part's tuning block where they differ from 0 (the china's −6 included). A piece the file leaves out keeps its parts' bakes as they are. `--bake` is refused for a stack file, and `--bakes` for a file for one bake. A file with PRIMAL STACK's five parts applies the same as its three-part form (above; the tool's `FORMER_PARTS`, the same table as `shared/cymbal/SessionState.cpp`'s).
