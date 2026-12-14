@@ -1,12 +1,12 @@
 #pragma once
 
 // The articulation rows (docs/UI_SPEC.md sections 7-8): five on every preset, and a sixth, the rim
-// strike's, that only 20" THIN FLAT RIDE plays; and the ten presets (UI_SPEC section 8,
+// strike's, that only 20" THIN FLAT RIDE plays; and the twelve presets (UI_SPEC section 8,
 // docs/PORT_MAP.md "Live-engine decisions"). Each preset maps every row to the bake entries it plays
 // with TIP and with SHOULDER (by entry name in the preset's bake, tools/bake_preset.py or
 // tools/bake_hihat.py), or to none, says how its stick box shows and, where it offers both sticks,
-// which one a row starts with. A preset made of parts (20" 13" 9" PRIMAL STACK; docs/PORT_MAP.md,
-// live-engine decision 41) has a bake per part, and each row names its part.
+// which one a row starts with. A preset made of parts (20" 13" 9" PRIMAL STACK and the two CHIME STACKS;
+// docs/PORT_MAP.md, live-engine decision 41) has a bake per part, and each row names its part.
 //
 // Part of the cymbal instrument layer (shared/cymbal, docs/INSTRUMENT.md): plain C++, no JUCE. The
 // wireframe shapes it points to are the cymbal page's data (shared/cymbal_ui/CymbalShapes.h, also plain C++).
@@ -142,15 +142,16 @@ struct PresetInfo
     std::array<PresetPart, kMaxParts> parts {};
     int numPieces = 0;
     std::array<PresetPiece, kMaxPieces> pieces {};
-    // Its six rows drawn top to bottom in slot order (20" 13" 9" PRIMAL STACK, 2026-12-13); otherwise a
-    // preset with the sixth row draws it fourth, in RIM's place (20" THIN FLAT RIDE; UI_SPEC section 3).
+    // Its rows drawn top to bottom in slot order, 64 apart from the first row's top, however many it has
+    // (20" 13" 9" PRIMAL STACK, 2026-12-13, and the two CHIME STACKS, 2026-12-14); otherwise a preset with
+    // the sixth row draws it fourth, in RIM's place (20" THIN FLAT RIDE; UI_SPEC section 3).
     bool rowsInSlotOrder = false;
     // Each row label drawn on two lines, broken at its first space: the piece above the stroke (20" 13" 9"
-    // PRIMAL STACK, 2026-12-13; UI_SPEC section 4).
+    // PRIMAL STACK and the two CHIME STACKS; UI_SPEC section 4).
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 10;
+constexpr int kNumPresets = 12;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -281,6 +282,35 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "hats_edge", "primal_stack_hats_edge.bake.json", 1 },
         { "chime", "primal_stack_chime.bake.json", 2 },
     }}, 3, {{ { "china", "CHINA" }, { "hats", "HATS" }, { "chime", "CHIME" } }}, true, true },
+    // 9" 6" CHIME STACK and 10" 7" CHIME STACK (docs/PORT_MAP.md, "CHIME STACKS"; live-engine decision 41,
+    // 2026-12-13): a larger chime bell up with a smaller chime upside down on it, bell to bell, felt
+    // between; two pieces, each chime a piece and a part of its own. Each chime plays as PRIMAL STACK's
+    // chime: TIP its CTIP entry (stick box TIP), EDGE its CEDGE entry (SHOULDER), both at 0.5, where they
+    // were fitted. The 9" chime is PRIMAL STACK's chime; the 6", 7" and 10" chimes are derived from it.
+    // Four rows, the larger chime's first, on the cymbals' shared notes; no blend knobs, no pedal, no
+    // sizzle chain. Rows in slot order, labels on two lines (the size above the stroke), as PRIMAL STACK's.
+    { "chime_stack_9_6", "9\" 6\" CHIME STACK", nullptr, nullptr, {{
+        { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "9\" TIP", 3.0f, kRowNote, false, 0, 0.5 },
+        { "CEDGE", "CEDGE", StickDisplay::shoulder, Stick::none, "9\" EDGE", 3.0f, kRowNote, false, 0, 0.5 },
+        { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "6\" TIP", 3.0f, kRowNote, false, 1, 0.5 },
+        { "CEDGE", "CEDGE", StickDisplay::shoulder, Stick::none, "6\" EDGE", 3.0f, kRowNote, false, 1, 0.5 },
+        kNoRow,
+        kNoRow,
+    }}, "BELL", false, false, false, 2, {{
+        { "chime_9", "chime_stack_9_6_chime_9.bake.json", 0 },
+        { "chime_6", "chime_stack_9_6_chime_6.bake.json", 1 },
+    }}, 2, {{ { "chime_9", "9\" CHIME" }, { "chime_6", "6\" CHIME" } }}, true, true },
+    { "chime_stack_10_7", "10\" 7\" CHIME STACK", nullptr, nullptr, {{
+        { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "10\" TIP", 3.0f, kRowNote, false, 0, 0.5 },
+        { "CEDGE", "CEDGE", StickDisplay::shoulder, Stick::none, "10\" EDGE", 3.0f, kRowNote, false, 0, 0.5 },
+        { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "7\" TIP", 3.0f, kRowNote, false, 1, 0.5 },
+        { "CEDGE", "CEDGE", StickDisplay::shoulder, Stick::none, "7\" EDGE", 3.0f, kRowNote, false, 1, 0.5 },
+        kNoRow,
+        kNoRow,
+    }}, "BELL", false, false, false, 2, {{
+        { "chime_10", "chime_stack_10_7_chime_10.bake.json", 0 },
+        { "chime_7", "chime_stack_10_7_chime_7.bake.json", 1 },
+    }}, 2, {{ { "chime_10", "10\" CHIME" }, { "chime_7", "7\" CHIME" } }}, true, true },
 }};
 
 constexpr int kDefaultMidiChannel = 16;
