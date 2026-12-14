@@ -9,9 +9,11 @@
 //              dhpool job pool, as each alone.
 //   notes      the note map: the channel, notes shared by two rows, MIDI learn, the pedal CC on any
 //              channel, the sticks.
+//   stack      20" 13" 9" PRIMAL STACK, a preset made of parts (three, one per piece): each row strikes its
+//              part's entry; a CHINA PITCH change leaves HATS and CHIME bit for bit the same.
 //   session    the saved state: settings through capture, toAttributes, fromAttributes and apply come
 //              back the same; a former preset, an unknown preset and missing values take their
-//              fall-backs.
+//              fall-backs; PRIMAL STACK's tuning saved with its five former parts loads into its three.
 //
 //   cymbalis_instrument_test PRESETS_DIR     (resources/presets)
 //
@@ -243,7 +245,7 @@ const Script kScripts[kNumScripts] = {
     { 0, 3, 60, 61, true },        // 20" MEDIUM NOVA RIDE, 22" SWISH and back during the fade, the chain on
     { 8, 8, -1, -1, false },       // 14" HI HATS with its pedal
     { 1, 7, 90, 150, true },       // 20" THIN FLAT RIDE with its chain, then 18" MEDIUM-THIN CRASH, then back
-    { kStack, 2, 120, 180, false } // 20" 13" 9" PRIMAL STACK, its five parts, then 20" PAPER-THIN RIDE, then back
+    { kStack, 2, 120, 180, false } // 20" 13" 9" PRIMAL STACK, its three parts, then 20" PAPER-THIN RIDE, then back
 };
 
 void severalChecks (const std::shared_ptr<const PresetLibrary>& library)
@@ -427,9 +429,16 @@ void stackChecks (const std::shared_ptr<const PresetLibrary>& library)
         check (ok && peak > 0.01f && peak < 4.0f, "20\" 13\" 9\" PRIMAL STACK: each row strikes its part's entry at its own position, "
                                                   "with its fixed stick (peak " + std::to_string (peak) + ")");
     }
+    // Three parts, one per piece (live-engine decision 42): CHINA's is part 0, HATS's part 1, CHIME's part 2.
+    std::vector<int> chinaParts;
+    for (int p = 0; p < info.numParts; ++p)
+        if (info.parts[(std::size_t) p].piece == 0)
+            chinaParts.push_back (p);
+    check (info.numParts == 3 && info.parts[1].piece == 1 && info.parts[2].piece == 2 && chinaParts == std::vector<int> { 0 },
+           "20\" 13\" 9\" PRIMAL STACK: three parts, one per piece; CHINA's parts are {0}");
 #if CYMBALIS_TUNING
     // The same playing (HATS and CHIME rows, CHINA silent) with and without CHINA's PITCH moved from -6 to 0 at
-    // block 20: the same output, bit for bit (CHINA's parts are rebuilt, the others ring on), until CHINA TIP
+    // block 20: the same output, bit for bit (CHINA's part is rebuilt, the others ring on), until CHINA TIP
     // is struck at block 60, which then plays at its new pitch.
     const auto play = [&] (bool movePitch) {
         CymbalInstrument c (library);
@@ -440,7 +449,7 @@ void stackChecks (const std::shared_ptr<const PresetLibrary>& library)
         for (int b = 0; b < 80; ++b)
         {
             if (b == 20 && movePitch)
-                for (int part : { 0, 1 }) // CHINA's parts: china_tip, china_edge
+                for (int part : chinaParts) // CHINA's part, china
                 {
                     auto t = c.tuning (kStack, part);
                     t.cymbal.pitchSemitones = 0.0;
@@ -497,6 +506,89 @@ void stackChecks (const std::shared_ptr<const PresetLibrary>& library)
 }
 
 // ---------------------------------------------------------------------------------------------
+#if CYMBALIS_TUNING
+// A session saved when 20" 13" 9" PRIMAL STACK had five parts (before live-engine decision 42): a Tuning
+// element for china_tip, china_edge, hats_tip, hats_edge and chime. The owner reads each former part's element
+// against the bake of the part in its place, its row's articulation under the id that row has now
+// (session::formerArticulationIds: the TIP parts' edge as tip), as it reads a tuning file written with the five
+// parts; session::fromFormerParts makes the part's tuning. Here the values as read, with the TIP part's whole
+// values apart from the EDGE part's: the part takes the EDGE part's whole values and both rows' own values.
+void formerPartChecks (const std::shared_ptr<const PresetLibrary>& library)
+{
+    using session::formerPart;
+    using session::formerParts;
+    const auto& lib = library->preset (kStack);
+    const auto china = formerParts (kStack, 0), hats = formerParts (kStack, 1);
+    auto is = [] (const session::FormerPart& f, const char* id, const char* now, const char* nowEntry, bool whole) {
+        return std::string (f.id) == id && std::string (f.now) == now && std::string (f.entry) == "EDGE"
+               && std::string (f.nowEntry) == nowEntry && f.whole == whole;
+    };
+    bool table = china.size() == 2 && hats.size() == 2 && formerParts (kStack, 2).empty() && formerParts (0, 0).empty()
+                 && is (china[0], "china_tip", "china", "TIP", false) && is (china[1], "china_edge", "china", "EDGE", true)
+                 && is (hats[0], "hats_tip", "hats", "TIP", false) && is (hats[1], "hats_edge", "hats", "EDGE", true)
+                 && formerPart (kStack, "hats_tip") != nullptr && formerPart (kStack, "chime") == nullptr
+                 && formerPart (kStack, "china") == nullptr && formerPart (0, "china_tip") == nullptr;
+    for (int piece = 0; piece < 2 && table; ++piece)
+    {
+        const auto& f = piece == 0 ? china : hats;
+        const auto tipIds = session::formerArticulationIds (*lib.parts[(std::size_t) piece].bake, f[0]);
+        const auto edgeIds = session::formerArticulationIds (*lib.parts[(std::size_t) piece].bake, f[1]);
+        table = tipIds.first == "edge" && tipIds.second == "tip" && edgeIds.first == "edge" && edgeIds.second == "edge";
+    }
+    check (table, "PRIMAL STACK's former parts: china_tip and china_edge in china, hats_tip and hats_edge in hats; "
+                  "the TIP parts' edge articulation read as tip");
+
+    bool merged = true, applied = true, partial = true;
+    for (int piece = 0; piece < 2; ++piece)
+    {
+        const auto& bake = *lib.parts[(std::size_t) piece].bake;
+        const auto& f = piece == 0 ? china : hats;
+        const auto tip = (std::size_t) bake.slotIndex ("TIP"), edge = (std::size_t) bake.slotIndex ("EDGE");
+        Tuning edgeRead = bake.tuning; // the EDGE part's element as read
+        edgeRead.cymbal.pitchSemitones = -3.0;
+        edgeRead.cymbal.noiseLevelDb = -4.5;
+        edgeRead.cymbal.outputGainDb = -9.0;
+        edgeRead.cymbal.rehitWeight[edge] = 0.4;
+        edgeRead.articulations[edge].vel06Db = 1.25;
+        Tuning tipRead = bake.tuning; // the TIP part's, its edge articulation read as tip
+        tipRead.cymbal.pitchSemitones = -3.0;
+        tipRead.cymbal.noiseLevelDb = -4.5;
+        tipRead.cymbal.outputGainDb = -8.0; // apart from the EDGE part's: the EDGE part's counts
+        tipRead.cymbal.rehitWeight[tip] = 0.8;
+        tipRead.articulations[tip].vel06Db = -2.5;
+        tipRead.articulations[tip].levelDb = 1.5;
+        const auto t = session::fromFormerParts (bake, { { f[0], tipRead }, { f[1], edgeRead } });
+        const auto expect = [&] (const Tuning& x) {
+            return x.cymbal.pitchSemitones == -3.0 && x.cymbal.noiseLevelDb == -4.5 && x.cymbal.outputGainDb == -9.0
+                   && x.cymbal.rehitWeight[edge] == 0.4 && x.cymbal.rehitWeight[tip] == 0.8 && x.articulations[edge].vel06Db == 1.25
+                   && x.articulations[edge].levelDb == bake.tuning.articulations[edge].levelDb && x.articulations[tip].vel06Db == -2.5
+                   && x.articulations[tip].levelDb == 1.5;
+        };
+        merged = merged && t && expect (*t);
+        // Through the saved state into an instrument, as a session loads.
+        CymbalInstrument c (library);
+        NoteMap m (c);
+        auto state = session::fromAttributes ({ { "preset", "primal_stack" } });
+        state.tuning[(std::size_t) kStack][(std::size_t) piece] = t;
+        session::apply (state, c, m);
+        applied = applied && expect (c.tuning (kStack, piece)) && c.tuning (kStack, 2).cymbal.pitchSemitones == lib.parts[2].bake->tuning.cymbal.pitchSemitones;
+        // One former part alone: the other's values stay the bake's; none: no tuning.
+        const auto edgeOnly = session::fromFormerParts (bake, { { f[1], edgeRead } });
+        const auto tipOnly = session::fromFormerParts (bake, { { f[0], tipRead } });
+        partial = partial && edgeOnly && edgeOnly->cymbal.outputGainDb == -9.0 && edgeOnly->articulations[edge].vel06Db == 1.25
+                  && edgeOnly->articulations[tip].vel06Db == bake.tuning.articulations[tip].vel06Db
+                  && edgeOnly->cymbal.rehitWeight[tip] == bake.tuning.cymbal.rehitWeight[tip] && tipOnly
+                  && tipOnly->cymbal.outputGainDb == bake.tuning.cymbal.outputGainDb && tipOnly->articulations[tip].levelDb == 1.5
+                  && tipOnly->cymbal.rehitWeight[tip] == 0.8 && ! session::fromFormerParts (bake, {});
+    }
+    check (merged, "a session with PRIMAL STACK's five parts: china and hats take the EDGE parts' whole values and each row's "
+                   "values (TIP from the TIP part's edge, EDGE from the EDGE part's)");
+    check (applied, "... and load into the three-part preset with the same values");
+    check (partial, "... a former part not saved leaves its values at the bake's; none saved, no tuning");
+}
+#endif
+
+// ---------------------------------------------------------------------------------------------
 void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
 {
     std::printf ("session\n");
@@ -515,10 +607,10 @@ void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
     auto t = a.tuning (3);
     t.cymbal.ringLength = 1.25;
     a.setTuning (3, t);
-    auto hats = a.tuning (kStack, 3); // HATS EDGE's part
+    auto hats = a.tuning (kStack, 1); // HATS's part
     hats.cymbal.pitchSemitones = -2.0;
     hats.cymbal.noiseLevelDb = -6.0;
-    a.setTuning (kStack, 3, hats);
+    a.setTuning (kStack, 1, hats);
 #endif
     const auto saved = session::capture (a, am);
     const auto attributes = session::toAttributes (saved);
@@ -544,7 +636,7 @@ void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
         same = againAttributes[i].name == attributes[i].name && againAttributes[i].value == attributes[i].value;
 #if CYMBALIS_TUNING
     same = same && b.tuning (3).cymbal.ringLength == 1.25 && b.tuning (0).cymbal.ringLength == library->preset (0).bake->tuning.cymbal.ringLength;
-    same = same && b.tuning (kStack, 3).cymbal.pitchSemitones == -2.0 && b.tuning (kStack, 3).cymbal.noiseLevelDb == -6.0
+    same = same && b.tuning (kStack, 1).cymbal.pitchSemitones == -2.0 && b.tuning (kStack, 1).cymbal.noiseLevelDb == -6.0
            && b.tuning (kStack, 2).cymbal.pitchSemitones == 0.0 && b.tuning (kStack, 0).cymbal.pitchSemitones == -6.0;
 #endif
     check (same, "settings come back the same through capture, toAttributes, fromAttributes and apply");
@@ -567,6 +659,9 @@ void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
            "missing values take their defaults; the first of a name counts");
     const auto odd = session::fromAttributes ({ { "midiChannel", "+5" }, { "pedalCc", "\t\n4294967303" }, { "note_BELL", "-4294967297" } });
     check (odd.midiChannel == 0 && odd.pedalCc == 7 && odd.notes[0][0] == -1, "numbers read as JUCE reads them (no plus sign, wrapping)");
+#if CYMBALIS_TUNING
+    formerPartChecks (library);
+#endif
 }
 } // namespace
 

@@ -151,6 +151,11 @@ juce::String toJson (const BakeData& bake, const juce::String& presetId, const T
 // Reads a tuning file for this preset and bake into `out` (the bake's values, then the
 // file's). Returns an error message, or an empty string.
 juce::String fromJson (const juce::String& text, const BakeData& bake, const juce::String& presetId, Tuning& out);
+// The same, with the file's articulation `fromId` taken as `toId` (in its articulations and its re-hit damping
+// weights): a session's Tuning element for a part a preset no longer has, read against the bake of the part in
+// its place (shared/cymbal/SessionState.h, FormerPart). Equal ids: fromJson.
+juce::String fromJson (const juce::String& text, const BakeData& bake, const juce::String& presetId, Tuning& out,
+                       const juce::String& fromId, const juce::String& toId);
 
 // Whether any value differs from the bake.
 bool isModified (const BakeData& bake, const Tuning& t);
@@ -182,7 +187,9 @@ juce::String rowId (int preset, int slot);
 juce::String toJsonStack (int preset, const PartBakes& bakes, const PartTunings& t, const juce::String& producer);
 // Reads a tuning file for this preset into `out` (each part: its bake's values, then the file's;
 // a piece the file leaves out keeps its bakes' values). Returns an error message, or an empty
-// string; on an error `out` is unchanged.
+// string; on an error `out` is unchanged. A file naming a piece's former parts (PRIMAL STACK's
+// china_tip and china_edge, hats_tip and hats_edge, before live-engine decision 42) reads the same:
+// its rows' values go to the entries that play them now (shared/cymbal/SessionState.h, FormerPart).
 juce::String fromJsonStack (const juce::String& text, int preset, const PartBakes& bakes, PartTunings& out);
 
 } // namespace cymbalis::tuning

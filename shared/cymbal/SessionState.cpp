@@ -19,6 +19,14 @@ struct FormerPreset
 };
 constexpr FormerPreset kFormerPresets[] = { { "smoke_flat_ride", "stine_flat_ride" } };
 
+// PRIMAL STACK's parts before live-engine decision 42 (SessionState.h, FormerPart).
+constexpr FormerPart kFormerParts[] = {
+    { "primal_stack", "china_tip", "china", "EDGE", "TIP", false },
+    { "primal_stack", "china_edge", "china", "EDGE", "EDGE", true },
+    { "primal_stack", "hats_tip", "hats", "EDGE", "TIP", false },
+    { "primal_stack", "hats_edge", "hats", "EDGE", "EDGE", true },
+};
+
 // The former id of a preset, or nullptr.
 const char* formerId (int preset)
 {
@@ -160,6 +168,53 @@ std::string stickKey (int preset, int slot)
     return std::string ("stick_") + (preset == 0 ? std::string() : std::string (kPresets[(std::size_t) preset].id) + "_")
            + kSlots[(std::size_t) slot].label;
 }
+
+std::vector<FormerPart> formerParts (int preset, int part)
+{
+    std::vector<FormerPart> out;
+    const auto& info = kPresets[(std::size_t) preset];
+    if (part < 0 || part >= info.numParts)
+        return out;
+    for (const auto& f : kFormerParts)
+        if (std::string (f.preset) == info.id && std::string (f.now) == info.parts[(std::size_t) part].id)
+            out.push_back (f);
+    return out;
+}
+
+const FormerPart* formerPart (int preset, const std::string& id)
+{
+    for (const auto& f : kFormerParts)
+        if (std::string (f.preset) == kPresets[(std::size_t) preset].id && id == f.id)
+            return &f;
+    return nullptr;
+}
+
+#if CYMBALIS_TUNING
+std::pair<std::string, std::string> formerArticulationIds (const BakeData& bake, const FormerPart& part)
+{
+    const int from = bake.slotIndex (part.entry), to = bake.slotIndex (part.nowEntry);
+    if (from < 0 || to < 0)
+        return {};
+    return { bake.slots[(std::size_t) from].id, bake.slots[(std::size_t) to].id };
+}
+
+std::optional<Tuning> fromFormerParts (const BakeData& bake, const std::vector<FormerTuning>& read)
+{
+    if (read.empty())
+        return std::nullopt;
+    Tuning t = bake.tuning;
+    for (const auto& r : read)
+        if (r.part.whole)
+            t = r.tuning;
+    for (const auto& r : read)
+        if (const int s = bake.slotIndex (r.part.nowEntry); ! r.part.whole && s >= 0)
+        {
+            t.articulations[(std::size_t) s] = r.tuning.articulations[(std::size_t) s];
+            t.cymbal.rehitWeight[(std::size_t) s] = r.tuning.cymbal.rehitWeight[(std::size_t) s];
+        }
+    return t;
+}
+#endif
 
 SessionState capture (const CymbalInstrument& instrument, const NoteMap& noteMap)
 {

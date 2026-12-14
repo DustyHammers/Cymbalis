@@ -1,5 +1,7 @@
 #include "TuningFields.h"
 
+#include "SessionState.h"
+
 #include <cmath>
 #include <iterator>
 #include <type_traits>
@@ -647,6 +649,41 @@ juce::String fromJson (const juce::String& text, const BakeData& b, const juce::
     return readValues (root["cymbal"], root["articulations"], b, out);
 }
 
+juce::String fromJson (const juce::String& text, const BakeData& b, const juce::String& presetId, Tuning& out,
+                       const juce::String& fromId, const juce::String& toId)
+{
+    if (fromId == toId)
+        return fromJson (text, b, presetId, out);
+    juce::var root;
+    if (const auto error = checkHeader (text, root, presetId, b.formatVersion); error.isNotEmpty())
+        return error;
+    // A copy of an object with its property `fromId` named `toId` (which it must not have already).
+    juce::String clash;
+    auto renamed = [&] (const juce::var& v) -> juce::var {
+        auto* o = v.getDynamicObject();
+        if (o == nullptr)
+            return v;
+        if (o->hasProperty (toId))
+            clash = toId;
+        auto* copy = new juce::DynamicObject();
+        for (const auto& p : o->getProperties())
+            copy->setProperty (p.name.toString() == fromId ? juce::Identifier (toId) : p.name, p.value);
+        return juce::var (copy);
+    };
+    juce::var cymbal = root["cymbal"];
+    if (auto* c = cymbal.getDynamicObject(); c != nullptr && c->hasProperty (kRehitWeightsKey))
+    {
+        auto* copy = new juce::DynamicObject();
+        for (const auto& p : c->getProperties())
+            copy->setProperty (p.name, p.name.toString() == kRehitWeightsKey ? renamed (p.value) : p.value);
+        cymbal = juce::var (copy);
+    }
+    const auto articulations = renamed (root["articulations"]);
+    if (clash.isNotEmpty())
+        return "This tuning file already has an articulation \"" + clash + "\".";
+    return readValues (cymbal, articulations, b, out);
+}
+
 std::vector<int> pieceParts (int preset, int piece)
 {
     std::vector<int> parts;
@@ -791,7 +828,17 @@ juce::String fromJsonStack (const juce::String& text, int preset, const PartBake
                 x.sort (false);
                 return x;
             };
-            if (sorted (listed) != sorted (ids)) // in any order
+            // A file from before a part change names the former parts (session::FormerPart).
+            juce::StringArray former;
+            for (int k : parts)
+            {
+                const auto f = session::formerParts (preset, k);
+                if (f.empty())
+                    former.add (p.parts[(size_t) k].id);
+                for (const auto& x : f)
+                    former.add (x.id);
+            }
+            if (sorted (listed) != sorted (ids) && sorted (listed) != sorted (former)) // in any order
                 return name + "'s parts in the file (" + listed.joinIntoString (", ") + ") are not the preset's ("
                        + ids.joinIntoString (", ") + ").";
         }
@@ -852,9 +899,14 @@ juce::String fromJsonStack (const juce::String& text, int preset, const PartBake
                 auto* v = x.value.getDynamicObject();
                 if (v == nullptr)
                     return x.name.toString() + " must hold values.";
-                if (v->hasProperty ("part") && v->getProperty ("part").toString() != part)
+                // A file from before a part change: the row's former part and the entry it played there.
+                const auto* former = v->hasProperty ("part") ? session::formerPart (preset, v->getProperty ("part").toString().toStdString())
+                                                             : nullptr;
+                const bool formerRow = former != nullptr && part == former->now && entry == former->nowEntry
+                                       && (! v->hasProperty ("entry") || v->getProperty ("entry").toString() == former->entry);
+                if (! formerRow && v->hasProperty ("part") && v->getProperty ("part").toString() != part)
                     return x.name.toString() + " is played by part " + part + ", not " + v->getProperty ("part").toString() + ".";
-                if (v->hasProperty ("entry") && v->getProperty ("entry").toString() != entry)
+                if (! formerRow && v->hasProperty ("entry") && v->getProperty ("entry").toString() != entry)
                     return x.name.toString() + " plays entry " + entry + ", not " + v->getProperty ("entry").toString() + ".";
                 auto* values = new juce::DynamicObject();
                 for (const auto& y : v->getProperties())

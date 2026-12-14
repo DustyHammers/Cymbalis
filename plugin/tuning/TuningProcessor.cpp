@@ -87,7 +87,9 @@ CymbalisProcessor::Meters CymbalisProcessor::readMeters() noexcept
 }
 
 // The id a preset's part's tuning goes by in a session: the preset's id, or, for a part of a preset made of
-// parts, the preset's id and the part's (primal_stack.china_tip).
+// parts, the preset's id and the part's (primal_stack.china). A session saved when PRIMAL STACK had five
+// parts (primal_stack.china_tip ...) loads through the shared migration (shared/cymbal/SessionState.h,
+// formerPart).
 static juce::String sessionTuningId (int preset, int part)
 {
     const auto& info = cymbalis::kPresets[(size_t) preset];
@@ -116,7 +118,10 @@ void CymbalisProcessor::writeTuningState (juce::XmlElement& session, const cymba
 }
 
 // The session's tuning of every preset (each part) that has one (the last valid tuning file naming it);
-// the others go back to their bake's values (cymbalis::session::apply).
+// the others go back to their bake's values (cymbalis::session::apply). A part with no Tuning element of its
+// own takes its former parts' (a session saved before the preset's parts changed: PRIMAL STACK's five parts;
+// cymbalis::session::FormerPart), each read against the part's bake with its row's articulation under the
+// id that row has now.
 void CymbalisProcessor::readTuningState (const juce::XmlElement& session, const cymbalis::PresetLibrary& library,
                                          cymbalis::SessionState& state)
 {
@@ -135,5 +140,25 @@ void CymbalisProcessor::readTuningState (const juce::XmlElement& session, const 
                     if (cymbalis::tuning::fromJson (e->getAllSubText(), *bake, sessionTuningId (k, p), loaded).isEmpty())
                         state.tuning[(size_t) k][(size_t) p] = loaded;
                 }
+            if (state.tuning[(size_t) k][(size_t) p])
+                continue;
+            std::vector<cymbalis::session::FormerTuning> former;
+            for (const auto& f : cymbalis::session::formerParts (k, p))
+            {
+                const auto [fromId, toId] = cymbalis::session::formerArticulationIds (*bake, f);
+                std::optional<cymbalis::Tuning> read;
+                for (auto* e : session.getChildWithTagNameIterator ("Tuning"))
+                    if (e->getStringAttribute ("preset") == info.id && e->getStringAttribute ("part") == f.id)
+                    {
+                        cymbalis::Tuning loaded;
+                        if (cymbalis::tuning::fromJson (e->getAllSubText(), *bake, juce::String (info.id) + "." + f.id, loaded,
+                                                        fromId, toId)
+                                .isEmpty())
+                            read = loaded;
+                    }
+                if (read)
+                    former.push_back ({ f, *read });
+            }
+            state.tuning[(size_t) k][(size_t) p] = cymbalis::session::fromFormerParts (*bake, former);
         }
 }

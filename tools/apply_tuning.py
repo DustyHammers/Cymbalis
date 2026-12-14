@@ -9,7 +9,10 @@ A preset made of parts (20" 13" 9" PRIMAL STACK; docs/TUNING.md, "Presets made o
 section per piece. Each piece's cymbal values go into each of its parts' bakes
 (<bakes>/<preset>_<part>.bake.json, found by their stack blocks), its re-hit weights and each row's articulation
 values into the row's part and entry (rows found by the bakes' stack_row labels: CHINA TIP is china_tip). Every
-part is checked before any bake is written; a piece the file leaves out keeps its parts' bakes as they are.
+part is checked before any bake is written; a piece the file leaves out keeps its parts' bakes as they are. A file
+written when PRIMAL STACK had five parts (its china and hats each a TIP part and an EDGE part, before live-engine
+decision 42) names the former parts and the entries its rows played there (CHINA TIP: part china_tip, entry EDGE):
+it applies the same, each row's values into the entry that plays it now (CHINA TIP: part china, entry TIP).
 
 The tuning file is what the Tuning window's SAVE button writes (docs/TUNING.md). It is
 validated before anything is written:
@@ -606,6 +609,23 @@ def apply_one(tun, bake_path, source):
     return bake
 
 
+# The parts a preset no longer has (shared/cymbal/SessionState.cpp, kFormerParts; docs/PORT_MAP.md, live-engine
+# decision 42): (preset, former part) -> (the part in its place, the entry its row played, the entry that plays the
+# row now).
+FORMER_PARTS = {
+    ('primal_stack', 'china_tip'): ('china', 'EDGE', 'TIP'),
+    ('primal_stack', 'china_edge'): ('china', 'EDGE', 'EDGE'),
+    ('primal_stack', 'hats_tip'): ('hats', 'EDGE', 'TIP'),
+    ('primal_stack', 'hats_edge'): ('hats', 'EDGE', 'EDGE'),
+}
+
+
+def former_part_ids(preset, part):
+    """The ids of a part's former parts (FORMER_PARTS), or [part] when it has none."""
+    ids = sorted(old for (p, old), (now, _, _) in FORMER_PARTS.items() if p == preset and now == part)
+    return ids or [part]
+
+
 def row_id(label):
     """A stack row's id in tuning files: its label in lower case, spaces as underscores (CHINA TIP: china_tip)."""
     return label.lower().replace(' ', '_')
@@ -655,7 +675,8 @@ def apply_stack(tun, bake_dir, source):
             if key not in ('parts', 'cymbal', 'articulations'):
                 fail(f'unknown value {key!r} for {piece}')
         parts = [p for p, _, _ in pieces[piece]]
-        if 'parts' in sec and sorted(sec['parts']) != sorted(parts):
+        former = sorted(old for p in parts for old in former_part_ids(tun['preset'], p))
+        if 'parts' in sec and sorted(sec['parts']) != sorted(parts) and sorted(sec['parts']) != former:
             fail(f'{piece}: the file names parts {sec["parts"]}, but the piece has {parts}')
         arts = sec.get('articulations') or {}
         for rid, vals in arts.items():
@@ -663,6 +684,9 @@ def apply_stack(tun, bake_dir, source):
                 fail(f'{piece}: no row {rid!r} on this piece (its rows: '
                      f'{sorted(r for r, (p, _) in rows.items() if p in parts)})')
             part, entry = rows[rid]
+            was = FORMER_PARTS.get((tun['preset'], vals.get('part')))
+            if was is not None and was[0] == part and was[2] == entry and vals.get('entry', was[1]) == was[1]:
+                continue  # a file from before decision 42: the row's former part and the entry it played there
             if vals.get('part', part) != part or vals.get('entry', entry) != entry:
                 fail(f'{rid}: the file says part {vals.get("part")!r}, entry {vals.get("entry")!r}; '
                      f'the row plays {part!r}, {entry!r}')
