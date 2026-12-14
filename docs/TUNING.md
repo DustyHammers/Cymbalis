@@ -36,7 +36,7 @@ The panel uses plain JUCE controls in the editor's palette and font:
 
 Everything acts on the current preset; choosing another preset in the CYMBAL box shows its values. Each preset keeps its own tuning while you switch.
 
-On a preset made of parts (20" 13" 9" PRIMAL STACK) the page shows one piece at a time, with WHOLE CHINA (HATS, CHIME) in place of WHOLE CYMBAL: "Presets made of parts" below.
+On a preset made of parts (20" 13" 9" PRIMAL STACK, 9" 6" CHIME STACK and 10" 7" CHIME STACK) the page shows one piece at a time, with WHOLE CHINA (HATS, CHIME; WHOLE 9" CHIME and so on for the chime stacks) in place of WHOLE CYMBAL: "Presets made of parts" below.
 
 ## The values
 
@@ -253,7 +253,7 @@ In the panel, the **BANDS** section below the articulations works like a graphic
 
 | Group | Value | Key | Range | Presets | Notes |
 |---|---|---|---|---|---|
-| Piece | PITCH | `pitch_semitones` | −12 to +12 semitones, 0.1 steps | 20" 13" 9" PRIMAL STACK, per piece | Every mode of the piece, the envelopes with them (`docs/PORT_MAP.md`, live-engine decision 40). The bakes: CHINA −6, HATS and CHIME 0. Rebuilds the piece's parts when released. See "Presets made of parts" below |
+| Piece | PITCH | `pitch_semitones` | −12 to +12 semitones, 0.1 steps | 20" 13" 9" PRIMAL STACK, per piece; 9" 6" CHIME STACK and 10" 7" CHIME STACK, per chime | Every mode of the piece, the envelopes with them (`docs/PORT_MAP.md`, live-engine decision 40). The bakes: CHINA −6, HATS and CHIME 0, every chime of the chime stacks 0. Rebuilds the piece's parts when released. See "Presets made of parts" below |
 | | NOISE LEVEL | `noise_level_db` | −24 to +6 dB | 20" 13" 9" PRIMAL STACK: CHINA and HATS | The level of the noise layer, the short, noisy share of each strike (decision 39). Default 0 dB. From the next strike |
 | Cymbal | ZERO START (test) | `zero_start` | on/off | all | **A test, pending the owner's decision.** Each new strike starts every mode where its output is zero (its polarity still random), so a strike never makes the output jump. Off: exactly as before. Default off. From the next strike. See "Zero start (test)" below |
 | | MERGE FADE (test) | `merge_fade` | on/off | all but 14" HI HATS | **A test, pending the owner's decision.** When 24 strikes ring and two that still follow their envelopes must be merged, their level moves to the merged level over one control block instead of at once, so the ring doesn't jump. Off: exactly as before. Default off. See "Merge fade (test)" below |
@@ -672,7 +672,7 @@ Added 2026-12-04 (`docs/PORT_MAP.md`, "Sizzle chain", and live-engine decision 3
 - `effective` is a full copy of every value for reference (DOUBLETS only where it is written, above); nothing reads it.
 - `entry` names the bake entry (slot) of an articulation.
 - `preset` is the preset id (`nova_ride`, `stine_flat_ride`, `hammered_thin_ride`, `swish`, `raven`); `bake_format_version` is the bake's `format_version`.
-- A preset made of parts (`primal_stack`) has a section per piece instead of `cymbal` and `articulations`: "Presets made of parts" below.
+- A preset made of parts (`primal_stack`, `chime_stack_9_6`, `chime_stack_10_7`) has a section per piece instead of `cymbal` and `articulations`: "Presets made of parts" below.
 
 ## The round trip
 
@@ -713,13 +713,24 @@ Re-baking a preset (`tools/bake_preset.py`) drops its trims, its band gains, its
 
 ## Presets made of parts
 
-Since 2026-12-12 (`docs/PORT_MAP.md`, live-engine decisions 38–41 and "PRIMAL STACK"; `docs/INSTRUMENT.md` section 1.5) a preset may be made of parts, each a bake of its own, grouped into pieces. The only one is 20" 13" 9" PRIMAL STACK (`primal_stack`):
+Since 2026-12-12 (`docs/PORT_MAP.md`, live-engine decisions 38–41 and "PRIMAL STACK"; `docs/INSTRUMENT.md` section 1.5) a preset may be made of parts, each a bake of its own, grouped into pieces. The first is 20" 13" 9" PRIMAL STACK (`primal_stack`):
 
 | Piece (id) | Parts | Rows | PITCH (bake) | NOISE LEVEL |
 |---|---|---|---|---|
 | CHINA (`china`) | `china_tip`, `china_edge` | CHINA TIP, CHINA EDGE | −6 | yes |
 | HATS (`hats`) | `hats_tip`, `hats_edge` | HATS TIP, HATS EDGE | 0 | yes |
 | CHIME (`chime`) | `chime` | CHIME TIP, CHIME EDGE | 0 | no |
+
+Since 2026-12-13 9" 6" CHIME STACK (`chime_stack_9_6`) and 10" 7" CHIME STACK (`chime_stack_10_7`) are made of parts too (`docs/PORT_MAP.md`, "CHIME STACKS"): two pieces each, a chime each, one part per piece, and no noise layer, so each piece has PITCH and no NOISE LEVEL:
+
+| Preset | Piece (id) | Part | Rows (row ids) | PITCH (bake) | NOISE LEVEL |
+|---|---|---|---|---|---|
+| 9" 6" CHIME STACK | 9" CHIME (`chime_9`) | `chime_9` | 9" TIP, 9" EDGE (`9"_tip`, `9"_edge`) | 0 | no |
+| | 6" CHIME (`chime_6`) | `chime_6` | 6" TIP, 6" EDGE (`6"_tip`, `6"_edge`) | 0 | no |
+| 10" 7" CHIME STACK | 10" CHIME (`chime_10`) | `chime_10` | 10" TIP, 10" EDGE (`10"_tip`, `10"_edge`) | 0 | no |
+| | 7" CHIME (`chime_7`) | `chime_7` | 7" TIP, 7" EDGE (`7"_tip`, `7"_edge`) | 0 | no |
+
+Everything below holds for them as for PRIMAL STACK, with their own names: the piece bar shows **9" CHIME | 6" CHIME** (**10" CHIME | 7" CHIME**) and opens on the larger chime; WHOLE 9" CHIME ("affects both 9" chime articulations") holds the PIECE group with PITCH only; their files are `chime_stack_9_6.tuning.json` and `chime_stack_10_7.tuning.json`, with the pieces above and the row ids above (in JSON `"9\"_tip"`). Nothing was added for them: no new value, no new code on the page or in the tools.
 
 Each part has every tuning value of its own, but the TUNING page and tuning files work per **piece**: a piece's whole values are one set, written to each of its parts, and each of its rows has its articulation values, in its part's entry. The approved mockups are the project session's (`STACK_Tuning_Pieces.png`, `STACK_Tuning_Page_China.png`, 2026-12-12); they are not in the repo.
 
@@ -770,7 +781,7 @@ Every other preset's page is as before.
 
 - `parts`: the piece's parts, in any order. `cymbal`: the piece's whole values, as a preset's `cymbal` block (only those that differ from the bakes; the same rules for each key as above), with `rehit_damp_weights` by row id. `articulations`: each row's values by row id (`china_tip`, `china_edge`, `hats_tip`, `hats_edge`, `chime_tip`, `chime_edge`: the row's name in lower case), as a preset's, with `part` and `entry` naming the part and the bake entry it plays.
 - A piece's whole values are written from its first part; the TUNING page keeps them the same in each.
-- **Refused**, with a message, and nothing changes: a file for another preset, or without `pieces`; an unknown piece; a piece whose `parts` are not the preset's; an unknown key in a piece's section; an unknown row, in `articulations` or in `rehit_damp_weights`; a row whose `part` or `entry` is not the one it plays; a `pitch_semitones` outside −12 to +12 or a `noise_level_db` outside −24 to +6 dB, or `noise_level_db` on CHIME; and anything the file of a preset with one bake is refused for, in any part.
+- **Refused**, with a message, and nothing changes: a file for another preset, or without `pieces`; an unknown piece; a piece whose `parts` are not the preset's; an unknown key in a piece's section; an unknown row, in `articulations` or in `rehit_damp_weights`; a row whose `part` or `entry` is not the one it plays; a `pitch_semitones` outside −12 to +12 or a `noise_level_db` outside −24 to +6 dB, or `noise_level_db` on a piece without noise (CHIME, and every chime of the chime stacks: "this part has no noise"); and anything the file of a preset with one bake is refused for, in any part.
 - A piece the file leaves out loads its bakes' values.
 - A session saves each part's tuning (a `Tuning` element per part, with a `part` attribute: `docs/INSTRUMENT.md` section 1.5), so the page shows each piece as it was saved.
 
@@ -780,4 +791,4 @@ Every other preset's page is as before.
 python tools/apply_tuning.py primal_stack.tuning.json [--bakes resources/presets] [--dry-run]
 ```
 
-The tool finds the preset's parts by the `stack` blocks of `<bakes>/primal_stack_<part>.bake.json` (`--bakes DIR`, default `resources/presets`) and the rows by their `stack_row` labels. It checks every part before it writes any bake. It writes each piece's whole values into each of its parts' bakes, its re-hit weights and each row's values into the row's part and entry, by the rules of "The round trip" below, each part as a file for that bake alone. `pitch_semitones` and `noise_level_db` go into each part's tuning block where they differ from 0 (the china's −6 included). A piece the file leaves out keeps its parts' bakes as they are. `--bake` is refused for a stack file, and `--bakes` for a file for one bake.
+The tool finds the preset's parts by the `stack` blocks of `<bakes>/<preset>_<part>.bake.json` (`primal_stack_<part>`, `chime_stack_9_6_<part>`, `chime_stack_10_7_<part>`) (`--bakes DIR`, default `resources/presets`) and the rows by their `stack_row` labels. It checks every part before it writes any bake. It writes each piece's whole values into each of its parts' bakes, its re-hit weights and each row's values into the row's part and entry, by the rules of "The round trip" below, each part as a file for that bake alone. `pitch_semitones` and `noise_level_db` go into each part's tuning block where they differ from 0 (the china's −6 included). A piece the file leaves out keeps its parts' bakes as they are. `--bake` is refused for a stack file, and `--bakes` for a file for one bake.

@@ -1,0 +1,119 @@
+{
+ "format": "cymbalis-stack-rows-1",
+ "data_version": 1,
+ "preset": "chime_stack_9_6",
+ "date": "2026-12-13",
+ "description": "9\" 6\" CHIME STACK: the 9\" chime bell up, the 6\" flipped on it; each chime its own piece and part, TIP (bow, tip) and EDGE (edge, shoulder) on its own-mode entries as PRIMAL STACK's chime (approved by ear and from the mockups, 2026-12-13)",
+ "band_edges_hz": [
+  89.09,
+  112.25,
+  141.43,
+  178.19,
+  224.5,
+  282.86,
+  356.38,
+  449.0,
+  565.71,
+  712.75,
+  898.01,
+  1131.42,
+  1425.5,
+  1796.02,
+  2262.84,
+  2851.0,
+  3592.03,
+  4525.68,
+  5702.0,
+  7184.07,
+  9051.36,
+  11404.0,
+  14368.14
+ ],
+ "band_note": "one-third-octave bands as the NPZ envelopes; for the noise, band 0 takes everything below 112 Hz and band 21 everything above 11.4 kHz up to Nyquist, as heard",
+ "pieces": [
+  {
+   "id": "chime_9",
+   "name": "9\" CHIME",
+   "parts": [
+    "chime_9"
+   ],
+   "pitch_semitones": 0.0,
+   "noise": false
+  },
+  {
+   "id": "chime_6",
+   "name": "6\" CHIME",
+   "parts": [
+    "chime_6"
+   ],
+   "pitch_semitones": 0.0,
+   "noise": false
+  }
+ ],
+ "parts": {
+  "chime_9": {
+   "base_bake": "presets/primal_stack/base/primal_stack_chime.bake.json",
+   "md5": "522459ad5d791b823ba10611a38e9d10"
+  },
+  "chime_6": {
+   "base_bake": "presets/chime_stack_9_6/base/chime_stack_9_6_chime_6.bake.json",
+   "md5": "8554c06e9a1273e5197d04187475072f"
+  }
+ },
+ "units": {
+  "gain_db": "on the part's output (after its output gain, before Volume and Pan)",
+  "mode_share": "a gain on each band's envelope value at the envelope's time, after the engine's own scaling (envScale, band peaks, RMS correction); frame k at k * frame_dur_s after the strike, linear between frames, the last held",
+  "noise_rms": "RMS of the band's noise per channel, on the part's output before gain_db, at velocity 1.0; frame n is centred n * frame_dur_s (512 samples at 48 kHz) after the strike. tools/noise_reference.py makes a strike's noise from it, as heard",
+  "pitch": "mode_share and noise_rms are at the piece's default pitch (pitch_semitones)"
+ },
+ "rows": [
+  {
+   "label": "9\" TIP",
+   "slot": 0,
+   "piece": "chime_9",
+   "part": "chime_9",
+   "entry": "CTIP",
+   "position": 0.5,
+   "stick": "tip",
+   "target_level_db": -33.12,
+   "round_robin": false,
+   "gain_db": 5.822
+  },
+  {
+   "label": "9\" EDGE",
+   "slot": 1,
+   "piece": "chime_9",
+   "part": "chime_9",
+   "entry": "CEDGE",
+   "position": 0.5,
+   "stick": "shoulder",
+   "target_level_db": -29.67,
+   "round_robin": false,
+   "gain_db": 5.687
+  },
+  {
+   "label": "6\" TIP",
+   "slot": 2,
+   "piece": "chime_6",
+   "part": "chime_6",
+   "entry": "CTIP",
+   "position": 0.5,
+   "stick": "tip",
+   "target_level_db": -33.12,
+   "round_robin": false,
+   "gain_db": 9.358
+  },
+  {
+   "label": "6\" EDGE",
+   "slot": 3,
+   "piece": "chime_6",
+   "part": "chime_6",
+   "entry": "CEDGE",
+   "position": 0.5,
+   "stick": "shoulder",
+   "target_level_db": -29.67,
+   "round_robin": false,
+   "gain_db": 8.642
+  }
+ ]
+}

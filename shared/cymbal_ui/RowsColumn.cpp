@@ -13,7 +13,8 @@ constexpr std::array<int, kNumSlots> kRowTop { 140, 220, 300, 380, 460, 0 };
 // A preset with the sixth row (20" THIN FLAT RIDE, since 2026-12-05): its six rows 64 apart in the
 // five's space, RIM fourth: CENTER 140, BOW 204, EDGE 268, RIM 332, CENTER2 396, BOW2 460.
 constexpr std::array<int, kNumSlots> kSixRowTop { 140, 204, 268, 396, 460, 332 };
-// A preset whose six rows go in slot order (PresetInfo::rowsInSlotOrder; 20" 13" 9" PRIMAL STACK, 2026-12-13).
+// A preset whose rows go in slot order (PresetInfo::rowsInSlotOrder): 64 apart from the first, however
+// many it has (20" 13" 9" PRIMAL STACK's six, 2026-12-13; each CHIME STACK's four, 2026-12-14).
 constexpr std::array<int, kNumSlots> kSlotOrderRowTop { 140, 204, 268, 332, 396, 460 };
 // Two-line labels (PresetInfo::twoLineLabels): each line's ink top below its row's box top.
 constexpr float kTwoLineFirstBelowTop = -1.0f;
@@ -23,12 +24,13 @@ constexpr std::array<float, kNumSlots> kRowLabelBelowTop { 8.0f, 8.0f, 7.0f, 7.0
 constexpr std::array<float, kNumSlots> kRowLabelSpacing { 3.33f, 2.88f, 2.83f, 3.50f, 3.25f, 3.0f };
 const juce::Rectangle<int> kStickBox (1265, 0, 99, 25);
 const juce::Rectangle<int> kNoteBox (1424, 0, 66, 25);
-// A row's box top in a preset: six rows where it has the sixth (rowPlays), else five.
+// A row's box top in a preset: in slot order 64 apart where the preset says so (rowsInSlotOrder),
+// whatever its row count; else six rows where it has the sixth (rowPlays), five otherwise.
 int rowTop (int preset, int slot) noexcept
 {
-    if (! rowPlays (preset, kRimSlot))
-        return kRowTop[(size_t) slot];
-    return (kPresets[(size_t) preset].rowsInSlotOrder ? kSlotOrderRowTop : kSixRowTop)[(size_t) slot];
+    if (kPresets[(size_t) preset].rowsInSlotOrder)
+        return kSlotOrderRowTop[(size_t) slot];
+    return (rowPlays (preset, kRimSlot) ? kSixRowTop : kRowTop)[(size_t) slot];
 }
 // The hi-hat's PEDAL row (UI_SPEC section 3), below its five rows (BOW2 at y 460, since 2026-11-29):
 // its label and its box, drawn like a row's label and stick box.

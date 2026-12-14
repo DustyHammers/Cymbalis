@@ -235,8 +235,9 @@ jobs:
       # at 44.1 and 96 kHz / 256, then every preset with HIT VARIATION on at STICK SCATTER 1.00 in and BRIGHTNESS
       # SPREAD 1 dB/oct (--hit-scatter, --brightness-spread) and the six with it and the chain on, at 44.1 and
       # 96 kHz / 256; then 20" 13" 9" PRIMAL STACK, its five parts in a dense stack pattern (--stack), with its
-      # noise layer and without it (--no-noise), at 44.1, 48 and 96 kHz / 256. Printed to the log and the job
-      # summary only; nothing is uploaded.
+      # noise layer and without it (--no-noise), and 9" 6" CHIME STACK and 10" 7" CHIME STACK, each its two parts,
+      # its rows in turn on eighth notes (--stack --preset), at 44.1, 48 and 96 kHz / 256. Printed to the log and
+      # the job summary only; nothing is uploaded.
       - name: CPU benchmark (fast engine, all slots playing)
         run: |
           CPU=$(sysctl -n machdep.cpu.brand_string)
@@ -298,6 +299,13 @@ jobs:
             echo "#### primal_stack (its five parts), the noise layer off"
             echo
             "$BENCH" --stack resources/presets --seconds 60 --block 256 --no-noise
+            # 9" 6" CHIME STACK and 10" 7" CHIME STACK: each its two parts' bakes, its four rows in turn at 100 BPM.
+            for PRESET in chime_stack_9_6 chime_stack_10_7; do
+              echo
+              echo "#### ${PRESET} (its two parts)"
+              echo
+              "$BENCH" --stack resources/presets --preset "$PRESET" --seconds 60 --block 256
+            done
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
 

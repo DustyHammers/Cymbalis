@@ -13,6 +13,8 @@ add_executable(cymbalis_bench_profile main.cpp Dense.cpp Stack.cpp)
 target_link_libraries(cymbalis_bench_profile PRIVATE cymbalis_fast_profile)
 
 foreach(target cymbalis_bench cymbalis_bench_profile)
+    # --stack reads a preset's parts from shared/cymbal/SlotTable.h (header only, plain C++).
+    target_include_directories(${target} PRIVATE ${PROJECT_SOURCE_DIR}/shared/cymbal)
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang|GNU")
         target_compile_options(${target} PRIVATE -Wall -Wextra)
     endif()

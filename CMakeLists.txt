@@ -119,7 +119,8 @@ target_link_libraries(CymbalisUnpackCheck
 
 set(CYMBALIS_PACKED_PRESETS)
 foreach(preset nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin azcrash crash18 hihat
-               primal_stack_china_tip primal_stack_china_edge primal_stack_hats_tip primal_stack_hats_edge primal_stack_chime)
+               primal_stack_china_tip primal_stack_china_edge primal_stack_hats_tip primal_stack_hats_edge primal_stack_chime
+               chime_stack_9_6_chime_9 chime_stack_9_6_chime_6 chime_stack_10_7_chime_10 chime_stack_10_7_chime_7)
     set(json "${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/${preset}.bake.json")
     set(packed "${CMAKE_CURRENT_BINARY_DIR}/presets/${preset}.bake.pack")
     add_custom_command(OUTPUT "${packed}"

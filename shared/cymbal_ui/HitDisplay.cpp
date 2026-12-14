@@ -122,8 +122,9 @@ void HitTracker::addHit (const HitEvent& e, double now)
     const auto& shape = geometry->shape;
     if (shape.hasStackRows)
     {
-        // PRIMAL STACK (stack_draw): the row strikes its own piece at its own radius, as a bow or an
-        // edge hit (StackRow), and gives the whole stack the row's wobble. The angle as on every preset.
+        // A stack (PRIMAL STACK's stack_draw, the CHIME STACKS' chime_stack_draw): the row strikes its own
+        // piece at its own radius, as a bow or an edge hit (StackRow), and gives the whole stack the row's
+        // wobble. The angle as on every preset.
         const auto& row = shape.stackRows[(size_t) e.slot];
         const auto& piece = row.piece == 0 ? geometry : lowerPieces[(size_t) (row.piece - 1)];
         if (piece == nullptr)

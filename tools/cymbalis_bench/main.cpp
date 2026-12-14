@@ -29,10 +29,11 @@
 //
 // Dense playing instead: a strike every 24 ms, block times and strike() times (Dense.cpp).
 //
-//   cymbalis_bench --stack DIR [--sample-rate SR ...] [--block N ...] [--seconds S] [--no-noise] [--velocity V]
+//   cymbalis_bench --stack DIR [--preset ID] [--sample-rate SR ...] [--block N ...] [--seconds S] [--no-noise] [--velocity V]
 //
-// 20" 13" 9" PRIMAL STACK from its five part bakes in DIR: per part and for the whole preset, on a dense
-// pattern at 100 BPM (Stack.cpp).
+// A preset made of parts from its part bakes in DIR (20" 13" 9" PRIMAL STACK unless --preset names another,
+// chime_stack_9_6 or chime_stack_10_7): per part and for the whole preset, on a dense pattern at 100 BPM
+// (Stack.cpp).
 //
 //   cymbalis_bench --kit [options]
 //
