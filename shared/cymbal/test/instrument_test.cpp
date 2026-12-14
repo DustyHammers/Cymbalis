@@ -17,6 +17,9 @@
 //   delta      a part delta (plugin/dsp/PartDelta.h, 9" 6" CHIME STACK's chime_9): the library resolves it
 //              against its base's packed bake, which it asks for by name, also for atPitch; a missing base
 //              is that preset's error; a delta that breaks a rule is refused with its reason.
+//   derive     the 6", 7" and 10" chimes, part deltas with the chime rule: derived at load as the table in
+//              docs/PORT_MAP.md says (lowest mode, own modes, modes above 20 kHz, each mode's Q kept), the
+//              same through the library as through loadBake, atPitch derives first; a bad rule is refused.
 //
 //   cymbalis_instrument_test PRESETS_DIR     (resources/presets)
 //
@@ -685,25 +688,33 @@ json::Value with (const json::Value& object, const std::string& key, json::Value
     return json::Value::makeObject (std::move (members));
 }
 
+std::string fmt (const char* f, double a)
+{
+    char buf[64];
+    std::snprintf (buf, sizeof buf, f, a);
+    return buf;
+}
+
+int presetIndex (const char* id)
+{
+    for (int k = 0; k < kNumPresets; ++k)
+        if (std::string (kPresets[(std::size_t) k].id) == id)
+            return k;
+    return -1;
+}
+
 void deltaChecks (const std::string& dir, const std::map<std::string, std::vector<std::uint8_t>>& packs,
                   const std::shared_ptr<const PresetLibrary>& library)
 {
     std::printf ("delta\n");
-    int k96 = -1, kPrimal = -1;
-    for (int k = 0; k < kNumPresets; ++k)
-    {
-        if (std::string (kPresets[(std::size_t) k].id) == "chime_stack_9_6")
-            k96 = k;
-        if (std::string (kPresets[(std::size_t) k].id) == "primal_stack")
-            kPrimal = k;
-    }
+    const int k96 = presetIndex ("chime_stack_9_6"), k107 = presetIndex ("chime_stack_10_7"), kPrimal = presetIndex ("primal_stack");
     const std::string file = "chime_stack_9_6_chime_9.bake.json", baseFile = "primal_stack_chime.bake.json";
     const auto deltaTree = json::parseFile (dir + "/" + file);
     const auto baseTree = json::parseFile (dir + "/" + baseFile);
-    check (k96 >= 0 && kPrimal >= 0 && delta::isDelta (deltaTree) && delta::baseFile (deltaTree, file) == baseFile
+    check (k96 >= 0 && k107 >= 0 && kPrimal >= 0 && delta::isDelta (deltaTree) && delta::baseFile (deltaTree, file) == baseFile
                && partBakeFile (k96, 0) == file,
            "9\" 6\" CHIME STACK's chime_9 is a part delta of " + baseFile + ", PRIMAL STACK's chime");
-    if (k96 < 0 || kPrimal < 0)
+    if (k96 < 0 || k107 < 0 || kPrimal < 0)
         return;
 
     // Resolved: the base with the 9" chime's own geometry, rows and skip thresholds; its modes the base's.
@@ -726,19 +737,22 @@ void deltaChecks (const std::string& dir, const std::map<std::string, std::vecto
                && std::abs (at3->freqHz[0] / at0->freqHz[0] - std::pow (2.0, 0.25)) < 1e-12,
            "atPitch on the delta part: resolved first, then the pitch rule");
 
-    // Without the base's packed bake: both presets that need it fail, with their reasons; the others load.
+    // Without the base's packed bake: the three presets that need it fail, with their reasons; the others load.
     auto partial = packs;
     partial.erase (packed::packName (baseFile));
     const auto lib = PresetLibrary::load (lookupIn (partial));
     bool others = true;
     for (int k = 0; k < kNumPresets; ++k)
-        if (k != k96 && k != kPrimal)
+        if (k != k96 && k != k107 && k != kPrimal)
             others = others && lib->preset (k).bake != nullptr;
     check (lib->preset (k96).bake == nullptr
                && lib->preset (k96).error == std::string (kPresets[(std::size_t) k96].name) + " (chime_9): its base bake " + baseFile
                                                  + " is missing from the plugin"
+               && lib->preset (k107).bake == nullptr
+               && lib->preset (k107).error == std::string (kPresets[(std::size_t) k107].name) + " (chime_10): its base bake " + baseFile
+                                                  + " is missing from the plugin"
                && lib->preset (kPrimal).bake == nullptr && others,
-           "the base missing: \"" + lib->preset (k96).error + "\"; the other presets load");
+           "the base missing: \"" + lib->preset (k96).error + "\", \"" + lib->preset (k107).error + "\"; the other presets load");
 
     // Refused, each with its reason.
     const auto& base = deltaTree.at ("base");
@@ -797,6 +811,109 @@ void deltaChecks (const std::string& dir, const std::map<std::string, std::vecto
     check (chain.find ("no chains of deltas") != std::string::npos, "refused: a delta of a delta: \"" + chain + "\"");
     check (alone.find ("part delta") != std::string::npos, "refused: a delta loaded without its base: \"" + alone + "\"");
 }
+
+// The 6", 7" and 10" chimes: part deltas of PRIMAL STACK's chime bake that carry the chime rule (`derive`), which the
+// loader applies (docs/PORT_MAP.md, "CHIME STACKS").
+void deriveChecks (const std::string& dir, const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("derive\n");
+    const std::string baseFile = "primal_stack_chime.bake.json";
+    const auto baseTree = json::parseFile (dir + "/" + baseFile);
+    const auto base = loadBake (dir + "/" + baseFile);
+    // The table in docs/PORT_MAP.md, "CHIME STACKS": each chime's lowest bank mode, its own modes and its modes
+    // above 20 kHz (unexcited).
+    struct Derived
+    {
+        const char* preset;
+        int part;
+        const char* file;
+        double diameter, lowestHz;
+        std::size_t ctip, cedge;
+        int unexcited;
+    };
+    const Derived derived[] = {
+        { "chime_stack_9_6", 1, "chime_stack_9_6_chime_6.bake.json", 6.0, 265.2, 251, 424, 219 },
+        { "chime_stack_10_7", 0, "chime_stack_10_7_chime_10.bake.json", 10.0, 95.6, 329, 457, 0 },
+        { "chime_stack_10_7", 1, "chime_stack_10_7_chime_7.bake.json", 7.0, 194.9, 298, 457, 94 },
+    };
+    for (const auto& c : derived)
+    {
+        const int k = presetIndex (c.preset);
+        const auto tree = json::parseFile (dir + "/" + c.file);
+        const auto* rule = tree.find ("derive");
+        check (k >= 0 && partBakeFile (k, c.part) == std::string (c.file) && delta::isDelta (tree) && delta::baseFile (tree, c.file) == baseFile
+                   && rule != nullptr && rule->at ("rule").string() == "chime-size" && rule->at ("diameter_in").number() == c.diameter
+                   && rule->at ("reference_diameter_in").number() == 9.0,
+               std::string (c.file) + ": a part delta of " + baseFile + " with the chime rule, " + fmt ("%g\"", c.diameter));
+        if (k < 0)
+            continue;
+        const auto& part = library->preset (k).parts[(std::size_t) c.part];
+        const auto fromFolder = loadBake (dir + "/" + c.file);
+        check (part.bake != nullptr && part.basePacked != nullptr && part.bake->freqHz == fromFolder->freqHz
+                   && part.bake->t60S == fromFolder->t60S && part.bake->excNorm == fromFolder->excNorm,
+               std::string (c.file) + ": the library derives it from the base's packed bake as loadBake from the folder");
+        if (part.bake == nullptr)
+            continue;
+        const auto& b = *part.bake;
+        bool q = b.numModes == base->numModes, rising = true;
+        int unexcited = 0;
+        for (std::size_t i = 0; i < b.freqHz.size() && q; ++i)
+        {
+            const double f = b.freqHz[i], q0 = base->pythonT60S[i] * base->freqHz[i];
+            q = std::abs (b.pythonT60S[i] * f - q0) <= 1e-12 * q0;
+            rising = rising && (i == 0 || f > b.freqHz[i - 1]);
+            unexcited += int (b.excNorm[i] == 0.0 && base->excNorm[i] != 0.0 && f > 20000.0);
+        }
+        std::size_t ctip = 0, cedge = 0;
+        for (const auto& s : b.slots)
+        {
+            if (s.name == "CTIP")
+                ctip = s.ownModes.index.size();
+            if (s.name == "CEDGE")
+                cedge = s.ownModes.index.size();
+        }
+        check (q && rising && std::abs (b.freqHz[0] - c.lowestHz) < 0.05 && ctip == c.ctip && cedge == c.cedge && unexcited == c.unexcited
+                   && b.geometry.diameterIn == c.diameter,
+               std::string (c.file) + ": " + fmt ("lowest mode %.1f Hz", b.freqHz[0]) + ", own modes " + std::to_string (ctip) + " / "
+                   + std::to_string (cedge) + ", " + std::to_string (unexcited) + " above 20 kHz unexcited, every mode's T60 x f kept");
+        const auto at0 = library->atPitch (k, c.part, 0.0), at3 = library->atPitch (k, c.part, 3.0);
+        check (at0->freqHz == b.freqHz && at3->stack.builtPitch == 3.0 && std::abs (at3->freqHz[0] / b.freqHz[0] - std::pow (2.0, 0.25)) < 1e-12,
+               std::string (c.file) + ": atPitch derives first, then the pitch rule");
+    }
+
+    // Refused, each with its reason.
+    const std::string file = derived[0].file;
+    const auto tree = json::parseFile (dir + "/" + file);
+    const auto& rule = tree.at ("derive");
+    struct Case
+    {
+        const char* what;
+        json::Value delta;
+        json::Value base;
+        const char* says;
+    };
+    const Case cases[] = {
+        { "another rule", with (tree, "derive", with (rule, "rule", json::Value::makeString ("bell-size"))), baseTree, "knows the rule" },
+        { "a diameter of 0", with (tree, "derive", with (rule, "diameter_in", json::Value::makeNumber (0))), baseTree, "above 0" },
+        { "a value the rule does not take", with (tree, "derive", with (rule, "density", json::Value::makeNumber (8600))), baseTree,
+          "in derive, not 'density'" },
+        { "a base with doublets", tree, with (baseTree, "doublets", json::Value::makeObject ({ { "twins", json::Value::makeArray ({}) } })),
+          "has a doublets block" },
+    };
+    for (const auto& c : cases)
+    {
+        std::string error;
+        try
+        {
+            delta::resolve (c.delta, c.base, file);
+        }
+        catch (const BakeError& e)
+        {
+            error = e.what();
+        }
+        check (error.find (c.says) != std::string::npos, std::string ("refused: ") + c.what + ": \"" + error + "\"");
+    }
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -816,6 +933,7 @@ int main (int argc, char** argv)
     stackChecks (library);
     sessionChecks (library);
     deltaChecks (dir, packs, library);
+    deriveChecks (dir, library);
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

@@ -76,12 +76,13 @@ tuning block it already has). Then:
     without it, from before it, gives 0 % on a bake with NPZ edge data). A value equal to the bake's own drops out of the block (FIXED PHASES and SPACED STEREO excepted), so applying the
     same file twice gives the same bake.
 
-A part delta (tools/make_part_delta.py; docs/BUILDS.md, "Part deltas": 9" 6" CHIME STACK's chime_9) is read resolved
-against its base bake and written back as a delta. It carries its own tuning block, so the cymbal values and the
-articulation values the tuning block holds apply as to any bake; its entries' level trims, band gains, onset shifts
-and attack gains are its base's, so a file that changes one of them for a delta part is refused (a file that gives
-the values the part already has is not). Writing a bake that a part delta in the same folder builds on prints a
-note: the part plays the change too, all but the values its delta carries.
+A part delta (tools/make_part_delta.py; docs/BUILDS.md, "Part deltas": the CHIME STACKS' chimes) is read resolved
+against its base bake (the chime rule applied first where it carries one) and written back as a delta, the rule kept
+as it was. It carries its own tuning block, so the cymbal values and the articulation values the tuning block holds
+apply as to any bake; its entries' level trims, band gains, onset shifts and attack gains are its base's, so a file
+that changes one of them for a delta part is refused (a file that gives the values the part already has is not).
+Writing a bake that a part delta in the same folder builds on prints a note: the part plays the change too, all but
+the values its delta carries.
 
 Nothing else in the bake changes: its doublets block stays as it is. Running it on resources/presets is a separate task, done
 only when Kris asks.
@@ -285,7 +286,7 @@ def as_written(path, bake):
                 fail(f'{name} is a part delta of {on_disk["base"]["file"]}: its {slot["name"]} entry\'s {key} is the '
                      f'base\'s, and this file changes it (docs/BUILDS.md, "Part deltas"); nothing written')
     try:
-        return part_delta.make(bake, base, on_disk['base']['file'])
+        return part_delta.make(bake, base, on_disk['base']['file'], on_disk.get('derive'))
     except part_delta.DeltaError as e:
         fail(f'{name}: {e}; nothing written')
 

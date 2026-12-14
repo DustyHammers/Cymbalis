@@ -3372,9 +3372,9 @@ Each chime is a piece of one part: one bake and one `FastEngine`.
 | Preset | Piece | Part (`resources/presets/<preset>_<part>.bake.json`) | Its base bake | Modes | Own modes CTIP / CEDGE | Default PITCH | Noise | Geometry (SPACED STEREO) |
 |---|---|---|---|---|---|---|---|---|
 | `chime_stack_9_6` | 9" CHIME | `chime_9` (a part delta of PRIMAL STACK's `chime`, below) | PRIMAL STACK's chime, `presets/primal_stack/base/primal_stack_chime.bake.json` | 1,600 | 329 / 457 | 0 | no | 9" |
-| | 6" CHIME | `chime_6` | `presets/chime_stack_9_6/base/` | 1,600 (219 unexcited) | 251 / 424 | 0 | no | 6" |
-| `chime_stack_10_7` | 10" CHIME | `chime_10` | `presets/chime_stack_10_7/base/` | 1,600 | 329 / 457 | 0 | no | 10" |
-| | 7" CHIME | `chime_7` | `presets/chime_stack_10_7/base/` | 1,600 (94 unexcited) | 298 / 457 | 0 | no | 7" |
+| | 6" CHIME | `chime_6` (a part delta of PRIMAL STACK's `chime`, derived at load, below) | `presets/chime_stack_9_6/base/` | 1,600 (219 unexcited) | 251 / 424 | 0 | no | 6" |
+| `chime_stack_10_7` | 10" CHIME | `chime_10` (the same) | `presets/chime_stack_10_7/base/` | 1,600 | 329 / 457 | 0 | no | 10" |
+| | 7" CHIME | `chime_7` (the same) | `presets/chime_stack_10_7/base/` | 1,600 (94 unexcited) | 298 / 457 | 0 | no | 7" |
 
 Two engines per preset, 3,200 modes, summed into one stereo output before Volume and Pan.
 
@@ -3407,7 +3407,7 @@ Two engines per preset, 3,200 modes, summed into one stereo output before Volume
 
 - **Base data** (locked, `docs/BASELINE_MANIFEST.md`, "CHIME STACKS"): the three derived base bakes and the two rows data files, `presets/chime_stack_9_6/` and `presets/chime_stack_10_7/`, from the project session. The 9" part has no base bake of its own: its rows data names PRIMAL STACK's chime base bake (MD5 `522459ad5d791b823ba10611a38e9d10`). The derived base bakes are PRIMAL STACK's chime base bake with the derivation below applied, their own `preset` name and `notes` (how each was derived), and nothing else changed: each has its tuning block (output gain −11 dB) and the scratch 8" geometry block; none has level trims or skip thresholds.
 - **The build** (`docs/BUILDS.md`, "CHIME STACKS"): as PRIMAL STACK's, with the geometry block before the skip thresholds.
-- **The derivation** is the project session's scratch `derive_chime.py`, not in the repo; nothing in the repo runs it. It was checked here by re-deriving each base bake from PRIMAL STACK's (checks, below).
+- **The derivation** is the project session's scratch `derive_chime.py`, not in the repo. It was checked here by re-deriving each base bake from PRIMAL STACK's (checks, below). Since 2026-12-14 the plugin's loader applies the same rule to PRIMAL STACK's chime bake when it loads the 6", 10" and 7" parts ("The derived chimes at load", below), and `tools/make_part_delta.py` mirrors it; neither runs `derive_chime.py`.
 
 ### The 9" part as a delta (2026-12-14)
 
@@ -3416,6 +3416,7 @@ The 9" part's bake is PRIMAL STACK's compiled-in `chime` bake but for a few valu
 - **What it carries:** `base`, `primal_stack_chime.bake.json` with its 1,600 modes and its `shared.freq_hz` checksum (`0x8ad4ef0b5169de2e`); `replace`, the geometry block (9") and the `stack` block (`chime_stack_9_6` / `chime_9`); `entries`, the skip thresholds of BELL, BOW, EDGE, CTIP and CEDGE (measured with the 9" geometry) and CTIP's and CEDGE's `stack_row` (9" TIP and 9" EDGE). Everything else is the base's: the mode bank, the own-mode entries, the tuning block (PITCH 0, as on PRIMAL STACK's chime), the top-level `preset` and `notes`.
 - **Made** by `tools/make_part_delta.py` from the full part bake, built from the base data in a work folder as before (`docs/BUILDS.md`, "CHIME STACKS", step 6).
 - **It follows PRIMAL STACK's chime:** a re-tune, a re-bake or new skip thresholds of `primal_stack_chime` change the 9" part too, all but the values the delta carries; a new mode bank makes it refuse to load until it is made again. `tools/apply_tuning.py` prints a note when it writes a bake that a delta builds on, and refuses to write an entry's level trim, band gains, onset shift or attack band gains into a delta (they are the base's).
+- **The 6", 10" and 7" parts** are part deltas of the same bake too, derived from it at load ("The derived chimes at load", below).
 - **Checks** (2026-12-14): the delta resolved by the plugin's loader equals the full bake committed until then, every value bit for bit and the keys in order (83,278 values); so does `tools/make_part_delta.py`'s resolver. The steps of `docs/BUILDS.md` from the base data give that full bake (MD5 `979f9e78433114c96de727cc149b1422`) and then the committed delta, byte for byte. The processor identity tool against `2301d79` (the reduced set, every preset): 9" 6" CHIME STACK's rows case (its four rows, at 44.1 kHz with blocks of 37 and 4,096 and at 96 kHz with 128) plays bit for bit, as does every other case but PRIMAL STACK's three rows cases, which decision 42 changes. The instrument test covers resolving, `atPitch` on a delta, a missing base and the refusals.
 
 ### The derivation: a chime of another size
@@ -3435,6 +3436,32 @@ The 9" part's bake is PRIMAL STACK's compiled-in `chime` bake but for a few valu
 - **Per-mode bands, recomputed from the new frequencies,** as PITCH does (decision 40): `vel_tilt_mode_band` (500, 2,000 and 8,000 Hz), `bow_onset_mode_band` (the band edges) and `edge_npz.band_index` (floor(3 log2(f / 89.0899)), clipped).
 - **Modes above 20 kHz** leave the own-mode entries (their indices, weights and ring times) but stay in the bank, unexcited (`exc_norm` 0): 219 on the 6" (78 from CTIP, 33 from CEDGE), 94 on the 7" (31 from CTIP, none from CEDGE), none on the 10". **Why they stay:** the loader checks a bank's seeded values (`pick_l` / `pick_r`, `lfo_rate_hz` / `lfo_phase`) against the streams drawn for its count of modes ("Seeded values", in "NOVA RIDE edge v2" above), so the mode count must not change. No row strikes them.
 - **Unchanged:** the own-mode weights, the mode count and order, and everything else in the bake.
+
+### The derived chimes at load (2026-12-14)
+
+The 6", 10" and 7" parts are PRIMAL STACK's chime derived to their size by the rule above, so they too are **part deltas** of PRIMAL STACK's `chime` bake, carrying the rule in place of the derived arrays (`derive`, rule `chime-size`; `docs/BUILDS.md`, "Part deltas"; `plugin/dsp/PartDelta.h`). `delta::resolve` applies the rule to the base's tree, then puts in the delta's own values, as for the 9" part; everything after it (the loader, `atPitch`, the tools) sees the derived bake. `atPitch` derives first, then pitches.
+
+| Part | Delta (JSON) | Full bake until then | Packed delta | Packed full bake until then |
+|---|---|---|---|---|
+| `chime_6` | 5,979 bytes | 958,325 | 2,287 | 250,337 |
+| `chime_10` | 5,992 | 1,006,639 | 2,289 | 253,417 |
+| `chime_7` | 5,982 | 994,041 | 2,291 | 252,473 |
+
+- **What a derived delta carries:** `derive`, the rule's values: `diameter_in` (6, 10 or 7), `reference_diameter_in` 9, `thickness_m` 0.00635 (1/4"), `shear_c` 0.39036722315859934 (C above), `plate_speed_m_s` 3,737.425370157072 (c above), `f_max_hz` 20,000, and a description with the formulas; `replace`, the derived base bake's `preset` and `notes`, the geometry and `stack` blocks; `entries`, the five entries' skip thresholds and CTIP's and CEDGE's rows. The base is checked as for the 9" part (its 1,600 modes and the checksum of its frequencies), and every base array the rule reads by its shape and checksum.
+- **The rule at load,** in `derive_chime.py`'s order of operations, so that its numbers come out as it wrote them. Per mode: ω = 2πf; k by 200 steps of bisection on ω(k) between 10⁻³ and 10⁵ at the geometric midpoint √(lo·hi), k the last midpoint; f′ = ω(k · 9/d) / 2π (the new frequencies must keep the modes' order, rising, or the delta is refused); r = f′/f; T60′ = T60 / r; drift × r; `mode_step` from f′ and T60′ at the bake's rate (magnitude exp(−6.907755278982137 / (T60′ · rate)), angle 2πf′/rate); the three band arrays from f′; `exc_norm` 0 above 20 kHz; each own-mode entry's ring times / r, and the modes above 20 kHz out of its indices, weights and ring times. The arrays go back into the tree with their checksums, and the loader reads it as any bake. Refused: a base with a mode at or below 0 Hz, with added modes, doublets, an edge tail, a hi-hat block or a sizzle chain (the blocks PITCH refuses, and the chain), an entry with its own envelope data, a rule other than `chime-size`, a missing or non-positive value. `cymbalis_engine` is compiled without FMA contraction (`-ffp-contract=off`), and the frequencies, ring times and drifts use only +, −, ×, ÷ and √, which IEEE 754 rounds correctly, so they come out the same on every platform.
+- **Exactness** (2026-12-14), each delta resolved by the plugin's loader against the full bake committed until then (the project session's numbers): every value bit for bit and the keys in order, but `mode_step`, which differs in the last bit of the maths library's `exp`, `cos` and `sin` (the project session's numpy against the C library):
+
+  | Part | Values compared | `mode_step_re`, 1,600 values | `mode_step_im` |
+  |---|---|---|---|
+  | `chime_6` | 80,683 | 82 differ, by 1 unit in the last place | 77, by 1 |
+  | `chime_10` | 83,236 | 126, by 1 | 94, by 1 |
+  | `chime_7` | 82,523 | 110, by 1 | 103, by 1 |
+
+  The frequencies, ring times and drifts, bit for bit, are what the engine plays: the loader recomputes every mode's step from its frequency and ring time (the ring length, `Tuning.cpp`), so the stored steps reach nothing. `loadBake` of each delta and of its full bake give the same bake data, bit for bit (frequencies, ring times, drifts, excitations, steps; the load reports line for line). `tools/make_part_delta.py` checks its own resolver the same way (`mode_step` within 4 units in the last place, the rest bit for bit) before it writes a delta.
+- **Identity** (2026-12-14, against `2301d79`). The processor identity tool, the reduced set and every preset: both CHIME STACKs' rows cases (at 44.1 kHz with blocks of 37 and 4,096 and at 96 kHz with 128) play bit for bit, as does every other case but PRIMAL STACK's three rows cases, which decision 42 changes; no identity case differs for the derived chimes. In memory at 48 kHz (scratch harness, both trees through the instrument layer): each of the eight rows of the two presets alone at velocity 0.3, 0.6 and 1.0, at PITCH 0 and +3, and a phrase on all four rows of each: 50 of 50 cases bit for bit (the residual against `2301d79` is zero).
+- **Made** by `tools/make_part_delta.py --derive-chime 6` (10, 7) from the full part bake, built from the base data in a work folder as before (`docs/BUILDS.md`, "CHIME STACKS", step 6); the steps give the three committed deltas byte for byte. The full bakes are no longer committed; the base data is unchanged (`docs/BASELINE_MANIFEST.md`, "CHIME STACKS").
+- **They follow PRIMAL STACK's chime,** as the 9" part does: a re-tune of `primal_stack_chime` changes the derived chimes too (its tuning block, through the delta, as `tools/apply_tuning.py`'s note says), and a re-bake of its modes changes their modes with it; a new mode bank makes them refuse to load until they are made again. `tools/apply_tuning.py` writes a derived delta back with its rule as it was.
+- The instrument test covers the rule (the diameters, the library against `loadBake`, the lowest mode, the own-mode and unexcited counts, Q kept, the geometry, `atPitch` +3) and its refusals.
 
 ### Pitch
 
@@ -3480,6 +3507,7 @@ Nothing that stops the presets; reported, not changed:
 - **f × T60.** The derivation's notes say the 9" recording's f × T60 is about 1–2 × 10⁴ from 0.7 to 9 kHz. The bake's bank modes there have a median of 4,690 (10th to 90th percentile 1,717 to 10,985); the own modes CTIP 5,250 (1,528 to 20,193) and CEDGE 11,747 (6,923 to 21,454). The rule keeps each mode's own Q whatever it is, so this changes nothing; the note describes the recording loosely.
 - **The 9" part's top-level `preset`** reads `primal_stack_chime`, as in the base bake it is copied from; its `stack` block names `chime_stack_9_6` / `chime_9`. Nothing reads the top-level field (the loader and `apply_tuning.py` read the `stack` block).
 - **The edge envelopes stay where they were.** The derivation recomputes `edge_npz.band_index` from the new frequencies but leaves the NPZ envelopes and their RMS correction as recorded on the 9" chime; PITCH moves them too (by −3·log2(r) bands, decision 40). Only the bakes' `EDGE` entry reads them, the builder's, which no row plays, so nothing heard changes.
+- **The per-mode arrays the rule leaves as the 9" chime's:** the onset times `pk_t_bow_s` and `pk_t_edge_by_vel_s` (every entry has `band_env_onset` on), `lf_sigmoid`, `mf_bandpass` and the NL masks; PITCH leaves them too (decision 40). As `derive_chime.py` makes them, and the loader mirrors it.
 - **The `params` paths** in all four bakes name `presets/hats/...`, inherited from PRIMAL STACK's chime base bake. Provenance only; nothing reads them.
 - **Nyquist above PITCH 0** on the smaller chimes (above, "Pitch").
 
@@ -3489,7 +3517,7 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 
 - **Two more presets made of parts**, two parts each. They need no new engine or layer code: presets made of parts came with PRIMAL STACK.
 - **Preset indices:** `kNumPresets` 10 → 12, the two new ones last. Every existing preset keeps its index and id; Modalis's kit stores preset ids.
-- **Bakes:** the kit's preset pipeline carries four more part bakes, about 1 MB packed (994,276 bytes).
+- **Bakes:** the kit's preset pipeline carries four more part bakes, about 1 MB packed (994,276 bytes) as first committed; since 2026-12-14 all four are part deltas of PRIMAL STACK's `chime` bake, 8,269 bytes packed (the 6", 10" and 7" derived at load). Modalis's packer must pack a delta as it is (`tools/pack_bake` does), and its `PackedLookup` must answer for `primal_stack_chime.bake.pack` by name, even in a kit without PRIMAL STACK (`docs/INSTRUMENT.md` section 1.5).
 - **CPU:** each about two 1,600-mode cymbals with own-mode rows (the table above), well under one 20" MEDIUM NOVA RIDE.
 - **UI:** the cymbal page draws the stacks through the shared stack drawing (`docs/CYMBAL_PAGE.md`, section 7). The KIT page renderer needs the pieces, as for PRIMAL STACK.
 - **Nothing else:** no parameters, no saved-state format change, no dhpool change; every other cymbal plays bit for bit.
