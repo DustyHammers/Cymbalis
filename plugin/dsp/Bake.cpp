@@ -735,9 +735,7 @@ double builtPitch(const json::Value& root, const double* pitchOverride)
         throw BakeError("a pitch other than 0 needs a stack part's bake (a stack block)");
     if (has("added_modes") || has("doublets") || has("edge_tail") || has("hihat"))
         throw BakeError("PITCH moves a bake without added modes, doublets, an edge tail or a hi-hat block");
-    for (const auto& sl : root.at("slots").array())
-        if (const json::Value* e = sl.find("envelope_npz"); e != nullptr && !e->isNull())
-            throw BakeError("PITCH moves a bake whose entries have no envelope data of their own");
+    // An entry's own envelope data (decision 42) moves with edge_npz's (buildBake).
     return p;
 }
 
@@ -815,8 +813,13 @@ void readStack(const json::Value& root, BakeData& b, double pitch, std::vector<s
             row.gain = std::pow(10.0, row.gainDb / 20.0);
             continue;
         }
-        if (!b.edgeNpz.present || slot.ownModes.present || slot.envelopeNpz.present || slot.position != 0.0)
-            throw BakeError(name + ": a round-robin row strikes the bake's NPZ edge envelopes (an EDGE entry)");
+        // Decision 42: or its entry's own envelope data (at 0.0, without own modes), which then plays wherever
+        // the strike lands.
+        if (!b.edgeNpz.present || slot.ownModes.present || slot.position != 0.0)
+            throw BakeError(name + ": a round-robin row strikes the bake's NPZ edge envelopes or its entry's own (an entry at 0.0)");
+        row.ownData = slot.envelopeNpz.present;
+        const EdgeNpz& rowNpz = row.ownData ? slot.envelopeNpz : b.edgeNpz;
+        const std::string rowNpzName = row.ownData ? "slots[" + slot.name + "].envelope_npz" : std::string("edge_npz");
         if (b.edgeNpz.numBands != kExcitationBands)
             throw BakeError(name + ": the envelopes need 22 bands");
         if (b.params.contactPermode)
@@ -832,10 +835,10 @@ void readStack(const json::Value& root, BakeData& b, double pitch, std::vector<s
             if (const json::Value* src = c.find("source"); src != nullptr && src->isString())
                 cap.source = src->string();
             cap.velocity = c.at("velocity").number();
-            const auto& vel = b.edgeNpz.velocities;
+            const auto& vel = rowNpz.velocities;
             const auto at = std::find(vel.begin(), vel.end(), cap.velocity);
             if (at == vel.end())
-                throw BakeError(cn + ".velocity " + fmt("%.17g", cap.velocity) + " is not one of edge_npz.velocities");
+                throw BakeError(cn + ".velocity " + fmt("%.17g", cap.velocity) + " is not one of " + rowNpzName + ".velocities");
             cap.envRow = static_cast<int>(at - vel.begin());
             cap.gainDb = c.at("gain_db").number();
             if (!std::isfinite(cap.gainDb))
@@ -899,6 +902,9 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
         // tools/scratch/pitch.py's at -pitch semitones.
         const double pitch = builtPitch(root, pitchOverride);
         const double pitchRatio = std::pow(2.0, pitch / 12.0);
+        // edge_npz's band index as written, before PITCH moves it: an entry's own envelope data is checked
+        // against it (decision 42).
+        std::vector<int> edgeBandWritten;
 
         // Modes added after the bake (Bake.h, addedModes): listed by the step that added them.
         b.numOwnModes = b.numModes;
@@ -1075,6 +1081,7 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
             if (z == nullptr || z->isNull())
                 throw BakeError("the preset uses NPZ edge data but the bake has no edge_npz block");
             readEdgeNpz(*z, n, b.edgeNpz, rep);
+            edgeBandWritten = b.edgeNpz.bandIndex;
             if (pitch != 0.0)
             {
                 // Each mode's band from its moved frequency; the envelopes and RMS correction moved with the
@@ -1193,8 +1200,18 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
                     throw BakeError(name + ".remap_exponent must be above 0");
                 if (! z.useVelw || ! z.envelopeActive)
                     throw BakeError(name + ": use_velw and envelope_active must be true (a slot's envelope strike)");
-                if (z.bandIndex != b.edgeNpz.bandIndex || z.numBands != b.edgeNpz.numBands)
+                if (z.bandIndex != edgeBandWritten || z.numBands != b.edgeNpz.numBands)
                     throw BakeError(name + ": its band_index must be edge_npz's (the engine's envelope bands)");
+                if (pitch != 0.0)
+                {
+                    // PITCH (decision 42): edge_npz's moved band index, and the envelopes and RMS correction moved
+                    // by -3 log2(r) bands, as edge_npz's are.
+                    z.bandIndex = b.edgeNpz.bandIndex;
+                    const double bands = -3.0 * std::log2(pitchRatio);
+                    shiftBands(z.envelopes, size_t(z.numBands), bands);
+                    if (!z.rmsCorrection.empty())
+                        shiftBands(z.rmsCorrection, size_t(z.numBands), bands);
+                }
                 if (z.frameDecayPeriodS != b.edgeNpz.frameDecayPeriodS)
                     throw BakeError(name + ": its frame_decay_period_s must be edge_npz's (the engine's control grid)");
                 // Optional: a level per velocity (revision 3 of NOVA's bow shoulder), on top of
@@ -1740,6 +1757,15 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
         {
             throw BakeError(path + ": " + e.what());
         }
+        // Decision 42: a round-robin row on its entry's own envelope data keeps the piece's edge values as loaded
+        // (the bake's defaults): at them it plays its data's own, at any other value that value.
+        for (auto& s : b.slots)
+            if (s.stack.ownData)
+            {
+                s.stack.pieceRemapExponent = b.tuning.cymbal.edgeRemapExponent;
+                s.stack.pieceWindowS = b.tuning.cymbal.edgeEnvWindowS;
+                s.stack.pieceFrameDecayRestart = b.tuning.cymbal.frameDecayRestart;
+            }
         // The stereo gains apply_tuning.py wrote with the tuning block's stereo values: the
         // engine plays them as they are. Each mode keeps its level and the signs of its pick
         // vector entries (constant power), which shows they come from them.

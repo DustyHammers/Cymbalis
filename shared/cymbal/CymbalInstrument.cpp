@@ -660,11 +660,12 @@ void CymbalInstrument::publishTuning (int preset)
             spacedStereoHalfAngles (t.cymbal, *bake, mp.spacedHalf.data(), mp.spacedHalf.data() + n);
             mp.spacedValid = true;
         }
-        // EDGE VOICE FROM BOW: the velw table for its value, here (at 0 % the bake's).
+        // EDGE VOICE FROM BOW: the velw tables for its value, here (at 0 % the bake's): edge_npz's and the
+        // round-robin rows' own data's (decision 42).
         if (bake->edgeNpz.present)
         {
-            mp.velw.resize (bake->edgeNpz.velw.size());
-            edgeVoiceVelw (*bake, t.cymbal.edgeVoiceFromBow, mp.velw.data());
+            mp.velw.resize (voiceTablesSize (*bake));
+            voiceTables (*bake, t.cymbal.edgeVoiceFromBow, mp.velw.data());
             mp.velwValid = true;
         }
         // Per-band ring lengths: every decay coefficient at the prepared rate, here, for the cymbal
@@ -763,12 +764,12 @@ void CymbalInstrument::applyTuningToNewPart (Cymbal& c, int part)
     std::vector<double> left, right;
     if (! sameStereo (t.cymbal, cp.engine->bake().tuning.cymbal))
         stereoGainsFor (cp.engine->bake(), t, left, right);
-    // EDGE VOICE FROM BOW other than the bake's: its velw table (the engine has the bake's value's).
+    // EDGE VOICE FROM BOW other than the bake's: its velw tables (the engine has the bake's value's).
     std::vector<double> velw;
     if (bake->edgeNpz.present && ! same (t.cymbal.edgeVoiceFromBow, bake->tuning.cymbal.edgeVoiceFromBow))
     {
-        velw.resize (src->edgeNpz.velw.size());
-        edgeVoiceVelw (*src, t.cymbal.edgeVoiceFromBow, velw.data());
+        velw.resize (voiceTablesSize (*src));
+        voiceTables (*src, t.cymbal.edgeVoiceFromBow, velw.data());
     }
     cp.engine->setTuning (t, nullptr, nullptr, left.empty() ? nullptr : left.data(), right.empty() ? nullptr : right.data(),
                           velw.empty() ? nullptr : velw.data());

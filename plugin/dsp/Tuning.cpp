@@ -342,15 +342,42 @@ void edgeVoiceAlpha(const BakeData& b, double* alpha)
 
 void edgeVoiceVelw(const BakeData& b, double percent, double* out)
 {
-    const EdgeNpz& z = b.edgeNpz;
+    voiceVelw(b, b.edgeNpz, percent, out);
+}
+
+size_t voiceTablesSize(const BakeData& b)
+{
+    size_t n = b.edgeNpz.velw.size();
+    for (const auto& s : b.slots)
+        if (s.stack.ownData)
+            n += s.envelopeNpz.velw.size();
+    return n;
+}
+
+void voiceTables(const BakeData& b, double percent, double* out)
+{
+    voiceVelw(b, b.edgeNpz, percent, out);
+    size_t at = b.edgeNpz.velw.size();
+    for (const auto& s : b.slots)
+        if (s.stack.ownData)
+        {
+            voiceVelw(b, s.envelopeNpz, percent, out + at);
+            at += s.envelopeNpz.velw.size();
+        }
+}
+
+void voiceVelw(const BakeData& b, const EdgeNpz& z, double percent, double* out)
+{
     std::copy(z.velw.begin(), z.velw.end(), out);
     const double a = std::min(std::max(percent, 0.0), kEdgeVoiceMax) / kEdgeVoiceMax;
+    // Each mode's alpha is edge_npz's (from the bank's ring times and edge_npz's bands, which z shares).
+    const std::vector<double>& alpha = b.edgeNpz.voiceAlpha;
     // With twins built (bakeWithTwins) every row holds the bake's modes, then the twins: the bands' sums
     // and each mode's mix run over the bake's modes, as without them, and each twin takes its parent's
     // value (so the bake's modes get exactly what they get without twins).
     const size_t w = z.bandIndex.size(), nv = z.velocities.size(), nb = size_t(z.numBands);
     const size_t n = b.twinsBuilt ? size_t(b.numBaseModes) : w;
-    if (! (a > 0.0) || z.voiceAlpha.size() != w)
+    if (! (a > 0.0) || alpha.size() != w || z.bandIndex != b.edgeNpz.bandIndex)
         return;
     std::vector<double> ns(nb, 0.0), ne(nb), nn(nb);
     for (size_t i = 0; i < n; ++i)
@@ -367,7 +394,7 @@ void edgeVoiceVelw(const BakeData& b, double percent, double* out)
             x = std::sqrt(x);
         auto mixed = [&](size_t i) {
             const size_t k = size_t(z.bandIndex[i]);
-            const double wt = a * z.voiceAlpha[i];
+            const double wt = a * alpha[i];
             return (1.0 - wt) * row[i] / ne[k] + wt * b.excNorm[i] / ns[k];
         };
         std::fill(nn.begin(), nn.end(), 0.0);

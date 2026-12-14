@@ -300,7 +300,7 @@ private:
         double pitch = 0.0; // its per-mode tables are for the bake at this PITCH: only for an engine built at it
         Tuning tuning;
         std::vector<float> modeGains; // every slot's per-mode excitation gains, computed by the writer
-        std::vector<double> velw;     // the NPZ velw table for EDGE VOICE FROM BOW (presets with NPZ edge data)
+        std::vector<double> velw;     // the NPZ velw tables for EDGE VOICE FROM BOW (presets with NPZ edge data; voiceTables)
         bool velwValid = false;
         // The decay coefficients for its per-band ring lengths at the prepared rate, computed by the
         // writer when they changed (decayValid).

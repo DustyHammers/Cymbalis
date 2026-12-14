@@ -218,8 +218,8 @@ public:
     // gains for the stereo values of `t` (stereoGains), computed off the audio thread;
     // nullptr: the bake's (BakeData::gainL, gainR). New gains go from one value to the other
     // over the next control block of the free phase (a change during a contact waits for its
-    // end); while nothing rings they apply at once. velw is the NPZ velw table for t's EDGE VOICE FROM BOW
-    // (edgeVoiceVelw), computed off the audio thread; nullptr: the table stays. Does not
+    // end); while nothing rings they apply at once. velw is the NPZ velw tables for t's EDGE VOICE FROM BOW
+    // (voiceTables, voiceTablesSize values), computed off the audio thread; nullptr: the tables stay. Does not
     // allocate.
     // spacedHalf: with SPACED STEREO on in `t`, each lane's cos (numModes values) then sin (numModes) of its half
     // phase difference for t's width values (spacedStereoHalfAngles), computed off the audio thread; nullptr: they
@@ -689,7 +689,8 @@ private:
     std::vector<int> bandStart_, bandEnd_; // mode range of each envelope band
     std::vector<uint8_t> npzShiftBand_;    // the onset-shift band of each envelope band
     std::vector<double> remapTable_;       // the NPZ velocities normalised to 0..1, ^ remapExp_ (line 1049)
-    // The NPZ velw table the edge coupling reads (velocities x modes): the bake's at EDGE VOICE
+    // The NPZ velw table the edge coupling reads (velocities x modes), then those of the round-robin rows on their
+    // own data (decision 42; voiceTables): the bake's at EDGE VOICE
     // FROM BOW 0 %, else edgeVoiceVelw at voicePercent_.
     std::vector<double> velw_;
     double voicePercent_ = 0.0;
@@ -708,6 +709,13 @@ private:
     // its own exponent. A strike on such a slot with an edge fraction of 0.1 or less follows it.
     std::vector<const EdgeNpz*> slotNpz_;
     std::vector<std::vector<double>> slotRemap_;
+    // Decision 42: a round-robin row on its entry's own data plays it at any position, its table at the piece's
+    // remap exponent (ownRemapExponent; the data's own at the bake's value) and its velw from velw_ at
+    // slotVelwAt_ (EDGE VOICE FROM BOW). slotRemapExp_: the exponent each slot's table is at.
+    std::vector<double> slotRemapExp_;
+    std::vector<size_t> slotVelwAt_;
+    double ownRemapExponent(const SlotData& s) const noexcept;
+    void computeSlotRemap(size_t slot, double exponent) noexcept;
     // An entry's own mode weights and ring times (decision 35, OwnModes): ownExc_ stands in for the bank's
     // excitation while such a strike couples (zero but for its listed modes, which are zeroed again after
     // it); ownLane_ and ownBase_ hold the strike's lanes (its listed modes, then their twins) and each lane's
