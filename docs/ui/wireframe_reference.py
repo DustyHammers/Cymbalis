@@ -97,6 +97,11 @@ History:
   other entry keeps COPPER). Each row lands on its own piece at STACK_POS; one wobble for the whole
   stack (STACK_MOT, stack_wobble). The mockups' angles: the reference gives each hit one angle, for
   its flash, its flex and the wobble alike (the mockup drew the wobble's angles separately).
+- 2026-12-13, approved by the owner from the project session's mockups (CHIME_STACKS_mockup.png, option A):
+  9" 6" CHIME STACK and 10" 7" CHIME STACK, two chimes each on one stand (cs_9 and cs_6, cs_10 and cs_7;
+  chime_stack_draw), the larger bell up, the smaller upside down on it across a felt, every chime
+  st_bell's profile scaled to its size at its true size, the smaller one's bowl a touch lighter (0.34).
+  Each row lands on its own chime as PRIMAL STACK's chime rows, with their wobble for the whole stack.
 """
 import math
 import numpy as np
@@ -1328,7 +1333,91 @@ def stack_draw(hits=(), t=0.0, cx=787, cy=430, scale=345):
     return bell_hardware(P['bell'], img)
 
 
-BELL_HARDWARE_SCALE = 0.75                         # the felt, washer and wing nut drawn at 75 % of their true size (2026-11-28)
+# =====================================================================================
+# CHIME STACKS (2026-12-13, approved by the owner from the project session's mockups CHIME_STACKS_mockup.png,
+# option A: true size, as every preset; made with chime_stack_mock.py's chime() and drawing()): 9" 6" CHIME
+# STACK and 10" 7" CHIME STACK, two chimes on one stand: the larger bell up ('cs_9', 'cs_10'), the smaller
+# upside down on it ('cs_6', 'cs_7'), bell to bell, its centre a felt (STACK_GAP) above the larger one's. Every
+# chime is PRIMAL STACK's 9" chime ('st_bell') with its profile's radii and heights x d / 9, at its true size
+# (draw_scale R / 12), in colour B, seen from PRIMAL STACK's camera; the smaller chime's bowl a touch lighter
+# (its underside, 0.34 for 0.28). The felt, washer and wing nut on the smaller chime (bell_hardware). Each row
+# lands on its own chime, TIP on the flange and EDGE at the edge (STACK_POS['bell']), with PRIMAL STACK's
+# CHIME TIP and CHIME EDGE wobble for the whole stack (STACK_MOT).
+# =====================================================================================
+
+CHIME_STACKS = {'chime_stack_9_6': (9, 6), 'chime_stack_10_7': (10, 7)}   # preset: (larger, smaller) chime, inches
+
+
+def _chime(d, flipped):
+    """A d-inch chime: PRIMAL STACK's 9" chime scaled to its size (chime_stack_mock.py's chime(), mag 1)."""
+    R = d / 2; k = R / STACK_BELL_R
+    c = dict(CYMBALS['st_bell'])
+    c.update(title=f'{d}" CHIME', R=R, profile=[(r * k, z * k) for r, z in STACK_BELL_PROFILE], draw_scale=R / 12,
+             copper=[(0.0, 0.57, 0.34 if flipped else 0.28), (0.57, 1.0, 0.62)])
+    return c
+
+
+for _big, _small in CHIME_STACKS.values():
+    CYMBALS[f'cs_{_big}'] = _chime(_big, False)
+    CYMBALS[f'cs_{_small}'] = _chime(_small, True)
+    DENTED.update((f'cs_{_big}', f'cs_{_small}'))
+
+
+def chime_stack_rows(preset):
+    """The preset's four rows, in slot order: row label -> (chime, 'bow' or 'edge'), 'big' the larger chime."""
+    big, small = CHIME_STACKS[preset]
+    return {f'{big}" TIP': ('big', 'bow'), f'{big}" EDGE': ('big', 'edge'),
+            f'{small}" TIP': ('small', 'bow'), f'{small}" EDGE': ('small', 'edge')}
+
+
+_CHIME_CACHE = {}
+
+
+def chime_stack_cymbals(preset, cx=787, cy=430, scale=345):
+    """The preset's two chimes: 'big', bell up at z 0, and 'small', bell down, its rim at the larger chime's centre
+    height, a felt and its own centre height (chime_stack_mock.py's drawing())."""
+    key = (preset, cx, cy, scale)
+    if key not in _CHIME_CACHE:
+        big, small = CHIME_STACKS[preset]
+        hB = CYMBALS[f'cs_{big}']['profile'][0][1]; hS = CYMBALS[f'cs_{small}']['profile'][0][1]
+        z_small = hB + STACK_GAP + hS
+        _CHIME_CACHE[key] = {'big': Cymbal2(f'cs_{big}', cx=cx, cy=cy, scale=scale),
+                             'small': _hh_make(f'cs_{small}', cx, cy, scale, z_small / (small / 2), True)}
+        for c in _CHIME_CACHE[key].values():
+            c.pos_r = STACK_POS['bell']
+    return _CHIME_CACHE[key]
+
+
+def chime_stack_draw(preset, hits=(), t=0.0, cx=787, cy=430, scale=345):
+    """A CHIME STACK at time t (seconds) with its hits, each (t_hit, row, v) with row a key of chime_stack_rows
+    (none: at rest), as a BGR float image, as stack_draw: each hit flexes and flashes its own chime and wobbles the
+    whole stack (STACK_MOT's CHIME rows); the smaller chime hides the larger one inside the convex hull of its
+    points at rest (blurred with a sigma of 1); the felt, washer and wing nut on the smaller chime."""
+    P = chime_stack_cymbals(preset, cx, cy, scale)
+    rows = chime_stack_rows(preset)
+    rng = np.random.default_rng(3)
+    struck = [(th, *rows[row], v, math.radians(45 + rng.uniform(-12, 12))) for (th, row, v) in hits]
+    # the stack's wobble: STACK_MOT's CHIME rows (('bell', art)) for either chime
+    moving = [(th, 'bell', art, v, a) for (th, _, art, v, a) in struck]
+    for name, c in P.items():
+        own = [h for h in struck if h[1] == name]
+        c.set_hits([(th, art, v) for (th, _, art, v, _) in own])
+        c.pre = [(th, art, v, h[4], w) for (th, art, v, _, w), h in zip(c.pre, own)]
+        if struck:                                         # moving with the stack: a hit of v 0 long past
+            c.pre.append((-100.0, 'bow', 0.0, 0.0, np.zeros(len(MODES))))
+        c.wobble = (lambda tt, h=moving: stack_wobble(h, tt))
+    img = np.zeros((1024, 1536, 3), np.float32)
+    img = P['big'].draw(img, t, animate=bool(struck))
+    c = P['small']
+    sx, sy, _ = c.project(c.XX, c.YY, c.Z0)
+    hull = cv2.convexHull(np.stack([sx.ravel(), sy.ravel()], 1).astype(np.float32) * 4).astype(np.int32)
+    m = np.zeros(img.shape[:2], np.uint8); cv2.fillPoly(m, [hull], 255, cv2.LINE_AA, shift=2)
+    img = img * (1 - cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), 1.0)[..., None])
+    img = c.draw(img, t, animate=bool(struck))
+    return bell_hardware(c, img)
+
+
+BELL_HARDWARE_SCALE = 0.75                        # the felt, washer and wing nut drawn at 75 % of their true size (2026-11-28)
 FELT = np.array([138, 140, 144], np.float32)       # BGR of #908C8A: the felt; its fibres at 0.8 (#73706E)
 WASHER = np.array([93, 93, 96], np.float32)        # #605D5D
 STEEL_NUT = np.array([168, 170, 174], np.float32)  # #AEAAA8: the wing nut, the clutch's steel

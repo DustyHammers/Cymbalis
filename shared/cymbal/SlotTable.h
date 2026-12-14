@@ -289,7 +289,9 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // were fitted. The 9" chime is PRIMAL STACK's chime; the 6", 7" and 10" chimes are derived from it.
     // Four rows, the larger chime's first, on the cymbals' shared notes; no blend knobs, no pedal, no
     // sizzle chain. Rows in slot order, labels on two lines (the size above the stroke), as PRIMAL STACK's.
-    { "chime_stack_9_6", "9\" 6\" CHIME STACK", nullptr, nullptr, {{
+    // Its wireframe (2026-12-13, option A) is the stack, kChimeStack96Shape / kChimeStack107Shape: the
+    // smaller chime, with the larger one under it (CymbalShapes.h), each row striking its own chime.
+    { "chime_stack_9_6", "9\" 6\" CHIME STACK", nullptr, &ui::kChimeStack96Shape, {{
         { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "9\" TIP", 3.0f, kRowNote, false, 0, 0.5 },
         { "CEDGE", "CEDGE", StickDisplay::shoulder, Stick::none, "9\" EDGE", 3.0f, kRowNote, false, 0, 0.5 },
         { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "6\" TIP", 3.0f, kRowNote, false, 1, 0.5 },
@@ -300,7 +302,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "chime_9", "chime_stack_9_6_chime_9.bake.json", 0 },
         { "chime_6", "chime_stack_9_6_chime_6.bake.json", 1 },
     }}, 2, {{ { "chime_9", "9\" CHIME" }, { "chime_6", "6\" CHIME" } }}, true, true },
-    { "chime_stack_10_7", "10\" 7\" CHIME STACK", nullptr, nullptr, {{
+    { "chime_stack_10_7", "10\" 7\" CHIME STACK", nullptr, &ui::kChimeStack107Shape, {{
         { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "10\" TIP", 3.0f, kRowNote, false, 0, 0.5 },
         { "CEDGE", "CEDGE", StickDisplay::shoulder, Stick::none, "10\" EDGE", 3.0f, kRowNote, false, 0, 0.5 },
         { "CTIP", "CTIP", StickDisplay::tip, Stick::none, "7\" TIP", 3.0f, kRowNote, false, 1, 0.5 },

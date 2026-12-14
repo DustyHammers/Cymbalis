@@ -16,10 +16,12 @@
 //       those (NOVA's roseK 0.62; since 2026-12-04 20" THIN FLAT RIDE's own shape and 20" PAPER-THIN
 //       RIDE's new drawing), how many colours differ; a shape REF does not have (18" MEDIUM-THIN CRASH against a REF from before it, 20" THIN FLAT
 //       RIDE's against one from before 2026-12-04, PRIMAL STACK's four pieces against one from before
-//       2026-12-12) is named, its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
+//       2026-12-12, the CHIME STACKS' four chimes against one from before 2026-12-13) is named, its rose
+//       ends checked. And each shape's two rose ends from bronze(): the light end at full light,
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
 //       (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096); and its
-//       copper colour (wire::Geometry::copper) to 8 bits: PRIMAL STACK's pieces colour B #806858,
+//       copper colour (wire::Geometry::copper) to 8 bits: PRIMAL STACK's pieces and the CHIME STACKS'
+//       chimes colour B #806858,
 //       every other shape COPPER #C46E42. Exit status 1 if one fails.
 //
 // REF's model may predate CymbalShape::roseK and bronze()'s roseK, or a shape's own copper colour
@@ -50,7 +52,7 @@ struct Named
     // RIDE's new drawing): its colours are counted against REF, not required bit for bit, as
     // 20" MEDIUM NOVA RIDE's.
     bool redrawn = false;
-    // One of PRIMAL STACK's pieces (2026-12-12): its copper colour B.
+    // One of PRIMAL STACK's pieces (2026-12-12) or a CHIME STACK's chimes (2026-12-13): its copper colour B.
     bool stack = false;
 };
 const Named kShapes[] = {
@@ -75,6 +77,12 @@ const Named kShapes[] = {
     { &kStackHatBottomShape, "PRIMAL STACK bottom hat", false, true },
     { &kStackHatTopShape, "PRIMAL STACK top hat", false, true },
     { &kStackBellShape, "PRIMAL STACK bell", false, true },
+#endif
+#ifndef WIRE_REF_WITHOUT_CHIME_STACKS // REF from before 2026-12-13 (wire.sh): the CHIME STACKS' chimes, new, last
+    { &kChimeStack9Shape, "9\" 6\" CHIME STACK 9\"", false, true },
+    { &kChimeStack96Shape, "9\" 6\" CHIME STACK 6\"", false, true },
+    { &kChimeStack10Shape, "10\" 7\" CHIME STACK 10\"", false, true },
+    { &kChimeStack107Shape, "10\" 7\" CHIME STACK 7\"", false, true },
 #endif
 };
 
@@ -281,7 +289,7 @@ int compare (const std::string& refDir, const std::string& dir)
         // 20" MEDIUM NOVA RIDE's darker rose bronze (2026-11-27); every other shape as REF, bit for bit.
         const bool nova = kShapes[i].shape == &kNovaShape;
         const int want[6] = { nova ? 0x45 : 0x70, nova ? 0x2e : 0x4a, nova ? 0x24 : 0x3a, nova ? 0x8a : 0xde, nova ? 0x6d : 0xb0, nova ? 0x5d : 0x96 };
-        // Its copper colour: PRIMAL STACK's pieces colour B, every other shape COPPER.
+        // Its copper colour: the stacks' pieces colour B, every other shape COPPER.
         const wire::Rgb copper = copperIn (wire::Geometry (shape), 0);
         const int gotCopper[3] = { byteOf (copper.r), byteOf (copper.g), byteOf (copper.b) };
         const int wantCopper[3] = { kShapes[i].stack ? 0x80 : 0xc4, kShapes[i].stack ? 0x68 : 0x6e, kShapes[i].stack ? 0x58 : 0x42 };

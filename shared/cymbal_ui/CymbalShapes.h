@@ -813,4 +813,63 @@ inline constexpr CymbalShape kStackBellShape = [] {
     return stackPiece (s);
 }();
 
+// 9" 6" CHIME STACK and 10" 7" CHIME STACK (2026-12-13, approved by the owner from the project session's
+// mockups CHIME_STACKS_mockup.png, option A: true size, as every preset; the reference's chime_stack):
+// two chimes on one stand, the larger bell up ('cs_9', 'cs_10'), the smaller upside down on it
+// ('cs_6', 'cs_7'), bell to bell, its centre a felt (kStackGap) above the larger one's. Every chime is
+// PRIMAL STACK's 9" chime (kStackBellShape) with its profile's radii and heights x d / 9, at its true
+// size, in colour B, seen from PRIMAL STACK's camera; its dents, edge lines and copperK as the 9" chime's.
+// The smaller chime's bowl a touch lighter (its underside, as PRIMAL STACK's bell). The felt, washer and
+// wing nut on the smaller chime hold it all.
+constexpr double chimeHeight (double diameter) { return kStackBellHeight * diameter / 9.0; } // its centre height, inches
+constexpr CymbalShape chimeStackChime (double diameter, bool flipped, double z)
+{
+    CymbalShape s {};
+    s.R = diameter / 2.0;
+    s.bell = kStackBellShape.bell;
+    const double k = diameter / 9.0;
+    s.numProfile = kStackBellShape.numProfile;
+    for (int i = 0; i < s.numProfile; ++i)
+        s.profile[(std::size_t) i] = { kStackBellShape.profile[(std::size_t) i].r * k, kStackBellShape.profile[(std::size_t) i].z * k };
+    s.goldStep = kStackBellShape.goldStep;
+    s.copper = { { { 0.0, 0.57, flipped ? 0.34 : 0.28 }, { 0.57, 1.0, 0.62 } } };
+    s.numCopper = 2;
+    s.copperK = kStackBellShape.copperK;
+    s.edgeLines = kStackBellShape.edgeLines;
+    s.numEdgeLines = kStackBellShape.numEdgeLines;
+    s.dents = kStackBellShape.dents;
+    s.inverted = flipped;
+    s.z = z / s.R;
+    return stackPiece (s);
+}
+// The larger chime: bell up, its rim at z 0.
+constexpr CymbalShape chimeStackLarge (double diameter, const char* key)
+{
+    CymbalShape s = chimeStackChime (diameter, false, 0.0);
+    s.key = key;
+    return s;
+}
+// The smaller chime: the preset's shape, the larger chime under it, its rim at the larger chime's centre
+// height, a felt and its own centre height (bell down); each row on its chime (0 this one,
+// 1 the larger), TIP on the flange and EDGE at the edge, with PRIMAL STACK's CHIME TIP and CHIME EDGE
+// wobble for the whole stack.
+constexpr CymbalShape chimeStackSmall (double diameter, const CymbalShape& large, const char* key)
+{
+    const double largeDiameter = 2.0 * large.R;
+    CymbalShape s = chimeStackChime (diameter, true, chimeHeight (largeDiameter) + kStackGap + chimeHeight (diameter));
+    s.key = key;
+    s.lower = { { &large } };
+    s.numLower = 1;
+    s.hasStackRows = true;
+    s.stackRows = { { { 1, false, 0.78, 0.001, 0.3, 2.4, 0.0 },     // the larger chime's TIP
+                      { 1, true, 0.97, 0.002, 0.4, 2.0, 0.0 },      // its EDGE
+                      { 0, false, 0.78, 0.001, 0.3, 2.4, 0.0 },     // the smaller chime's TIP
+                      { 0, true, 0.97, 0.002, 0.4, 2.0, 0.0 } } }; // its EDGE
+    return s;
+}
+inline constexpr CymbalShape kChimeStack9Shape = chimeStackLarge (9.0, "cs_9");
+inline constexpr CymbalShape kChimeStack96Shape = chimeStackSmall (6.0, kChimeStack9Shape, "cs_6");
+inline constexpr CymbalShape kChimeStack10Shape = chimeStackLarge (10.0, "cs_10");
+inline constexpr CymbalShape kChimeStack107Shape = chimeStackSmall (7.0, kChimeStack10Shape, "cs_7");
+
 } // namespace cymbalis::ui

@@ -1077,7 +1077,8 @@ void CymbalView::setPreset (int preset, const juce::String& loadError)
         if (! b.done)
         {
             // A preset without a wireframe: nothing is drawn. The hi-hat: its top cymbal (the one
-            // the hits strike) and its bottom cymbal; PRIMAL STACK: its bell, hats and china.
+            // the hits strike) and its bottom cymbal; PRIMAL STACK: its bell, hats and china; a CHIME
+            // STACK: its smaller chime and the larger one.
             const auto* shape = kPresets[(size_t) preset].shape;
             b.geometry = shape != nullptr ? std::make_shared<const wire::Geometry> (*shape) : nullptr;
             for (int k = 0; shape != nullptr && k < shape->numLower; ++k)
@@ -2175,8 +2176,9 @@ juce::Image CymbalView::renderStill (float scale) const
     }
     else
     {
-        // PRIMAL STACK's pieces under its bell, from the bottom up (the china, the bottom hat, the top
-        // hat), each at its height on the stand and hiding the ones under it inside its outline.
+        // A stack's pieces under its top piece, from the bottom up (PRIMAL STACK's china, bottom hat and
+        // top hat under its bell; a CHIME STACK's larger chime under the smaller one), each at its height on
+        // the stand and hiding the ones under it inside its outline.
         int numLower = 0;
         while (numLower < (int) shownLower.size() && shownLower[(size_t) numLower] != nullptr)
             ++numLower;
