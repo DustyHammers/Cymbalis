@@ -14,6 +14,9 @@
 //   session    the saved state: settings through capture, toAttributes, fromAttributes and apply come
 //              back the same; a former preset, an unknown preset and missing values take their
 //              fall-backs; PRIMAL STACK's tuning saved with its five former parts loads into its three.
+//   velocity range  VELOCITY RANGE (docs/TUNING.md), single hits on five strike paths (a recorded edge, a bank strike,
+//              RIM, the hi-hat, a stack part): 9 dB gives +9.0 dB at velocity 1.0 and +4.5 at 0.7, and the same bits
+//              at 0.4 and 0.3.
 //   delta      a part delta (plugin/dsp/PartDelta.h, 9" 6" CHIME STACK's chime_9): the library resolves it
 //              against its base's packed bake, which it asks for by name, also for atPitch; a missing base
 //              is that preset's error; a delta that breaks a rule is refused with its reason.
@@ -561,6 +564,7 @@ void formerPartChecks (const std::shared_ptr<const PresetLibrary>& library)
         edgeRead.cymbal.outputGainDb = -9.0;
         edgeRead.cymbal.rehitWeight[edge] = 0.4;
         edgeRead.articulations[edge].vel06Db = 1.25;
+        edgeRead.articulations[edge].velRangeDb = 4.5;
         Tuning tipRead = bake.tuning; // the TIP part's, its edge articulation read as tip
         tipRead.cymbal.pitchSemitones = -3.0;
         tipRead.cymbal.noiseLevelDb = -4.5;
@@ -573,7 +577,7 @@ void formerPartChecks (const std::shared_ptr<const PresetLibrary>& library)
             return x.cymbal.pitchSemitones == -3.0 && x.cymbal.noiseLevelDb == -4.5 && x.cymbal.outputGainDb == -9.0
                    && x.cymbal.rehitWeight[edge] == 0.4 && x.cymbal.rehitWeight[tip] == 0.8 && x.articulations[edge].vel06Db == 1.25
                    && x.articulations[edge].levelDb == bake.tuning.articulations[edge].levelDb && x.articulations[tip].vel06Db == -2.5
-                   && x.articulations[tip].levelDb == 1.5;
+                   && x.articulations[tip].levelDb == 1.5 && x.articulations[edge].velRangeDb == 4.5;
         };
         merged = merged && t && expect (*t);
         // Through the saved state into an instrument, as a session loads.
@@ -617,6 +621,7 @@ void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
 #if CYMBALIS_TUNING
     auto t = a.tuning (3);
     t.cymbal.ringLength = 1.25;
+    t.articulations[0].velRangeDb = 7.5; // VELOCITY RANGE
     a.setTuning (3, t);
     auto hats = a.tuning (kStack, 1); // HATS's part
     hats.cymbal.pitchSemitones = -2.0;
@@ -646,7 +651,8 @@ void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
     for (std::size_t i = 0; same && i < attributes.size(); ++i)
         same = againAttributes[i].name == attributes[i].name && againAttributes[i].value == attributes[i].value;
 #if CYMBALIS_TUNING
-    same = same && b.tuning (3).cymbal.ringLength == 1.25 && b.tuning (0).cymbal.ringLength == library->preset (0).bake->tuning.cymbal.ringLength;
+    same = same && b.tuning (3).cymbal.ringLength == 1.25 && b.tuning (0).cymbal.ringLength == library->preset (0).bake->tuning.cymbal.ringLength
+           && b.tuning (3).articulations[0].velRangeDb == 7.5 && b.tuning (3).articulations[1].velRangeDb == 0.0;
     same = same && b.tuning (kStack, 1).cymbal.pitchSemitones == -2.0 && b.tuning (kStack, 1).cymbal.noiseLevelDb == -6.0
            && b.tuning (kStack, 2).cymbal.pitchSemitones == 0.0 && b.tuning (kStack, 0).cymbal.pitchSemitones == -6.0;
 #endif
@@ -1203,6 +1209,77 @@ void splashChecks (const std::string& dir, const std::shared_ptr<const PresetLib
 }
 } // namespace
 
+#if CYMBALIS_TUNING
+// ---------------------------------------------------------------------------------------------
+// VELOCITY RANGE (docs/TUNING.md): R x smoothstep((v - 0.4) / 0.6) dB on top of the velocity curve, on every strike
+// path. Single hits, the first 0.5 s at 48 kHz (RMS of both channels), R = 9 dB against R = 0, HIT VARIATION off in
+// both: +9.0 dB at velocity 1.0 and +4.5 at 0.7; at 0.4 and 0.3 the same bits.
+void velocityRangeChecks (const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("velocity range\n");
+    struct Case
+    {
+        const char* id;
+        int row;
+        const char* name;
+    };
+    const Case cases[] = { { "nova_ride", 2, "20\" MEDIUM NOVA RIDE EDGE (a recorded edge)" },
+                           { "swish", 1, "22\" SWISH BOW" },
+                           { "stine_flat_ride", 5, "20\" THIN FLAT RIDE RIM" },
+                           { "hihat", 1, "14\" HI HATS TIP" },
+                           { "primal_stack", 1, "20\" 13\" 9\" PRIMAL STACK CHINA EDGE (its noise layer off: it follows the row gain)" } };
+    constexpr int kBlock = 240, kBlocks = 100; // 0.5 s at 48 kHz
+    for (const auto& x : cases)
+    {
+        const int k = presetIndex (x.id);
+        const auto render = [&] (double range, double v) {
+            CymbalInstrument c (library);
+            c.setPreset (k);
+            for (int part = 0; part < partCount (k); ++part)
+            {
+                auto t = c.tuning (k, part);
+                t.cymbal.hitVariation = false;
+                for (auto& a : t.articulations)
+                    a.velRangeDb = range;
+                c.setTuning (k, part, t);
+            }
+            c.prepare (48000.0);
+            c.testStackNoise (false, 0); // parts without noise ignore it
+            std::vector<float> l ((std::size_t) kBlock), r ((std::size_t) kBlock), out;
+            for (int b = 0; b < kBlocks; ++b)
+            {
+                c.beginBlock (l.data(), r.data(), kBlock, {});
+                if (b == 0)
+                    c.strikeRow (x.row, Stick::tip, v, 0);
+                c.endBlock();
+                HitEvent e;
+                while (c.popHit (e)) {}
+                out.insert (out.end(), l.begin(), l.end());
+                out.insert (out.end(), r.begin(), r.end());
+            }
+            return out;
+        };
+        const auto rms = [] (const std::vector<float>& y) {
+            double sum = 0.0;
+            for (float s : y)
+                sum += (double) s * s;
+            return std::sqrt (sum / (double) y.size());
+        };
+        std::string text;
+        bool ok = k >= 0;
+        for (double v : { 1.0, 0.7, 0.4, 0.3 })
+        {
+            const auto flat = render (0.0, v), raised = render (9.0, v);
+            const double db = 20.0 * std::log10 (rms (raised) / rms (flat));
+            const double want = v >= 1.0 ? 9.0 : v >= 0.7 ? 4.5 : 0.0;
+            ok = ok && rms (flat) > 0.0 && (want == 0.0 ? raised == flat : std::abs (db - want) < 0.05);
+            text += fmt (" %.1f:", v) + (want == 0.0 && raised == flat ? std::string (" same bits") : fmt (" %+.3f dB", db));
+        }
+        check (ok, std::string (x.name) + ": VELOCITY RANGE 9 dB against 0 at velocity" + text);
+    }
+}
+#endif
+
 int main (int argc, char** argv)
 {
     if (argc != 2)
@@ -1219,6 +1296,9 @@ int main (int argc, char** argv)
     noteChecks (library);
     stackChecks (library);
     sessionChecks (library);
+#if CYMBALIS_TUNING
+    velocityRangeChecks (library);
+#endif
     deltaChecks (dir, packs, library);
     deriveChecks (dir, library);
     splashChecks (dir, library);

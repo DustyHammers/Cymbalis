@@ -40,6 +40,9 @@ tuning block it already has). Then:
   * each articulation's DOUBLETS (doublets_pct, 0 to 200 %), only on a bake with a doublets block
     (tools/add_doublets_data.py), goes into the tuning block where it is not 0; a file without it (from
     before it) gives 0 %;
+  * each articulation's VELOCITY RANGE (velocity_range_db, 0 to 18 dB at velocity 1.0; docs/TUNING.md), on every
+    bake, goes into the tuning block where it is not 0; a file without it (from before it, or saved with it at 0)
+    gives 0 dB;
   * each articulation's stick click (stick_gain, stick_bp_lo, stick_bp_hi, stick_len_ms,
     stick_decay_ms, and its position weights stick_bow_weight, stick_bell_weight,
     stick_edge_weight) goes into the tuning block where it differs from the slot's own value
@@ -217,6 +220,10 @@ BRIGHT_KEY = 'brightness_db_per_oct'   # with the velocity curve, in the tuning 
 # it (from before it) gives 0 %.
 DOUBLETS_KEY = 'doublets_pct'
 DOUBLETS_MAX = 200.0
+# VELOCITY RANGE (dB at velocity 1.0, docs/TUNING.md): on every articulation of every bake, in the tuning block where
+# it is not 0; a file without it gives 0 dB (the plugin writes it only when it is not 0).
+VELRANGE_KEY = 'velocity_range_db'
+VELRANGE_MAX = 18.0
 # Excitation band gains (plugin/dsp/Tuning.h): 22 one-third-octave bands, edge j at
 # 11404 x 2^((j - 21) / 3) Hz, 89.1 Hz up to 14368 Hz.
 BANDS_KEY, SLOT_BANDS_KEY = 'band_gains_db', 'excitation_band_gains_db'
@@ -539,6 +546,10 @@ def apply_one(tun, bake_path, source):
         for aid in ids:
             if DOUBLETS_KEY not in ((tun.get('articulations') or {}).get(aid) or {}):
                 curves[aid][DOUBLETS_KEY] = 0.0
+    # VELOCITY RANGE: a file without it for an articulation gives 0 dB.
+    for aid in ids:
+        if VELRANGE_KEY not in ((tun.get('articulations') or {}).get(aid) or {}):
+            curves[aid][VELRANGE_KEY] = 0.0
     for aid, vals in (tun.get('articulations') or {}).items():
         if aid not in ids:
             fail(f'the bake has no articulation {aid!r} (it has {sorted(ids)})')
@@ -560,6 +571,10 @@ def apply_one(tun, bake_path, source):
                 curves[aid][key] = finite(f'{aid}.{key}', v)
                 if not 0.0 <= curves[aid][key] <= DOUBLETS_MAX:
                     fail(f'{aid}.{key} must lie in 0 to {DOUBLETS_MAX:g} %')
+            elif key == VELRANGE_KEY:
+                curves[aid][key] = finite(f'{aid}.{key}', v)
+                if not 0.0 <= curves[aid][key] <= VELRANGE_MAX:
+                    fail(f'{aid}.{key} must lie in 0 to {VELRANGE_MAX:g} dB')
             elif key in STICK_KEYS:
                 lo, hi = STICK_KEYS[key][1]
                 curves[aid][key] = finite(f'{aid}.{key}', v)
