@@ -673,6 +673,7 @@ Added 2026-12-04 (`docs/PORT_MAP.md`, "Sizzle chain", and live-engine decision 3
 - `entry` names the bake entry (slot) of an articulation.
 - `preset` is the preset id (`nova_ride`, `stine_flat_ride`, `hammered_thin_ride`, `swish`, `raven`); `bake_format_version` is the bake's `format_version`.
 - A preset made of parts (`primal_stack`, `chime_stack_9_6`, `chime_stack_10_7`) has a section per piece instead of `cymbal` and `articulations`: "Presets made of parts" below.
+- 10" SPLASH, 8" SPLASH and 6" SPLASH (`splash_10`, `splash_8`, `splash_6`, since 2026-12-15; `docs/PORT_MAP.md`, "SPLASHES") are one-bake presets: their files have `cymbal` and `articulations` as any one-bake preset's. Each bake is a part delta of 16" THIN CRASH's (`docs/BUILDS.md`, "Part deltas") that carries its own tuning block and every entry's tunable values, so each splash tunes on its own: the TUNING page, its tuning files and `tools/apply_tuning.py` change the splash's delta only, never the crash's bake, and a file for 16" THIN CRASH changes nothing in the splashes (the tool's note names them and says none of the change reaches them; "A part delta" below). The TUNING page shows the five articulations the bake has, as the crash's (its entries BELL, BOW, EDGE, BELL_SHOULDER and BOW_SHOULDER), though only BOW and EDGE have rows, and EDGE VOICE FROM BOW, since the splash rule keeps the crash's EDGE envelope data.
 
 ## The round trip
 

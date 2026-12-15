@@ -3521,3 +3521,131 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 - **CPU:** each about two 1,600-mode cymbals with own-mode rows (the table above), well under one 20" MEDIUM NOVA RIDE.
 - **UI:** the cymbal page draws the stacks through the shared stack drawing (`docs/CYMBAL_PAGE.md`, section 7). The KIT page renderer needs the pieces, as for PRIMAL STACK.
 - **Nothing else:** no parameters, no saved-state format change, no dhpool change; every other cymbal plays bit for bit.
+
+## SPLASHES
+
+Added 2026-12-15. Three presets of one bake each, made from 16" THIN CRASH ("Crash 16"" above):
+
+- **10" SPLASH** (id `splash_10`);
+- **8" SPLASH** (id `splash_8`);
+- **6" SPLASH** (id `splash_6`).
+
+Each splash's bake is a **delta of the crash's bake** with the derive rule `splash` (`docs/BUILDS.md`, "Part deltas" and "SPLASHES"): the plugin builds each splash from the crash's bake when it loads, as it builds the derived chimes ("CHIME STACKS", "The derived chimes at load"). The owner approved the sound by ear from the project session's renders (EDGE saved at round 4, TIP at round 5), the drawing from its mockups (true size, as every preset; `docs/UI_SPEC.md` section 11), and the delta with tuning of its own, all on 2026-12-15. A splash sounds as its full bake; tuning a splash never touches the crash, and tuning the crash never reaches a splash.
+
+**No engine change.** The splashes play through the engine as the crash does: one engine copy each, 900 modes, the crash's strike paths, recorded edge envelopes (`edge_npz`) and edge tail. What changed: the delta format (version 2: the splash rule, an entry's tunable values, the lock on the base and null; `docs/BUILDS.md`, "Part deltas"), in `plugin/dsp/PartDelta.*`, `tools/make_part_delta.py`, `tools/apply_tuning.py` and the new `tools/bake_lock.py`; the three `SlotTable.h` entries; the packed list (`CMakeLists.txt`); the drawing (`CymbalShapes.h`'s `splashShape`, the reference); the preset list's 32-unit rows (`docs/UI_SPEC.md` section 6); the CPU benchmark step; and the test tools (the instrument test's "splashes", the unpack check's locks, the mouse test, `HitTiming.cpp`, `wire.cpp`).
+
+### Rows
+
+The same two rows on all three, in their slots, on the notes the cymbals share; no blend knobs, no pedal, no sizzle chain:
+
+| Slot | Row | Entry | Position | Stick box | Default note |
+|---|---|---|---|---|---|
+| 1 | BOW | `BOW` | 0.5 (the slot's) | TIP, fixed | 62 (D3) |
+| 2 | EDGE | `EDGE` | 0.0 (the slot's) | SHOULDER, fixed | 64 (E3) |
+
+BOW and EDGE play on the crashes' BOW and EDGE notes and draw at their row heights. The bakes keep the crash's five entries (BELL, BOW, EDGE, BELL_SHOULDER, BOW_SHOULDER); BELL and the shoulders are in the bake, and on the TUNING page, but no row plays them.
+
+### The data
+
+- **Base data** (locked, `docs/BASELINE_MANIFEST.md`, "SPLASHES"): for each splash its full bake, `presets/splash_<d>/base/splash_<d>.bake.json`, and its rule data, `presets/splash_<d>/data/splash_<d>_rule.json`, from the project session.
+- **The full bakes** are the sounds the owner approved: the crash's bake at `703c7a5` (MD5 `54c61b732f67b71b067b49f850ab81c3`) derived by the splash rule (below), and besides that only its `preset`, `notes`, geometry (10, 8 and 6), the BOW entry's `calib_scalar` and the tuning block's `output_gain_db` ("Levels", below). The entries' level trims, band gains and attack gains are the crash's.
+- **The rule data** (format `cymbalis-splash-rule-data`) holds the rule's values and its three scatter arrays of 900 values:
+
+  | | 10" | 8" | 6" |
+  |---|---|---|---|
+  | `f_ratio` (every frequency ×) | 1.3333333333333333 (+5.0 semitones) | 1.6 (+8.1) | 1.7777777777777777 (+10.0) |
+  | `t_ratio` (time this many times faster) | 1.6 | 1.92 | 2.1333333 |
+  | `tilt_db_oct` (above `tilt_from_hz` 1,000) | −0.4 | −0.2 | +0.2 |
+  | `env_fade_db_s` (after `env_fade_from_s` 0.3) | 3 | 6 | 9 |
+  | `tip_tilt_db_oct` (about `tip_pivot_hz` 2,000) | 2.5 | 2.5 | 3.0 |
+  | scatter seed | 12 | 10 | 8 |
+
+  Common to all three: `tail_exp` 0.7, `f_max_hz` 20,000 and `tip_t60_scale` 0.7.
+- **The scatter is stored, not drawn.** The project session drew it with numpy's `default_rng(seed).normal`, in this order: frequency (sd 0.006), ring time (sd 0.15), level (sd 2.5 dB). `freq_scatter` and `t60_scatter` are the exp() of the draws as numpy computed them, `level_scatter_db` the draws themselves. The delta carries the three arrays as bake arrays (`shape`, `fnv1a64`, `data`); neither resolver draws them again, so neither depends on numpy's generator or its `exp`.
+- **The sizes were chosen by ear.** The splashes were built and heard as 12", 10" and 8" and renamed 10", 8" and 6" afterwards; their notes say so. Only the geometry differs from what was heard: the full bakes' geometry blocks hold 10, 8 and 6 (`tools/set_geometry.py`), which narrows SPACED STEREO's spread a little and changes the level by under 0.1 dB.
+
+### The splash rule
+
+The rule makes a smaller, faster cymbal from the base's bank. Both resolvers, `delta::resolve` (`plugin/dsp/PartDelta.cpp`) and `tools/make_part_delta.py`, apply it in the order of operations of the project session's `splash_rule_ref.py` (plain Python, no numpy; not in the repo), step by step:
+
+1. **Frequency and ring time.** Each mode's frequency becomes `(f × f_ratio) × freq_scatter[i]`, and the whole array is sorted, rising. Each ring time becomes `(T60 / t_ratio) × t60_scatter[i]`, keeping its index, not sorted again.
+2. **The tail.** The median of the new ring times is the mean of the two middle values (900 modes). Every ring time above it becomes `T × (med / T)^(1 − tail_exp)`.
+3. **Per-mode level.** `lvl_jit[i] = 10^(level_scatter_db[i] / 20)`; `lvl[i] = 10^((level_scatter_db[i] + tilt_db_oct × log2(max(f′[i], tilt_from_hz) / tilt_from_hz)) / 20)`.
+4. **The bank.** `drift_hz` × `f_ratio`; `pk_t_bow_s`, `pk_t_edge_s` and `pk_t_edge_by_vel_s` / `t_ratio`; `vel_tilt_mode_band` and `bow_onset_mode_band` recomputed from the new frequencies, as PITCH does (decision 40); `exc_norm`, `edge_weight` and `bell_weight` × `lvl`, and 0 for every mode at or above `f_max_hz`. Those modes stay in the bank, unexcited, so the seeded stereo picks still match ("CHIME STACKS", "The derivation"): 64 on the 10", 111 on the 8", 138 on the 6" (the crash has 2 there).
+5. **The recorded edge envelopes (`edge_npz`).** `band_index` recomputed: `clip(floor(3·log2(max(f, 1) / 89.0899)), 0, bands − 1)`. Every row moved up the bands by `s = −3·log2(f_ratio)` with the engine's `shiftBands` rule (`plugin/dsp/Bake.cpp`). Then, in log (`ln max(e, 1e−30)`), frame k reads the old frame at k × `t_ratio`, linear between frames; past the last frame each band keeps falling at its last ten frames' slope. Then each band subtracts the fade `max(k × frame_dur_s − env_fade_from_s, 0) × env_fade_db_s / 20 × ln 10` and adds the tilt `tilt_db_oct × log2(max(fc, tilt_from_hz) / tilt_from_hz) / 20 × ln 10`, with `fc = 89.0899 × 2^((b + 0.5) / 3)`; then `exp`. Also: `rms_correction` moved by the same `shiftBands`; `onset_s` / `t_ratio`; `velw` × `lvl_jit` (the scatter only, no tilt), and 0 at or above `f_max_hz`.
+6. **The edge tail.** `start_s` and `times_s` / `t_ratio`. `ln_gain` unchanged.
+7. **The TIP.** `exc_norm` × `10^(tip_tilt_db_oct × log2(max(f′, 20) / tip_pivot_hz) / 20)`; every ring time × `tip_t60_scale`; `mode_step_re` and `mode_step_im` from the final frequencies and ring times, as the loader computes them.
+
+The rule refuses a base without `edge_npz` or `edge_tail`, with added modes, doublets, a hi-hat block or a sizzle chain, or with an entry with its own modes or envelope data; and a base whose arrays are not all `n_modes` long.
+
+With the rule, the splashes go from the crash's 56.6 Hz to 20.27 kHz (median ring time 3.9 s) to 75.5 Hz to 26.9 kHz (10", 1.8 s), 90.0 Hz to 32.5 kHz (8", 1.4 s) and 99.6 Hz to 35.7 kHz (6", 1.3 s), the modes above 20 kHz unexcited (before the TIP's ring times × 0.7).
+
+**How close.** The frequencies, drifts, peak times, the band and mode-band integers, `rms_correction`, `onset_s` and the edge tail's times are the full bakes' bit for bit. `t60_s`, `exc_norm`, `edge_weight`, `bell_weight`, `mode_step_re` and `_im`, `velw` and the envelopes go through `log`, `exp` and `pow` and differ from numpy's by a few units in the last place: the largest here 3 (10"), 12 (8") and 3 (6"), in the plugin's loader and in `tools/make_part_delta.py` alike. The tool allows those eight arrays 64 units in the last place for this rule and prints the largest; every other value must match bit for bit and every integer exactly. The stored `mode_step` reaches nothing: the loader recomputes every mode's step from its frequency and ring time.
+
+### Levels
+
+- **The output gain** (the tuning block's `output_gain_db`): the crash's −11.0 dB plus the level the project session's renders played each splash at, which matched its EDGE at 0.8 to the crash's EDGE at 0.8 over the first 0.3 s: −0.64, +5.81 and +0.11 dB, so −11.64 dB (10"), −5.19 dB (8") and −10.89 dB (6").
+- **The BOW calibration** (the BOW entry's `calib_scalar`), which puts TIP 4 dB under EDGE at velocity 0.7: 0.0492805 (10"), 0.0212361 (8") and 0.0402972 (6"). Every other entry keeps the crash's 0.0835362.
+- **No level trims:** the levels are in the full bakes as heard, and the delta carries both values.
+
+### The lock
+
+The splash deltas carry the crash's lock, `base.lock_fnv1a64` `0xb087d728271f12dc` (`docs/BUILDS.md`, "Part deltas"): the checksum of everything in the crash's bake the rule builds on, but its `generator`, `created_utc`, `python`, `preset`, `notes`, geometry, `stack` and tuning blocks and the entries' tunable values. A re-tune of the crash changes none of that and goes through, and reaches no splash: each delta carries its own tuning block and every entry's tunable values (null where the full bake's entry has none). A refit or re-bake of the crash changes the lock, and both resolvers refuse the splashes with a message that names each and says to rebuild it on purpose: a new full bake from the new crash, heard by the owner, then a new delta (`docs/BUILDS.md`, "SPLASHES"). CI compares the Python and C++ lock of every bake (`CymbalisUnpackCheck --locks`).
+
+### Checks (2026-12-15, in memory; scratch harnesses, nothing written to the repo)
+
+1. **Each delta resolves to its full bake** (after the skip thresholds) in both resolvers: every value bit for bit and the keys in order, but the eight arrays above, within 3, 12 and 3 units in the last place. The instrument test's "splashes" section checks the same against the locked full bakes on every CI run.
+2. **Each splash loaded from its delta plays as its full bake:** the float output sample for sample, 0 of 144,000 samples differing, for EDGE at velocity 0.8 and BOW at 0.7, 3 s each at 48 kHz.
+3. **Levels** (the first 0.3 s, RMS over both channels, 48 kHz, HIT VARIATION on as the bakes have it):
+
+   | | 10" | 8" | 6" | The project session's |
+   |---|---|---|---|---|
+   | EDGE 0.8 against 16" THIN CRASH's EDGE 0.8 | +0.07 dB | −0.03 dB | +0.25 dB | +0.14, +0.07, +0.38 |
+   | BOW 0.7 against its EDGE 0.7 (target −4) | −3.56 dB | −3.85 dB | −3.68 dB | −3.7, −4.1, −3.8 |
+
+   With HIT VARIATION off: +0.07, −0.02, +0.20 and −3.57, −3.89, −3.75 dB.
+4. **Peaks** (the 99th percentile of 16 hits at velocity 1.0, the first second, both channels, before Volume; the trims' limit is 0.25):
+
+   | | 16" THIN CRASH | 10" | 8" | 6" |
+   |---|---|---|---|---|
+   | EDGE | 0.256 | 0.254 | 0.268 | 0.224 |
+   | BOW | 0.187 | 0.122 | 0.137 | 0.160 |
+
+   The project session measured EDGE 0.23, 0.26 and 0.25, BOW 0.13, 0.14 and 0.16, and the crash's EDGE 0.29. Nothing changed.
+5. **Every other preset as on `703c7a5`:** the processor identity tool, 108 cases bit for bit (output, editor reads and saved session; the reduced set, the TUNING build), on the presets and on the drawing commits alike; `CymbalisSnapshot` pixel for pixel; `tools/cymbalis_identity/wire.sh` every shape's colours bit for bit. The tree's identity program plays the splashes' rows cases too (peaks 0.22 to 0.29).
+6. **The instrument test, the unpack check (with the locks) and `CymbalPageTest`:** every check passed; they walk every preset and cover the splashes. The four chime deltas resolve as before, value for value.
+7. **Tuning:** `tools/apply_tuning.py` on a splash writes its delta (its own tuning block and entry values) and leaves the crash's bake as it is; on the crash it leaves the splashes as they are, its note naming them. The instrument test tunes each splash on its own and the crash without reaching it; the mouse test (CI, `full_tests`) saves 10" SPLASH's tuning file and loads it back. The TUNING page shows a splash's bake's five articulations (BELL, BOW, EDGE, BELL_SHOULDER and BOW_SHOULDER), as for the crash, though only BOW and EDGE have rows; not changed.
+
+### Cost (`cymbalis_bench --bake`, every slot playing)
+
+60 s, 256-sample blocks, on the x86 Linux build machine (one core, busy; single runs), % of one core; each a 900-mode engine, as the crash:
+
+| Preset | 44.1 kHz | 48 kHz | 96 kHz | Real time at 96 kHz |
+|---|---|---|---|---|
+| 16" THIN CRASH | 7.32 % | 8.32 % | 12.85 % | 7.8× |
+| 10" SPLASH | 6.20 % | 6.62 % | 10.94 % | 9.1× |
+| 8" SPLASH | 6.21 % | 7.04 % | 10.99 % | 9.1× |
+| 6" SPLASH | 5.88 % | 6.14 % | 10.59 % | 9.4× |
+
+A little under the crash; their modes ring about half as long ("The splash rule", above). The 3× rule is CI's to judge: its CPU benchmark step runs each splash at 44.1, 48 and 96 kHz. The plugin grew by 130,824 bytes (the Linux VST3, 14,517,240 to 14,648,064; the three packed deltas are 73,137 bytes).
+
+### Anything in the data that looks wrong
+
+Nothing that stops the presets; reported, not changed:
+
+- **The 8"'s level.** Its output gain is −5.19 dB, where the 10" and 6" are near the crash's −11 (−11.64, −10.89): the renders played it 5.81 dB over the crash. Its BOW calibration is 0.0212361, about half the others' (0.049, 0.040), against 0.0835362 for its other entries. Together they hold its two rows level with the other splashes (checks 3 and 4), but leave its unplayed entries hot: the first hit at velocity 1.0 peaks at 0.746 on BELL and BELL_SHOULDER and 0.524 on BOW_SHOULDER, against 0.177 on EDGE (the 10" 0.287 and 0.207, the 6" 0.545 and 0.329; the crash 0.185 and 0.178). No row plays them; `cymbalis_bench`, which plays every slot, peaks at 1.28 to 1.33 on the 8" (0.54 on the 10", 0.82 to 0.91 on the 6", 0.59 on the crash). A row added on those entries would need its level set first.
+- **The 8"'s EDGE peak,** 0.268, is over the trims' 0.25 limit, as the crash's own EDGE is (0.256 here, 0.29 in the project session).
+- **The 6"'s frequency ratio.** The 10" and 8" have `f_ratio` 16/12 and 16/10, the crash's 16" over the size each was built as (12" and 10"); the 6", built as the 8", has 16/9 (1.778), not 16/8. The sizes were chosen by ear, and nothing reads the diameter but SPACED STEREO and the drawing.
+- **The notes** keep the crash's first note (its T60s without V19's cap); their own second note names the sizes each was built and heard as.
+- **The hit display's flashes** are drawn in design units, not scaled to the cymbal (`docs/UI_SPEC.md` section 11): on the 6" a full-velocity EDGE flash covers about half its radius and spills past its rim, as on the 6" chime of 9" 6" CHIME STACK.
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule, Modalis gets:
+
+- **Three more one-bake presets,** the splashes. Each runs one engine copy, as any cymbal.
+- **Preset indices:** `kNumPresets` 12 → 15, the three new ones last. Every existing preset keeps its index and id; Modalis's kit stores preset ids.
+- **Bakes:** the kit's preset pipeline carries three deltas, 73,137 bytes packed. The splashes need 16" THIN CRASH's packed bake in the same bundle: the instrument layer's `PackedLookup` resolves each delta against `azcrash.bake.pack` by name. Modalis already ships it.
+- **Layer code:** the `splash` rule, the entries' tunable values, null and the lock come with the instrument layer's delta resolver (`plugin/dsp/PartDelta.*`), with no new interface; packing once per bundle (the merge plan, item 4h) does not change this.
+- **UI:** the cymbal page draws the splashes through the shared shapes (`splashShape`, `docs/CYMBAL_PAGE.md`); the KIT page renderer needs `splashShape` too. The preset list's 32-unit rows are Cymbalis's own editor code.
+- **Nothing else:** no parameters, no saved-state format change, no dhpool change; every other cymbal plays bit for bit.
