@@ -13,8 +13,9 @@
 //       this build's preset ids, on one line, comma-separated
 //   CymbalisProcessorIdentity run [--full] [--rate SR]... [--block N]... [--case PREFIX]... [--presets IDS] < SESSIONS
 //       every case; the sessions read from standard input (REF's, from save) load in the session cases.
-//       --presets (REF's, from presets): only those presets' rows cases and onset peaks, so that a preset
-//       the working tree adds is left out of the comparison
+//       --presets (REF's, from presets): only those presets' rows cases and onset peaks, and the saved
+//       session without what it holds for the others, so that a preset the working tree adds is left out of
+//       the comparison
 //
 // The processor is driven as a host drives it (prepareToPlay, processBlock with MIDI, parameters set
 // between blocks, getStateInformation, setStateInformation), with one difference: its loader thread is
@@ -132,6 +133,82 @@ std::string withoutDates (const juce::MemoryBlock& state)
     return out;
 }
 
+// A saved session without what it holds for the presets left out of the comparison (run --presets: those REF
+// does not have): their stick choices, their own notes and their sizzle chain switch (the Session element's
+// attributes, named as cymbalis::session names them) and their Tuning elements. They are cut out of the saved
+// bytes, which copyXmlToBinary writes on one line (each attribute as ` name="value"`, a value's quotes and '>'
+// escaped; elements with nothing between them; a text's '<' escaped), so all the rest stays as saved, byte for
+// byte. The XML is not written again: that would not give the saved bytes (the parser reads a tuning file's
+// CR LF line ends as LF). With nothing to cut, or a cut session that does not parse, the session is as saved.
+juce::MemoryBlock comparedSession (const juce::MemoryBlock& state)
+{
+    std::vector<std::string> ids, names;
+    for (int k = 0; k < cymbalis::kNumPresets; ++k)
+    {
+        if (compared[(std::size_t) k])
+            continue;
+        const auto& info = cymbalis::kPresets[(std::size_t) k];
+        ids.emplace_back (info.id);
+        names.push_back (std::string ("chain_") + info.id);
+        for (int i = 0; i < cymbalis::kNumSlots; ++i)
+        {
+            if (k != 0) // preset 0's stick keys are the shared ones
+                names.push_back (cymbalis::session::stickKey (k, i));
+            if (info.ownNotes) // else the shared note keys
+                names.push_back (cymbalis::session::noteKey (k, i));
+        }
+    }
+    if (ids.empty() || state.getSize() < 9)
+        return state;
+    // The XML text: after the magic number and the length, before the closing 0.
+    std::string text (static_cast<const char*> (state.getData()) + 8, state.getSize() - 9);
+    constexpr auto npos = std::string::npos;
+    bool cut = false;
+    if (const auto session = text.find ("<Session "); session != npos)
+        for (const auto& n : names)
+        {
+            const auto tagEnd = text.find ('>', session);
+            const auto key = " " + n + "=\"";
+            const auto at = text.find (key, session);
+            if (at == npos || tagEnd == npos || at > tagEnd)
+                continue;
+            const auto close = text.find ('"', at + key.size());
+            if (close == npos || close > tagEnd)
+                continue;
+            text.erase (at, close + 1 - at);
+            cut = true;
+        }
+    for (const auto& id : ids)
+    {
+        const auto open = "<Tuning preset=\"" + id + "\"";
+        for (auto at = text.find (open); at != npos; at = text.find (open, at))
+        {
+            const auto next = at + open.size() < text.size() ? text[at + open.size()] : '\0';
+            const auto gt = text.find ('>', at);
+            if ((next != ' ' && next != '>' && next != '/') || gt == npos)
+            {
+                at += open.size();
+                continue;
+            }
+            const auto closeTag = text[gt - 1] == '/' ? gt : text.find ("</Tuning>", gt);
+            if (closeTag == npos)
+                break;
+            text.erase (at, (text[gt - 1] == '/' ? gt + 1 : closeTag + 9) - at);
+            cut = true;
+        }
+    }
+    if (! cut)
+        return state;
+    juce::MemoryBlock out (state.getData(), 4); // the magic number
+    const auto length = juce::ByteOrder::swapIfBigEndian ((juce::uint32) text.size());
+    out.append (&length, sizeof length);
+    out.append (text.data(), text.size());
+    out.append ("", 1);
+    if (XmlBinary::getXmlFromBinary (out.getData(), (int) out.getSize()) == nullptr)
+        return state;
+    return out;
+}
+
 // One scripted session: a new processor, its events, rendered block by block at one rate and block size.
 class Script
 {
@@ -225,12 +302,12 @@ public:
         ui.s (p->presetName());
         juce::MemoryBlock state;
         p->getStateInformation (state);
-        const auto saved = withoutDates (state);
+        const auto saved = withoutDates (comparedSession (state));
         Hash session;
         session.bytes (saved.data(), saved.size());
         char b[64];
         std::snprintf (b, sizeof b, "%lld samples, peak %.4f", (long long) now, (double) peak);
-        return "audio " + hex (audio.h) + "  editor " + hex (ui.h) + "  session " + hex (session.h) + " (" + std::to_string (state.getSize())
+        return "audio " + hex (audio.h) + "  editor " + hex (ui.h) + "  session " + hex (session.h) + " (" + std::to_string (saved.size())
                + " bytes)  " + b;
     }
 
