@@ -76,13 +76,17 @@ tuning block it already has). Then:
     without it, from before it, gives 0 % on a bake with NPZ edge data). A value equal to the bake's own drops out of the block (FIXED PHASES and SPACED STEREO excepted), so applying the
     same file twice gives the same bake.
 
-A part delta (tools/make_part_delta.py; docs/BUILDS.md, "Part deltas": the CHIME STACKS' chimes) is read resolved
-against its base bake (the chime rule applied first where it carries one) and written back as a delta, the rule kept
-as it was. It carries its own tuning block, so the cymbal values and the articulation values the tuning block holds
-apply as to any bake; its entries' level trims, band gains, onset shifts and attack gains are its base's, so a file
-that changes one of them for a delta part is refused (a file that gives the values the part already has is not).
-Writing a bake that a part delta in the same folder builds on prints a note: the part plays the change too, all but
-the values its delta carries.
+A part delta (tools/make_part_delta.py; docs/BUILDS.md, "Part deltas": the CHIME STACKS' chimes, the SPLASHES) is
+read resolved against its base bake (its rule applied first where it carries one) and written back as a delta against
+the same base, the rule kept as it was. It carries its own tuning block, so the cymbal values and the articulation
+values the tuning block holds apply as to any bake. Its entries' level trims, band gains, onset shifts and attack
+gains: a value this file changes (apart from its set_by stamp) goes into the delta's entries and stays there, as a
+value or as null where the entry now has none (format version 2); a value it leaves is kept as it was, the base's
+where the delta does not carry it. So a chime part follows PRIMAL STACK's chime in a value until the value is tuned on
+the part; a splash carries every one from the start. Writing a bake that a part delta in the same folder builds on
+prints a note: the part plays the change too, all but the values its delta carries (a splash: none of it). If the
+new bake would no longer match the lock a delta in the same folder carries on it (base.lock_fnv1a64), nothing is
+written.
 
 Nothing else in the bake changes: its doublets block stays as it is. Running it on resources/presets is a separate task, done
 only when Kris asks.
@@ -97,6 +101,7 @@ import sys
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from bake_preset import dump_json  # noqa: E402
 import make_part_delta as part_delta  # noqa: E402
+import bake_lock  # noqa: E402
 
 FORMAT = 'cymbalis-tuning'
 VERSION = 1
@@ -255,7 +260,7 @@ def load_bake(path):
         fail(str(e))
 
 
-# The per-entry values apply_one writes outside the tuning block: a part delta's are its base's.
+# The per-entry values apply_one writes outside the tuning block: a part delta carries those it was tuned in.
 DELTA_SLOT_KEYS = ('level_trim', 'excitation_band_gains_db', 'onset_shift', 'attack_band_gains')
 
 
@@ -264,8 +269,9 @@ def without_set_by(value):
 
 
 def as_written(path, bake):
-    """What goes into the file at path: the new bake, or for a part delta its delta against its base, the entries'
-    values in DELTA_SLOT_KEYS kept as they were where only their set_by stamp changed (any other change refused)."""
+    """What goes into the file at path: the new bake, or for a part delta its delta against its base. An entry value
+    in DELTA_SLOT_KEYS changed only in its set_by stamp is kept as it was; one this file changes the delta carries from
+    now on, with those it carried already."""
     with open(path) as f:
         on_disk = json.load(f)
     if not part_delta.is_delta(on_disk):
@@ -275,24 +281,28 @@ def as_written(path, bake):
     base_path = os.path.join(os.path.dirname(path), on_disk['base']['file'])
     with open(base_path) as f:
         base = json.load(f)
+    carried = on_disk.get('entries') or {}
+    carry = {}
     for was, slot in zip(old['slots'], bake['slots']):
+        keep = [k for k in carried.get(slot['name'], {}) if k in part_delta.NULLABLE_ENTRY_KEYS]
         for key in DELTA_SLOT_KEYS:
             if part_delta.same(without_set_by(was.get(key)), without_set_by(slot.get(key)), key) is None:
                 if key in was:
                     slot[key] = was[key]
                 else:
                     slot.pop(key, None)
-            else:
-                fail(f'{name} is a part delta of {on_disk["base"]["file"]}: its {slot["name"]} entry\'s {key} is the '
-                     f'base\'s, and this file changes it (docs/BUILDS.md, "Part deltas"); nothing written')
+            elif key not in keep:
+                keep.append(key)
+        if keep:
+            carry[slot['name']] = keep
     try:
-        return part_delta.make(bake, base, on_disk['base']['file'], on_disk.get('derive'))
+        return part_delta.make(bake, base, on_disk['base']['file'], on_disk.get('derive'), carry)
     except part_delta.DeltaError as e:
         fail(f'{name}: {e}; nothing written')
 
 
 def deltas_on(path):
-    """The part deltas in path's folder that build on the bake at path."""
+    """The part deltas in path's folder that build on the bake at path: [(file name, delta)]."""
     folder, file = os.path.dirname(path), os.path.basename(path)
     out = []
     for name in sorted(os.listdir(folder or '.')):
@@ -301,8 +311,9 @@ def deltas_on(path):
                 head = f.read(200)
             if part_delta.FORMAT in head:
                 with open(os.path.join(folder, name)) as f:
-                    if (json.load(f).get('base') or {}).get('file') == file:
-                        out.append(name)
+                    delta = json.load(f)
+                if (delta.get('base') or {}).get('file') == file:
+                    out.append((name, delta))
     return out
 
 
@@ -810,10 +821,18 @@ def main():
         results = [(bake_path, apply_one(tun, bake_path, source))]
     # Every file's contents first (a part delta's checked), then the notes, then the writes.
     results = [(path, as_written(path, bake)) for path, bake in results]
-    for path, _ in results:
-        for name in deltas_on(path):
-            print(f'note: {name} is a part delta of {os.path.basename(path)}: it plays these changes too, all but the '
-                  f'values its delta carries (docs/BUILDS.md, "Part deltas")')
+    for path, bake in results:
+        for name, delta in deltas_on(path):
+            want = (delta.get('base') or {}).get('lock_fnv1a64')
+            if want is not None and not part_delta.is_delta(bake) and bake_lock.lock(bake) != want:
+                fail(f'{name} is a part delta of {os.path.basename(path)} with a lock on it ({want}); the new bake\'s lock '
+                     f'would be {bake_lock.lock(bake)} (docs/BUILDS.md, "Part deltas"); nothing written')
+            if part_delta.carries_everything(delta, bake):
+                print(f'note: {name} is a delta of {os.path.basename(path)} that carries its own tuning block and every '
+                      f'entry\'s tunable values: none of these changes reaches it (docs/BUILDS.md, "Part deltas")')
+            else:
+                print(f'note: {name} is a part delta of {os.path.basename(path)}: it plays these changes too, all but the '
+                      f'values its delta carries (docs/BUILDS.md, "Part deltas")')
     if args.dry_run:
         print('(dry run: nothing written)')
         return

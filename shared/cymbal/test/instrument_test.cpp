@@ -761,10 +761,11 @@ void deltaChecks (const std::string& dir, const std::map<std::string, std::vecto
     {
         const char* what;
         json::Value delta;
-        const char* says;
+        std::string says;
     };
+    const auto v2 = with (deltaTree, "format_version", json::Value::makeNumber (2));
     const Case cases[] = {
-        { "another format version", with (deltaTree, "format_version", json::Value::makeNumber (2)), "format_version 2" },
+        { "another format version", with (deltaTree, "format_version", json::Value::makeNumber (3)), "format_version 3" },
         { "a base in a folder", with (deltaTree, "base", with (base, "file", json::Value::makeString ("../" + baseFile))), "no folder" },
         { "another base's modes", with (deltaTree, "base", with (base, "n_modes", json::Value::makeNumber (1599))), "1599 modes" },
         { "another base's frequencies",
@@ -773,10 +774,22 @@ void deltaChecks (const std::string& dir, const std::map<std::string, std::vecto
         { "a top-level value it may not replace",
           with (deltaTree, "replace", with (deltaTree.at ("replace"), "shared", baseTree.at ("shared"))), "in replace, not 'shared'" },
         { "an entry value it may not replace",
-          with (deltaTree, "entries", with (entries, "CTIP", with (entries.at ("CTIP"), "level_trim", json::Value::makeObject ({})))),
-          "in entry CTIP, not 'level_trim'" },
+          with (deltaTree, "entries", with (entries, "CTIP", with (entries.at ("CTIP"), "params", json::Value::makeObject ({})))),
+          "in entry CTIP, not 'params'" },
         { "an entry the base lacks", with (deltaTree, "entries", with (entries, "NOPE", json::Value::makeObject ({}))), "no entry NOPE" },
-        { "a removed value", with (deltaTree, "replace", with (deltaTree.at ("replace"), "tuning", json::Value::makeNull())), "cannot remove" },
+        { "a removed value in version 1", with (deltaTree, "replace", with (deltaTree.at ("replace"), "tuning", json::Value::makeNull())),
+          "format_version 1 cannot hold replace.tuning null" },
+        { "a tunable value in version 1",
+          with (deltaTree, "entries", with (entries, "CTIP", with (entries.at ("CTIP"), "level_trim", json::Value::makeNumber (0.5)))),
+          "format_version 1 cannot hold entry CTIP's level_trim" },
+        { "a lock in version 1", with (deltaTree, "base", with (base, "lock_fnv1a64", json::Value::makeString (delta::lock (baseTree)))),
+          "format_version 1 cannot hold a lock" },
+        { "a removed value it may not remove", with (v2, "replace", with (deltaTree.at ("replace"), "geometry", json::Value::makeNull())),
+          "cannot remove" },
+        { "a removed entry value it may not remove",
+          with (v2, "entries", with (entries, "CTIP", with (entries.at ("CTIP"), "stack_row", json::Value::makeNull()))), "cannot remove" },
+        { "a lock that does not match", with (v2, "base", with (base, "lock_fnv1a64", json::Value::makeString ("0x0000000000000001"))),
+          "Rebuild " + file + " on purpose" },
     };
     for (const auto& c : cases)
     {
@@ -791,6 +804,52 @@ void deltaChecks (const std::string& dir, const std::map<std::string, std::vecto
         }
         check (error.find (c.says) != std::string::npos, std::string ("refused: ") + c.what + ": \"" + error + "\"");
     }
+    // Format version 2: null removes a value ("none"), an entry carries tunable values, the lock on the base.
+    const auto lockValue = delta::lock (baseTree);
+    const auto ctip2 = with (with (entries.at ("CTIP"), "level_trim", json::Value::makeNumber (0.5)), "skip_threshold", json::Value::makeNull());
+    const auto delta2 = with (with (with (v2, "replace", with (deltaTree.at ("replace"), "tuning", json::Value::makeNull())), "entries",
+                                     with (entries, "CTIP", ctip2)),
+                               "base", with (base, "lock_fnv1a64", json::Value::makeString (lockValue)));
+    const auto resolved2 = delta::resolve (delta2, baseTree, file);
+    const auto slot = [] (const json::Value& bake, const char* entry) {
+        for (const auto& s : bake.at ("slots").array())
+            if (s.at ("name").string() == entry)
+                return s;
+        return json::Value::makeNull();
+    };
+    const auto ctip = slot (resolved2, "CTIP"), ctipBefore = slot (resolved, "CTIP");
+    bool othersSame = true;
+    for (const auto& s : resolved.at ("slots").array())
+        if (s.at ("name").string() != "CTIP")
+            othersSame = othersSame && json::equal (slot (resolved2, s.at ("name").string().c_str()), s);
+    check (resolved2.find ("tuning") == nullptr && ctip.find ("skip_threshold") == nullptr && ctip.at ("level_trim").number() == 0.5
+               && json::equal (ctip.at ("stack_row"), ctipBefore.at ("stack_row")) && othersSame
+               && json::equal (resolved2.at ("shared"), resolved.at ("shared")) && json::equal (resolved2.at ("geometry"), resolved.at ("geometry")),
+           "format_version 2: replace.tuning null removes the tuning block, an entry's null removes its value, an entry carries "
+           "level_trim; the rest as version 1 resolves it");
+    // The lock covers what a delta builds on, not what it may replace or an entry may carry: a re-tune of the base keeps it.
+    auto retuned = with (baseTree, "tuning", json::Value::makeObject ({ { "output_gain_db", json::Value::makeNumber (-3.0) } }));
+    {
+        auto slots = baseTree.at ("slots").array();
+        slots[0] = with (with (slots[0], "calib_scalar", json::Value::makeNumber (0.25)), "level_trim", json::Value::makeNumber (2.0));
+        retuned = with (with (retuned, "slots", json::Value::makeArray (std::move (slots))), "notes", json::Value::makeString ("re-tuned"));
+    }
+    const auto refit = with (baseTree, "sample_rate", json::Value::makeNumber (baseTree.at ("sample_rate").number() + 1.0));
+    std::string refused;
+    try
+    {
+        delta::resolve (delta2, refit, file);
+    }
+    catch (const BakeError& e)
+    {
+        refused = e.what();
+    }
+    check (lockValue.size() == 18 && lockValue.rfind ("0x", 0) == 0 && delta::lock (retuned) == lockValue && delta::lock (refit) != lockValue
+               && json::equal (delta::resolve (delta2, retuned, file).at ("shared"), resolved2.at ("shared"))
+               && refused.find ("Rebuild " + file + " on purpose") != std::string::npos,
+           "the lock " + lockValue + ": a re-tune of the base (tuning, notes, an entry's tunable values) keeps it; a refit "
+           "(sample_rate) changes it and the delta is refused: \"" + refused + "\"");
+
     std::string chain, alone;
     try
     {

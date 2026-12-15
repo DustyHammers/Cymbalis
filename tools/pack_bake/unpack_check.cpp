@@ -5,7 +5,12 @@
 // Also every preset's packed name (packed::packName against packed::resourceName). In memory; prints a
 // line per preset; exit status 1 on any difference.
 //
-//   CymbalisUnpackCheck FILE.bake.pack ...
+//   CymbalisUnpackCheck [--locks LOCKS.txt] FILE.bake.pack ...
+//
+// --locks: LOCKS.txt is tools/bake_lock.py's list (each bake's file name and its lock, "-" for a part delta). Each
+// packed preset's lock as the plugin takes it (delta::lock, plugin/dsp/PartDelta.h) must be the same as the list's,
+// a delta must be listed as a delta, and every bake on the list must be among the packed presets given: so the
+// plugin and the tools agree on every lock (docs/BUILDS.md, "Part deltas").
 //
 // The damaged copies: cut at 0, 8, 31, 32 and 33 bytes, at half its length, 4 and 1 bytes short (the
 // zlib stream's checksum cut) and one byte long; a byte flipped at the start, a quarter, half and three
@@ -17,12 +22,15 @@
 #include "SlotTable.h"
 
 #include "Bake.h"
+#include "PartDelta.h"
 
 #include <cstdio>
 #include <cstring>
 #include <exception>
 #include <fstream>
 #include <iterator>
+#include <map>
+#include <sstream>
 #include <string>
 #include <vector>
 
@@ -144,12 +152,37 @@ std::vector<Damaged> damagedCopies (const Bytes& good)
 
 int main (int argc, char** argv)
 {
-    if (argc < 2)
+    int first = 1;
+    // --locks: each bake's lock as tools/bake_lock.py lists it, by its packed name.
+    std::map<std::string, std::pair<std::string, std::string>> locks; // packed name -> (bake file, lock or "-")
+    std::map<std::string, bool> locksSeen;
+    if (argc >= 3 && std::string (argv[1]) == "--locks")
     {
-        std::fprintf (stderr, "usage: CymbalisUnpackCheck FILE.bake.pack ...\n");
+        std::ifstream list (argv[2]);
+        if (! list)
+        {
+            std::fprintf (stderr, "CymbalisUnpackCheck: cannot read %s\n", argv[2]);
+            return 2;
+        }
+        std::string line;
+        while (std::getline (list, line))
+        {
+            std::istringstream fields (line);
+            std::string file, lock;
+            if (! (fields >> file >> lock))
+                continue;
+            locks[cymbalis::packed::packName (file)] = { file, lock };
+            locksSeen[cymbalis::packed::packName (file)] = false;
+        }
+        first = 3;
+    }
+    if (argc <= first)
+    {
+        std::fprintf (stderr, "usage: CymbalisUnpackCheck [--locks LOCKS.txt] FILE.bake.pack ...\n");
         return 2;
     }
     int failures = 0;
+    int locksSame = 0;
 
     for (int k = 0; k < cymbalis::kNumPresets; ++k)
         for (int part = 0; part < cymbalis::partCount (k); ++part) // every bake, each part's in a preset made of parts
@@ -170,7 +203,7 @@ int main (int argc, char** argv)
             ++failures;
         }
 
-    for (int i = 1; i < argc; ++i)
+    for (int i = first; i < argc; ++i)
     {
         std::ifstream in (argv[i], std::ios::binary);
         const Bytes good ((std::istreambuf_iterator<char> (in)), std::istreambuf_iterator<char>());
@@ -219,7 +252,43 @@ int main (int argc, char** argv)
             ++failures;
         }
         failures += (int) different.size();
+
+        if (! locks.empty() && layer.ok)
+        {
+            const auto listed = locks.find (name);
+            std::string mine;
+            try
+            {
+                mine = cymbalis::delta::isDelta (layer.tree) ? "-" : cymbalis::delta::lock (layer.tree);
+            }
+            catch (const std::exception& e)
+            {
+                mine = std::string ("(") + e.what() + ")";
+            }
+            if (listed == locks.end())
+            {
+                std::printf ("  lock %s: not on the list of locks: DIFFERENT\n", mine.c_str());
+                ++failures;
+            }
+            else
+            {
+                locksSeen[name] = true;
+                const bool sameLock = listed->second.second == mine;
+                std::printf ("  lock %s, %s's %s: %s\n", mine.c_str(), listed->second.first.c_str(), listed->second.second.c_str(),
+                             sameLock ? "the same" : "DIFFERENT");
+                locksSame += sameLock ? 1 : 0;
+                failures += sameLock ? 0 : 1;
+            }
+        }
     }
+    for (const auto& [packedName, seen] : locksSeen)
+        if (! seen)
+        {
+            std::printf ("%s: on the list of locks, not among the packed presets: DIFFERENT\n", locks[packedName].first.c_str());
+            ++failures;
+        }
+    if (! locks.empty())
+        std::printf ("locks: %d of %zu the same as tools/bake_lock.py's\n", locksSame, locks.size());
     std::printf (failures == 0 ? "unpack check: every preset the same\n" : "unpack check: %d DIFFERENT\n", failures);
     return failures == 0 ? 0 : 1;
 }

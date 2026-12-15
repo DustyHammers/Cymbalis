@@ -193,12 +193,15 @@ jobs:
       # The instrument layer's unpack of the packed presets (shared/cymbal/BakeUnpack.h, the system zlib,
       # no JUCE) against the plugin's JUCE unpack (plugin/PackedBake.h), on every packed preset of this
       # build and on damaged copies of each: the same JSON tree, bit for bit, or the same error text
-      # (tools/pack_bake/unpack_check.cpp, about two seconds). Every run; printed to the log and the job
-      # summary.
+      # (tools/pack_bake/unpack_check.cpp, about two seconds). With --locks, also each bake's lock as the plugin
+      # takes it (delta::lock) against tools/bake_lock.py's (the standard library only), on every bake: the lock a
+      # part delta may carry on its base (docs/BUILDS.md, "Part deltas"). Every run; printed to the log and the
+      # job summary.
       - name: Packed presets unpack the same without JUCE
         timeout-minutes: 2
         run: |
-          build/CymbalisUnpackCheck_artefacts/${BUILD_TYPE}/CymbalisUnpackCheck build/presets/*.bake.pack | tee unpack.txt
+          python3 tools/bake_lock.py resources/presets/*.bake.json > locks.txt
+          build/CymbalisUnpackCheck_artefacts/${BUILD_TYPE}/CymbalisUnpackCheck --locks locks.txt build/presets/*.bake.pack | tee unpack.txt
           test "${PIPESTATUS[0]}" -eq 0
           { echo "### Packed presets unpack the same without JUCE"; echo; cat unpack.txt; } >> "$GITHUB_STEP_SUMMARY"
 
