@@ -102,6 +102,12 @@ History:
   chime_stack_draw), the larger bell up, the smaller upside down on it across a felt, every chime
   st_bell's profile scaled to its size at its true size, the smaller one's bowl a touch lighter (0.34).
   Each row lands on its own chime as PRIMAL STACK's chime rows, with their wobble for the whole stack.
+- 2026-12-15, approved by the owner from the project session's mockups (SPLASHES_mockup.png, true size):
+  10" SPLASH, 8" SPLASH and 6" SPLASH (splash_10, splash_8 and splash_6; _splash), from the owner's photos of
+  hand-hammered splashes: a large raw bell to 0.40 R, a tall dome, a dark patina bow covered in dense small
+  hammer marks out to the edge, a slightly lighter thin edge; raw and unlathed, every zone a copper zone in
+  SPLASH_COPPER (the splashes only). The felt, washer and wing nut on the bell; BOW and EDGE land as on any
+  one-cymbal preset.
 """
 import math
 import numpy as np
@@ -1415,6 +1421,40 @@ def chime_stack_draw(preset, hits=(), t=0.0, cx=787, cy=430, scale=345):
     img = img * (1 - cv2.GaussianBlur(m.astype(np.float32) / 255, (0, 0), 1.0)[..., None])
     img = c.draw(img, t, animate=bool(struck))
     return bell_hardware(c, img)
+
+
+# =====================================================================================
+# SPLASHES (2026-12-15, approved by the owner from the project session's mockups SPLASHES_mockup.png, true
+# size): 10" SPLASH, 8" SPLASH and 6" SPLASH, from the owner's photos of hand-hammered splashes. A large raw
+# bell (matte, unlathed, a light grey-brown, to 0.40 R, a tall dome), a dark patina bow covered in dense small
+# hammer marks out to the edge, no lathing, a slightly lighter thin edge. No makers' logos. Raw as PRIMAL
+# STACK's pieces: no gold, no photo shading (the flat table); every zone a copper zone (bell_k on the bell,
+# bow_k on the bow, bow_k x 1.5 at the edge) in SPLASH_COPPER, a warm grey-brown that only the splashes use.
+# Each at its true size (draw_scale R / 12), with the default felt, washer and wing nut (bell_hardware); its
+# rows, BOW and EDGE, land on it as on any one-cymbal preset, with the slots' wobble.
+# =====================================================================================
+
+SPLASH_COPPER = np.array([102, 128, 154], np.float32)   # BGR: the splashes' warm grey-brown (RGB #9A8066)
+
+
+def _splash(d, bell_k=0.80, bow_k=0.30):
+    """A d-inch splash (CymbalShapes.h's splashShape (d, key, bellK, bowK)): its profile in fractions of R."""
+    R = d / 2
+    prof = [(f * R, z * R) for f, z in [(0.0, 0.29), (0.10, 0.285), (0.20, 0.262), (0.28, 0.218), (0.35, 0.162),
+                                        (0.40, 0.127), (0.46, 0.107), (0.60, 0.080), (0.80, 0.045), (1.0, 0.0)]]
+    return dict(title=f'{d}" SPLASH', R=R, bell=0.40, hammer=None, hammer_zone=(0, 0), profile=prof,
+                lathe=[], fine_lathe=[], gold=[], gold_step=0.02, photo_lum=[0.0] * 4 + [100.0] * 196, lum_gamma=1.0,
+                bell_line=False, zone_edges=False, ring_step=5, dent_depth=1.4, dent_contrast=8.0, lines_follow_dents=True,
+                copper=[(0.0, 0.40, bell_k), (0.40, 0.965, bow_k), (0.965, 1.0, bow_k * 1.5)], copper_k=0.35,
+                edge_lines=[0.40, 0.985],
+                dent_zones=[(0.08, 0.37, 24, (0.020, 0.030), (0.6, 0.95), 0.35),     # a few soft marks on the bell
+                            (0.42, 0.955, 620, (0.022, 0.034), (0.55, 0.95), 1.0)],  # the bow, densely hammered
+                draw_scale=R / 12, copper_colour=SPLASH_COPPER)
+
+
+for _d in (10, 8, 6):
+    CYMBALS[f'splash_{_d}'] = _splash(_d)
+    DENTED.add(f'splash_{_d}')
 
 
 BELL_HARDWARE_SCALE = 0.75                        # the felt, washer and wing nut drawn at 75 % of their true size (2026-11-28)

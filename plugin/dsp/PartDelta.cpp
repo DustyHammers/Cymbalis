@@ -19,27 +19,62 @@ using Members = std::vector<std::pair<std::string, json::Value>>;
 
 // What a delta may hold, and what it may replace (PartDelta.h).
 const char* const kDeltaKeys[] = { "format", "format_version", "description", "generator", "base", "derive", "replace", "entries" };
-const char* const kBaseKeys[] = { "file", "n_modes", "freq_hz_fnv1a64" };
+const char* const kBaseKeys[] = { "file", "n_modes", "freq_hz_fnv1a64", "lock_fnv1a64" };
 const char* const kTopLevel[] = { "preset", "notes", "geometry", "stack", "tuning" };
-const char* const kEntry[] = { "stack_row", "skip_threshold" };
-const char* const kDerive[] = { "rule", "description", "diameter_in", "reference_diameter_in", "thickness_m", "shear_c",
-                                "plate_speed_m_s", "f_max_hz" };
+// The values an entry may carry: its stack row, its skip threshold and its tunable values (the values
+// tools/apply_tuning.py writes into an entry). The same list as tools/make_part_delta.py's and tools/bake_lock.py's.
+const char* const kEntry[] = { "stack_row", "skip_threshold", "calib_scalar", "level_trim", "excitation_band_gains_db",
+                               "onset_shift", "attack_band_gains" };
+// What a delta of format version 2 may give as null, "none" (the key is removed): the tuning block, and an entry's
+// skip threshold and tunable values.
+const char* const kNullableTopLevel[] = { "tuning" };
+const char* const kNullableEntry[] = { "skip_threshold", "calib_scalar", "level_trim", "excitation_band_gains_db", "onset_shift",
+                                       "attack_band_gains" };
+// What an entry of a delta of format version 1 may carry.
+const char* const kVersion1Entry[] = { "stack_row", "skip_threshold" };
+const char* const kChimeKeys[] = { "rule", "description", "diameter_in", "reference_diameter_in", "thickness_m", "shear_c",
+                                   "plate_speed_m_s", "f_max_hz" };
 // A base the chime rule cannot derive from: its blocks other than the bank's arrays (the same as PITCH refuses,
 // Bake.cpp's builtPitch, and the sizzle chain).
 const char* const kNotForChimeRule[] = { "added_modes", "doublets", "edge_tail", "hihat", "chain" };
+const char* const kSplashValues[] = { "f_ratio", "t_ratio", "tail_exp", "env_fade_from_s", "env_fade_db_s", "tilt_db_oct",
+                                      "tilt_from_hz", "f_max_hz", "tip_t60_scale", "tip_tilt_db_oct", "tip_pivot_hz" };
+const char* const kSplashPositive[] = { "f_ratio", "t_ratio", "tilt_from_hz", "f_max_hz", "tip_t60_scale", "tip_pivot_hz" };
+const char* const kSplashArrays[] = { "freq_scatter", "t60_scatter", "level_scatter_db" };
+const char* const kSplashKeys[] = { "rule", "description", "f_ratio", "t_ratio", "tail_exp", "env_fade_from_s", "env_fade_db_s",
+                                    "tilt_db_oct", "tilt_from_hz", "f_max_hz", "tip_t60_scale", "tip_tilt_db_oct", "tip_pivot_hz",
+                                    "freq_scatter", "t60_scatter", "level_scatter_db" };
+// A base the splash rule cannot derive from: blocks of more than the one bank and its recorded edge.
+const char* const kNotForSplashRule[] = { "added_modes", "doublets", "hihat", "chain" };
+// The lock's walk skips these top-level values (a delta replaces them, or they only record how the bake was made) and,
+// in each entry, the values an entry of a delta may carry (kEntry).
+const char* const kLockSkippedTopLevel[] = { "generator", "created_utc", "python", "preset", "notes", "geometry", "stack", "tuning" };
 
-template <size_t N>
-bool among (const std::string& key, const char* const (&list)[N])
+// A list of keys: one of the lists above, or none.
+struct Keys
 {
-    return std::find_if (std::begin (list), std::end (list), [&] (const char* k) { return key == k; }) != std::end (list);
+    const char* const* first = nullptr;
+    size_t size = 0;
+
+    Keys() = default;
+    template <size_t N>
+    Keys (const char* const (&list)[N]) : first (list), size (N)
+    {
+    }
+    const char* const* begin() const { return first; }
+    const char* const* end() const { return first + size; }
+};
+
+bool among (const std::string& key, Keys list)
+{
+    return std::find_if (list.begin(), list.end(), [&] (const char* k) { return key == k; }) != list.end();
 }
 
-template <size_t N>
-std::string listOf (const char* const (&list)[N])
+std::string listOf (Keys list)
 {
     std::string s;
-    for (size_t i = 0; i < N; ++i)
-        s += (i == 0 ? "" : i + 1 == N ? " and " : ", ") + std::string (list[i]);
+    for (size_t i = 0; i < list.size; ++i)
+        s += (i == 0 ? "" : i + 1 == list.size ? " and " : ", ") + std::string (list.first[i]);
     return s;
 }
 
@@ -48,9 +83,8 @@ const json::Value* member (const json::Value& v, const char* key)
     return v.isObject() ? v.find (key) : nullptr;
 }
 
-// Checks an object of the delta: its keys each once and among `allowed`, no value null (a delta cannot remove one).
-template <size_t N>
-void checkObject (const json::Value* v, const std::string& what, const char* const (&allowed)[N], const std::string& name)
+// Checks an object of the delta: its keys each once and among `allowed`, no value null but those `nullable` names.
+void checkObject (const json::Value* v, const std::string& what, Keys allowed, const std::string& name, Keys nullable = {})
 {
     if (v == nullptr || ! v->isObject())
         throw BakeError (name + ": the part delta's " + what + " must be an object");
@@ -61,7 +95,7 @@ void checkObject (const json::Value* v, const std::string& what, const char* con
             throw BakeError (name + ": a part delta may hold only " + listOf (allowed) + " in " + what + ", not '" + key + "'");
         if (std::find (seen.begin(), seen.end(), key) != seen.end())
             throw BakeError (name + ": the part delta names '" + key + "' twice in " + what);
-        if (value.isNull())
+        if (value.isNull() && ! among (key, nullable))
             throw BakeError (name + ": the part delta's " + what + "." + key + " is null (a delta cannot remove a value)");
         seen.push_back (key);
     }
@@ -79,9 +113,106 @@ void put (Members& members, const std::string& key, const json::Value& value)
     members.emplace_back (key, value);
 }
 
+// `key` and its value removed from `members` (nothing where it has none).
+void erase (Members& members, const std::string& key)
+{
+    members.erase (std::remove_if (members.begin(), members.end(), [&] (const auto& m) { return m.first == key; }), members.end());
+}
+
 std::string text (const json::Value* v)
 {
     return v == nullptr ? "none" : json::toString (*v);
+}
+
+// What in a delta version 1 had not (so the delta must be format version 2), or "" (tools/make_part_delta.py,
+// needs_version_2).
+std::string needsVersion2 (const json::Value& delta)
+{
+    if (const auto* b = member (delta, "base"); b != nullptr && member (*b, "lock_fnv1a64") != nullptr)
+        return "a lock on its base (base.lock_fnv1a64)";
+    if (const auto* d = member (delta, "derive"))
+        if (const auto* rule = member (*d, "rule"); rule != nullptr && rule->isString() && rule->string() == "splash")
+            return "the splash rule";
+    if (const auto* replace = member (delta, "replace"))
+        for (const auto& [key, value] : replace->object())
+            if (value.isNull())
+                return "replace." + key + " null";
+    if (const auto* entries = member (delta, "entries"))
+        for (const auto& [entry, values] : entries->object())
+            if (values.isObject())
+                for (const auto& [key, value] : values.object())
+                {
+                    if (! among (key, kVersion1Entry))
+                        return "entry " + entry + "'s " + key;
+                    if (value.isNull())
+                        return "entry " + entry + "'s " + key + " null";
+                }
+    return {};
+}
+
+// FNV-1a 64, fed byte by byte.
+struct Fnv
+{
+    uint64_t h = 0xcbf29ce484222325ULL;
+
+    void byte (unsigned char c)
+    {
+        h ^= c;
+        h *= 0x100000001b3ULL;
+    }
+    void mark (char c) { byte (static_cast<unsigned char> (c)); }
+    // A string's UTF-8 bytes and a 0 byte.
+    void str (const std::string& s)
+    {
+        for (char c : s)
+            mark (c);
+        byte (0);
+    }
+    // A double's 8 bytes, little-endian.
+    void num (double d)
+    {
+        uint64_t bits;
+        std::memcpy (&bits, &d, sizeof bits);
+        for (int b = 0; b < 8; ++b)
+            byte (static_cast<unsigned char> ((bits >> (8 * b)) & 0xffu));
+    }
+};
+
+// The lock's walk (tools/bake_lock.py): objects in file order without the keys `skip` names, arrays, values.
+void walk (Fnv& f, const json::Value& v, Keys skip = {})
+{
+    if (v.isObject())
+    {
+        f.mark ('{');
+        for (const auto& [key, x] : v.object())
+            if (! among (key, skip))
+            {
+                f.str (key);
+                walk (f, x);
+            }
+        f.mark ('}');
+    }
+    else if (v.isArray())
+    {
+        f.mark ('[');
+        for (const auto& x : v.array())
+            walk (f, x);
+        f.mark (']');
+    }
+    else if (v.isBool())
+        f.mark (v.boolean() ? 't' : 'f');
+    else if (v.isNull())
+        f.mark ('z');
+    else if (v.isNumber())
+    {
+        f.mark ('n');
+        f.num (v.number());
+    }
+    else
+    {
+        f.mark ('s');
+        f.str (v.string());
+    }
 }
 
 // ---------------------------------------------------------------------------------------------------------------
@@ -121,34 +252,36 @@ std::string hex (uint64_t v)
     return buf;
 }
 
-// The base's array `what` (checked: its shape, rank and checksum, as the loader checks them), named `where`.
-Array arrayAt (const json::Value* v, const std::string& where, size_t rank, const std::string& name, const std::string& file)
+// The array `where` of `owner` (a possessive: "<base file>'s" or "the part delta's"), checked as the loader checks a bake
+// array: its shape and rank, its values numbers, its checksum. `rule` names the rule that needs it.
+Array arrayAt (const json::Value* v, const std::string& where, size_t rank, const std::string& name, const std::string& owner,
+               const char* rule = "chime")
 {
     const auto* shape = v == nullptr ? nullptr : member (*v, "shape");
     const auto* data = v == nullptr ? nullptr : member (*v, "data");
     const auto* sum = v == nullptr ? nullptr : member (*v, "fnv1a64");
     if (shape == nullptr || ! shape->isArray() || data == nullptr || ! data->isArray() || sum == nullptr || ! sum->isString())
-        throw BakeError (name + ": the chime rule needs " + where + " in its base " + file);
+        throw BakeError (name + ": the " + rule + " rule needs " + owner + " " + where);
     Array a;
     size_t count = 1;
     for (const auto& d : shape->array())
     {
         if (! d.isNumber() || d.number() < 0 || d.number() != std::floor (d.number()))
-            throw BakeError (name + ": " + file + "'s " + where + " has a bad shape");
+            throw BakeError (name + ": " + owner + " " + where + " has a bad shape");
         a.shape.push_back (static_cast<size_t> (d.number()));
         count *= a.shape.back();
     }
     if (a.shape.size() != rank || data->array().size() != count)
-        throw BakeError (name + ": " + file + "'s " + where + " does not match its shape");
+        throw BakeError (name + ": " + owner + " " + where + " does not match its shape");
     a.data.reserve (count);
     for (const auto& x : data->array())
     {
         if (! x.isNumber())
-            throw BakeError (name + ": " + file + "'s " + where + " holds a value that is not a number");
+            throw BakeError (name + ": " + owner + " " + where + " holds a value that is not a number");
         a.data.push_back (x.number());
     }
     if (hex (checksum (a.data)) != sum->string())
-        throw BakeError (name + ": " + file + "'s " + where + " does not match its checksum");
+        throw BakeError (name + ": " + owner + " " + where + " does not match its checksum");
     return a;
 }
 
@@ -176,10 +309,10 @@ double positive (const json::Value& rule, const char* key, const std::string& na
 // The base's tree with the chime rule applied to its bank (derive_chime.py, lines 61-98).
 Members deriveChime (const json::Value& base, const json::Value& rule, const std::string& name, const std::string& file)
 {
-    checkObject (&rule, "derive", kDerive, name);
+    checkObject (&rule, "derive", kChimeKeys, name);
     const auto* ruleName = member (rule, "rule");
     if (ruleName == nullptr || ! ruleName->isString() || ruleName->string() != "chime-size")
-        throw BakeError (name + ": the part delta's derive.rule is " + text (ruleName) + "; this plugin knows the rule \"chime-size\"");
+        throw BakeError (name + ": the part delta's derive.rule is " + text (ruleName) + ", not the chime rule \"chime-size\"");
     const double d = positive (rule, "diameter_in", name);
     const double d0 = positive (rule, "reference_diameter_in", name);
     const double h = positive (rule, "thickness_m", name);
@@ -200,7 +333,7 @@ Members deriveChime (const json::Value& base, const json::Value& rule, const std
     const size_t n = static_cast<size_t> (nModes->number());
     const double sr = rate->number();
     const auto bank = [&] (const char* key) {
-        Array a = arrayAt (member (*sharedV, key), std::string ("shared.") + key, 1, name, file);
+        Array a = arrayAt (member (*sharedV, key), std::string ("shared.") + key, 1, name, file + "'s");
         if (a.shape[0] != n)
             throw BakeError (name + ": " + file + "'s shared." + key + " does not have n_modes values");
         return a;
@@ -270,7 +403,7 @@ Members deriveChime (const json::Value& base, const json::Value& rule, const std
     const auto* bowEdges = member (*sharedV, "bow_onset_band_edges_hz");
     if (bowBand != nullptr && ! bowBand->isNull() && bowEdges != nullptr && ! bowEdges->isNull())
     {
-        const Array e = arrayAt (bowEdges, "shared.bow_onset_band_edges_hz", 1, name, file);
+        const Array e = arrayAt (bowEdges, "shared.bow_onset_band_edges_hz", 1, name, file + "'s");
         if (e.data.size() < 2)
             throw BakeError (name + ": " + file + "'s shared.bow_onset_band_edges_hz needs two edges or more");
         Array band = bank ("bow_onset_mode_band");
@@ -297,11 +430,11 @@ Members deriveChime (const json::Value& base, const json::Value& rule, const std
     // RMS correction stay as they are.
     if (const auto* z = member (base, "edge_npz"); z != nullptr && z->isObject() && ! z->object().empty())
     {
-        const Array env = arrayAt (member (*z, "envelopes"), "edge_npz.envelopes", 3, name, file);
+        const Array env = arrayAt (member (*z, "envelopes"), "edge_npz.envelopes", 3, name, file + "'s");
         if (env.shape[2] == 0)
             throw BakeError (name + ": " + file + "'s edge_npz.envelopes has no bands");
         const double top = static_cast<double> (env.shape[2] - 1);
-        Array band = arrayAt (member (*z, "band_index"), "edge_npz.band_index", 1, name, file);
+        Array band = arrayAt (member (*z, "band_index"), "edge_npz.band_index", 1, name, file + "'s");
         if (band.shape[0] != n)
             throw BakeError (name + ": " + file + "'s edge_npz.band_index does not have n_modes values");
         for (size_t i = 0; i < n; ++i)
@@ -323,9 +456,9 @@ Members deriveChime (const json::Value& base, const json::Value& rule, const std
             continue;
         }
         const std::string where = "own_modes of entry " + text (member (slot, "name"));
-        const Array idx = arrayAt (member (*own, "indices"), where + " (indices)", 1, name, file);
-        Array weight = arrayAt (member (*own, "weight"), where + " (weight)", 2, name, file);
-        Array ring = arrayAt (member (*own, "ring_time_s"), where + " (ring_time_s)", 2, name, file);
+        const Array idx = arrayAt (member (*own, "indices"), where + " (indices)", 1, name, file + "'s");
+        Array weight = arrayAt (member (*own, "weight"), where + " (weight)", 2, name, file + "'s");
+        Array ring = arrayAt (member (*own, "ring_time_s"), where + " (ring_time_s)", 2, name, file + "'s");
         const size_t m = idx.data.size();
         if (weight.shape[1] != m || ring.shape[1] != m)
             throw BakeError (name + ": " + file + "'s " + where + " does not match its indices");
@@ -366,6 +499,294 @@ Members deriveChime (const json::Value& base, const json::Value& rule, const std
     put (root, "slots", json::Value::makeArray (std::move (slots)));
     return root;
 }
+
+// ---------------------------------------------------------------------------------------------------------------
+// The splash rule (`derive`, rule "splash"; docs/PORT_MAP.md, "SPLASHES"): a smaller, faster cymbal from the base's
+// bank and recorded edge, as the project session's splash_rule_ref.py makes it, in its order of operations
+// (tools/make_part_delta.py's derive_splash mirrors it). Its log, exp and pow make the ring times, the excitations,
+// the steps and the edge's velocity weights and envelopes to within the last bits of the maths library.
+
+// Each band of a rows x bands row moved by s bands (Bake.cpp's shiftBands, for one row).
+std::vector<double> shiftRow (const double* row, size_t bands, double s)
+{
+    std::vector<double> out (bands);
+    for (size_t b = 0; b < bands; ++b)
+    {
+        const double pos = std::min (std::max (static_cast<double> (b) + s, 0.0), static_cast<double> (bands - 1));
+        const size_t lo = static_cast<size_t> (std::floor (pos));
+        const size_t hi = std::min (lo + 1, bands - 1);
+        const double w = pos - static_cast<double> (lo);
+        out[b] = row[lo] * (1.0 - w) + row[hi] * w;
+    }
+    return out;
+}
+
+Members deriveSplash (const json::Value& base, const json::Value& rule, const std::string& name, const std::string& file)
+{
+    checkObject (&rule, "derive", kSplashKeys, name);
+    const auto* ruleName = member (rule, "rule");
+    if (ruleName == nullptr || ! ruleName->isString() || ruleName->string() != "splash")
+        throw BakeError (name + ": the part delta's derive.rule is " + text (ruleName) + ", not the splash rule \"splash\"");
+    const auto value = [&] (const char* key) {
+        const bool positive = among (key, kSplashPositive);
+        const auto* v = member (rule, key);
+        if (v == nullptr || ! v->isNumber() || ! std::isfinite (v->number()) || (positive && ! (v->number() > 0.0)))
+            throw BakeError (name + ": the part delta's derive." + key + " must be a number" + (positive ? " above 0" : ""));
+        return v->number();
+    };
+    for (const char* key : kSplashValues)
+        value (key);
+    for (const char* key : kNotForSplashRule)
+        if (const auto* v = member (base, key); v != nullptr && ! v->isNull())
+            throw BakeError (name + ": the splash rule derives a cymbal of one bank; its base " + file + " has a " + key + " block");
+    const auto* nModes = member (base, "n_modes");
+    const auto* rate = member (base, "sample_rate");
+    const auto* sharedV = member (base, "shared");
+    const auto* slotsV = member (base, "slots");
+    const auto* constants = member (base, "constants");
+    const auto* log1000 = constants == nullptr ? nullptr : member (*constants, "log1000");
+    if (nModes == nullptr || ! nModes->isNumber() || ! (nModes->number() >= 1.0) || nModes->number() != std::floor (nModes->number())
+        || rate == nullptr || ! rate->isNumber() || sharedV == nullptr || ! sharedV->isObject() || slotsV == nullptr
+        || ! slotsV->isArray() || log1000 == nullptr || ! log1000->isNumber())
+        throw BakeError (name + ": the splash rule needs its base " + file + "'s n_modes, sample_rate, constants.log1000, shared and slots");
+    const auto* z = member (base, "edge_npz");
+    const auto* et = member (base, "edge_tail");
+    if (z == nullptr || ! z->isObject() || z->object().empty() || et == nullptr || ! et->isObject() || et->object().empty())
+        throw BakeError (name + ": the splash rule needs its base " + file + "'s recorded edge (edge_npz and edge_tail)");
+    for (const auto& slot : slotsV->array())
+        for (const char* key : { "own_modes", "envelope_npz" })
+            if (const auto* v = member (slot, key); v != nullptr && ! v->isNull())
+                throw BakeError (name + ": the splash rule moves the bank only; its base " + file + " has an entry with " + key);
+    const size_t n = static_cast<size_t> (nModes->number());
+    const double sr = rate->number(), l1000 = log1000->number();
+    const std::string owner = file + "'s";
+
+    // A checked array of the base; with `ofN`, its last dimension n_modes.
+    const auto checked = [&] (const json::Value* v, const std::string& where, size_t rank, bool ofN) {
+        Array a = arrayAt (v, where, rank, name, owner, "splash");
+        if (ofN && a.shape.back() != n)
+            throw BakeError (name + ": " + owner + " " + where + " does not match its shape (n_modes per row)");
+        return a;
+    };
+    const auto bank = [&] (const char* key) { return checked (member (*sharedV, key), std::string ("shared.") + key, 1, true); };
+    const auto scatter = [&] (const char* key, bool positive) {
+        Array a = arrayAt (member (rule, key), std::string ("derive.") + key, 1, name, "the part delta's", "splash");
+        if (a.shape[0] != n)
+            throw BakeError (name + ": the part delta's derive." + key + " does not have n_modes values");
+        for (double x : a.data)
+            if (! std::isfinite (x) || (positive && ! (x > 0.0)))
+                throw BakeError (name + ": the part delta's derive." + key + " must hold finite numbers" + (positive ? " above 0" : ""));
+        return a.data;
+    };
+    const double rf = value ("f_ratio"), rt = value ("t_ratio");
+    const auto fj = scatter ("freq_scatter", true), tj = scatter ("t60_scatter", true), dbj = scatter ("level_scatter_db", false);
+    const Array f = bank ("freq_hz"), t60 = bank ("t60_s");
+
+    // 1. Frequency x f_ratio, the scatter, sorted rising; ring time / t_ratio, the scatter, by index.
+    std::vector<double> f2 (n), t2 (n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        f2[i] = (f.data[i] * rf) * fj[i];
+        t2[i] = (t60.data[i] / rt) * tj[i];
+    }
+    std::sort (f2.begin(), f2.end());
+    // 2. Ring times above the median pulled toward it.
+    std::vector<double> srt = t2;
+    std::sort (srt.begin(), srt.end());
+    const double med = n % 2 == 0 ? (srt[n / 2 - 1] + srt[n / 2]) / 2.0 : srt[n / 2];
+    const double e = 1.0 - value ("tail_exp");
+    for (auto& t : t2)
+        if (t > med)
+            t = t * std::pow (med / t, e);
+    // 3. Per-mode level: the scatter, and the tilt above tilt_from_hz.
+    const double tf = value ("tilt_from_hz"), tilt = value ("tilt_db_oct");
+    std::vector<double> lvlJit (n), lvl (n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        lvlJit[i] = std::pow (10.0, dbj[i] / 20.0);
+        lvl[i] = std::pow (10.0, (dbj[i] + tilt * std::log2 (std::max (f2[i], tf) / tf)) / 20.0);
+    }
+
+    // 4. The bank.
+    Members shared = sharedV->object();
+    put (shared, "freq_hz", arrayValue ({ { n }, f2 }));
+    Array drift = bank ("drift_hz");
+    for (auto& d : drift.data)
+        d = d * rf;
+    put (shared, "drift_hz", arrayValue (drift));
+    for (const char* key : { "pk_t_bow_s", "pk_t_edge_s", "pk_t_edge_by_vel_s" })
+    {
+        const auto* v = member (*sharedV, key);
+        if (v == nullptr || v->isNull())
+            continue;
+        const auto* shape = member (*v, "shape");
+        Array a = checked (v, std::string ("shared.") + key, shape != nullptr && shape->isArray() ? shape->array().size() : 1, true);
+        for (auto& x : a.data)
+            x = x / rt;
+        put (shared, key, arrayValue (a));
+    }
+    // The velocity tilt's band per mode: np.digitize(f', [500, 2000, 8000]).
+    if (const auto* v = member (*sharedV, "vel_tilt_mode_band"); v != nullptr && ! v->isNull())
+    {
+        Array band = bank ("vel_tilt_mode_band");
+        for (size_t i = 0; i < n; ++i)
+            band.data[i] = double (int (f2[i] >= 500.0) + int (f2[i] >= 2000.0) + int (f2[i] >= 8000.0));
+        put (shared, "vel_tilt_mode_band", arrayValue (band));
+    }
+    // The bow onset's band per mode: clip(searchsorted(edges, f', 'right') - 1, 0, len(edges) - 2).
+    const auto* bowBand = member (*sharedV, "bow_onset_mode_band");
+    const auto* bowEdges = member (*sharedV, "bow_onset_band_edges_hz");
+    if (bowBand != nullptr && ! bowBand->isNull() && bowEdges != nullptr && ! bowEdges->isNull())
+    {
+        const Array edges = checked (bowEdges, "shared.bow_onset_band_edges_hz", 1, false);
+        if (edges.data.size() < 2)
+            throw BakeError (name + ": " + owner + " shared.bow_onset_band_edges_hz needs two edges or more");
+        Array band = bank ("bow_onset_mode_band");
+        for (size_t i = 0; i < n; ++i)
+        {
+            const long k = long (std::upper_bound (edges.data.begin(), edges.data.end(), f2[i]) - edges.data.begin()) - 1;
+            band.data[i] = double (std::min (std::max (k, 0L), long (edges.data.size()) - 2));
+        }
+        put (shared, "bow_onset_mode_band", arrayValue (band));
+    }
+    // The excitations x lvl; 0 at or above f_max_hz (the modes stay in the bank).
+    const double fMax = value ("f_max_hz");
+    std::vector<bool> hi (n);
+    for (size_t i = 0; i < n; ++i)
+        hi[i] = f2[i] >= fMax;
+    Array exc;
+    for (const char* key : { "exc_norm", "edge_weight", "bell_weight" })
+    {
+        Array a = bank (key);
+        for (size_t i = 0; i < n; ++i)
+            a.data[i] = hi[i] ? 0.0 : a.data[i] * lvl[i];
+        if (std::string (key) == "exc_norm")
+            exc = a;
+        else
+            put (shared, key, arrayValue (a));
+    }
+
+    // 5. The recorded edge envelopes: up the bands as PITCH moves them, faster in time, the fade and the tilt.
+    Members edge = z->object();
+    const Array env = checked (member (*z, "envelopes"), "edge_npz.envelopes", 3, false);
+    const size_t nv = env.shape[0], nfr = env.shape[1], nb = env.shape[2];
+    if (nb == 0 || nfr < 11)
+        throw BakeError (name + ": the splash rule needs " + owner + " edge envelopes with bands and 11 frames or more");
+    Array bandIndex = checked (member (*z, "band_index"), "edge_npz.band_index", 1, true);
+    for (size_t i = 0; i < n; ++i)
+        bandIndex.data[i] = std::min (std::max (std::floor (3.0 * std::log2 (std::max (f2[i], 1.0) / 89.0899)), 0.0), double (nb - 1));
+    put (edge, "band_index", arrayValue (bandIndex));
+    const double s = -3.0 * std::log2 (rf);
+    const auto* frameDur = member (*z, "frame_dur_s");
+    const auto* onset = member (*z, "onset_s");
+    if (frameDur == nullptr || ! frameDur->isNumber())
+        throw BakeError (name + ": the splash rule needs " + owner + " edge_npz.frame_dur_s");
+    if (onset == nullptr || ! onset->isNumber())
+        throw BakeError (name + ": the splash rule needs " + owner + " edge_npz.onset_s");
+    // ln of each frame's moved row, floored at 1e-30.
+    std::vector<double> lg (nv * nfr * nb);
+    for (size_t row = 0; row < nv * nfr; ++row)
+    {
+        const auto moved = shiftRow (env.data.data() + row * nb, nb, s);
+        for (size_t b = 0; b < nb; ++b)
+            lg[row * nb + b] = std::log (std::max (moved[b], 1e-30));
+    }
+    const double fd = frameDur->number(), f0 = value ("env_fade_from_s"), fdb = value ("env_fade_db_s"), ln10 = std::log (10.0);
+    std::vector<double> tiltb (nb);
+    for (size_t b = 0; b < nb; ++b)
+    {
+        const double fc = 89.0899 * std::pow (2.0, (double (b) + 0.5) / 3.0);
+        tiltb[b] = tilt * std::log2 (std::max (fc, tf) / tf) / 20.0 * ln10;
+    }
+    Array env2 { env.shape, std::vector<double> (env.data.size()) };
+    std::vector<double> slope (nb), row (nb);
+    for (size_t v = 0; v < nv; ++v)
+    {
+        const double* last = lg.data() + (v * nfr + nfr - 1) * nb;
+        const double* early = lg.data() + (v * nfr + nfr - 11) * nb;
+        for (size_t b = 0; b < nb; ++b)
+            slope[b] = (last[b] - early[b]) / 10.0;
+        for (size_t k = 0; k < nfr; ++k)
+        {
+            const double pos = double (k) * rt;
+            const size_t lo = std::min (static_cast<size_t> (std::floor (pos)), nfr - 1);
+            const size_t h = std::min (lo + 1, nfr - 1);
+            const double w = std::min (std::max (pos - double (lo), 0.0), 1.0);
+            const double* a = lg.data() + (v * nfr + lo) * nb;
+            const double* c = lg.data() + (v * nfr + h) * nb;
+            for (size_t b = 0; b < nb; ++b)
+                row[b] = pos > double (nfr - 1) ? last[b] + slope[b] * (pos - double (nfr - 1)) : a[b] * (1.0 - w) + c[b] * w;
+            const double fade = std::max (double (k) * fd - f0, 0.0) * fdb / 20.0 * ln10;
+            for (size_t b = 0; b < nb; ++b)
+                env2.data[(v * nfr + k) * nb + b] = std::exp ((row[b] - fade) + tiltb[b]);
+        }
+    }
+    put (edge, "envelopes", arrayValue (env2));
+    if (const auto* rc = member (*z, "rms_correction"); rc != nullptr && ! rc->isNull())
+    {
+        const Array a = checked (rc, "edge_npz.rms_correction", 1, false);
+        if (! a.data.empty())
+            put (edge, "rms_correction", arrayValue ({ a.shape, shiftRow (a.data.data(), a.data.size(), s) }));
+    }
+    put (edge, "onset_s", json::Value::makeNumber (onset->number() / rt));
+    Array velw = checked (member (*z, "velw"), "edge_npz.velw", 2, true);
+    for (size_t r = 0; r < velw.shape[0]; ++r)
+        for (size_t i = 0; i < n; ++i)
+            velw.data[r * n + i] = hi[i] ? 0.0 : velw.data[r * n + i] * lvlJit[i];
+    put (edge, "velw", arrayValue (velw));
+
+    // 6. The edge tail, faster in time.
+    Members tail = et->object();
+    const auto* start = member (*et, "start_s");
+    if (start == nullptr || ! start->isNumber())
+        throw BakeError (name + ": the splash rule needs " + owner + " edge_tail.start_s");
+    put (tail, "start_s", json::Value::makeNumber (start->number() / rt));
+    Array times = checked (member (*et, "times_s"), "edge_tail.times_s", 1, false);
+    for (auto& t : times.data)
+        t = t / rt;
+    put (tail, "times_s", arrayValue (times));
+
+    // 7. The TIP: the bow's excitation tilted about tip_pivot_hz, every ring time x tip_t60_scale, the steps.
+    const double tt = value ("tip_tilt_db_oct"), pv = value ("tip_pivot_hz"), tipScale = value ("tip_t60_scale");
+    for (size_t i = 0; i < n; ++i)
+        exc.data[i] = exc.data[i] * std::pow (10.0, tt * std::log2 (std::max (f2[i], 20.0) / pv) / 20.0);
+    put (shared, "exc_norm", arrayValue (exc));
+    std::vector<double> t3 (n);
+    for (size_t i = 0; i < n; ++i)
+        t3[i] = t2[i] * tipScale;
+    put (shared, "t60_s", arrayValue ({ { n }, t3 }));
+    bank ("mode_step_re");
+    bank ("mode_step_im");
+    constexpr double kPi = 3.141592653589793;
+    std::vector<double> stepRe (n), stepIm (n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const double mag = std::exp (-l1000 / (t3[i] * sr));
+        const double ang = 2.0 * kPi * f2[i] / sr;
+        stepRe[i] = mag * std::cos (ang);
+        stepIm[i] = mag * std::sin (ang);
+    }
+    put (shared, "mode_step_re", arrayValue ({ { n }, stepRe }));
+    put (shared, "mode_step_im", arrayValue ({ { n }, stepIm }));
+
+    Members root = base.object();
+    put (root, "shared", json::Value::makeObject (std::move (shared)));
+    put (root, "edge_npz", json::Value::makeObject (std::move (edge)));
+    put (root, "edge_tail", json::Value::makeObject (std::move (tail)));
+    return root;
+}
+
+// The base's tree derived by the delta's rule.
+Members derive (const json::Value& base, const json::Value& rule, const std::string& name, const std::string& file)
+{
+    const auto* which = member (rule, "rule");
+    if (which != nullptr && which->isString() && which->string() == "chime-size")
+        return deriveChime (base, rule, name, file);
+    if (which != nullptr && which->isString() && which->string() == "splash")
+        return deriveSplash (base, rule, name, file);
+    throw BakeError (name + ": the part delta's derive.rule is " + text (which)
+                     + "; this plugin knows the rules \"chime-size\" and \"splash\"");
+}
 } // namespace
 
 bool isDelta (const json::Value& root) noexcept
@@ -374,13 +795,40 @@ bool isDelta (const json::Value& root) noexcept
     return format != nullptr && format->isString() && format->string() == kFormat;
 }
 
+std::string lock (const json::Value& bake)
+{
+    if (! bake.isObject())
+        throw BakeError ("the lock is taken of a bake, a JSON object");
+    Fnv f;
+    f.mark ('{');
+    for (const auto& [key, x] : bake.object())
+    {
+        if (among (key, kLockSkippedTopLevel))
+            continue;
+        f.str (key);
+        if (key == "slots" && x.isArray())
+        {
+            f.mark ('[');
+            for (const auto& slot : x.array())
+                walk (f, slot, kEntry);
+            f.mark (']');
+        }
+        else
+            walk (f, x);
+    }
+    f.mark ('}');
+    return hex (f.h);
+}
+
 std::string baseFile (const json::Value& delta, const std::string& name)
 {
     if (! isDelta (delta))
         throw BakeError (name + ": not a part delta");
     const auto* version = member (delta, "format_version");
-    if (version == nullptr || ! version->isNumber() || version->number() != kFormatVersion)
-        throw BakeError (name + ": part delta format_version " + text (version) + ", this plugin reads version "
+    if (version == nullptr || ! version->isNumber() || version->number() < kOldestFormatVersion || version->number() > kFormatVersion
+        || version->number() != std::floor (version->number()))
+        throw BakeError (name + ": part delta format_version " + text (version) + ", this plugin reads versions "
+                         + std::to_string (kOldestFormatVersion) + (kFormatVersion == kOldestFormatVersion + 1 ? " and " : " to ")
                          + std::to_string (kFormatVersion));
     checkObject (&delta, "the file", kDeltaKeys, name);
     checkObject (member (delta, "base"), "base", kBaseKeys, name);
@@ -424,19 +872,48 @@ json::Value resolve (const json::Value& delta, const json::Value& base, const st
         throw BakeError (name + ": made for a base whose shared.freq_hz checksum is " + wantSum->string() + "; " + file + "'s is "
                          + text (haveSum) + " (rebuild the delta from its full part bake, docs/BUILDS.md)");
 
-    // The base's tree, derived by the delta's rule if it has one, with the delta's own values in place of its own.
-    const auto* derive = member (delta, "derive");
-    Members root = derive != nullptr ? deriveChime (base, *derive, name, file) : base.object();
-    if (const auto* replace = member (delta, "replace"))
-    {
-        checkObject (replace, "replace", kTopLevel, name);
-        for (const auto& [key, value] : replace->object())
-            put (root, key, value);
-    }
-    if (const auto* entries = member (delta, "entries"))
+    // The delta's own values: what it may replace, and null only where it may give "none".
+    const auto* replace = member (delta, "replace");
+    if (replace != nullptr)
+        checkObject (replace, "replace", kTopLevel, name, kNullableTopLevel);
+    const auto* entries = member (delta, "entries");
+    if (entries != nullptr)
     {
         if (! entries->isObject())
             throw BakeError (name + ": the part delta's entries must be an object");
+        for (const auto& [entry, values] : entries->object())
+            checkObject (&values, "entry " + entry, kEntry, name, kNullableEntry);
+    }
+    if (const std::string why = needsVersion2 (delta); ! why.empty() && delta.at ("format_version").number() == 1.0)
+        throw BakeError (name + ": a part delta of format_version 1 cannot hold " + why + " (format_version 2)");
+
+    // The lock: the base must still hold what the delta builds on (a re-tune of the base changes nothing it covers).
+    if (const auto* wantLock = member (b, "lock_fnv1a64"))
+    {
+        if (! wantLock->isString())
+            throw BakeError (name + ": the part delta's base.lock_fnv1a64 must be a string");
+        const std::string have = lock (base);
+        if (have != wantLock->string())
+            throw BakeError (name + ": made for a base whose lock is " + wantLock->string() + "; " + file + "'s is " + have + ": "
+                             + file + " has changed in what " + name + " builds on (a refit or re-bake, not a re-tune). Rebuild "
+                             + name + " on purpose: a new full bake from the new " + file
+                             + ", heard by the owner, then a new delta (docs/BUILDS.md, \"Part deltas\")");
+    }
+
+    // The base's tree, derived by the delta's rule if it has one, with the delta's own values in place of its own (null:
+    // the value removed).
+    const auto* rule = member (delta, "derive");
+    Members root = rule != nullptr ? derive (base, *rule, name, file) : base.object();
+    if (replace != nullptr)
+        for (const auto& [key, value] : replace->object())
+        {
+            if (value.isNull())
+                erase (root, key);
+            else
+                put (root, key, value);
+        }
+    if (entries != nullptr)
+    {
         const auto baseSlots = std::find_if (root.begin(), root.end(), [] (const auto& m) { return m.first == "slots"; });
         if (baseSlots == root.end() || ! baseSlots->second.isArray())
             throw BakeError (name + ": its base " + file + " has no entries (slots)");
@@ -453,10 +930,14 @@ json::Value resolve (const json::Value& delta, const json::Value& base, const st
             });
             if (slot == slots.end())
                 throw BakeError (name + ": its base " + file + " has no entry " + entry);
-            checkObject (&values, "entry " + entry, kEntry, name);
             Members members = slot->object();
             for (const auto& [key, value] : values.object())
-                put (members, key, value);
+            {
+                if (value.isNull())
+                    erase (members, key);
+                else
+                    put (members, key, value);
+            }
             *slot = json::Value::makeObject (std::move (members));
         }
         put (root, "slots", json::Value::makeArray (std::move (slots)));

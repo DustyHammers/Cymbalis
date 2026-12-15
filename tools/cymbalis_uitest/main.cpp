@@ -27,6 +27,9 @@
 //   azcrash   click the CYMBAL box, then 16" THIN CRASH (the seventh)      -> preset azcrash
 //   crash18   click the CYMBAL box, then 18" MEDIUM-THIN CRASH (the eighth)       -> preset crash18
 //   hihat     click the CYMBAL box, then 14" HI HATS (the ninth)            -> preset hihat
+//   splash10  click the CYMBAL box, then 10" SPLASH (the thirteenth)    -> preset splash_10
+//   splash8   click the CYMBAL box, then 8" SPLASH (the fourteenth)     -> preset splash_8
+//   splash6   click the CYMBAL box, then 6" SPLASH (the fifteenth)      -> preset splash_6
 //   hihatplay (on 14" HI HATS) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
 //             the pedal open, 46 must ring on long after a closed one has gone; the pedal
@@ -1094,7 +1097,7 @@ private:
         {
             // The CYMBAL box's list (as the "preset" step); 20" THIN FLAT RIDE is its second row. The
             // panel follows: a row only 20" THIN FLAT RIDE's panel shows, naming its CENTER entries.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 1.0f * 40.0f + 20.0f), wait, wait };
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 1.0f * 32.0f + 16.0f), wait, wait };
             s.key = "on the TUNING page";
             s.expected = "stine_flat_ride, TUNING page, its values";
             s.probe = [this] {
@@ -1682,35 +1685,35 @@ private:
             // The list below the CYMBAL box; 20" MEDIUM NOVA RIDE is its first row, 20" THIN FLAT RIDE
             // its second.
             const float row = name == "nova" ? 0.0f : 1.0f;
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + row * 40.0f + 20.0f), wait };
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + row * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = name == "nova" ? "nova_ride" : "stine_flat_ride";
         }
         else if (name == "preset")
         {
-            // List below the CYMBAL box (61, 371, 277 x 62): 4 units down, inset 8, rows of 40.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 2.0f * 40.0f + 20.0f), wait };
+            // List below the CYMBAL box (61, 371, 277 x 62): 4 units down, inset 8, rows of 32 (40 until 2026-12-15).
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 2.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "hammered_thin_ride";
         }
         else if (name == "swish")
         {
             // The same list; 22" SWISH is its fourth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 3.0f * 40.0f + 20.0f), wait };
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 3.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "swish";
         }
         else if (name == "raven")
         {
             // The same list; 22" RAVEN MEDIUM-THIN RIDE is its fifth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 4.0f * 40.0f + 20.0f), wait };
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 4.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "raven";
         }
         else if (name == "hihat")
         {
             // The same list; 14" HI HATS is its ninth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 40.0f + 20.0f), wait };
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "hihat";
         }
@@ -2532,23 +2535,31 @@ private:
         else if (name == "paperthin")
         {
             // The same list; 24" EXTRA PAPER-THIN RIDE is its sixth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 5.0f * 40.0f + 20.0f), wait };
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 5.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "paperthin";
         }
         else if (name == "azcrash")
         {
             // The same list; 16" THIN CRASH is its seventh row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 6.0f * 40.0f + 20.0f), wait };
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 6.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "azcrash";
         }
         else if (name == "crash18")
         {
             // The same list; 18" MEDIUM-THIN CRASH is its eighth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 7.0f * 40.0f + 20.0f), wait };
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 7.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "crash18";
+        }
+        else if (name == "splash10" || name == "splash8" || name == "splash6")
+        {
+            // The same list; 10" SPLASH, 8" SPLASH and 6" SPLASH are its thirteenth, fourteenth and fifteenth rows.
+            const float row = name == "splash10" ? 12.0f : name == "splash8" ? 13.0f : 14.0f;
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + row * 32.0f + 16.0f), wait };
+            s.key = "preset";
+            s.expected = name == "splash10" ? "splash_10" : name == "splash8" ? "splash_8" : "splash_6";
         }
         else
         {

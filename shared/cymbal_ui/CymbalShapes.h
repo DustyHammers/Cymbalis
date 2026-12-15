@@ -867,6 +867,51 @@ constexpr CymbalShape chimeStackSmall (double diameter, const CymbalShape& large
                       { 0, true, 0.97, 0.002, 0.4, 2.0, 0.0 } } }; // its EDGE
     return s;
 }
+
+// SPLASHES (mockup, 2026-12-15, from the owner's photos of hand-hammered splashes): a large raw bell (matte,
+// unlathed, a light grey-brown, to 0.40 R, a tall dome), a dark patina bow covered in dense small hammer
+// marks out to the edge, no lathing, a slightly lighter thin edge. No makers' logos. True size (R / 12).
+inline constexpr std::array<int, 3> kSplashCopper { { 0x9a, 0x80, 0x66 } }; // a warm grey-brown
+constexpr CymbalShape splashShape (double diameter, const char* key, double bellK, double bowK)
+{
+    CymbalShape s {};
+    s.key = key;
+    s.R = diameter / 2.0;
+    s.bell = 0.40;
+    const double R = s.R;
+    s.profile = { { { 0.0, 0.29 * R }, { 0.10 * R, 0.285 * R }, { 0.20 * R, 0.262 * R }, { 0.28 * R, 0.218 * R },
+                    { 0.35 * R, 0.162 * R }, { 0.40 * R, 0.127 * R }, { 0.46 * R, 0.107 * R }, { 0.60 * R, 0.080 * R },
+                    { 0.80 * R, 0.045 * R }, { R, 0.0 } } };
+    s.numProfile = 10;
+    s.hammer = Hammer::none;
+    s.hammerZone = { 0.0, 0.0 };
+    s.zoneEdges = false;
+    s.goldStep = 0.02;
+    s.copper = { { { 0.0, 0.40, bellK }, { 0.40, 0.965, bowK }, { 0.965, 1.0, bowK * 1.5 } } };
+    s.numCopper = 3;
+    s.copperK = 0.35;
+    s.hasEdgeLines = true;
+    s.edgeLines = { { 0.40, 0.985 } };
+    s.numEdgeLines = 2;
+    s.photoLum = &kPaperThinPhotoLum;
+    s.bellLine = false;
+    s.dented = true;
+    s.dents.ringStep = 5;
+    s.dents.depth = 1.4;
+    s.dents.contrast = 8.0;
+    s.dents.zones = { { { 0.08, 0.37, 24, 0.020, 0.030, 0.6, 0.95, 0.35 },
+                        { 0.42, 0.955, 620, 0.022, 0.034, 0.55, 0.95, 1.0 } } };
+    s.dents.numZones = 2;
+    s.dents.linesFollowDents = true;
+    s.hasCopperColour = true;
+    s.copperColour = kSplashCopper;
+    s.drawScale = kTrueSize (s.R);
+    return s;
+}
+inline constexpr CymbalShape kSplash10Shape = splashShape (10.0, "splash_10", 0.80, 0.30);
+inline constexpr CymbalShape kSplash8Shape = splashShape (8.0, "splash_8", 0.80, 0.30);
+inline constexpr CymbalShape kSplash6Shape = splashShape (6.0, "splash_6", 0.80, 0.30);
+
 inline constexpr CymbalShape kChimeStack9Shape = chimeStackLarge (9.0, "cs_9");
 inline constexpr CymbalShape kChimeStack96Shape = chimeStackSmall (6.0, kChimeStack9Shape, "cs_6");
 inline constexpr CymbalShape kChimeStack10Shape = chimeStackLarge (10.0, "cs_10");

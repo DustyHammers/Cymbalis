@@ -16,12 +16,13 @@
 //       those (NOVA's roseK 0.62; since 2026-12-04 20" THIN FLAT RIDE's own shape and 20" PAPER-THIN
 //       RIDE's new drawing), how many colours differ; a shape REF does not have (18" MEDIUM-THIN CRASH against a REF from before it, 20" THIN FLAT
 //       RIDE's against one from before 2026-12-04, PRIMAL STACK's four pieces against one from before
-//       2026-12-12, the CHIME STACKS' four chimes against one from before 2026-12-13) is named, its rose
+//       2026-12-12, the CHIME STACKS' four chimes against one from before 2026-12-13, the three SPLASHES
+//       against one from before 2026-12-15) is named, its rose
 //       ends checked. And each shape's two rose ends from bronze(): the light end at full light,
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
 //       (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096); and its
 //       copper colour (wire::Geometry::copper) to 8 bits: PRIMAL STACK's pieces and the CHIME STACKS'
-//       chimes colour B #806858,
+//       chimes colour B #806858, the SPLASHES their grey-brown #9A8066,
 //       every other shape COPPER #C46E42. Exit status 1 if one fails.
 //
 // REF's model may predate CymbalShape::roseK and bronze()'s roseK, or a shape's own copper colour
@@ -54,6 +55,8 @@ struct Named
     bool redrawn = false;
     // One of PRIMAL STACK's pieces (2026-12-12) or a CHIME STACK's chimes (2026-12-13): its copper colour B.
     bool stack = false;
+    // One of the SPLASHES (2026-12-15): its copper colour kSplashCopper.
+    bool splash = false;
 };
 const Named kShapes[] = {
     { &kNovaShape, "20\" MEDIUM NOVA RIDE" },
@@ -83,6 +86,11 @@ const Named kShapes[] = {
     { &kChimeStack96Shape, "9\" 6\" CHIME STACK 6\"", false, true },
     { &kChimeStack10Shape, "10\" 7\" CHIME STACK 10\"", false, true },
     { &kChimeStack107Shape, "10\" 7\" CHIME STACK 7\"", false, true },
+#endif
+#ifndef WIRE_REF_WITHOUT_SPLASHES // REF from before 2026-12-15 (wire.sh): the SPLASHES, new, last
+    { &kSplash10Shape, "10\" SPLASH", false, false, true },
+    { &kSplash8Shape, "8\" SPLASH", false, false, true },
+    { &kSplash6Shape, "6\" SPLASH", false, false, true },
 #endif
 };
 
@@ -289,10 +297,12 @@ int compare (const std::string& refDir, const std::string& dir)
         // 20" MEDIUM NOVA RIDE's darker rose bronze (2026-11-27); every other shape as REF, bit for bit.
         const bool nova = kShapes[i].shape == &kNovaShape;
         const int want[6] = { nova ? 0x45 : 0x70, nova ? 0x2e : 0x4a, nova ? 0x24 : 0x3a, nova ? 0x8a : 0xde, nova ? 0x6d : 0xb0, nova ? 0x5d : 0x96 };
-        // Its copper colour: the stacks' pieces colour B, every other shape COPPER.
+        // Its copper colour: the stacks' pieces colour B, the splashes their grey-brown, every other shape COPPER.
         const wire::Rgb copper = copperIn (wire::Geometry (shape), 0);
         const int gotCopper[3] = { byteOf (copper.r), byteOf (copper.g), byteOf (copper.b) };
-        const int wantCopper[3] = { kShapes[i].stack ? 0x80 : 0xc4, kShapes[i].stack ? 0x68 : 0x6e, kShapes[i].stack ? 0x58 : 0x42 };
+        const int wantCopper[3] = { kShapes[i].splash ? 0x9a : kShapes[i].stack ? 0x80 : 0xc4,
+                                    kShapes[i].splash ? 0x80 : kShapes[i].stack ? 0x68 : 0x6e,
+                                    kShapes[i].splash ? 0x66 : kShapes[i].stack ? 0x58 : 0x42 };
         const bool endsOk = std::memcmp (got, want, sizeof (got)) == 0 && std::memcmp (gotCopper, wantCopper, sizeof (gotCopper)) == 0;
         std::printf ("%-34s roseK %g: rose ends #%02X%02X%02X, #%02X%02X%02X, copper #%02X%02X%02X (%s); ", kShapes[i].name, k, got[0], got[1],
                      got[2], got[3], got[4], got[5], gotCopper[0], gotCopper[1], gotCopper[2], endsOk ? "as expected" : "FAILED");

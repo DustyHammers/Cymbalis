@@ -120,7 +120,8 @@ target_link_libraries(CymbalisUnpackCheck
 set(CYMBALIS_PACKED_PRESETS)
 foreach(preset nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin azcrash crash18 hihat
                primal_stack_china primal_stack_hats primal_stack_chime
-               chime_stack_9_6_chime_9 chime_stack_9_6_chime_6 chime_stack_10_7_chime_10 chime_stack_10_7_chime_7)
+               chime_stack_9_6_chime_9 chime_stack_9_6_chime_6 chime_stack_10_7_chime_10 chime_stack_10_7_chime_7
+               splash_10 splash_8 splash_6)
     set(json "${CMAKE_CURRENT_SOURCE_DIR}/resources/presets/${preset}.bake.json")
     set(packed "${CMAKE_CURRENT_BINARY_DIR}/presets/${preset}.bake.pack")
     # A part delta (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas") is packed as it is and checked

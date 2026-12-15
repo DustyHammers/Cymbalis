@@ -1,29 +1,47 @@
 #!/usr/bin/env python3
 """Make a part delta: a bake file that names a base bake and carries only what differs from it (docs/BUILDS.md,
-"Part deltas"; plugin/dsp/PartDelta.h).
+"Part deltas"; plugin/dsp/PartDelta.h). A delta may stand for a stack part (the CHIME STACKS' chimes) or for a whole
+preset (the SPLASHES).
 
-    python3 tools/make_part_delta.py FULL BASE OUT [--derive-chime DIAMETER_IN]
+    python3 tools/make_part_delta.py FULL BASE OUT [--derive-chime DIAMETER_IN | --derive-splash RULE.json]
     python3 tools/make_part_delta.py build/chime_stack_parts/chime_stack_9_6_chime_9.bake.json \\
         resources/presets/primal_stack_chime.bake.json resources/presets/chime_stack_9_6_chime_9.bake.json
 
-FULL is the part's full bake, built as docs/BUILDS.md says (a build intermediate, not committed); BASE the full bake
-it builds on; OUT the delta, written next to BASE (the plugin resolves a delta against the base bake of that name in
-its own folder, or the base's packed bake by name). The delta holds:
+FULL is the full bake, built as docs/BUILDS.md says (a build intermediate, not committed); BASE the full bake it
+builds on; OUT the delta, written next to BASE (the plugin resolves a delta against the base bake of that name in its
+own folder, or the base's packed bake by name). The delta holds:
 
-  * base: BASE's file name, its n_modes and its shared.freq_hz checksum (fnv1a64), which the loader checks;
+  * base: BASE's file name, its n_modes and its shared.freq_hz checksum (fnv1a64), which the loader checks; with the
+    splash rule also its lock (lock_fnv1a64, tools/bake_lock.py), which the loader checks too;
   * replace: the top-level values (preset, notes, geometry, stack, tuning) where FULL's differ from BASE's;
-  * entries: per entry by name, its stack_row and skip_threshold where FULL's differ from BASE's.
+  * entries: per entry by name, the values an entry may carry (ENTRY_KEYS: stack_row, skip_threshold and the tunable
+    values calib_scalar, level_trim, excitation_band_gains_db, onset_shift and attack_band_gains) where FULL's differ
+    from BASE's.
 
-Anything else FULL has that BASE has not, the same, is refused, as is a value FULL lacks and BASE has (a delta
-cannot remove one). The delta is written, read back and resolved against BASE as read from its file, and the
-result must be FULL value for value (every number bit for bit, the keys in the same order), or nothing is written.
+A value FULL lacks and BASE has is written as null ("this entry has none", format version 2) where it is an entry's
+tunable value or skip threshold, or the tuning block; anything else FULL has that BASE has not, the same, is refused,
+as is any other value FULL lacks and BASE has. The delta is written, read back and resolved against BASE as read from
+its file, and the result must be FULL value for value (every number bit for bit, the keys in the same order), or
+nothing is written.
+
+The format's version: 1 for a delta that holds only what version 1 had (the chime rule; entries' stack_row and
+skip_threshold; no null, no lock), else 2. Both are read.
 
 --derive-chime D: FULL is a chime of D inches derived from BASE's chime by the chime rule (the project session's
 derive_chime.py; docs/PORT_MAP.md, "CHIME STACKS"). The delta then carries the rule (`derive`: its constants and
 D) in place of the derived arrays, which the loader computes, and FULL is compared with BASE as the rule derives it.
 The rule's arrays come out bit for bit but for mode_step_re and _im, made with exp, cos and sin: there the maths
-library may differ from the one that made FULL in the last bits, so they may differ by up to MAX_ULPS units in the
-last place (the tool prints the largest); every other value must match bit for bit.
+library may differ from the one that made FULL in the last bits, so they may differ by up to 4 units in the last
+place (the tool prints the largest); every other value must match bit for bit.
+
+--derive-splash RULE.json: FULL is a splash made from BASE (16" THIN CRASH) by the splash rule with the rule data
+file RULE.json (presets/splash_<d>/data/, format cymbalis-splash-rule-data; docs/PORT_MAP.md, "SPLASHES"). The delta
+carries the rule (`derive`: its values and the three scatter arrays) and BASE's lock. FULL's t60_s, exc_norm,
+edge_weight, bell_weight, mode_step_re and _im, edge velw and edge envelopes go through log, exp and pow, and may differ
+from the rule's by up to 64 units in the last place (the tool prints the largest); every other value must match bit
+for bit. The delta's replace holds FULL's preset, notes, geometry and tuning, and its entries every entry's
+skip_threshold and tunable values (or null where it has none), whether or not they equal BASE's: so a re-tune of
+BASE never reaches the splash.
 
 The same rules as the loader's (plugin/dsp/PartDelta.cpp), for tools/apply_tuning.py, which reads and writes a
 part delta through load() and make() here.
@@ -37,28 +55,61 @@ import struct
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from bake_preset import dump_json  # noqa: E402
+import bake_lock  # noqa: E402
 
 FORMAT = 'cymbalis-part-delta'
-VERSION = 1
+VERSIONS = (1, 2)
 BAKE_FORMAT = 'cymbalis-bake'
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DELTA_KEYS = ('format', 'format_version', 'description', 'generator', 'base', 'derive', 'replace', 'entries')
-BASE_KEYS = ('file', 'n_modes', 'freq_hz_fnv1a64')
+BASE_KEYS = ('file', 'n_modes', 'freq_hz_fnv1a64', 'lock_fnv1a64')
 TOP_LEVEL = ('preset', 'notes', 'geometry', 'stack', 'tuning')
-ENTRY_KEYS = ('stack_row', 'skip_threshold')
-DERIVE_KEYS = ('rule', 'description', 'diameter_in', 'reference_diameter_in', 'thickness_m', 'shear_c',
-               'plate_speed_m_s', 'f_max_hz')
+# The values an entry may carry: its stack row, its skip threshold and its tunable values (the values
+# tools/apply_tuning.py writes into an entry: DELTA_SLOT_KEYS there, and calib_scalar).
+TUNABLE_KEYS = ('calib_scalar', 'level_trim', 'excitation_band_gains_db', 'onset_shift', 'attack_band_gains')
+ENTRY_KEYS = ('stack_row', 'skip_threshold') + TUNABLE_KEYS
+# What a delta may give as null, "none" (format version 2): an entry's skip threshold and tunable values, the tuning block.
+NULLABLE_ENTRY_KEYS = ('skip_threshold',) + TUNABLE_KEYS
+NULLABLE_TOP_LEVEL = ('tuning',)
+VERSION_1_ENTRY_KEYS = ('stack_row', 'skip_threshold')
+assert ENTRY_KEYS == bake_lock.ENTRY_KEYS
+
 CHIME_RULE = 'chime-size'
+CHIME_KEYS = ('rule', 'description', 'diameter_in', 'reference_diameter_in', 'thickness_m', 'shear_c',
+              'plate_speed_m_s', 'f_max_hz')
 NOT_FOR_CHIME_RULE = ('added_modes', 'doublets', 'edge_tail', 'hihat', 'chain')
-# The arrays the chime rule computes with exp, cos and sin, whose last bits depend on the maths library: the check
-# against the full bake allows them MAX_ULPS units in the last place. Every other value must match bit for bit.
-LIBM_ARRAYS = ('shared.mode_step_re', 'shared.mode_step_im')
-MAX_ULPS = 4
+SPLASH_RULE = 'splash'
+SPLASH_FORMAT = 'cymbalis-splash-rule-data'
+SPLASH_POSITIVE = ('f_ratio', 't_ratio', 'tilt_from_hz', 'f_max_hz', 'tip_t60_scale', 'tip_pivot_hz')
+SPLASH_FINITE = ('tail_exp', 'env_fade_from_s', 'env_fade_db_s', 'tilt_db_oct', 'tip_tilt_db_oct')
+SPLASH_VALUES = ('f_ratio', 't_ratio', 'tail_exp', 'env_fade_from_s', 'env_fade_db_s', 'tilt_db_oct', 'tilt_from_hz',
+                 'f_max_hz', 'tip_t60_scale', 'tip_tilt_db_oct', 'tip_pivot_hz')
+SPLASH_ARRAYS = ('freq_scatter', 't60_scatter', 'level_scatter_db')
+SPLASH_KEYS = ('rule', 'description') + SPLASH_VALUES + SPLASH_ARRAYS
+NOT_FOR_SPLASH_RULE = ('added_modes', 'doublets', 'hihat', 'chain')
+# With the splash rule the delta's replace always holds these (the tuning block as null where FULL has none).
+SPLASH_REPLACE = ('preset', 'notes', 'geometry', 'tuning')
+# The arrays each rule computes with the maths library (log, exp, pow, cos, sin), whose last bits depend on it: the
+# check against the full bake allows them up to the rule's units in the last place. Every other value bit for bit.
+LOOSE = {
+    CHIME_RULE: (('shared.mode_step_re', 'shared.mode_step_im'), 4),
+    SPLASH_RULE: (('shared.t60_s', 'shared.exc_norm', 'shared.edge_weight', 'shared.bell_weight',
+                   'shared.mode_step_re', 'shared.mode_step_im', 'edge_npz.velw', 'edge_npz.envelopes'), 64),
+}
 SUFFIX = '.bake.json'
 
 
 class DeltaError(Exception):
     pass
+
+
+class Loose:
+    """The arrays a rule's check allows to differ in their last bits, by how much, and the largest difference found
+    in each (worst, by path)."""
+
+    def __init__(self, rule):
+        self.arrays, self.max_ulps = LOOSE[rule]
+        self.worst = {}
 
 
 def fail(msg):
@@ -77,9 +128,9 @@ def ulps(x, y):
 
 def same(a, b, where, loose=None):
     """a == b with every number compared bit for bit and the keys in the same order; the first difference's path,
-    or None. With `loose` (a dict), the arrays in LIBM_ARRAYS may differ by up to MAX_ULPS in each value (their
-    checksums then differ too); loose[path] collects the largest difference found."""
-    if loose is not None and isinstance(a, dict) and isinstance(b, dict) and where.endswith(LIBM_ARRAYS):
+    or None. With `loose` (a Loose), its arrays may differ by up to its max_ulps in each value (their checksums then
+    differ too); loose.worst[path] collects the largest difference found."""
+    if loose is not None and isinstance(a, dict) and isinstance(b, dict) and where.endswith(loose.arrays):
         if list(a) != list(b) or same(a.get('shape'), b.get('shape'), where + '.shape'):
             return where + ' (shape)'
         x, y = a.get('data'), b.get('data')
@@ -88,12 +139,13 @@ def same(a, b, where, loose=None):
         worst = 0
         for i, (u, v) in enumerate(zip(x, y)):
             n = ulps(float(u), float(v)) if isinstance(u, float) and isinstance(v, float) else None
-            if n is None or n > MAX_ULPS:
-                return f'{where}.data[{i}] ({u!r} against {v!r}: more than {MAX_ULPS} units in the last place)'
+            if n is None or n > loose.max_ulps:
+                return f'{where}.data[{i}] ({u!r} against {v!r}: more than {loose.max_ulps} units in the last place)'
             worst = max(worst, n)
+        key = where.split('.', 1)[1] if where.startswith('bake.') else where
+        loose.worst[key] = max(loose.worst.get(key, 0), worst)
         if worst == 0:
             return same(a, b, where)
-        loose[where] = max(loose.get(where, 0), worst)
         return None
     if isinstance(a, dict) and isinstance(b, dict):
         if list(a) != list(b):
@@ -124,13 +176,13 @@ def freq_checksum(bake):
     return ((bake.get('shared') or {}).get('freq_hz') or {}).get('fnv1a64')
 
 
-def check_object(value, what, allowed, name):
+def check_object(value, what, allowed, name, nullable=()):
     if not isinstance(value, dict):
         raise DeltaError(f'{name}: the part delta\'s {what} must be an object')
     for key, v in value.items():
         if key not in allowed:
             raise DeltaError(f'{name}: a part delta may hold only {", ".join(allowed)} in {what}, not {key!r}')
-        if v is None:
+        if v is None and key not in nullable:
             raise DeltaError(f'{name}: the part delta\'s {what}.{key} is null (a delta cannot remove a value)')
 
 
@@ -138,8 +190,9 @@ def base_file(delta, name):
     """The base bake's file name a delta names (plugin/dsp/PartDelta.cpp, delta::baseFile)."""
     if not is_delta(delta):
         raise DeltaError(f'{name}: not a part delta')
-    if delta.get('format_version') != VERSION:
-        raise DeltaError(f'{name}: part delta format_version {delta.get("format_version")!r}, this tool reads version {VERSION}')
+    v = delta.get('format_version')
+    if isinstance(v, bool) or v not in VERSIONS:
+        raise DeltaError(f'{name}: part delta format_version {v!r}, this tool reads versions 1 and 2')
     check_object(delta, 'the file', DELTA_KEYS, name)
     check_object(delta.get('base'), 'base', BASE_KEYS, name)
     f = delta['base'].get('file')
@@ -149,6 +202,24 @@ def base_file(delta, name):
         raise DeltaError(f'{name}: the part delta must name its base by the bake file\'s name (<name>{SUFFIX}, no '
                          f'folder), not {f!r}')
     return f
+
+
+def needs_version_2(delta):
+    """What in a delta version 1 had not (so the delta is format version 2), or None."""
+    if 'lock_fnv1a64' in (delta.get('base') or {}):
+        return 'a lock on its base (base.lock_fnv1a64)'
+    if isinstance(delta.get('derive'), dict) and delta['derive'].get('rule') == SPLASH_RULE:
+        return 'the splash rule'
+    for key, value in (delta.get('replace') or {}).items():
+        if value is None:
+            return f'replace.{key} null'
+    for entry, values in (delta.get('entries') or {}).items():
+        for key, value in values.items():
+            if key not in VERSION_1_ENTRY_KEYS:
+                return f'entry {entry}\'s {key}'
+            if value is None:
+                return f'entry {entry}\'s {key} null'
+    return None
 
 
 def fnv(values):
@@ -192,9 +263,9 @@ def chime_rule(diameter_in):
 def derive_chime(base, rule, name, file):
     """base with the chime rule applied to its bank (plugin/dsp/PartDelta.cpp, deriveChime, in the same order of
     operations): a new tree; base is not changed."""
-    check_object(rule, 'derive', DERIVE_KEYS, name)
+    check_object(rule, 'derive', CHIME_KEYS, name)
     if rule.get('rule') != CHIME_RULE:
-        raise DeltaError(f'{name}: the part delta\'s derive.rule is {rule.get("rule")!r}; this tool knows the rule {CHIME_RULE!r}')
+        raise DeltaError(f'{name}: the part delta\'s derive.rule is {rule.get("rule")!r}, not the chime rule {CHIME_RULE!r}')
 
     def positive(key):
         v = rule.get(key)
@@ -317,6 +388,215 @@ def derive_chime(base, rule, name, file):
     return out
 
 
+def splash_rule(data, source):
+    """The derive block of the splash rule from a rule data file's tree (presets/splash_<d>/data/<preset>_rule.json,
+    format cymbalis-splash-rule-data), named `source`: its values and its three scatter arrays as bake arrays."""
+    if not isinstance(data, dict) or data.get('format') != SPLASH_FORMAT or data.get('format_version') != 1:
+        raise DeltaError(f'{source}: not splash rule data ({SPLASH_FORMAT}, version 1)')
+    rule = {
+        'rule': SPLASH_RULE,
+        'description': (
+            f'The splash rule (docs/PORT_MAP.md, "SPLASHES") with the values of {source}: a smaller, faster cymbal '
+            'from the base\'s bank, in this order. (1) Each frequency (f x f_ratio) x freq_scatter[i], the whole array '
+            'sorted rising; each ring time (T60 / t_ratio) x t60_scatter[i], by index. (2) Every ring time above their '
+            'median (the mean of the two middle values) T x (median / T)^(1 - tail_exp). (3) Per mode, lvl_jit = '
+            '10^(level_scatter_db / 20) and lvl = 10^((level_scatter_db + tilt_db_oct log2(max(f\', tilt_from_hz) / '
+            'tilt_from_hz)) / 20). (4) drift x f_ratio; the onset peak times / t_ratio; the velocity tilt and bow onset '
+            'bands from f\'; exc_norm, edge_weight and bell_weight x lvl, 0 at or above f_max_hz (those modes stay in '
+            'the bank). (5) The edge envelopes: each mode\'s band from f\'; every row moved -3 log2(f_ratio) bands as '
+            'PITCH moves them; in ln(max(e, 1e-30)), frame k reads the old frame at k t_ratio (linear between frames, '
+            'past the last at its last ten frames\' slope), minus the fade max(k frame_dur_s - env_fade_from_s, 0) '
+            'env_fade_db_s / 20 ln 10, plus the tilt tilt_db_oct log2(max(fc, tilt_from_hz) / tilt_from_hz) / 20 ln 10 '
+            '(fc = 89.0899 x 2^((b + 0.5) / 3)), then exp; rms_correction moved the same; onset_s / t_ratio; velw x '
+            'lvl_jit, 0 at or above f_max_hz. (6) The edge tail\'s start_s and times_s / t_ratio. (7) The TIP: '
+            'exc_norm x 10^(tip_tilt_db_oct log2(max(f\', 20) / tip_pivot_hz) / 20); every ring time x tip_t60_scale; '
+            'mode_step from the final frequencies and ring times. The scatter is stored as drawn (numpy default_rng '
+            'in the project session) and never drawn again.'),
+    }
+    for key in SPLASH_VALUES:
+        v = data.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise DeltaError(f'{source}: {key} must be a number')
+        rule[key] = float(v)
+    for key in SPLASH_ARRAYS:
+        v = data.get(key)
+        if not isinstance(v, list) or not v or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in v):
+            raise DeltaError(f'{source}: {key} must be a list of numbers')
+        values = [float(x) for x in v]
+        rule[key] = array_value([len(values)], values)
+    return rule
+
+
+def derive_splash(base, rule, name, file):
+    """base with the splash rule applied (plugin/dsp/PartDelta.cpp, deriveSplash, in the same order of operations:
+    the project session's splash_rule_ref.py): a new tree; base is not changed."""
+    check_object(rule, 'derive', SPLASH_KEYS, name)
+    if rule.get('rule') != SPLASH_RULE:
+        raise DeltaError(f'{name}: the part delta\'s derive.rule is {rule.get("rule")!r}, not the splash rule {SPLASH_RULE!r}')
+
+    def number(key, positive):
+        v = rule.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or (positive and not v > 0):
+            raise DeltaError(f'{name}: the part delta\'s derive.{key} must be a number' + (' above 0' if positive else ''))
+        return float(v)
+    val = {key: number(key, key in SPLASH_POSITIVE) for key in SPLASH_VALUES}
+    for key in NOT_FOR_SPLASH_RULE:
+        if base.get(key) is not None:
+            raise DeltaError(f'{name}: the splash rule derives a cymbal of one bank; its base {file} has a {key} block')
+    out = json.loads(json.dumps(base))
+    sh, z, et = out.get('shared'), out.get('edge_npz'), out.get('edge_tail')
+    if not isinstance(out.get('n_modes'), int) or not isinstance(out.get('sample_rate'), (int, float)) \
+            or not isinstance(sh, dict) or not isinstance(out.get('slots'), list) \
+            or not isinstance((out.get('constants') or {}).get('log1000'), (int, float)):
+        raise DeltaError(f'{name}: the splash rule needs its base {file}\'s n_modes, sample_rate, constants.log1000, '
+                         f'shared and slots')
+    if not isinstance(z, dict) or not z or not isinstance(et, dict) or not et:
+        raise DeltaError(f'{name}: the splash rule needs its base {file}\'s recorded edge (edge_npz and edge_tail)')
+    n, sr, l1000 = out['n_modes'], float(out['sample_rate']), float(out['constants']['log1000'])
+
+    def array(v, where, rank, of=None):
+        """A checked bake array's data: its shape's rank, its last dimension `of` if given, its checksum."""
+        if not isinstance(v, dict) or not isinstance(v.get('shape'), list) or not isinstance(v.get('data'), list):
+            raise DeltaError(f'{name}: the splash rule needs {where}')
+        if len(v['shape']) != rank or len(v['data']) != math.prod(v['shape']) or (of is not None and v['shape'][-1] != of):
+            raise DeltaError(f'{name}: {where} does not match its shape' + ('' if of is None else ' (n_modes per row)'))
+        if fnv(v['data']) != v.get('fnv1a64'):
+            raise DeltaError(f'{name}: {where} does not match its checksum')
+        return v['data']
+
+    def bank(key):
+        return array(sh.get(key), f'{file}\'s shared.{key}', 1, n)
+
+    def scatter(key, positive):
+        data = array(rule.get(key), f'the part delta\'s derive.{key}', 1, n)
+        if any(isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or (positive and not x > 0)
+               for x in data):
+            raise DeltaError(f'{name}: the part delta\'s derive.{key} must hold finite numbers' + (' above 0' if positive else ''))
+        return data
+    rf, rt = val['f_ratio'], val['t_ratio']
+    fj, tj, dbj = scatter('freq_scatter', True), scatter('t60_scatter', True), scatter('level_scatter_db', False)
+    f, t60 = bank('freq_hz'), bank('t60_s')
+    # 1. Frequency x f_ratio, the scatter, sorted rising; ring time / t_ratio, the scatter, by index.
+    f2 = sorted((f[i] * rf) * fj[i] for i in range(n))
+    t2 = [(t60[i] / rt) * tj[i] for i in range(n)]
+    # 2. Ring times above the median pulled toward it.
+    srt = sorted(t2)
+    med = (srt[n // 2 - 1] + srt[n // 2]) / 2 if n % 2 == 0 else srt[n // 2]
+    e = 1 - val['tail_exp']
+    t2 = [t * math.pow(med / t, e) if t > med else t for t in t2]
+    # 3. Per-mode level: the scatter, and the tilt above tilt_from_hz.
+    tf, tilt = val['tilt_from_hz'], val['tilt_db_oct']
+    lvl_jit = [math.pow(10, d / 20) for d in dbj]
+    lvl = [math.pow(10, (dbj[i] + tilt * math.log2(max(f2[i], tf) / tf)) / 20) for i in range(n)]
+    # 4. The bank.
+    sh['freq_hz'] = array_value([n], f2)
+    sh['drift_hz'] = array_value([n], [d * rf for d in bank('drift_hz')])
+    for key in ('pk_t_bow_s', 'pk_t_edge_s', 'pk_t_edge_by_vel_s'):
+        if sh.get(key) is not None:
+            shape = sh[key].get('shape') if isinstance(sh[key], dict) else None
+            data = array(sh[key], f'{file}\'s shared.{key}', len(shape) if isinstance(shape, list) else 1, n)
+            sh[key] = array_value(shape, [v / rt for v in data])
+    if sh.get('vel_tilt_mode_band') is not None:
+        bank('vel_tilt_mode_band')
+        sh['vel_tilt_mode_band'] = array_value([n], [int(x >= 500.0) + int(x >= 2000.0) + int(x >= 8000.0) for x in f2])
+    if sh.get('bow_onset_mode_band') is not None and sh.get('bow_onset_band_edges_hz') is not None:
+        edges = array(sh['bow_onset_band_edges_hz'], f'{file}\'s shared.bow_onset_band_edges_hz', 1)
+        if len(edges) < 2:
+            raise DeltaError(f'{name}: {file}\'s shared.bow_onset_band_edges_hz needs two edges or more')
+        bank('bow_onset_mode_band')
+        sh['bow_onset_mode_band'] = array_value(
+            [n], [min(max(bisect.bisect_right(edges, x) - 1, 0), len(edges) - 2) for x in f2])
+    fmax = val['f_max_hz']
+    hi = [x >= fmax for x in f2]
+    for key in ('exc_norm', 'edge_weight', 'bell_weight'):
+        v = bank(key)
+        sh[key] = array_value([n], [0.0 if hi[i] else v[i] * lvl[i] for i in range(n)])
+    # 5. The recorded edge envelopes: up the bands as PITCH moves them, faster in time, the fade and the tilt.
+    env = array(z.get('envelopes'), f'{file}\'s edge_npz.envelopes', 3)
+    nv, nfr, nb = z['envelopes']['shape']
+    if nb == 0 or nfr < 11:
+        raise DeltaError(f'{name}: the splash rule needs {file}\'s edge envelopes with bands and 11 frames or more')
+    array(z.get('band_index'), f'{file}\'s edge_npz.band_index', 1, n)
+    z['band_index'] = array_value(
+        [n], [int(min(max(math.floor(3 * math.log2(max(x, 1.0) / 89.0899)), 0), nb - 1)) for x in f2])
+    s = -3.0 * math.log2(rf)
+
+    def shift(row):  # the engine's shiftBands rule (plugin/dsp/Bake.cpp)
+        out_row = []
+        for b in range(len(row)):
+            pos = min(max(b + s, 0.0), len(row) - 1)
+            lo = int(math.floor(pos))
+            h = min(lo + 1, len(row) - 1)
+            w = pos - lo
+            out_row.append(row[lo] * (1 - w) + row[h] * w)
+        return out_row
+    for key in ('frame_dur_s', 'onset_s'):
+        if isinstance(z.get(key), bool) or not isinstance(z.get(key), (int, float)):
+            raise DeltaError(f'{name}: the splash rule needs {file}\'s edge_npz.{key}')
+    lg = [[[math.log(max(x, 1e-30)) for x in shift(env[(v * nfr + k) * nb:(v * nfr + k + 1) * nb])]
+           for k in range(nfr)] for v in range(nv)]
+    fd, f0, fdb, ln10 = float(z['frame_dur_s']), val['env_fade_from_s'], val['env_fade_db_s'], math.log(10)
+    fc = [89.0899 * math.pow(2, (b + 0.5) / 3) for b in range(nb)]
+    tiltb = [tilt * math.log2(max(c, tf) / tf) / 20 * ln10 for c in fc]
+    env2 = []
+    for v in range(nv):
+        last, early = lg[v][nfr - 1], lg[v][nfr - 11]
+        slope = [(last[b] - early[b]) / 10.0 for b in range(nb)]
+        for k in range(nfr):
+            pos = k * rt
+            lo = min(int(math.floor(pos)), nfr - 1)
+            h = min(lo + 1, nfr - 1)
+            w = min(max(pos - lo, 0), 1)
+            if pos > nfr - 1:
+                row = [last[b] + slope[b] * (pos - (nfr - 1)) for b in range(nb)]
+            else:
+                row = [lg[v][lo][b] * (1 - w) + lg[v][h][b] * w for b in range(nb)]
+            fade = max(k * fd - f0, 0) * fdb / 20 * ln10
+            env2 += [math.exp((row[b] - fade) + tiltb[b]) for b in range(nb)]
+    z['envelopes'] = array_value([nv, nfr, nb], env2)
+    if z.get('rms_correction') is not None:
+        rc = array(z['rms_correction'], f'{file}\'s edge_npz.rms_correction', 1)
+        z['rms_correction'] = array_value([len(rc)], shift(rc))
+    z['onset_s'] = z['onset_s'] / rt
+    vw = array(z.get('velw'), f'{file}\'s edge_npz.velw', 2, n)
+    z['velw'] = array_value(z['velw']['shape'], [0.0 if hi[i] else vw[r * n + i] * lvl_jit[i]
+                                                 for r in range(len(vw) // n) for i in range(n)])
+    # 6. The edge tail, faster in time.
+    if isinstance(et.get('start_s'), bool) or not isinstance(et.get('start_s'), (int, float)):
+        raise DeltaError(f'{name}: the splash rule needs {file}\'s edge_tail.start_s')
+    et['start_s'] = et['start_s'] / rt
+    times = array(et.get('times_s'), f'{file}\'s edge_tail.times_s', 1)
+    et['times_s'] = array_value([len(times)], [t / rt for t in times])
+    # 7. The TIP: the bow's excitation tilted about tip_pivot_hz, every ring time x tip_t60_scale, the steps.
+    tt, pv = val['tip_tilt_db_oct'], val['tip_pivot_hz']
+    ex = sh['exc_norm']['data']
+    sh['exc_norm'] = array_value([n], [ex[i] * math.pow(10, tt * math.log2(max(f2[i], 20.0) / pv) / 20) for i in range(n)])
+    t3 = [t * val['tip_t60_scale'] for t in t2]
+    sh['t60_s'] = array_value([n], t3)
+    bank('mode_step_re')
+    bank('mode_step_im')
+    mag = [math.exp(-l1000 / (t3[i] * sr)) for i in range(n)]
+    ang = [2 * math.pi * f2[i] / sr for i in range(n)]
+    sh['mode_step_re'] = array_value([n], [mag[i] * math.cos(ang[i]) for i in range(n)])
+    sh['mode_step_im'] = array_value([n], [mag[i] * math.sin(ang[i]) for i in range(n)])
+    for slot in out['slots']:
+        for key in ('own_modes', 'envelope_npz'):
+            if isinstance(slot, dict) and slot.get(key) is not None:
+                raise DeltaError(f'{name}: the splash rule moves the bank only; its base {file} has an entry with {key}')
+    return out
+
+
+def derive(base, rule, name, file):
+    """base derived by the delta's rule (chime-size or splash): a new tree."""
+    which = rule.get('rule') if isinstance(rule, dict) else None
+    if which == CHIME_RULE:
+        return derive_chime(base, rule, name, file)
+    if which == SPLASH_RULE:
+        return derive_splash(base, rule, name, file)
+    raise DeltaError(f'{name}: the part delta\'s derive.rule is {which!r}; this tool knows the rules {CHIME_RULE!r} and '
+                     f'{SPLASH_RULE!r}')
+
+
 def resolve(delta, base, name):
     """The bake a delta stands for: base with the delta's own values (plugin/dsp/PartDelta.cpp, delta::resolve)."""
     file = base_file(delta, name)
@@ -335,21 +615,41 @@ def resolve(delta, base, name):
     if freq_checksum(base) != b['freq_hz_fnv1a64']:
         raise DeltaError(f'{name}: made for a base whose shared.freq_hz checksum is {b["freq_hz_fnv1a64"]}; {file}\'s '
                          f'is {freq_checksum(base)} (rebuild the delta from its full part bake, docs/BUILDS.md)')
-    out = derive_chime(base, delta['derive'], name, file) if 'derive' in delta else json.loads(json.dumps(base))
     if 'replace' in delta:
-        check_object(delta['replace'], 'replace', TOP_LEVEL, name)
-        for key, value in delta['replace'].items():
-            out[key] = json.loads(json.dumps(value))
+        check_object(delta['replace'], 'replace', TOP_LEVEL, name, NULLABLE_TOP_LEVEL)
     if 'entries' in delta:
         if not isinstance(delta['entries'], dict):
             raise DeltaError(f'{name}: the part delta\'s entries must be an object')
+        for entry, values in delta['entries'].items():
+            check_object(values, f'entry {entry}', ENTRY_KEYS, name, NULLABLE_ENTRY_KEYS)
+    why = needs_version_2(delta)
+    if why is not None and delta['format_version'] == 1:
+        raise DeltaError(f'{name}: a part delta of format_version 1 cannot hold {why} (format_version 2)')
+    if 'lock_fnv1a64' in b:
+        if not isinstance(b['lock_fnv1a64'], str):
+            raise DeltaError(f'{name}: the part delta\'s base.lock_fnv1a64 must be a string')
+        have = bake_lock.lock(base)
+        if have != b['lock_fnv1a64']:
+            raise DeltaError(f'{name}: made for a base whose lock is {b["lock_fnv1a64"]}; {file}\'s is {have}: {file} has '
+                             f'changed in what {name} builds on (a refit or re-bake, not a re-tune). Rebuild {name} on '
+                             f'purpose: a new full bake from the new {file}, heard by the owner, then a new delta '
+                             f'(docs/BUILDS.md, "Part deltas")')
+    out = derive(base, delta['derive'], name, file) if 'derive' in delta else json.loads(json.dumps(base))
+    for key, value in (delta.get('replace') or {}).items():
+        if value is None:
+            out.pop(key, None)
+        else:
+            out[key] = json.loads(json.dumps(value))
+    if 'entries' in delta:
         slots = {s.get('name'): s for s in out.get('slots') or [] if isinstance(s, dict)}
         for entry, values in delta['entries'].items():
             if entry not in slots:
                 raise DeltaError(f'{name}: its base {file} has no entry {entry}')
-            check_object(values, f'entry {entry}', ENTRY_KEYS, name)
             for key, value in values.items():
-                slots[entry][key] = json.loads(json.dumps(value))
+                if value is None:
+                    slots[entry].pop(key, None)
+                else:
+                    slots[entry][key] = json.loads(json.dumps(value))
     return out
 
 
@@ -368,18 +668,30 @@ def load(path):
     return resolve(bake, read_json(base_path), name), base_path
 
 
-def make(full, base, file, derive=None):
-    """The part delta that makes `full` from `base`, named `file` (its file name), with the derive block `derive`
-    (chime_rule()) if given: then `full` is compared with the base as the rule derives it, the arrays in LIBM_ARRAYS
-    to within MAX_ULPS. Raises DeltaError, listing the differences, when full differs from base in anything a delta
-    cannot carry."""
+def carries_everything(delta, base):
+    """Whether a delta carries its own tuning block and every entry's skip threshold and tunable values (a value or
+    null): then no re-tune of its base reaches it."""
+    entries = delta.get('entries') or {}
+    return 'tuning' in (delta.get('replace') or {}) and all(
+        all(key in entries.get(s.get('name'), {}) for key in NULLABLE_ENTRY_KEYS) for s in base.get('slots') or [])
+
+
+def make(full, base, file, derive_block=None, carry=None):
+    """The part delta that makes `full` from `base`, named `file` (its file name), with the derive block
+    `derive_block` (chime_rule() or splash_rule()) if given: then `full` is compared with the base as the rule derives
+    it, the rule's loose arrays to within its units in the last place. `carry` ({entry: keys}) names entry values the
+    delta carries even where they equal the base's (tools/apply_tuning.py: values once tuned). Raises DeltaError,
+    listing the differences, when full differs from base in anything a delta cannot carry."""
     for what, bake in (('the full bake', full), ('the base', base)):
         if not isinstance(bake, dict) or bake.get('format') != BAKE_FORMAT:
             raise DeltaError(f'{what} is not a full cymbalis bake' + (' (it is a part delta)' if is_delta(bake) else ''))
-    base_file_name, base_checksum = file, freq_checksum(base)
-    if derive is not None:
-        base = derive_chime(base, derive, 'the delta', file)
-    loose = {} if derive is not None else None
+    rule = derive_block.get('rule') if derive_block is not None else None
+    splash = rule == SPLASH_RULE
+    base_file_name, base_checksum, base_lock = file, freq_checksum(base), bake_lock.lock(base)
+    if derive_block is not None:
+        base = derive(base, derive_block, 'the delta', file)
+    loose = Loose(rule) if derive_block is not None else None
+    carry = carry or {}
 
     def differs(a, b, where):
         return same(a, b, where, loose)
@@ -387,13 +699,18 @@ def make(full, base, file, derive=None):
     replace = {}
     for key in full:
         if key in TOP_LEVEL:
-            if key not in base or differs(full[key], base[key], key):
+            if (splash and key in SPLASH_REPLACE) or key not in base or differs(full[key], base[key], key):
                 replace[key] = full[key]
         elif key != 'slots' and (key not in base or differs(full[key], base[key], key)):
             other.append(differs(full[key], base.get(key), key) if key in base else f'{key} (not in the base)')
     for key in base:
         if key not in full:
-            other.append(f'{key} (in the base, not in the full bake)')
+            if key in NULLABLE_TOP_LEVEL:
+                replace[key] = None
+            else:
+                other.append(f'{key} (in the base, not in the full bake)')
+    if splash and 'tuning' not in full and 'tuning' not in base:
+        replace['tuning'] = None
     entries = {}
     fs, bs = full.get('slots'), base.get('slots')
     if [s.get('name') for s in fs or []] != [s.get('name') for s in bs or []]:
@@ -401,50 +718,76 @@ def make(full, base, file, derive=None):
     else:
         for f, b in zip(fs, bs):
             mine = {}
+            keep = carry.get(f['name'], ())
             for key in f:
                 if key in ENTRY_KEYS:
-                    if key not in b or differs(f[key], b[key], key):
+                    if (splash and key in NULLABLE_ENTRY_KEYS) or key in keep or key not in b or differs(f[key], b[key], key):
                         mine[key] = f[key]
                 elif key not in b or differs(f[key], b[key], key):
                     other.append(f'slots[{f["name"]}].' + (differs(f[key], b[key], key) if key in b else f'{key} (not in the base)'))
             for key in b:
                 if key not in f:
-                    other.append(f'slots[{f["name"]}].{key} (in the base, not in the full bake)')
+                    if key in NULLABLE_ENTRY_KEYS:
+                        mine[key] = None
+                    else:
+                        other.append(f'slots[{f["name"]}].{key} (in the base, not in the full bake)')
+            for key in NULLABLE_ENTRY_KEYS:
+                if key not in f and key not in b and (splash or key in keep):
+                    mine[key] = None
             if mine:
                 entries[f['name']] = mine
     if other:
         raise DeltaError('the full bake differs from the base in what a part delta cannot carry (only '
-                         + ', '.join(TOP_LEVEL) + ' and each entry\'s ' + ' and '.join(ENTRY_KEYS) + '): '
+                         + ', '.join(TOP_LEVEL) + ' and each entry\'s ' + ', '.join(ENTRY_KEYS) + '): '
                          + '; '.join(other[:12]) + (f'; and {len(other) - 12} more' if len(other) > 12 else ''))
     delta = {
         'format': FORMAT,
-        'format_version': VERSION,
+        'format_version': 1,
         'description': f'A part delta (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas"): the bake {file} with '
                        'the values below in place of its own. Resolving it gives back the full part bake it was made '
                        'from, value for value.',
         'generator': 'tools/make_part_delta.py',
         'base': {'file': base_file_name, 'n_modes': base['n_modes'], 'freq_hz_fnv1a64': base_checksum},
     }
-    if derive is not None:
+    if rule == CHIME_RULE:
         delta['description'] = (f'A part delta (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas"): the bake {file} '
                                  'derived by the rule below, with the values below in place of its own. Resolving it '
                                  'gives back the full part bake it was made from, value for value but for the last '
                                  'bits of mode_step (the maths library\'s exp, cos and sin).')
-        delta['derive'] = derive
+    elif splash:
+        delta['description'] = (f'A delta that is a whole preset (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas"): '
+                                 f'the bake {file} derived by the splash rule below, with the values below in place of '
+                                 'its own: its preset, notes, geometry and tuning block, and every entry\'s skip '
+                                 'threshold and tunable values (null: the entry has none), so that a re-tune of the base '
+                                 'never reaches it. The lock on the base (base.lock_fnv1a64, tools/bake_lock.py) stops '
+                                 'a refit or re-bake of the base from changing it. Resolving it gives back the full bake '
+                                 'it was made from, value for value but for the last bits of the arrays the rule '
+                                 'computes with log, exp and pow.')
+        delta['base']['lock_fnv1a64'] = base_lock
+    if derive_block is not None:
+        delta['derive'] = derive_block
     if replace:
         delta['replace'] = replace
     if entries:
         delta['entries'] = entries
+    if needs_version_2(delta) is not None:
+        delta['format_version'] = 2
     return delta
 
 
 def main():
+    from bake_preset import dump_json  # numpy, through bake_preset: only for writing
+
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument('full', help='the part\'s full bake (a build intermediate)')
+    ap.add_argument('full', help='the full bake (a build intermediate)')
     ap.add_argument('base', help='the full bake it builds on')
     ap.add_argument('out', help='the delta to write, next to BASE')
-    ap.add_argument('--derive-chime', type=float, metavar='DIAMETER_IN',
-                    help='FULL is BASE\'s chime derived to this diameter by the chime rule: the delta carries the rule')
+    rules = ap.add_mutually_exclusive_group()
+    rules.add_argument('--derive-chime', type=float, metavar='DIAMETER_IN',
+                       help='FULL is BASE\'s chime derived to this diameter by the chime rule: the delta carries the rule')
+    rules.add_argument('--derive-splash', metavar='RULE.json',
+                       help='FULL is a splash made from BASE by the splash rule with this rule data file: the delta '
+                            'carries the rule and a lock on BASE')
     args = ap.parse_args()
 
     if os.path.dirname(os.path.abspath(args.out)) != os.path.dirname(os.path.abspath(args.base)):
@@ -453,12 +796,18 @@ def main():
         fail('OUT must be a file of its own, not FULL or BASE')
     full, base = read_json(args.full), read_json(args.base)
     file = os.path.basename(args.base)
-    derive = chime_rule(args.derive_chime) if args.derive_chime is not None else None
-    loose = {} if derive is not None else None
     try:
-        delta = make(full, base, file, derive)
+        derive_block = None
+        if args.derive_chime is not None:
+            derive_block = chime_rule(args.derive_chime)
+        elif args.derive_splash is not None:
+            path = os.path.abspath(args.derive_splash)
+            source = os.path.relpath(path, REPO) if path.startswith(REPO + os.sep) else os.path.basename(path)
+            derive_block = splash_rule(read_json(args.derive_splash), source)
+        delta = make(full, base, file, derive_block)
         text = dump_json(delta) + '\n'
         # The check: the delta as written, read back and resolved against BASE as read from its file, is FULL.
+        loose = Loose(derive_block['rule']) if derive_block is not None else None
         back = resolve(json.loads(text), read_json(args.base), os.path.basename(args.out))
     except DeltaError as e:
         fail(str(e))
@@ -469,16 +818,22 @@ def main():
         f.write(text)
     if same(load(args.out)[0], full, 'bake', loose):
         fail(f'{args.out} as written does not resolve to {args.full}')
-    print(f'{os.path.basename(args.out)}: a part delta of {file}, {len(text)} bytes ({os.path.getsize(args.full)} '
-          f'bytes in full); resolves to {os.path.basename(args.full)} value for value'
-          + (f' (mode_step to within {MAX_ULPS} units in the last place)' if derive is not None else ''))
-    if derive is not None:
-        print(f'  derive: the chime rule, {derive["diameter_in"]:g}" from {derive["reference_diameter_in"]:g}"; '
-              + ', '.join(f'{k} within {v} unit{"" if v == 1 else "s"} in the last place' for k, v in sorted(loose.items()))
-              + ('; every other value bit for bit' if loose else 'every value bit for bit'))
-    print('  replace: ' + (', '.join(delta.get('replace', {})) or 'nothing'))
+    print(f'{os.path.basename(args.out)}: a part delta of {file} (format_version {delta["format_version"]}), '
+          f'{len(text)} bytes ({os.path.getsize(args.full)} bytes in full); resolves to {os.path.basename(args.full)} '
+          'value for value' + (f' (the rule\'s arrays to within {loose.max_ulps} units in the last place)' if loose else ''))
+    if derive_block is not None and derive_block['rule'] == CHIME_RULE:
+        print(f'  derive: the chime rule, {derive_block["diameter_in"]:g}" from {derive_block["reference_diameter_in"]:g}"')
+    elif derive_block is not None:
+        print(f'  derive: the splash rule, f x {derive_block["f_ratio"]!r}, time / {derive_block["t_ratio"]!r}; '
+              f'base lock {delta["base"]["lock_fnv1a64"]}')
+    if loose is not None:
+        print('  ' + ', '.join(f'{k} within {v} unit{"" if v == 1 else "s"} in the last place'
+                               for k, v in sorted(loose.worst.items()))
+              + f'; largest {max(loose.worst.values(), default=0)}; every other value bit for bit')
+    print('  replace: ' + (', '.join(f'{k}' + (' (null)' if v is None else '') for k, v in delta.get('replace', {}).items())
+                           or 'nothing'))
     for entry, values in delta.get('entries', {}).items():
-        print(f'  {entry}: {", ".join(values)}')
+        print(f'  {entry}: ' + ', '.join(k + (' (null)' if v is None else '') for k, v in values.items()))
 
 
 if __name__ == '__main__':

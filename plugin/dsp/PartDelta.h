@@ -1,5 +1,6 @@
 // PartDelta.h — a part delta: a bake file that names a base bake and carries only what differs from it
-// (docs/BUILDS.md, "Part deltas"; docs/PORT_MAP.md, "CHIME STACKS").
+// (docs/BUILDS.md, "Part deltas"; docs/PORT_MAP.md, "CHIME STACKS" and "SPLASHES"). A delta may stand for a stack
+// part (the CHIME STACKS' chimes) or for a whole preset (the SPLASHES).
 //
 // A delta is JSON, written by tools/make_part_delta.py:
 //
@@ -11,21 +12,39 @@
 //
 // resolve() is the one place a delta becomes a bake: the base's JSON tree, derived by the delta's rule if it has
 // one, with the delta's own values in place of its values. `replace` may hold the top-level values preset, notes,
-// geometry, stack and tuning; `entries`, per entry of the base by name, its stack_row and skip_threshold. Each
-// replaces the value whole (or is added where there is none). The base is named by its bake file's name (a bare
-// file name, no folder) and must be a full bake (no chains of deltas), with the delta's n_modes and the same
-// shared.freq_hz checksum. Anything else is refused with a BakeError. loadBake(path) resolves a delta against the
-// base in the same folder; the instrument layer's PresetLibrary against the base's packed bake, which it asks its
-// owner for by name (shared/cymbal/PresetLibrary.h, docs/INSTRUMENT.md).
+// geometry, stack and tuning; `entries`, per entry of the base by name, its stack_row, skip_threshold and tunable
+// values (calib_scalar, level_trim, excitation_band_gains_db, onset_shift and attack_band_gains, the values
+// tools/apply_tuning.py writes into an entry). Each replaces the value whole (or is added where there is none). The
+// base is named by its bake file's name (a bare file name, no folder) and must be a full bake (no chains of deltas),
+// with the delta's n_modes and the same shared.freq_hz checksum. Anything else is refused with a BakeError.
+// loadBake(path) resolves a delta against the base in the same folder; the instrument layer's PresetLibrary against
+// the base's packed bake, which it asks its owner for by name (shared/cymbal/PresetLibrary.h, docs/INSTRUMENT.md).
 //
-// `derive` (optional) names a rule that makes the base's bank another cymbal's before the values are put in. The
-// one rule, "chime-size" (docs/PORT_MAP.md, "CHIME STACKS", "The derivation"), moves the base chime's modes to
-// another diameter by the thick-plate bending dispersion, each mode keeping its Q. The delta carries only the
-// rule's values (diameter_in, reference_diameter_in, thickness_m, shear_c, plate_speed_m_s, f_max_hz) and resolve()
-// computes the arrays from them in the order of operations of the project session's derive_chime.py: the
-// frequencies, ring times and drifts come out bit for bit as it wrote them, and mode_step to within the last bit
-// of the maths library's exp, cos and sin (the loader recomputes the steps from the frequencies and ring times).
-// A base with added modes, doublets, an edge tail, a hi-hat block or a sizzle chain is refused for the rule.
+// Format versions 1 and 2 are read. Version 2 adds, and version 1 may not hold:
+//   * null, "none": replace.tuning null and an entry's skip_threshold or tunable value null remove the value (the
+//     resolved bake has no tuning block, the entry none of that value), so a delta can say that it has none where its
+//     base has one; nothing else may be null;
+//   * the entries' tunable values (version 1: only stack_row and skip_threshold);
+//   * base.lock_fnv1a64, the lock (lock() below): resolve() computes the base's lock and refuses the delta when it
+//     differs, so a refit or re-bake of the base stops the build instead of silently changing what is built on it;
+//   * the splash rule.
+//
+// `derive` (optional) names a rule that makes the base's bank another cymbal's before the values are put in:
+//   * "chime-size" (docs/PORT_MAP.md, "CHIME STACKS", "The derivation") moves the base chime's modes to another
+//     diameter by the thick-plate bending dispersion, each mode keeping its Q. The delta carries only the rule's
+//     values (diameter_in, reference_diameter_in, thickness_m, shear_c, plate_speed_m_s, f_max_hz) and resolve()
+//     computes the arrays from them in the order of operations of the project session's derive_chime.py: the
+//     frequencies, ring times and drifts come out bit for bit as it wrote them, and mode_step to within the last bit
+//     of the maths library's exp, cos and sin (the loader recomputes the steps from the frequencies and ring times).
+//     A base with added modes, doublets, an edge tail, a hi-hat block or a sizzle chain is refused for the rule.
+//   * "splash" (docs/PORT_MAP.md, "SPLASHES") makes a smaller, faster cymbal from the base's bank and recorded edge:
+//     the frequencies x f_ratio and scattered, the times / t_ratio and scattered, the long ring times pulled toward
+//     the median, a level scatter and tilt, the edge envelopes moved up and sped up, and the TIP's tilt and ring
+//     scale. The delta carries the rule's eleven values and its three scatter arrays (as drawn, never drawn again);
+//     resolve() computes the arrays in the order of operations of the project session's splash_rule_ref.py, to
+//     within the last bits of the maths library's log, exp and pow. A base with added modes, doublets, a hi-hat
+//     block, a sizzle chain or an entry's own modes or envelopes is refused for the rule; it needs the base's
+//     recorded edge (edge_npz and edge_tail).
 #pragma once
 
 #include "Json.h"
@@ -36,17 +55,27 @@ namespace cymbalis::delta
 {
 
 inline constexpr const char* kFormat = "cymbalis-part-delta";
-inline constexpr int kFormatVersion = 1;
+// The format versions this plugin reads: kOldestFormatVersion to kFormatVersion.
+inline constexpr int kOldestFormatVersion = 1;
+inline constexpr int kFormatVersion = 2;
 
 // Whether `root` is a part delta (its format is kFormat), whatever its version.
 bool isDelta(const json::Value& root) noexcept;
 
 // The bake file a delta names as its base, e.g. primal_stack_chime.bake.json. Throws BakeError, naming `name`,
-// when `delta` is not a delta of this version or the name is not a bare *.bake.json file name.
+// when `delta` is not a delta of a version this plugin reads or the name is not a bare *.bake.json file name.
 std::string baseFile(const json::Value& delta, const std::string& name);
 
 // The bake a delta stands for: `base` with the delta's own values. Throws BakeError, naming `name`, for a delta
 // that breaks a rule above or does not match `base`.
 json::Value resolve(const json::Value& delta, const json::Value& base, const std::string& name);
+
+// A bake's lock, "0x" and 16 hex digits (tools/bake_lock.py computes the same): FNV-1a 64 over a walk of its JSON
+// tree in file order that skips the top-level values a delta replaces or that only record how the bake was made
+// (generator, created_utc, python, preset, notes, geometry, stack, tuning) and in each entry (slots[]) the values an
+// entry of a delta may carry. The walk: each object key as its UTF-8 bytes and a 0 byte; each number as "n" and its
+// double's 8 little-endian bytes; each string as "s", its UTF-8 bytes and a 0 byte; "t", "f" and "z" for true,
+// false and null; arrays and objects bracketed by "[" "]" and "{" "}". Throws BakeError if `bake` is not an object.
+std::string lock(const json::Value& bake);
 
 } // namespace cymbalis::delta
