@@ -525,8 +525,9 @@ jobs:
       # stand-ins for the file panels) must hold and restore the tuning; on 14" HI HATS the panel
       # shows the values that act on it and hides the others, and the foot splash's SPLASH WINDOW
       # and SPLASH REOPEN must move and be saved and loaded back; 10" SPLASH, 8" SPLASH and 6" SPLASH chosen in the
-      # CYMBAL box (the list's last three rows, of 32 units since 2026-12-15), 10" SPLASH's EDGE VOICE FROM BOW moved and
-      # its tuning saved and loaded back; on the TUNING page, 20" THIN FLAT RIDE
+      # CYMBAL box (the list's thirteenth to fifteenth rows, of 32 units since 2026-12-15), 10" SPLASH's EDGE VOICE FROM BOW
+      # moved and its tuning saved and loaded back; 18" CHINA LOW chosen there (the sixteenth row, the last); on the
+      # TUNING page, 20" THIN FLAT RIDE
       # chosen in the CYMBAL box must show in the panel, a session saved on the page must reopen on
       # it (VST3), and the editor resized by the host must keep the panel's text size and fit it to
       # the page area (VST3: the AU host's resize does not reach the plugin's editor; both after the
@@ -543,14 +544,14 @@ jobs:
       # 20" MEDIUM NOVA RIDE and 14" HI HATS, a value set, saved and loaded, a file from before it, none written at 0 %);
       # 101 with the sizzle chain's (its switch and two values, in the session and a tuning file; none on 14" HI HATS);
       # 101 again without DARK CRASH 18"'s step and with its old session's (2026-12-05); 113 with the SPLASHES' (2026-12-15);
-      # 114 with VELOCITY RANGE's (set on NOVA's first articulation, saved and loaded back).
+      # 114 with VELOCITY RANGE's (set on NOVA's first articulation, saved and loaded back); 115 with 18" CHINA LOW's.
       # On request only (full_tests) or on a v* tag.
       - name: Editor mouse test (AU and VST3)
         if: (github.event_name == 'workflow_dispatch' && inputs.full_tests) || startsWith(github.ref, 'refs/tags/v')
         timeout-minutes: 14
         run: |
           UITEST="build/CymbalisUiTest_artefacts/${BUILD_TYPE}/CymbalisUiTest.app/Contents/MacOS/CymbalisUiTest"
-          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation hitscatter fixedphases spacedstereo velrange savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues hitscatter spacedstereo hihatopen hihatsplash hhprofile savetuning loadtuning splash10 voice savetuning loadtuning splash8 splash6 tuningpreset tuningclose stinerim tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
+          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation hitscatter fixedphases spacedstereo velrange savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues hitscatter spacedstereo hihatopen hihatsplash hhprofile savetuning loadtuning splash10 voice savetuning loadtuning splash8 splash6 china tuningpreset tuningclose stinerim tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
           echo "--- VST3 ---"
           "$UITEST" "$PWD/$VST3" $STEPS
           echo "--- AU ---"

@@ -30,6 +30,7 @@
 //   splash10  click the CYMBAL box, then 10" SPLASH (the thirteenth)    -> preset splash_10
 //   splash8   click the CYMBAL box, then 8" SPLASH (the fourteenth)     -> preset splash_8
 //   splash6   click the CYMBAL box, then 6" SPLASH (the fifteenth)      -> preset splash_6
+//   china     click the CYMBAL box, then 18" CHINA LOW (the sixteenth)  -> preset china_18_low
 //   hihatplay (on 14" HI HATS) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
 //             the pedal open, 46 must ring on long after a closed one has gone; the pedal
@@ -2597,6 +2598,13 @@ private:
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + row * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = name == "splash10" ? "splash_10" : name == "splash8" ? "splash_8" : "splash_6";
+        }
+        else if (name == "china")
+        {
+            // The same list; 18" CHINA LOW is its sixteenth row, the last.
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 15.0f * 32.0f + 16.0f), wait };
+            s.key = "preset";
+            s.expected = "china_18_low";
         }
         else
         {

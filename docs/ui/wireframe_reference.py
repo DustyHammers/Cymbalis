@@ -108,6 +108,11 @@ History:
   hammer marks out to the edge, a slightly lighter thin edge; raw and unlathed, every zone a copper zone in
   SPLASH_COPPER (the splashes only). The felt, washer and wing nut on the bell; BOW and EDGE land as on any
   one-cymbal preset.
+- 2026-12-15, approved by the owner from the project session's mockup C1 (CHINA18_mockup5_edge.png):
+  18" CHINA LOW (china_18_low), true size: fully lathed in an even light gold; a short, squared-off bell
+  sloping into the bow; a narrow profile, the bow lower over the lip than 22" SWISH's, the lip turned up to
+  0.58" at the rim; no rings, no hammering. The felt, washer and wing nut on the bell; its rows land on it as
+  on any one-cymbal preset.
 """
 import math
 import numpy as np
@@ -1455,6 +1460,25 @@ def _splash(d, bell_k=0.80, bow_k=0.30):
 for _d in (10, 8, 6):
     CYMBALS[f'splash_{_d}'] = _splash(_d)
     DENTED.add(f'splash_{_d}')
+
+
+# =====================================================================================
+# 18" CHINA LOW (2026-12-15, approved by the owner from the project session's mockup C1,
+# CHINA18_mockup5_edge.png; CymbalShapes.h's kChina18LowShape): fully lathed in an even light gold (one gold
+# zone over the whole cymbal, no zone edges); a short, squared-off bell (0.17 R) sloping into the bow; a narrow
+# profile, the bow lower over the lip than 22" SWISH's, the lip turned up to 0.58" at the rim; no rings
+# (edge_lines empty), no hammering, no copper. The paper-thin rides' flat photo table. True size (R / 12),
+# with the default felt, washer and wing nut; its rows land on it as on any one-cymbal preset.
+# =====================================================================================
+
+CYMBALS['china_18_low'] = dict(
+    title='18" CHINA LOW', R=9.0, bell=0.17, hammer=None, hammer_zone=(0, 0),
+    profile=[(0.0, 1.06), (1.15, 1.05), (1.30, 1.00), (1.45, 0.89), (1.65, 0.76), (1.90, 0.66), (2.25, 0.59),
+             (2.80, 0.53), (4.50, 0.43), (6.40, 0.30), (7.30, 0.22), (7.80, 0.20), (8.30, 0.28), (8.70, 0.42),
+             (9.00, 0.58)],
+    lathe=[], fine_lathe=[], gold=[(0.0, 1.0)], zone_edges=False, gold_step=0.014,
+    photo_lum=[0.0] * 4 + [100.0] * 196, lum_gamma=1.0, bell_line=False, edge_lines=[],
+    draw_scale=9.0 / 12)
 
 
 BELL_HARDWARE_SCALE = 0.75                        # the felt, washer and wing nut drawn at 75 % of their true size (2026-11-28)

@@ -349,8 +349,8 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // china rule. Its bake is a part delta of SWISH's (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas"),
     // resolved when the plugin loads it, with its own tuning block and entry values: tuning the china never
     // touches SWISH, nor SWISH the china. SWISH's five rows, entries, stick choices and blend knobs; one
-    // engine copy, 900 modes, as SWISH. The shape stays nullptr until the drawing commit.
-    { "china_18_low", "18\" CHINA LOW", "china_18_low.bake.json", nullptr, {{
+    // engine copy, 900 modes, as SWISH.
+    { "china_18_low", "18\" CHINA LOW", "china_18_low.bake.json", &ui::kChina18LowShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
