@@ -153,7 +153,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 12;
+constexpr int kNumPresets = 15;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -315,6 +315,36 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "chime_10", "chime_stack_10_7_chime_10.bake.json", 0 },
         { "chime_7", "chime_stack_10_7_chime_7.bake.json", 1 },
     }}, 2, {{ { "chime_10", "10\" CHIME" }, { "chime_7", "7\" CHIME" } }}, true, true },
+    // 10" SPLASH, 8" SPLASH and 6" SPLASH (docs/PORT_MAP.md, "SPLASHES"; 2026-12-15): smaller, faster
+    // cymbals made from 16" THIN CRASH by the splash rule. Each bake is a part delta of the crash's
+    // (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas"), resolved when the plugin loads it, with its
+    // own tuning block and entry values: tuning a splash never touches the crash, nor the crash a splash.
+    // Two rows on the shared notes in their slots: BOW plays the BOW entry with the TIP, EDGE the EDGE
+    // entry with the SHOULDER; no blend knobs. One engine copy each, as the crash.
+    { "splash_10", "10\" SPLASH", "splash_10.bake.json", nullptr, {{
+        kNoRow,
+        { "BOW", "BOW", StickDisplay::tip, Stick::none },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
+        kNoRow,
+        kNoRow,
+        kNoRow,
+    }}, "BELL", false, false },
+    { "splash_8", "8\" SPLASH", "splash_8.bake.json", nullptr, {{
+        kNoRow,
+        { "BOW", "BOW", StickDisplay::tip, Stick::none },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
+        kNoRow,
+        kNoRow,
+        kNoRow,
+    }}, "BELL", false, false },
+    { "splash_6", "6\" SPLASH", "splash_6.bake.json", nullptr, {{
+        kNoRow,
+        { "BOW", "BOW", StickDisplay::tip, Stick::none },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
+        kNoRow,
+        kNoRow,
+        kNoRow,
+    }}, "BELL", false, false },
 }};
 
 constexpr int kDefaultMidiChannel = 16;

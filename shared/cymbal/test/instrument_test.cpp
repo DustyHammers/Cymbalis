@@ -20,6 +20,10 @@
 //   derive     the 6", 7" and 10" chimes, part deltas with the chime rule: derived at load as the table in
 //              docs/PORT_MAP.md says (lowest mode, own modes, modes above 20 kHz, each mode's Q kept), the
 //              same through the library as through loadBake, atPitch derives first; a bad rule is refused.
+//   splashes   10" SPLASH, 8" SPLASH and 6" SPLASH, whole presets whose bakes are part deltas of 16" THIN CRASH's
+//              with the splash rule: each resolves to its full bake in presets/ (the rule's arrays within 64 units
+//              in the last place), loads through the library, plays, and tunes on its own; a re-tune of the
+//              crash leaves it as it was, a re-bake of the crash is refused (the lock).
 //
 //   cymbalis_instrument_test PRESETS_DIR     (resources/presets)
 //
@@ -973,6 +977,230 @@ void deriveChecks (const std::string& dir, const std::shared_ptr<const PresetLib
         check (error.find (c.says) != std::string::npos, std::string ("refused: ") + c.what + ": \"" + error + "\"");
     }
 }
+
+// ---------------------------------------------------------------------------------------------
+// How many doubles apart x and y are; -1 for a different sign or a value that is not finite (unless equal).
+long long ulpsApart (double x, double y)
+{
+    if (x == y)
+        return 0;
+    if (! std::isfinite (x) || ! std::isfinite (y))
+        return -1;
+    std::int64_t ix, iy;
+    std::memcpy (&ix, &x, sizeof ix);
+    std::memcpy (&iy, &y, sizeof iy);
+    if ((ix < 0) != (iy < 0))
+        return -1;
+    return ix > iy ? ix - iy : iy - ix;
+}
+
+// a against b, every number bit for bit and the keys in order, but for the splash rule's eight arrays (computed with
+// log, exp and pow), whose values may differ by up to 64 units in the last place (their checksums then differ too),
+// and each entry's skip_threshold (measured after the full bake). The first difference's path, or empty; `worst`
+// gets the largest difference in the eight arrays.
+std::string splashCompare (const json::Value& a, const json::Value& b, const std::string& where, long long& worst)
+{
+    static const char* const loose[] = { "shared.t60_s", "shared.exc_norm", "shared.edge_weight", "shared.bell_weight",
+                                         "shared.mode_step_re", "shared.mode_step_im", "edge_npz.velw", "edge_npz.envelopes" };
+    if (std::find (std::begin (loose), std::end (loose), where) != std::end (loose) && a.isObject() && b.isObject())
+    {
+        const auto& x = a.at ("data").array();
+        const auto& y = b.at ("data").array();
+        if (! json::equal (a.at ("shape"), b.at ("shape")) || x.size() != y.size())
+            return where + " (shape)";
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            const long long n = ulpsApart (x[i].number(), y[i].number());
+            if (n < 0 || n > 64)
+                return where + ".data[" + std::to_string (i) + "] (more than 64 units in the last place)";
+            worst = std::max (worst, n);
+        }
+        return {};
+    }
+    if (a.type() != b.type())
+        return where + " (type)";
+    if (a.isObject())
+    {
+        const auto& x = a.object();
+        const auto& y = b.object();
+        if (x.size() != y.size())
+            return where + " (keys)";
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            if (x[i].first != y[i].first)
+                return where + " (keys)";
+            if (x[i].first == "skip_threshold" && where.rfind ("slots[", 0) == 0)
+                continue;
+            const auto d = splashCompare (x[i].second, y[i].second, where.empty() ? x[i].first : where + "." + x[i].first, worst);
+            if (! d.empty())
+                return d;
+        }
+        return {};
+    }
+    if (a.isArray())
+    {
+        const auto& x = a.array();
+        const auto& y = b.array();
+        if (x.size() != y.size())
+            return where + " (length)";
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            const auto d = splashCompare (x[i], y[i], where + "[" + std::to_string (i) + "]", worst);
+            if (! d.empty())
+                return d;
+        }
+        return {};
+    }
+    if (a.isNumber())
+        return ulpsApart (a.number(), b.number()) == 0 && std::signbit (a.number()) == std::signbit (b.number()) ? std::string() : where;
+    return json::equal (a, b) ? std::string() : where;
+}
+
+// 10" SPLASH, 8" SPLASH and 6" SPLASH (docs/PORT_MAP.md, "SPLASHES"): each a whole preset whose bake is a part delta of
+// 16" THIN CRASH's with the splash rule, its own tuning block and every entry's own values, and a lock on the crash.
+void splashChecks (const std::string& dir, const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("splashes\n");
+    const std::string baseFile = "azcrash.bake.json";
+    const auto baseTree = json::parseFile (dir + "/" + baseFile);
+    const int crash = presetIndex ("azcrash");
+    const char* const ids[] = { "splash_10", "splash_8", "splash_6" };
+    const double diameters[] = { 10.0, 8.0, 6.0 };
+    for (int n = 0; n < 3; ++n)
+    {
+        const std::string id = ids[n], file = id + ".bake.json";
+        const int k = presetIndex (ids[n]);
+        const auto tree = json::parseFile (dir + "/" + file);
+        const auto* rule = tree.find ("derive");
+        const auto* lock = tree.at ("base").find ("lock_fnv1a64");
+        bool rows = k >= 0;
+        for (int s = 0; rows && s < kNumSlots; ++s)
+        {
+            const auto& slot = kPresets[(std::size_t) k].slots[(std::size_t) s];
+            rows = s == 1 || s == 2 ? std::string (slot.tipEntry) == (s == 1 ? "BOW" : "EDGE") && slot.tipEntry == std::string (slot.shoulderEntry)
+                                    : ! rowPlays (k, s);
+        }
+        check (k >= 0 && crash >= 0 && partCount (k) == 1 && kPresets[(std::size_t) k].numParts == 0 && partBakeFile (k, 0) == file && rows
+                   && ! kPresets[(std::size_t) k].blendKnobs && delta::isDelta (tree) && delta::baseFile (tree, file) == baseFile
+                   && tree.at ("format_version").number() == 2.0 && rule != nullptr && rule->at ("rule").string() == "splash"
+                   && lock != nullptr && lock->string() == delta::lock (baseTree),
+               file + ": a whole preset, two rows (BOW, EDGE), a part delta of " + baseFile + " (format_version 2) with the splash rule and "
+                   + "the crash's lock " + (lock != nullptr ? lock->string() : std::string ("(none)")));
+        if (k < 0 || crash < 0)
+            continue;
+
+        // Resolved, against the full bake the owner approved (presets/, locked): every value the same, the rule's eight arrays
+        // within 64 units in the last place, the entries' skip thresholds measured since.
+        const auto resolved = delta::resolve (tree, baseTree, file);
+        const auto full = json::parseFile (dir + "/../../presets/" + id + "/base/" + file);
+        long long worst = 0;
+        const auto diff = splashCompare (resolved, full, "", worst);
+        check (diff.empty(), file + ": resolves to presets/" + id + "/base/" + file + ", the rule's arrays within "
+                                 + std::to_string (worst) + " units in the last place, every other value bit for bit"
+                                 + (diff.empty() ? "" : " (differs at " + diff + ")"));
+        bool own = true;
+        for (const auto& slot : resolved.at ("slots").array())
+            for (const char* key : { "calib_scalar", "level_trim", "skip_threshold" })
+                own = own && slot.find (key) != nullptr;
+        own = own && tree.at ("entries").object().size() == resolved.at ("slots").array().size();
+        for (const auto& [name, entry] : tree.at ("entries").object())
+            for (const char* key : { "calib_scalar", "level_trim", "skip_threshold", "excitation_band_gains_db", "onset_shift", "attack_band_gains" })
+                own = own && entry.find (key) != nullptr;
+        check (own && tree.at ("replace").find ("tuning") != nullptr && tree.at ("replace").find ("notes") != nullptr,
+               file + ": its replace holds the tuning block and the notes, its entries every tunable value (or null)");
+
+        // The library: the preset from its delta and the crash's packed bake, as loadBake makes it from the folder.
+        const auto& p = library->preset (k);
+        const auto fromFolder = loadBake (dir + "/" + file);
+        check (p.bake != nullptr && p.error.empty() && p.bake->freqHz == fromFolder->freqHz
+                   && p.bake->t60S == fromFolder->t60S && p.bake->excNorm == fromFolder->excNorm && p.bake->numModes == 900
+                   && p.bake->geometry.diameterIn == diameters[n]
+                   && p.bake->tuning.cymbal.outputGainDb == resolved.at ("tuning").at ("cymbal").at ("output_gain_db").number()
+                   && p.bake->tuning.cymbal.outputGainDb != library->preset (crash).bake->tuning.cymbal.outputGainDb,
+               file + ": the library resolves it from the crash's packed bake as loadBake from the folder, 900 modes, "
+                   + fmt ("%g\"", diameters[n]) + fmt (", OUTPUT GAIN %+.2f dB", p.bake->tuning.cymbal.outputGainDb));
+        if (p.bake == nullptr)
+            continue;
+
+        // It plays: BOW and EDGE through the note map, as any preset.
+        {
+            CymbalInstrument c (library);
+            NoteMap notes (c);
+            c.setPreset (k);
+            c.prepare (48000.0);
+            std::vector<float> l (256), r (256);
+            float peak[2] = {};
+            for (int row = 1; row <= 2; ++row)
+                for (int b = 0; b < 188; ++b) // a second each
+                {
+                    c.beginBlock (l.data(), r.data(), 256, {});
+                    notes.beginBlock();
+                    if (b == 0)
+                        notes.noteOn (16, notes.slotNote (k, row), 100, 0);
+                    c.endBlock();
+                    HitEvent e;
+                    while (c.popHit (e)) {}
+                    for (int i = 0; i < 256; ++i)
+                        peak[row - 1] = std::max ({ peak[row - 1], std::abs (l[(std::size_t) i]), std::abs (r[(std::size_t) i]) });
+                }
+            check (peak[0] > 0.005f && peak[1] > peak[0] && peak[1] < 1.0f,
+                   file + ": BOW and EDGE play through the note map (peaks " + fmt ("%.3f", peak[0]) + fmt (" and %.3f)", peak[1]));
+        }
+
+        // It tunes on its own: a splash's values never reach the crash, nor the crash's the splash.
+        {
+            CymbalInstrument c (library);
+            c.setPreset (k);
+            c.prepare (48000.0);
+            const int edge = p.bake->slotIndex ("EDGE");
+            const auto crashBefore = c.tuning (crash);
+            auto t = c.tuning (k);
+            const bool fromBake = t.cymbal.outputGainDb == p.bake->tuning.cymbal.outputGainDb;
+            t.cymbal.outputGainDb += 2.0;
+            t.articulations[(std::size_t) edge].levelDb = 1.5;
+            c.setTuning (k, t);
+            const auto crashAfter = c.tuning (crash);
+            auto tc = crashAfter;
+            tc.cymbal.outputGainDb -= 4.0;
+            c.setTuning (crash, tc);
+            const auto mine = c.tuning (k);
+            check (fromBake && crashAfter.cymbal.outputGainDb == crashBefore.cymbal.outputGainDb
+                       && crashAfter.articulations[(std::size_t) edge].levelDb == crashBefore.articulations[(std::size_t) edge].levelDb
+                       && mine.cymbal.outputGainDb == t.cymbal.outputGainDb && mine.articulations[(std::size_t) edge].levelDb == 1.5,
+                   file + ": its tuning starts at its own bake's and tunes on its own (the crash's never moves with it, nor it with the crash's)");
+        }
+
+        // A re-tune of the crash's bake (its tuning block, notes and every entry's tunable values) never reaches the splash:
+        // the same tree, the lock kept. A refit or re-bake of the crash is refused, naming the splash.
+        const auto& crashTuning = baseTree.at ("tuning");
+        auto retuned = with (baseTree, "tuning", with (crashTuning, "cymbal", with (crashTuning.at ("cymbal"), "output_gain_db",
+                                                                                     json::Value::makeNumber (-3.0))));
+        retuned = with (retuned, "notes", json::Value::makeString ("re-tuned"));
+        std::vector<json::Value> slots;
+        for (const auto& slot : baseTree.at ("slots").array())
+            slots.push_back (with (with (slot, "calib_scalar", json::Value::makeNumber (0.5)), "level_trim",
+                                   with (slot.at ("level_trim"), "gain_db", json::Value::makeNumber (2.0))));
+        retuned = with (retuned, "slots", json::Value::makeArray (slots));
+        bool same = false;
+        try
+        {
+            same = json::equal (delta::resolve (tree, retuned, file), resolved);
+        }
+        catch (const BakeError&) {}
+        check (same, file + ": a re-tune of the crash (its tuning block, notes, every entry's calibration and level trim) leaves it as it was");
+        std::string error;
+        try
+        {
+            delta::resolve (tree, with (baseTree, "sample_rate", json::Value::makeNumber (48000.0)), file);
+        }
+        catch (const BakeError& e)
+        {
+            error = e.what();
+        }
+        check (error.find ("Rebuild " + file + " on purpose") != std::string::npos,
+               file + ": a re-bake of the crash is refused: \"" + error.substr (0, 120) + "...\"");
+    }
+}
 } // namespace
 
 int main (int argc, char** argv)
@@ -993,6 +1221,7 @@ int main (int argc, char** argv)
     sessionChecks (library);
     deltaChecks (dir, packs, library);
     deriveChecks (dir, library);
+    splashChecks (dir, library);
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }
