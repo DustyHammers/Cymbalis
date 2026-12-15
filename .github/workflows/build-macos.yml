@@ -240,8 +240,9 @@ jobs:
       # 96 kHz / 256; then 20" 13" 9" PRIMAL STACK, its three parts in a dense stack pattern (--stack), with its
       # noise layer and without it (--no-noise), and 9" 6" CHIME STACK and 10" 7" CHIME STACK, each its two parts,
       # its rows in turn on eighth notes (--stack --preset), at 44.1, 48 and 96 kHz / 256; then 10" SPLASH, 8" SPLASH
-      # and 6" SPLASH, each a part delta of 16" THIN CRASH's bake (resolved against it in the same folder), at 44.1,
-      # 48 and 96 kHz / 256. Printed to the log and the job summary only; nothing is uploaded.
+      # and 6" SPLASH, each a part delta of 16" THIN CRASH's bake (resolved against it in the same folder), and 18" CHINA
+      # LOW, a part delta of 22" SWISH's, at 44.1, 48 and 96 kHz / 256. Printed to the log and the job summary only;
+      # nothing is uploaded.
       - name: CPU benchmark (fast engine, all slots playing)
         run: |
           CPU=$(sysctl -n machdep.cpu.brand_string)
@@ -318,6 +319,11 @@ jobs:
               echo
               "$BENCH" --bake "$BAKE" --seconds 60 --block 256 --sample-rate 44100 --sample-rate 48000 --sample-rate 96000
             done
+            # 18" CHINA LOW: one 900-mode engine copy, as SWISH (no sizzle chain).
+            echo
+            echo "#### china_18_low (a part delta of swish)"
+            echo
+            "$BENCH" --bake resources/presets/china_18_low.bake.json --seconds 60 --block 256 --sample-rate 44100 --sample-rate 48000 --sample-rate 96000
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
 

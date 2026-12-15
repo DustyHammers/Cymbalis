@@ -79,17 +79,17 @@ tuning block it already has). Then:
     without it, from before it, gives 0 % on a bake with NPZ edge data). A value equal to the bake's own drops out of the block (FIXED PHASES and SPACED STEREO excepted), so applying the
     same file twice gives the same bake.
 
-A part delta (tools/make_part_delta.py; docs/BUILDS.md, "Part deltas": the CHIME STACKS' chimes, the SPLASHES) is
-read resolved against its base bake (its rule applied first where it carries one) and written back as a delta against
-the same base, the rule kept as it was. It carries its own tuning block, so the cymbal values and the articulation
-values the tuning block holds apply as to any bake. Its entries' level trims, band gains, onset shifts and attack
-gains: a value this file changes (apart from its set_by stamp) goes into the delta's entries and stays there, as a
-value or as null where the entry now has none (format version 2); a value it leaves is kept as it was, the base's
-where the delta does not carry it. So a chime part follows PRIMAL STACK's chime in a value until the value is tuned on
-the part; a splash carries every one from the start. Writing a bake that a part delta in the same folder builds on
-prints a note: the part plays the change too, all but the values its delta carries (a splash: none of it). If the
-new bake would no longer match the lock a delta in the same folder carries on it (base.lock_fnv1a64), nothing is
-written.
+A part delta (tools/make_part_delta.py; docs/BUILDS.md, "Part deltas": the CHIME STACKS' chimes, the SPLASHES and
+18" CHINA LOW) is read resolved against its base bake (its rule applied first where it carries one) and written back
+as a delta against the same base, the rule kept as it was. It carries its own tuning block, so the cymbal values and
+the articulation values the tuning block holds apply as to any bake. Its entries' level trims, band gains, onset shifts
+and attack gains: a value this file changes (apart from its set_by stamp) goes into the delta's entries and stays
+there, as a value or as null where the entry now has none (format version 2); a value it leaves is kept as it was, the
+base's where the delta does not carry it. So a chime part follows PRIMAL STACK's chime in a value until the value is
+tuned on the part; a splash or the china carries every one from the start. Writing a bake that a part delta in the
+same folder builds on prints a note: the part plays the change too, all but the values its delta carries (a splash or
+the china: none of it). If the new bake would no longer match the lock a delta in the same folder carries on it
+(base.lock_fnv1a64), nothing is written.
 
 Nothing else in the bake changes: its doublets block stays as it is. Running it on resources/presets is a separate task, done
 only when Kris asks.

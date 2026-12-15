@@ -1207,6 +1207,198 @@ void splashChecks (const std::string& dir, const std::shared_ptr<const PresetLib
                file + ": a re-bake of the crash is refused: \"" + error.substr (0, 120) + "...\"");
     }
 }
+
+// 18" CHINA LOW (docs/PORT_MAP.md, "18\" CHINA LOW"): a whole preset whose bake is a part delta of 22" SWISH's with the
+// china rule, its own tuning block (its EDGE with VELOCITY RANGE +9 dB) and every entry's own values, and a lock on SWISH.
+void chinaChecks (const std::string& dir, const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("china\n");
+    const std::string baseFile = "swish.bake.json", id = "china_18_low", file = id + ".bake.json";
+    const auto baseTree = json::parseFile (dir + "/" + baseFile);
+    const int swish = presetIndex ("swish");
+    const int k = presetIndex (id.c_str());
+    const auto tree = json::parseFile (dir + "/" + file);
+    const auto* rule = tree.find ("derive");
+    const auto* lock = tree.at ("base").find ("lock_fnv1a64");
+    bool rows = k >= 0 && swish >= 0;
+    for (int s = 0; rows && s < kNumSlots; ++s)
+    {
+        const auto& mine = kPresets[(std::size_t) k].slots[(std::size_t) s];
+        const auto& theirs = kPresets[(std::size_t) swish].slots[(std::size_t) s];
+        rows = std::string (mine.tipEntry) == theirs.tipEntry && std::string (mine.shoulderEntry) == theirs.shoulderEntry
+               && mine.stick == theirs.stick && mine.defaultStick == theirs.defaultStick;
+    }
+    rows = rows && kPresets[(std::size_t) k].blendKnobs == kPresets[(std::size_t) swish].blendKnobs
+           && std::string (kPresets[(std::size_t) k].blend1Left) == kPresets[(std::size_t) swish].blend1Left;
+    check (rows && partCount (k) == 1 && kPresets[(std::size_t) k].numParts == 0 && partBakeFile (k, 0) == file
+               && delta::isDelta (tree) && delta::baseFile (tree, file) == baseFile && tree.at ("format_version").number() == 2.0
+               && rule != nullptr && rule->at ("rule").string() == "china" && lock != nullptr && lock->string() == delta::lock (baseTree),
+           file + ": a whole preset with SWISH's five rows, entries, sticks and blend knobs, a part delta of " + baseFile
+               + " (format_version 2) with the china rule and SWISH's lock " + (lock != nullptr ? lock->string() : std::string ("(none)")));
+    if (k < 0 || swish < 0)
+        return;
+
+    // Resolved, against the full bake the owner approved (presets/, locked): every value the same, the rule's eight arrays
+    // within 64 units in the last place, the entries' skip thresholds measured since. The notes are the delta's own: the
+    // full bake's, with the owner's name left out.
+    const auto resolved = delta::resolve (tree, baseTree, file);
+    const auto full = json::parseFile (dir + "/../../presets/" + id + "/base/" + file);
+    long long worst = 0;
+    const auto diff = splashCompare (resolved, with (full, "notes", tree.at ("replace").at ("notes")), "", worst);
+    check (diff.empty() && resolved.find ("chain") == nullptr && baseTree.find ("chain") != nullptr,
+           file + ": resolves to presets/" + id + "/base/" + file + ", the rule's arrays within " + std::to_string (worst)
+               + " units in the last place, every other value bit for bit, SWISH's sizzle chain removed"
+               + (diff.empty() ? "" : " (differs at " + diff + ")"));
+    bool own = tree.at ("entries").object().size() == resolved.at ("slots").array().size();
+    for (const auto& [name, entry] : tree.at ("entries").object())
+        for (const char* key : { "calib_scalar", "level_trim", "skip_threshold", "excitation_band_gains_db", "onset_shift", "attack_band_gains" })
+            own = own && entry.find (key) != nullptr;
+    for (const char* key : { "preset", "notes", "tuning", "geometry" })
+        own = own && tree.at ("replace").find (key) != nullptr;
+    check (own, file + ": its replace holds the preset, notes, tuning block and geometry, its entries every tunable value (or null)");
+
+    // The library: the preset from its delta and SWISH's packed bake, as loadBake makes it from the folder.
+    const auto& p = library->preset (k);
+    const auto fromFolder = loadBake (dir + "/" + file);
+    check (p.bake != nullptr && p.error.empty() && p.bake->freqHz == fromFolder->freqHz && p.bake->t60S == fromFolder->t60S
+               && p.bake->excNorm == fromFolder->excNorm && p.bake->numModes == 900 && p.bake->geometry.diameterIn == 18.0
+               && ! p.bake->chain.present && library->preset (swish).bake->chain.present
+               && p.bake->tuning.cymbal.outputGainDb == resolved.at ("tuning").at ("cymbal").at ("output_gain_db").number(),
+           file + ": the library resolves it from SWISH's packed bake as loadBake from the folder, 900 modes, 18\", no sizzle chain"
+               + (p.bake != nullptr ? fmt (", OUTPUT GAIN %+.2f dB", p.bake->tuning.cymbal.outputGainDb) : std::string()));
+    if (p.bake == nullptr)
+        return;
+    const int edge = p.bake->slotIndex ("EDGE");
+    bool range = edge >= 0;
+    for (int a = 0; range && a < (int) p.bake->slots.size(); ++a)
+        range = p.bake->tuning.articulations[(std::size_t) a].velRangeDb == (a == edge ? 9.0 : 0.0);
+    check (range, file + ": VELOCITY RANGE +9 dB on its EDGE, 0 on every other entry");
+
+    // It plays: its five rows through the note map, as SWISH.
+    {
+        CymbalInstrument c (library);
+        NoteMap notes (c);
+        c.setPreset (k);
+        c.prepare (48000.0);
+        std::vector<float> l (256), r (256);
+        float peak[5] = {};
+        for (int row = 0; row < 5; ++row)
+            for (int b = 0; b < 188; ++b) // a second each
+            {
+                c.beginBlock (l.data(), r.data(), 256, {});
+                notes.beginBlock();
+                if (b == 0)
+                    notes.noteOn (16, notes.slotNote (k, row), 100, 0);
+                c.endBlock();
+                HitEvent e;
+                while (c.popHit (e)) {}
+                for (int i = 0; i < 256; ++i)
+                    peak[row] = std::max ({ peak[row], std::abs (l[(std::size_t) i]), std::abs (r[(std::size_t) i]) });
+            }
+        bool ok = true;
+        std::string text;
+        for (float x : peak)
+        {
+            ok = ok && x > 0.005f && x < 1.0f;
+            text += fmt (" %.3f", x);
+        }
+        check (ok, file + ": BELL, BOW, EDGE, BELL2 and BOW2 play through the note map (peaks" + text + ")");
+    }
+
+    // It tunes on its own: the china's values never reach SWISH, nor SWISH's the china.
+    {
+        CymbalInstrument c (library);
+        c.setPreset (k);
+        c.prepare (48000.0);
+        const auto swishBefore = c.tuning (swish);
+        auto t = c.tuning (k);
+        const bool fromBake = t.cymbal.outputGainDb == p.bake->tuning.cymbal.outputGainDb && t.articulations[(std::size_t) edge].velRangeDb == 9.0;
+        t.cymbal.outputGainDb += 2.0;
+        t.articulations[(std::size_t) edge].levelDb = 1.5;
+        t.articulations[(std::size_t) edge].velRangeDb = 12.0;
+        c.setTuning (k, t);
+        const auto swishAfter = c.tuning (swish);
+        auto ts = swishAfter;
+        ts.cymbal.outputGainDb -= 4.0;
+        c.setTuning (swish, ts);
+        const auto mine = c.tuning (k);
+        check (fromBake && swishAfter.cymbal.outputGainDb == swishBefore.cymbal.outputGainDb
+                   && swishAfter.articulations[(std::size_t) edge].levelDb == swishBefore.articulations[(std::size_t) edge].levelDb
+                   && swishAfter.articulations[(std::size_t) edge].velRangeDb == 0.0 && mine.cymbal.outputGainDb == t.cymbal.outputGainDb
+                   && mine.articulations[(std::size_t) edge].levelDb == 1.5 && mine.articulations[(std::size_t) edge].velRangeDb == 12.0,
+               file + ": its tuning starts at its own bake's and tunes on its own (SWISH's never moves with it, nor it with SWISH's)");
+    }
+
+    // A re-tune of SWISH's bake (its tuning block, notes and every entry's tunable values) never reaches the china: the same
+    // tree, the lock kept. A refit or re-bake of SWISH is refused, naming the china.
+    const auto& swishTuning = baseTree.at ("tuning");
+    auto retuned = with (baseTree, "tuning", with (swishTuning, "cymbal", with (swishTuning.at ("cymbal"), "output_gain_db",
+                                                                                 json::Value::makeNumber (-3.0))));
+    retuned = with (retuned, "notes", json::Value::makeString ("re-tuned"));
+    std::vector<json::Value> slots;
+    for (const auto& slot : baseTree.at ("slots").array())
+        slots.push_back (with (with (slot, "calib_scalar", json::Value::makeNumber (0.5)), "level_trim",
+                               with (slot.at ("level_trim"), "gain_db", json::Value::makeNumber (2.0))));
+    retuned = with (retuned, "slots", json::Value::makeArray (slots));
+    bool same = false;
+    try
+    {
+        same = json::equal (delta::resolve (tree, retuned, file), resolved);
+    }
+    catch (const BakeError&) {}
+    check (same, file + ": a re-tune of SWISH (its tuning block, notes, every entry's calibration and level trim) leaves it as it was");
+    const auto refused = [&] (const json::Value& d, const json::Value& b) {
+        std::string error;
+        try
+        {
+            delta::resolve (d, b, file);
+        }
+        catch (const BakeError& e)
+        {
+            error = e.what();
+        }
+        return error;
+    };
+    const auto rebake = refused (tree, with (baseTree, "sample_rate", json::Value::makeNumber (48000.0)));
+    check (rebake.find ("Rebuild " + file + " on purpose") != std::string::npos,
+           file + ": a re-bake of SWISH is refused: \"" + rebake.substr (0, 120) + "...\"");
+
+    // The china rule refuses a base it cannot derive from, and rule data it does not know (the delta without its lock, so that
+    // the rule itself is reached), each with its reason.
+    std::vector<std::pair<std::string, json::Value>> unlockedBase;
+    for (const auto& m : tree.at ("base").object())
+        if (m.first != "lock_fnv1a64")
+            unlockedBase.push_back (m);
+    const auto unlocked = with (tree, "base", json::Value::makeObject (unlockedBase));
+    std::vector<std::pair<std::string, json::Value>> noEdge;
+    for (const auto& m : baseTree.object())
+        if (m.first != "edge_npz")
+            noEdge.push_back (m);
+    const auto& explode = rule->at ("explode");
+    struct Case
+    {
+        const char* what;
+        json::Value delta;
+        json::Value base;
+        const char* says;
+    };
+    const Case cases[] = {
+        { "a base with doublets", unlocked, with (baseTree, "doublets", json::Value::makeObject ({ { "twins", json::Value::makeArray ({}) } })),
+          "has a doublets block" },
+        { "a base with a hi-hat block", unlocked, with (baseTree, "hihat", json::Value::makeObject ({})), "has a hihat block" },
+        { "a base with added modes", unlocked, with (baseTree, "added_modes", json::Value::makeObject ({})), "has a added_modes block" },
+        { "a base without its recorded edge", unlocked, json::Value::makeObject (noEdge), "recorded edge (edge_npz and edge_tail)" },
+        { "a value the rule does not take", with (unlocked, "derive", with (*rule, "density", json::Value::makeNumber (8600))), baseTree,
+          "in derive, not 'density'" },
+        { "an explosive edge from velocity 1", with (unlocked, "derive", with (*rule, "explode", with (explode, "v_from", json::Value::makeNumber (1.0)))),
+          baseTree, "v_from must be below 1" },
+    };
+    for (const auto& c : cases)
+    {
+        const auto error = refused (c.delta, c.base);
+        check (error.find (c.says) != std::string::npos, file + ": the china rule refuses " + c.what + ": \"" + error + "\"");
+    }
+}
 } // namespace
 
 #if CYMBALIS_TUNING
@@ -1302,6 +1494,7 @@ int main (int argc, char** argv)
     deltaChecks (dir, packs, library);
     deriveChecks (dir, library);
     splashChecks (dir, library);
+    chinaChecks (dir, library);
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }
