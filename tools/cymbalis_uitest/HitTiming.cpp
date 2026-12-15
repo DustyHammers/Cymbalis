@@ -416,13 +416,14 @@ HitTiming::HitTiming (std::function<void (int)> f) : finished (std::move (f))
     // Once more with 20" PAPER-THIN RIDE selected, and once each with 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA
     // PAPER-THIN RIDE, 16" THIN CRASH, 18" MEDIUM-THIN CRASH, 20" THIN FLAT RIDE (the dented meshes;
     // 20" THIN FLAT RIDE's with its rod and sleeve), 14" HI HATS (two dented cymbals, its clutch and
-    // rod, the pedal moving), 20" 13" 9" PRIMAL STACK (four dented pieces, one wobble) and 9" 6" CHIME STACK and
-    // 10" 7" CHIME STACK (two dented chimes each).
+    // rod, the pedal moving), 20" 13" 9" PRIMAL STACK (four dented pieces, one wobble), 9" 6" CHIME STACK and
+    // 10" 7" CHIME STACK (two dented chimes each) and 10" SPLASH, 8" SPLASH and 6" SPLASH (dented, small).
     for (const auto* shape : { &cymbalis::ui::kHammeredShape, &cymbalis::ui::kSwishShape, &cymbalis::ui::kRavenShape,
                                &cymbalis::ui::kPaperThinShape, &cymbalis::ui::kAzCrashShape,
                                &cymbalis::ui::kCrash18Shape, &cymbalis::ui::kStineShape, &cymbalis::ui::kHiHatTopShape,
                                &cymbalis::ui::kStackBellShape, &cymbalis::ui::kChimeStack96Shape,
-                               &cymbalis::ui::kChimeStack107Shape })
+                               &cymbalis::ui::kChimeStack107Shape, &cymbalis::ui::kSplash10Shape,
+                               &cymbalis::ui::kSplash8Shape, &cymbalis::ui::kSplash6Shape })
         for (int p = 0; p < cymbalis::kNumPresets; ++p)
             if (cymbalis::kPresets[(size_t) p].shape == shape)
                 for (const auto e : { Editor::none, Editor::idle, Editor::hits })

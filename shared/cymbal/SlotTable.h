@@ -321,7 +321,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // own tuning block and entry values: tuning a splash never touches the crash, nor the crash a splash.
     // Two rows on the shared notes in their slots: BOW plays the BOW entry with the TIP, EDGE the EDGE
     // entry with the SHOULDER; no blend knobs. One engine copy each, as the crash.
-    { "splash_10", "10\" SPLASH", "splash_10.bake.json", nullptr, {{
+    { "splash_10", "10\" SPLASH", "splash_10.bake.json", &ui::kSplash10Shape, {{
         kNoRow,
         { "BOW", "BOW", StickDisplay::tip, Stick::none },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
@@ -329,7 +329,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         kNoRow,
         kNoRow,
     }}, "BELL", false, false },
-    { "splash_8", "8\" SPLASH", "splash_8.bake.json", nullptr, {{
+    { "splash_8", "8\" SPLASH", "splash_8.bake.json", &ui::kSplash8Shape, {{
         kNoRow,
         { "BOW", "BOW", StickDisplay::tip, Stick::none },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
@@ -337,7 +337,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         kNoRow,
         kNoRow,
     }}, "BELL", false, false },
-    { "splash_6", "6\" SPLASH", "splash_6.bake.json", nullptr, {{
+    { "splash_6", "6\" SPLASH", "splash_6.bake.json", &ui::kSplash6Shape, {{
         kNoRow,
         { "BOW", "BOW", StickDisplay::tip, Stick::none },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },

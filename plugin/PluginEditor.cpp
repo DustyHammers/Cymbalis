@@ -399,8 +399,9 @@ void Content::openPresetMenu()
     juce::StringArray names;
     for (const auto& preset : kPresets)
         names.add (preset.name);
+    // Rows of 32 units (40 until 2026-12-15): fifteen names end at y 933, inside the page (UI_SPEC section 6).
     auto panel = std::make_unique<PopupPanel> (assets, names, processor.presetIndex(), 1,
-                                               juce::Point<int> { kPresetBox.getWidth() - 2 * (PopupPanel::border + PopupPanel::padding), 40 });
+                                               juce::Point<int> { kPresetBox.getWidth() - 2 * (PopupPanel::border + PopupPanel::padding), 32 });
     panel->setTextSize (kPresetRowSize);
     panel->onChoose = [this] (int i) {
         processor.setPreset (i);

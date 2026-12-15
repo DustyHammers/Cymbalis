@@ -6,7 +6,7 @@
 # and 20" PAPER-THIN RIDE since 2026-12-04) bit for bit; those differ (NOVA: CymbalShape::roseK
 # 0.62), and the two rose ends bronze() gives are checked (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D; the others #704A3A and #DEB096),
 # and each shape's copper colour (PRIMAL STACK's four pieces colour B #806858, new since 2026-12-12, and the CHIME STACKS'
-# four chimes, since 2026-12-13; the others COPPER #C46E42).
+# four chimes, since 2026-12-13; the three SPLASHES' grey-brown #9A8066, since 2026-12-15; the others COPPER #C46E42).
 # REF's and the working tree's model (shared/cymbal_ui since 2026-12-08, plugin/ui before) are each
 # compiled with wire.cpp into a temporary directory, with the plugin's optimisation (-O3); nothing
 # else is written.
@@ -61,6 +61,8 @@ grep -q kStineShape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT
 grep -q kStackBellShape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_STACK)
 # A REF from before 2026-12-13 has no CHIME STACKS: wire.cpp leaves their chimes out of REF's list.
 grep -q kChimeStack96Shape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_CHIME_STACKS)
+# A REF from before 2026-12-15 has no SPLASHES: wire.cpp leaves them out of REF's list.
+grep -q kSplash10Shape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_SPLASHES)
 
 "$CXX" "${FLAGS[@]}" ${REFDEFS[@]+"${REFDEFS[@]}"} -I"$TMP/ref" "$TMP/ref/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/ref/wire" &
 "$CXX" "${FLAGS[@]}" -I"$TMP/new" "$TMP/new/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/new/wire" &
