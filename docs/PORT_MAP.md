@@ -3649,3 +3649,138 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 - **Layer code:** the `splash` rule, the entries' tunable values, null and the lock come with the instrument layer's delta resolver (`plugin/dsp/PartDelta.*`), with no new interface; packing once per bundle (the merge plan, item 4h) does not change this.
 - **UI:** the cymbal page draws the splashes through the shared shapes (`splashShape`, `docs/CYMBAL_PAGE.md`); the KIT page renderer needs `splashShape` too. The preset list's 32-unit rows are Cymbalis's own editor code.
 - **Nothing else:** no parameters, no saved-state format change, no dhpool change; every other cymbal plays bit for bit.
+
+## 18" CHINA LOW
+
+Added 2026-12-15. One preset of one bake, made from 22" SWISH ("Swish (22" China)" above): **18" CHINA LOW** (id `china_18_low`). Its bake is a **delta of SWISH's bake** with the derive rule `china` (`docs/BUILDS.md`, "Part deltas" and "18" CHINA LOW"): the plugin builds the china from SWISH's bake when it loads, as it builds the splashes from 16" THIN CRASH's ("SPLASHES" above). The owner approved the sound by ear from the project session's renders (round 8: its L1 voicing with +9 dB at velocity 1.0, "will do 9db I think"), the drawing from its mockup C1 (true size, as every preset; `docs/UI_SPEC.md` section 11), all on 2026-12-15. The china sounds as its full bake; tuning the china never touches SWISH, and tuning SWISH never reaches the china.
+
+**No engine change but VELOCITY RANGE.** The china plays through the engine as SWISH does: one engine copy, 900 modes, SWISH's strike paths, contact, recorded edge envelopes (`edge_npz`), edge tail, accumulators and stick click. The engine gained one gain term with it, VELOCITY RANGE (`docs/TUNING.md`, "VELOCITY RANGE"): a per-articulation TUNING value on every preset, 0 dB by default, where every preset plays bit for bit as before; the china's EDGE has +9 dB. What changed besides: the delta format's `china` rule (`plugin/dsp/PartDelta.*`, `tools/make_part_delta.py`; `docs/BUILDS.md`, "Part deltas"); the `SlotTable.h` entry; the packed list (`CMakeLists.txt`); the drawing (`CymbalShapes.h`'s `kChina18LowShape`, the reference); the preset list, sixteen rows (`docs/UI_SPEC.md` section 6); the CPU benchmark step; and the test tools (the instrument test's "china", the mouse test's `velrange` and `china`, `HitTiming.cpp`, `wire.cpp`, and the processor identity driver's session comparison, below).
+
+### Rows
+
+SWISH's five rows exactly, in their slots, on the notes the cymbals share: the same entries, stick choices and blend knobs (`docs/UI_SPEC.md` section 8, "22" SWISH"):
+
+| Slot | Row | Entries (TIP / SHOULDER) | Stick box | Default stick | Default note |
+|---|---|---|---|---|---|
+| 1 | BELL | `BELL` / `BELL_SHOULDER` | TIP / SHOULDER | TIP | 60 (C3) |
+| 2 | BOW | `BOW` / `BOW_SHOULDER` | TIP / SHOULDER | TIP | 62 (D3) |
+| 3 | EDGE | `EDGE` | SHOULDER, fixed | | 64 (E3) |
+| 4 | BELL2 | `BELL` / `BELL_SHOULDER` | TIP / SHOULDER | SHOULDER | 61 (C#3) |
+| 5 | BOW2 | `BOW` / `BOW_SHOULDER` | TIP / SHOULDER | SHOULDER | 63 (D#3) |
+
+The four stick choices are saved in the session, per preset, as SWISH's are (`stick_china_18_low_BELL`, `_BOW`, `_BELL2`, `_BOW2`). The bake keeps SWISH's five entries, their calibration and level trims; only the china's EDGE has a VELOCITY RANGE.
+
+### The data
+
+- **Base data** (locked, `docs/BASELINE_MANIFEST.md`, "18" CHINA LOW"): the full bake, `presets/china_18_low/base/china_18_low.bake.json`, and the rule data, `presets/china_18_low/data/china_18_low_rule.json`, from the project session.
+- **The full bake** is the sound the owner approved: SWISH's bake at `af3159c` (MD5 `4016ccee7776ecd02700db8757e65de5`; the same at `703c7a5`, where the project session took it) derived by the china rule (below), without SWISH's sizzle chain block, and besides that only its `preset`, `notes`, geometry (18), the tuning block's `output_gain_db` (−12.21 dB) and EDGE's `velocity_range_db` (+9 dB) ("Level and VELOCITY RANGE", below). The entries' calibration, level trims, band gains and attack gains are SWISH's.
+- **The rule data** (format `cymbalis-china-rule-data`, version 1):
+
+  | Value | | What it does |
+  |---|---|---|
+  | `f_ratio` | 1.2222222222222223 (22/18, +3.5 semitones) | every frequency × |
+  | `t_ratio` | 1.5 | every ring time and the edge's time this many times faster |
+  | `tail_exp` | 0.7 | ring times above the median pulled toward it |
+  | `f_max_hz` | 20,000 | modes moved at or above it are not excited |
+  | `attack` | 2.5 | the edge envelopes' rise to each band's peak this many times faster again |
+  | `peak_search_s` | 0.8 | where that peak is looked for |
+  | `env_fade_from_s`, `env_fade_db_s` | 0.3 s, 3 dB/s | the edge envelopes fade this much more after this time |
+  | `voice_gains` | [300, 900, −4], [2000, 6000, +3] (Hz, Hz, dB) | the voicing's two bands |
+  | `detune` | 12 pairs [mode index, factor], factors 0.942 to 1.049 | the 12 strongest modes below 2.5 kHz moved by up to 6 % |
+  | `explode` | `v_from` 0.45, `f_from_hz` 800, `f_full_hz` 3,000, `band_f_scale` 1.2222, `attack` 1.0, `fall` 0.75, `swell_db` 9, `swell_rise_s` 0.08, `swell_hold_s` 0.45, `swell_tau_s` 0.8 | the explosive edge |
+
+- **The scatter is stored, not drawn,** as for the splashes. The project session drew it with numpy's `default_rng(18).normal`, in this order: frequency (sd 0.006), ring time (sd 0.15), level (sd 2.5 dB); `freq_scatter` and `t60_scatter` are the exp() of the draws as numpy computed them, `level_scatter_db` the draws themselves; the detune factors are `default_rng(7).uniform(−0.06, 0.06)`, exp() as numpy computed it, stored with their mode indices. The delta carries the three arrays as bake arrays and the detune pairs as numbers; neither resolver draws anything.
+
+### The china rule
+
+The rule makes a smaller, higher, faster china from the base's bank and recorded edge. Both resolvers, `delta::resolve` (`plugin/dsp/PartDelta.cpp`) and `tools/make_part_delta.py`, apply it in the order of operations of the project session's `china_rule_ref.py` (plain Python, no numpy; not in the repo), step by step:
+
+1. **Frequency and ring time,** as the splash rule's: each mode's frequency becomes `(f × f_ratio) × freq_scatter[i]`, and the whole array is sorted, rising (f′); each ring time becomes `(T60 / t_ratio) × t60_scatter[i]`, keeping its index; the median of the new ring times is the mean of the two middle values, and every ring time above it becomes `T × (med / T)^(1 − tail_exp)`.
+2. **Per-mode level:** `lvl[i] = 10^(level_scatter_db[i] / 20)`. No tilt.
+3. **The bank.** `drift_hz` × `f_ratio`; `pk_t_bow_s` / `t_ratio`, `pk_t_edge_s` and `pk_t_edge_by_vel_s` / (`t_ratio` × `attack`); `exc_norm`, `edge_weight` and `bell_weight` × `lvl`, and 0 for every mode at or above `f_max_hz`. Those modes stay in the bank, unexcited, so the seeded stereo picks still match: 71 of the china's 900 (SWISH has 33 above 20 kHz, all excited).
+4. **The recorded edge envelopes (`edge_npz`), each band in its place.** `band_index` and `rms_correction` stay as they are and no envelope moves between bands (below, "Why each mode keeps its band"). In log (`ln max(e, 1e−30)`), for each velocity row and band, `tp` is the frame of the band's largest value in the first `round(peak_search_s / frame_dur_s)` frames (40 of SWISH's 20 ms frames). New frame k reads the old position `k × t_ratio × attack` while that is below `tp`, else `tp + (k − tp / (t_ratio × attack)) × t_ratio`, linear between frames; past the last frame the band keeps falling at its last ten frames' slope. So the rise to each band's peak runs 3.75 times faster and the rest 1.5 times faster. Then the fade, `max(k × frame_dur_s − env_fade_from_s, 0) × env_fade_db_s / 20 × ln 10`, is subtracted; then `exp`. Also: `onset_s` / `t_ratio`; the edge's `velw` × `lvl`, and 0 at or above `f_max_hz`; the edge tail's `start_s` and `times_s` / `t_ratio` (`ln_gain` unchanged).
+5. **The voicing.** Each mode's gain in dB is the sum over `voice_gains` of `db × (0.5 − 0.5 cos(π × min(up, dn)))`, with `x = log2(max(f′, 1))`, `up = clip((x − (log2 lo − 0.25)) / 0.5, 0, 1)` and `dn = clip(((log2 hi + 0.25) − x) / 0.5, 0, 1)`: raised-cosine edges half an octave wide, on the frequencies of step 1. `exc_norm`, `edge_weight`, `bell_weight` and `velw` × `10^(gain / 20)`. Then each `detune` pair's mode: its frequency × the factor, not sorted again, its `band_index` kept. The ring times go in, `mode_step_re` and `_im` are computed from the detuned frequencies and the ring times, and `vel_tilt_mode_band` and `bow_onset_mode_band` are recomputed from the detuned frequencies, as PITCH does (decision 40).
+6. **The explosive edge,** on the envelopes as step 4 wrote them (`exp`, then `ln max(e, 1e−30)` again, as the project session's scripts did). Row weight `w = smoothstep((velocity − v_from) / (1 − v_from))`, band weight `h = smoothstep((log2 fc − log2 f_from_hz) / (log2 f_full_hz − log2 f_from_hz))` with `fc = 10^((b + 20.5) / 10) × band_f_scale` (SWISH's edge bands are a tenth of a decade each, from 100 Hz; the centre is moved by `f_ratio` since the modes in it were). For every row and band with `x = w × h > 0`: `tp` is the frame of the largest value in the first 0.5 s; `fa = 1 + (attack − 1) x` and `fd = 1 + (fall − 1) x`; new frame k reads `k × fa` while that is below `tp`, else `tp + (k − tp / fa) × fd`, linear, the same slope past the end; plus the swell, `swell_db × x × shape(t) / 20 × ln 10` with `t = k × frame_dur_s`, `shape(t) = smoothstep(t / swell_rise_s)` up to `swell_hold_s`, then `exp(−(t − swell_hold_s) / swell_tau_s)`. Every other row and band stays as read; then `exp`. With `attack` 1 the rise is as step 4 left it; with `fall` 0.75 the fall after the peak is 1.33 times slower at full weight.
+7. **The sizzle chain block is removed.** SWISH's chain was measured on SWISH's bank and the china has none; a delta cannot remove a top-level block, so the rule does.
+
+The rule refuses a base without `edge_npz` or `edge_tail`; with added modes, doublets or a hi-hat block; with an entry with its own modes or envelope data; whose arrays are not all `n_modes` long; or whose edge envelopes have other than 20 bands.
+
+With the rule, the bank goes from SWISH's 19.0 Hz to 23.7 kHz (median ring time 3.29 s, the longest 20.0 s) to 23.1 Hz to 29.1 kHz (median 2.26 s, the longest 9.43 s), the modes above 20 kHz unexcited.
+
+**Why each mode keeps its band.** The splash rule moves the edge envelopes up the bands with the modes (its step 5). On SWISH that fails: its edge's per-mode weights (`velw`) are absolute per mode, matched to the recorded edge partials in their own bands, so modes moved into the louder bands of a moved envelope come out far too loud: the project session heard a hum near 400 Hz, 20 dB over its surroundings, and measured it. With every mode's band and band correction kept, each mode keeps the envelope it was matched with, only faster.
+
+**How close.** The frequencies, drifts, peak times, the band and mode-band integers, `rms_correction`, `onset_s` and the edge tail's times are the full bake's bit for bit. `t60_s`, `exc_norm`, `edge_weight`, `bell_weight` and the edge's `velw` (2 units in the last place), `mode_step_re` and `_im` (1) and the envelopes (11) go through `log`, `exp` and `pow` and differ from numpy's by that much, in the plugin's loader and in `tools/make_part_delta.py` alike; the two resolvers agree exactly. The tool allows those arrays 64 units in the last place, as for the splash rule, and prints the largest; every other value must match bit for bit and every integer exactly.
+
+### The voicing and the explosive edge
+
+The derived china (steps 1 to 4) sounded like SWISH made smaller. The voicing (step 5) takes 4 dB off its 300–900 Hz body and adds 3 dB at 2–6 kHz, and moves its twelve strongest tones below 2.5 kHz by up to 6 %, so that they sit elsewhere than SWISH's and the china has a voice of its own. The explosive edge (step 6) acts on hard edge hits only, from velocity 0.45 up, and on the edge's highs only, from 800 Hz up, both at full weight from 1.0 and 3 kHz: their fall after the peak is 1.33 times slower and they swell by up to 9 dB, rising over 80 ms, held to 0.45 s, then fading with a 0.8 s time constant. The china's hard edge hits open up and spread; soft hits and the lows are as the derived china has them.
+
+**Tried and rejected** (the project session's rounds, by ear; neither is in the rule):
+
+- **The highs' fall shortened** (`fall` above 1, the highs dying away faster after their peak): the lows took over the sound.
+- **A lift at the first instant** (the peak raised at once and fading from there, in place of the swell): it sounded like a stick attack, not an edge opening up. The swell that rises over 80 ms and holds replaced it.
+
+### Level and VELOCITY RANGE
+
+- **The output gain** (the tuning block's `output_gain_db`): SWISH's −11.0 dB plus the level the project session's renders played the china at, which matched its EDGE at 0.8 (without VELOCITY RANGE) to SWISH's EDGE at 0.8 over the first 0.5 s: −1.21 dB, so −12.21 dB.
+- **EDGE's VELOCITY RANGE, +9 dB** (`tuning.articulations.edge.velocity_range_db`). The project session first made the china's wider range by scaling the edge's velocity rows; the owner chose +9 dB at velocity 1.0 (round 8), and asked for it as a TUNING value rather than in the data: "build the parameter in the preset as well. This may be needed for all, because right now I'm raising the edge level on most presets, which isn't the correct way to do it." So the rows are SWISH's and the range is the new value, on every preset (`docs/TUNING.md`, "VELOCITY RANGE"): +0 dB up to velocity 0.4, +2.33 at 0.6, +6.67 at 0.8, +9 at 1.0.
+- **No level trims:** the levels are in the full bake as heard; the delta carries the tuning block.
+
+### The sizzle chain dropped
+
+SWISH has a sizzle chain block (off by default); the china has none: the chain's reference levels and drive were measured on SWISH's bank and edge, which the rule changes, and a china of this kind carries no chain. Its page draws no beads and the TUNING page has no SIZZLE CHAIN group for it.
+
+### The lock
+
+The china's delta carries SWISH's lock, `base.lock_fnv1a64` `0xfc2c469b54c0bfa3`, and the checksum of SWISH's frequencies, `0x337918b3a3bebc1f` (`docs/BUILDS.md`, "Part deltas"). A re-tune of SWISH changes neither and goes through without reaching the china (the delta carries its own tuning block and every entry's tunable values); a refit or re-bake of SWISH changes the lock, and both resolvers refuse the china with a message that names it and says to rebuild it on purpose (`docs/BUILDS.md`, "18" CHINA LOW"). CI compares the Python and C++ lock of every bake (`CymbalisUnpackCheck --locks`: 20 of 20 the same).
+
+### Checks (2026-12-15, in memory; scratch harnesses, nothing written to the repo)
+
+1. **The delta resolves to its full bake** (after the skip thresholds) in both resolvers: every value bit for bit and the keys in order, but the arrays above, within 11 units in the last place (the envelopes; 2 and 1 for the others). The instrument test's "china" section checks the same against the locked full bake on every CI run, with the five rows' peaks and the output gain. The chime and splash deltas resolve as before, value for value.
+2. **The china loaded from its delta plays as its full bake:** the float output sample for sample, 0 of 144,000 samples differing, for EDGE at velocity 0.8, BOW at 0.7 and BELL at 0.7, 3 s each at 48 kHz.
+3. **VELOCITY RANGE's law:** the china's EDGE with +9 dB against 0 dB, HIT VARIATION off, single hits, the first 0.5 s: +0.00, +2.33, +6.67 and +9.00 dB at velocity 0.3, 0.6, 0.8 and 1.0, the law to 0.01 dB. At 0 dB every preset is bit for bit as on `af3159c` (check 6).
+4. **Levels** (single hits, the first 0.5 s, RMS over both channels, 48 kHz, HIT VARIATION on as the bake has it; SWISH's EDGE at 0.8 is the reference, −28.91 dB here):
+
+   | China EDGE against SWISH's EDGE 0.8 | 0.3 | 0.6 | 0.8 | 1.0 |
+   |---|---|---|---|---|
+   | VELOCITY RANGE +9 dB (as committed) | −8.20 dB | +0.05 dB | +6.29 dB | +10.29 dB |
+   | VELOCITY RANGE 0 dB | −8.20 dB | −2.39 dB | −0.52 dB | +1.29 dB |
+   | The project session's, with the range (its −38.8, −30.4, −24.5 and −20.7 dB, its EDGE 0.8 at 0 dB matched to SWISH's) | −7.5 | +0.9 | +6.8 | +10.6 |
+
+   Its steps are the project session's within 0.35 dB (8.25, 6.24 and 4.00 dB from 0.3 to 0.6, 0.8 and 1.0, against 8.4, 5.9 and 3.8); the whole ladder sits 0.3 to 0.85 dB lower here, the EDGE at 0.8 without the range 0.52 dB under SWISH's where the renders matched them. The absolute figures differ more (here −37.11, −28.86, −22.63 and −18.62 dB): the level measure is not the same (the RMS of the channels' mean, (L + R) / 2, −31.74 dB for SWISH's EDGE 0.8, gives −39.94, −31.82, −25.54 and −21.77). Not changed: the owner judges the level by ear.
+5. **Peaks** (the 99th percentile of 16 hits at velocity 1.0, the first second, both channels, before Volume): the china's EDGE 1.003 (the lowest of the 16: 0.621), 0.356 without its VELOCITY RANGE; BOW 0.161, BELL 0.233, BOW_SHOULDER 0.163, BELL_SHOULDER 0.233. SWISH's EDGE 0.372, BOW 0.208, BELL 0.164. The project session measured about 0.76 for the EDGE with the range; SWISH's EDGE limit is 0.9 ("Swish (22" China)", decision 2). Reported, not changed.
+6. **Every other preset as on `af3159c`:** the processor identity tool, the reduced set, 117 cases bit for bit with the TUNING page and 99 without (output, editor reads and saved session; the session without the china's stick choices, below); `CymbalisSnapshot` pixel for pixel, every preset and both page sizes; `tools/cymbalis_identity/wire.sh` every shape's colours bit for bit.
+7. **The instrument test, the unpack check (with the locks) and `CymbalPageTest`:** every check passed; they walk every preset and cover the china.
+8. **Tuning:** `tools/apply_tuning.py` on the china writes its delta (its own tuning block and entry values) and leaves SWISH's bake as it is; on SWISH it leaves the china as it is, its note naming it. A VELOCITY RANGE of 12 dB on the china's EDGE round-trips through a tuning file. The mouse test (CI, `full_tests`) chooses the china in the list (`china`) and sets, saves and loads a VELOCITY RANGE (`velrange`).
+
+**The processor identity check and a new preset's session keys.** The tool compares only REF's presets' rows cases and onset peaks, so that a preset the working tree adds is left out. A session saves every preset's stick choices, so the china's four (`stick_china_18_low_*`, 130 bytes) made every case's saved session differ from REF's, though its output and editor reads were bit for bit: the presets added since the tool was written (the stacks and the splashes) have fixed sticks and save none. Since 2026-12-15 the driver hashes the saved session without what it holds for the presets REF does not have: their stick choices, their own notes, their sizzle chain switch and their Tuning elements (`comparedSession`, `tools/cymbalis_identity/processor/main.cpp`; `docs/INSTRUMENT.md` section 8). It cuts them out of the saved bytes rather than writing the XML again: JUCE's parser reads a tuning file's CR LF line ends as LF, so a session written again from its XML is not the saved one (tried first: 24 of 117 cases differed, every one with a Tuning element). Everything the session holds for REF's presets is compared as before, byte for byte; with no preset added, the session is hashed exactly as saved.
+
+### Cost (`cymbalis_bench --bake`, every slot playing)
+
+60 s, 256-sample blocks, on the x86 Linux build machine (one core, busy; single runs), % of one core; a 900-mode engine, as SWISH:
+
+| Preset | 44.1 kHz | 48 kHz | 96 kHz | Real time at 96 kHz |
+|---|---|---|---|---|
+| 22" SWISH, chain off | 6.99 % | 8.04 % | 12.37 % | 8.1× |
+| 18" CHINA LOW | 6.37 % | 6.77 % | 10.21 % | 9.8× |
+
+SWISH's cost without its chain, a little under: the china's modes ring shorter. The 3× rule is CI's to judge: its CPU benchmark step runs the china at 44.1, 48 and 96 kHz. The packed delta is 25,220 bytes; the Linux VST3 is 14,735,656 bytes with it.
+
+### Anything in the data that looks wrong
+
+Nothing that stops the preset; reported, not changed:
+
+- **The EDGE's peak at velocity 1.0,** 1.003 (check 5), is over SWISH's 0.9 limit, and over the project session's 0.76. Without the range it is 0.356; the +9 dB range takes it to about 2.8 times that. At Volume's default, 0 dB, a hard EDGE hit reaches about full scale at the plugin's output.
+- **The levels** sit 0.3 to 0.85 dB under the project session's against SWISH (check 4); its EDGE at 0.8 without the range is 0.52 dB under SWISH's, where the renders matched them.
+- **The notes:** the first note is SWISH's, with the owner's name replaced by "the owner" in the build steps (`docs/BUILDS.md`); the second, the china's, says it was made from SWISH's bake at "main 703c7a5", which is SWISH's bake at `af3159c` too (the same MD5). SWISH's `edge_npz.envelope_set_by`, which the china shares through its base, still names the owner, in `swish.bake.json` and in the locked full bake; neither is changed here.
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule, Modalis gets:
+
+- **One more one-bake preset,** 18" CHINA LOW, `china_18_low`, one engine copy, as any cymbal. Its type in the kit is Modalis's call: a china, or a ride as SWISH counts today.
+- **Preset indices:** `kNumPresets` 15 → 16, the china last. Every existing preset keeps its index and id; Modalis's kit stores preset ids.
+- **Bakes:** the kit's preset pipeline carries one delta, 25,220 bytes packed. It needs 22" SWISH's packed bake in the same bundle: the instrument layer's `PackedLookup` resolves the delta against `swish.bake.pack` by name, so a kit that leaves 22" SWISH out must still ship that pack for the china (`docs/INSTRUMENT.md` section 1.5).
+- **Layer code:** the `china` rule comes with the instrument layer's delta resolver (`plugin/dsp/PartDelta.*`), with no new interface. VELOCITY RANGE is one more per-articulation tuning key, `velocity_range_db`, through the layer's tuning hand-over; 0 by default, so no kit cymbal sounds different until it is set.
+- **UI:** the cymbal page draws the china through the shared shapes (`kChina18LowShape`, `docs/CYMBAL_PAGE.md`); the KIT page renderer needs it too. The preset list's sixteen rows are Cymbalis's own editor code.
+- **Nothing else:** no parameters, no saved-state format change but the one tuning key (the session saves the china's four stick choices as it saves every preset's), no dhpool change; every other cymbal plays bit for bit.
