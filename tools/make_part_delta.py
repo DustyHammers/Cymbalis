@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
 """Make a part delta: a bake file that names a base bake and carries only what differs from it (docs/BUILDS.md,
 "Part deltas"; plugin/dsp/PartDelta.h). A delta may stand for a stack part (the CHIME STACKS' chimes) or for a whole
-preset (the SPLASHES).
+preset (the SPLASHES, 18" CHINA LOW).
 
-    python3 tools/make_part_delta.py FULL BASE OUT [--derive-chime DIAMETER_IN | --derive-splash RULE.json]
+    python3 tools/make_part_delta.py FULL BASE OUT [--derive-chime DIAMETER_IN | --derive-splash RULE.json |
+                                                    --derive-china RULE.json]
     python3 tools/make_part_delta.py build/chime_stack_parts/chime_stack_9_6_chime_9.bake.json \\
         resources/presets/primal_stack_chime.bake.json resources/presets/chime_stack_9_6_chime_9.bake.json
 
@@ -12,7 +13,7 @@ builds on; OUT the delta, written next to BASE (the plugin resolves a delta agai
 own folder, or the base's packed bake by name). The delta holds:
 
   * base: BASE's file name, its n_modes and its shared.freq_hz checksum (fnv1a64), which the loader checks; with the
-    splash rule also its lock (lock_fnv1a64, tools/bake_lock.py), which the loader checks too;
+    splash and china rules also its lock (lock_fnv1a64, tools/bake_lock.py), which the loader checks too;
   * replace: the top-level values (preset, notes, geometry, stack, tuning) where FULL's differ from BASE's;
   * entries: per entry by name, the values an entry may carry (ENTRY_KEYS: stack_row, skip_threshold and the tunable
     values calib_scalar, level_trim, excitation_band_gains_db, onset_shift and attack_band_gains) where FULL's differ
@@ -42,6 +43,14 @@ from the rule's by up to 64 units in the last place (the tool prints the largest
 for bit. The delta's replace holds FULL's preset, notes, geometry and tuning, and its entries every entry's
 skip_threshold and tunable values (or null where it has none), whether or not they equal BASE's: so a re-tune of
 BASE never reaches the splash.
+
+--derive-china RULE.json: FULL is a china made from BASE (22" SWISH) by the china rule with the rule data file
+RULE.json (presets/china_18_low/data/, format cymbalis-china-rule-data; docs/PORT_MAP.md, "18\" CHINA LOW"): every
+mode keeps its own edge envelope band, the edge envelopes are made faster (the rise to each band's peak faster again),
+the bank is voiced (band gains, a few modes detuned), the edge's highs explode at high velocities, and the base's sizzle
+chain block is removed. As with the splash rule, the delta carries the rule (`derive`: its values, voice_gains,
+detune, explode and the three scatter arrays) and BASE's lock, the same arrays may differ by up to 64 units in the last
+place, and replace and entries hold the same.
 
 The same rules as the loader's (plugin/dsp/PartDelta.cpp), for tools/apply_tuning.py, which reads and writes a
 part delta through load() and make() here.
@@ -87,14 +96,32 @@ SPLASH_VALUES = ('f_ratio', 't_ratio', 'tail_exp', 'env_fade_from_s', 'env_fade_
 SPLASH_ARRAYS = ('freq_scatter', 't60_scatter', 'level_scatter_db')
 SPLASH_KEYS = ('rule', 'description') + SPLASH_VALUES + SPLASH_ARRAYS
 NOT_FOR_SPLASH_RULE = ('added_modes', 'doublets', 'hihat', 'chain')
-# With the splash rule the delta's replace always holds these (the tuning block as null where FULL has none).
+CHINA_RULE = 'china'
+CHINA_FORMAT = 'cymbalis-china-rule-data'
+CHINA_POSITIVE = ('f_ratio', 't_ratio', 'f_max_hz', 'attack', 'peak_search_s')
+CHINA_VALUES = ('f_ratio', 't_ratio', 'tail_exp', 'f_max_hz', 'attack', 'peak_search_s', 'env_fade_from_s',
+                'env_fade_db_s')
+# The explosive edge's values: those above 0, and the rest (finite; v_from below 1).
+CHINA_EXPLODE_POSITIVE = ('f_from_hz', 'f_full_hz', 'band_f_scale', 'attack', 'fall', 'swell_rise_s', 'swell_tau_s')
+CHINA_EXPLODE = ('v_from', 'f_from_hz', 'f_full_hz', 'band_f_scale', 'attack', 'fall', 'swell_db', 'swell_rise_s',
+                 'swell_hold_s', 'swell_tau_s')
+CHINA_ARRAYS = SPLASH_ARRAYS
+CHINA_KEYS = ('rule', 'description') + CHINA_VALUES + ('voice_gains', 'detune', 'explode') + CHINA_ARRAYS
+# The edge envelopes' bands the china rule reads: SWISH's, a tenth of a decade each from 100 Hz.
+CHINA_BANDS = 20
+NOT_FOR_CHINA_RULE = ('added_modes', 'doublets', 'hihat')
+# With the splash and china rules (a delta that is a whole preset) the delta's replace always holds these (the tuning
+# block as null where FULL has none).
 SPLASH_REPLACE = ('preset', 'notes', 'geometry', 'tuning')
+WHOLE_PRESET_RULES = (SPLASH_RULE, CHINA_RULE)
 # The arrays each rule computes with the maths library (log, exp, pow, cos, sin), whose last bits depend on it: the
 # check against the full bake allows them up to the rule's units in the last place. Every other value bit for bit.
 LOOSE = {
     CHIME_RULE: (('shared.mode_step_re', 'shared.mode_step_im'), 4),
     SPLASH_RULE: (('shared.t60_s', 'shared.exc_norm', 'shared.edge_weight', 'shared.bell_weight',
                    'shared.mode_step_re', 'shared.mode_step_im', 'edge_npz.velw', 'edge_npz.envelopes'), 64),
+    CHINA_RULE: (('shared.t60_s', 'shared.exc_norm', 'shared.edge_weight', 'shared.bell_weight',
+                  'shared.mode_step_re', 'shared.mode_step_im', 'edge_npz.velw', 'edge_npz.envelopes'), 64),
 }
 SUFFIX = '.bake.json'
 
@@ -210,6 +237,8 @@ def needs_version_2(delta):
         return 'a lock on its base (base.lock_fnv1a64)'
     if isinstance(delta.get('derive'), dict) and delta['derive'].get('rule') == SPLASH_RULE:
         return 'the splash rule'
+    if isinstance(delta.get('derive'), dict) and delta['derive'].get('rule') == CHINA_RULE:
+        return 'the china rule'
     for key, value in (delta.get('replace') or {}).items():
         if value is None:
             return f'replace.{key} null'
@@ -586,15 +615,309 @@ def derive_splash(base, rule, name, file):
     return out
 
 
+def china_rule(data, source):
+    """The derive block of the china rule from a rule data file's tree (presets/china_18_low/data/<preset>_rule.json,
+    format cymbalis-china-rule-data), named `source`: its values, its voicing (voice_gains, detune) and explosive edge
+    (explode) as given, and its three scatter arrays as bake arrays."""
+    if not isinstance(data, dict) or data.get('format') != CHINA_FORMAT or data.get('format_version') != 1:
+        raise DeltaError(f'{source}: not china rule data ({CHINA_FORMAT}, version 1)')
+    rule = {
+        'rule': CHINA_RULE,
+        'description': (
+            f'The china rule (docs/PORT_MAP.md, "18\\" CHINA LOW") with the values of {source}: a smaller, higher, '
+            'faster china from the base\'s bank and recorded edge, every mode keeping its own edge band, in this order. '
+            '(1) Each frequency (f x f_ratio) x freq_scatter[i], the whole array sorted rising (f\'); each ring time '
+            '(T60 / t_ratio) x t60_scatter[i], by index; every ring time above their median (the mean of the two middle '
+            'values) T x (median / T)^(1 - tail_exp). (2) Per mode, lvl = 10^(level_scatter_db / 20). (3) drift x '
+            'f_ratio; pk_t_bow_s / t_ratio, pk_t_edge_s and pk_t_edge_by_vel_s / (t_ratio x attack); exc_norm, '
+            'edge_weight and bell_weight x lvl, 0 at or above f_max_hz. (4) The edge envelopes, each band in its place '
+            '(band_index and rms_correction unchanged): in ln(max(e, 1e-30)), per velocity row and band, tp the first '
+            'frame of the band\'s largest value in the first round(peak_search_s / frame_dur_s) frames; frame k reads '
+            'the old frame at k t_ratio attack while that is below tp, else at tp + (k - tp / (t_ratio attack)) '
+            't_ratio (linear between frames, past the last at its last ten frames\' slope), minus the fade max(k '
+            'frame_dur_s - env_fade_from_s, 0) env_fade_db_s / 20 ln 10; onset_s / t_ratio; velw x lvl, 0 at or above '
+            'f_max_hz; the edge tail\'s start_s and times_s / t_ratio. (5) The voicing: per mode the sum over '
+            'voice_gains [lo_hz, hi_hz, db] of db (0.5 - 0.5 cos(pi min(up, dn))), x = log2(max(f\', 1)), up = '
+            'clip((x - (log2 lo_hz - 0.25)) / 0.5, 0, 1), dn = clip(((log2 hi_hz + 0.25) - x) / 0.5, 0, 1); '
+            'exc_norm, edge_weight, bell_weight and velw x 10^(gain / 20); each detune [mode, factor]\'s frequency '
+            'f\' x factor (not sorted again); the ring times, mode_step and the velocity tilt and bow onset bands from '
+            'the detuned frequencies. (6) The explosive edge, on the envelopes of (4) (exp, then ln(max(e, 1e-30))): '
+            'row weight w = smoothstep((velocity - v_from) / (1 - v_from)), band weight h = smoothstep((log2 fc - '
+            'log2 f_from_hz) / (log2 f_full_hz - log2 f_from_hz)), fc = 10^((b + 20.5) / 10) band_f_scale; where x = '
+            'w h > 0, tp the first frame of the largest value in the first round(0.5 / frame_dur_s) frames, fa = 1 + '
+            '(attack - 1) x, fd = 1 + (fall - 1) x, frame k reads k fa while below tp, else tp + (k - tp / fa) fd '
+            '(linear, the same slope past the end), plus swell_db x shape(k frame_dur_s) / 20 ln 10, shape(t) = '
+            'smoothstep(t / swell_rise_s) up to swell_hold_s, then exp(-(t - swell_hold_s) / swell_tau_s); then exp. '
+            '(7) The sizzle chain block removed. The scatter and detune are stored as drawn (numpy in the project '
+            'session) and never drawn again.'),
+    }
+    for key in CHINA_VALUES:
+        v = data.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise DeltaError(f'{source}: {key} must be a number')
+        rule[key] = float(v)
+    gains = data.get('voice_gains')
+    if not isinstance(gains, list) or any(not isinstance(g, list) or len(g) != 3 for g in gains):
+        raise DeltaError(f'{source}: voice_gains must be a list of [lo_hz, hi_hz, db]')
+    rule['voice_gains'] = [[float(x) for x in g] for g in gains]
+    detune = data.get('detune')
+    if not isinstance(detune, list) or any(
+            not isinstance(d, list) or len(d) != 2 or isinstance(d[0], bool) or not isinstance(d[0], int)
+            or isinstance(d[1], bool) or not isinstance(d[1], (int, float)) for d in detune):
+        raise DeltaError(f'{source}: detune must be a list of [mode index, factor]')
+    rule['detune'] = [[d[0], float(d[1])] for d in detune]
+    explode = data.get('explode')
+    if not isinstance(explode, dict):
+        raise DeltaError(f'{source}: explode must be an object')
+    rule['explode'] = {}
+    for key in CHINA_EXPLODE:
+        v = explode.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise DeltaError(f'{source}: explode.{key} must be a number')
+        rule['explode'][key] = float(v)
+    for key in CHINA_ARRAYS:
+        v = data.get(key)
+        if not isinstance(v, list) or not v or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in v):
+            raise DeltaError(f'{source}: {key} must be a list of numbers')
+        values = [float(x) for x in v]
+        rule[key] = array_value([len(values)], values)
+    return rule
+
+
+def smoothstep(x):
+    """0 at or below 0, 1 at or above 1, x^2 (3 - 2x) between (the china rule's smooth)."""
+    return 0.0 if x <= 0 else 1.0 if x >= 1 else x * x * (3 - 2 * x)
+
+
+def derive_china(base, rule, name, file):
+    """base with the china rule applied (plugin/dsp/PartDelta.cpp, deriveChina, in the same order of operations: the
+    project session's china_rule_ref.py): a new tree; base is not changed."""
+    check_object(rule, 'derive', CHINA_KEYS, name)
+    if rule.get('rule') != CHINA_RULE:
+        raise DeltaError(f'{name}: the part delta\'s derive.rule is {rule.get("rule")!r}, not the china rule {CHINA_RULE!r}')
+
+    def number(v, where, positive):
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or (positive and not v > 0):
+            raise DeltaError(f'{name}: the part delta\'s {where} must be a number' + (' above 0' if positive else ''))
+        return float(v)
+    val = {key: number(rule.get(key), f'derive.{key}', key in CHINA_POSITIVE) for key in CHINA_VALUES}
+    gains = rule.get('voice_gains')
+    if not isinstance(gains, list) or any(not isinstance(g, list) or len(g) != 3 for g in gains):
+        raise DeltaError(f'{name}: the part delta\'s derive.voice_gains must be a list of [lo_hz, hi_hz, db]')
+    gains = [(number(g[0], 'derive.voice_gains lo_hz', True), number(g[1], 'derive.voice_gains hi_hz', True),
+              number(g[2], 'derive.voice_gains db', False)) for g in gains]
+    xr = rule.get('explode')
+    if not isinstance(xr, dict):
+        raise DeltaError(f'{name}: the part delta\'s derive.explode must be an object')
+    check_object(xr, 'derive.explode', CHINA_EXPLODE, name)
+    xe = {key: number(xr.get(key), f'derive.explode.{key}', key in CHINA_EXPLODE_POSITIVE) for key in CHINA_EXPLODE}
+    if not xe['v_from'] < 1.0:
+        raise DeltaError(f'{name}: the part delta\'s derive.explode.v_from must be below 1')
+    if not xe['f_full_hz'] > xe['f_from_hz']:
+        raise DeltaError(f'{name}: the part delta\'s derive.explode.f_full_hz must be above its f_from_hz')
+    for key in NOT_FOR_CHINA_RULE:
+        if base.get(key) is not None:
+            raise DeltaError(f'{name}: the china rule derives a cymbal of one bank; its base {file} has a {key} block')
+    out = json.loads(json.dumps(base))
+    sh, z, et = out.get('shared'), out.get('edge_npz'), out.get('edge_tail')
+    if not isinstance(out.get('n_modes'), int) or not isinstance(out.get('sample_rate'), (int, float)) \
+            or not isinstance(sh, dict) or not isinstance(out.get('slots'), list) \
+            or not isinstance((out.get('constants') or {}).get('log1000'), (int, float)):
+        raise DeltaError(f'{name}: the china rule needs its base {file}\'s n_modes, sample_rate, constants.log1000, '
+                         f'shared and slots')
+    if not isinstance(z, dict) or not z or not isinstance(et, dict) or not et:
+        raise DeltaError(f'{name}: the china rule needs its base {file}\'s recorded edge (edge_npz and edge_tail)')
+    for slot in out['slots']:
+        for key in ('own_modes', 'envelope_npz'):
+            if isinstance(slot, dict) and slot.get(key) is not None:
+                raise DeltaError(f'{name}: the china rule moves the bank only; its base {file} has an entry with {key}')
+    n, sr, l1000 = out['n_modes'], float(out['sample_rate']), float(out['constants']['log1000'])
+    detune = rule.get('detune')
+    if not isinstance(detune, list) or any(
+            not isinstance(d, list) or len(d) != 2 or isinstance(d[0], bool) or not isinstance(d[0], int)
+            or not 0 <= d[0] < n for d in detune):
+        raise DeltaError(f'{name}: the part delta\'s derive.detune must be a list of [mode index (0 to n_modes - 1), '
+                         f'factor]')
+    detune = [(d[0], number(d[1], 'derive.detune factor', True)) for d in detune]
+
+    def array(v, where, rank, of=None):
+        """A checked bake array's data: its shape's rank, its last dimension `of` if given, its checksum."""
+        if not isinstance(v, dict) or not isinstance(v.get('shape'), list) or not isinstance(v.get('data'), list):
+            raise DeltaError(f'{name}: the china rule needs {where}')
+        if len(v['shape']) != rank or len(v['data']) != math.prod(v['shape']) or (of is not None and v['shape'][-1] != of):
+            raise DeltaError(f'{name}: {where} does not match its shape' + ('' if of is None else ' (n_modes per row)'))
+        if fnv(v['data']) != v.get('fnv1a64'):
+            raise DeltaError(f'{name}: {where} does not match its checksum')
+        return v['data']
+
+    def bank(key):
+        return array(sh.get(key), f'{file}\'s shared.{key}', 1, n)
+
+    def scatter(key, positive):
+        data = array(rule.get(key), f'the part delta\'s derive.{key}', 1, n)
+        if any(isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) or (positive and not x > 0)
+               for x in data):
+            raise DeltaError(f'{name}: the part delta\'s derive.{key} must hold finite numbers' + (' above 0' if positive else ''))
+        return data
+    rf, rt, atk = val['f_ratio'], val['t_ratio'], val['attack']
+    fj, tj, dbj = scatter('freq_scatter', True), scatter('t60_scatter', True), scatter('level_scatter_db', False)
+    f, t60 = bank('freq_hz'), bank('t60_s')
+    # 1. Frequency x f_ratio, the scatter, sorted rising; ring time / t_ratio, the scatter, by index; ring times above
+    #    the median pulled toward it.
+    f2 = sorted((f[i] * rf) * fj[i] for i in range(n))
+    t2 = [(t60[i] / rt) * tj[i] for i in range(n)]
+    srt = sorted(t2)
+    med = (srt[n // 2 - 1] + srt[n // 2]) / 2 if n % 2 == 0 else srt[n // 2]
+    e = 1 - val['tail_exp']
+    t2 = [t * math.pow(med / t, e) if t > med else t for t in t2]
+    # 2. Per-mode level: the scatter (no tilt).
+    lvl = [math.pow(10, d / 20) for d in dbj]
+    # 3. The bank: drift, the onset peak times (the edge's faster by attack), the excitations x lvl, 0 at or above
+    #    f_max_hz (the modes stay in the bank).
+    drift = [d * rf for d in bank('drift_hz')]
+    for key in ('pk_t_bow_s', 'pk_t_edge_s', 'pk_t_edge_by_vel_s'):
+        if sh.get(key) is not None:
+            shape = sh[key].get('shape') if isinstance(sh[key], dict) else None
+            data = array(sh[key], f'{file}\'s shared.{key}', len(shape) if isinstance(shape, list) else 1, n)
+            sh[key] = array_value(shape, [v / (rt * (atk if 'edge' in key else 1.0)) for v in data])
+    sh['drift_hz'] = array_value([n], drift)
+    fmax = val['f_max_hz']
+    hi = [x >= fmax for x in f2]
+    exc = {}
+    for key in ('exc_norm', 'edge_weight', 'bell_weight'):
+        v = bank(key)
+        exc[key] = [0.0 if hi[i] else v[i] * lvl[i] for i in range(n)]
+    # 4. The recorded edge envelopes, every band in its place: each band's rise to its peak t_ratio x attack faster,
+    #    the rest t_ratio faster; the fade.
+    env = array(z.get('envelopes'), f'{file}\'s edge_npz.envelopes', 3)
+    nv, nfr, nb = z['envelopes']['shape']
+    if nb != CHINA_BANDS:
+        raise DeltaError(f'{name}: the china rule reads {CHINA_BANDS} edge envelope bands (a tenth of a decade each '
+                         f'from 100 Hz); {file}\'s edge envelopes have {nb}')
+    if nfr < 11:
+        raise DeltaError(f'{name}: the china rule needs {file}\'s edge envelopes with 11 frames or more')
+    array(z.get('band_index'), f'{file}\'s edge_npz.band_index', 1, n)
+    for key in ('frame_dur_s', 'onset_s'):
+        if isinstance(z.get(key), bool) or not isinstance(z.get(key), (int, float)):
+            raise DeltaError(f'{name}: the china rule needs {file}\'s edge_npz.{key}')
+    vel = array(z.get('velocities'), f'{file}\'s edge_npz.velocities', 1)
+    if len(vel) != nv:
+        raise DeltaError(f'{name}: {file}\'s edge_npz.velocities does not have one velocity per envelope row')
+    fd = float(z['frame_dur_s'])
+    if not fd > 0:
+        raise DeltaError(f'{name}: the china rule needs {file}\'s edge_npz.frame_dur_s above 0')
+    nsearch = max(1, int(round(val['peak_search_s'] / fd)))
+    ns2 = int(round(0.5 / fd))
+    if nsearch > nfr or not 1 <= ns2 <= nfr:
+        raise DeltaError(f'{name}: the china rule\'s peak searches ({nsearch} and {ns2} frames) need {file}\'s edge '
+                         f'envelopes to have that many frames, one or more (they have {nfr})')
+    L = [[[math.log(max(env[(v * nfr + k) * nb + b], 1e-30)) for b in range(nb)] for k in range(nfr)] for v in range(nv)]
+    f0, fdb, ln10 = val['env_fade_from_s'], val['env_fade_db_s'], math.log(10)
+    D = [[[0.0] * nb for _ in range(nfr)] for _ in range(nv)]
+    fast = rt * atk
+    for v in range(nv):
+        for b in range(nb):
+            col = [L[v][k][b] for k in range(nsearch)]
+            tp = float(col.index(max(col)))
+            slope = (L[v][nfr - 1][b] - L[v][nfr - 11][b]) / 10.0
+            for k in range(nfr):
+                pos = k * fast if k * fast < tp else tp + (k - tp / fast) * rt
+                lo = min(int(math.floor(pos)), nfr - 1)
+                h = min(lo + 1, nfr - 1)
+                w = min(max(pos - lo, 0), 1)
+                x = L[v][nfr - 1][b] + slope * (pos - (nfr - 1)) if pos > nfr - 1 else L[v][lo][b] * (1 - w) + L[v][h][b] * w
+                D[v][k][b] = x - max(k * fd - f0, 0) * fdb / 20 * ln10
+    z['onset_s'] = z['onset_s'] / rt
+    vw = array(z.get('velw'), f'{file}\'s edge_npz.velw', 2, n)
+    nvw = len(vw) // n
+    vw = [0.0 if hi[i] else vw[r * n + i] * lvl[i] for r in range(nvw) for i in range(n)]
+    if isinstance(et.get('start_s'), bool) or not isinstance(et.get('start_s'), (int, float)):
+        raise DeltaError(f'{name}: the china rule needs {file}\'s edge_tail.start_s')
+    et['start_s'] = et['start_s'] / rt
+    times = array(et.get('times_s'), f'{file}\'s edge_tail.times_s', 1)
+    et['times_s'] = array_value([len(times)], [t / rt for t in times])
+    # 5. The voicing: the band gains on every excitation, then the listed modes detuned; the ring times, the steps and
+    #    the bands from the detuned frequencies.
+    def band_gain(fr):
+        x = math.log2(max(fr, 1.0))
+        total = 0.0
+        for lo_hz, hi_hz, db in gains:
+            up = min(max((x - (math.log2(lo_hz) - 0.25)) / 0.5, 0), 1)
+            dn = min(max(((math.log2(hi_hz) + 0.25) - x) / 0.5, 0), 1)
+            total += db * (0.5 - 0.5 * math.cos(math.pi * min(up, dn)))
+        return total
+    g = [math.pow(10, band_gain(f2[i]) / 20) for i in range(n)]
+    for key in ('exc_norm', 'edge_weight', 'bell_weight'):
+        sh[key] = array_value([n], [exc[key][i] * g[i] for i in range(n)])
+    z['velw'] = array_value(z['velw']['shape'], [vw[r * n + i] * g[i] for r in range(nvw) for i in range(n)])
+    f3 = list(f2)
+    for i, r in detune:
+        f3[i] = f2[i] * r
+    sh['freq_hz'] = array_value([n], f3)
+    sh['t60_s'] = array_value([n], t2)
+    bank('mode_step_re')
+    bank('mode_step_im')
+    sh['mode_step_re'] = array_value([n], [math.exp(-l1000 / (t2[i] * sr)) * math.cos(2 * math.pi * f3[i] / sr)
+                                           for i in range(n)])
+    sh['mode_step_im'] = array_value([n], [math.exp(-l1000 / (t2[i] * sr)) * math.sin(2 * math.pi * f3[i] / sr)
+                                           for i in range(n)])
+    if sh.get('vel_tilt_mode_band') is not None:
+        bank('vel_tilt_mode_band')
+        sh['vel_tilt_mode_band'] = array_value([n], [int(x >= 500.0) + int(x >= 2000.0) + int(x >= 8000.0) for x in f3])
+    if sh.get('bow_onset_mode_band') is not None and sh.get('bow_onset_band_edges_hz') is not None:
+        edges = array(sh['bow_onset_band_edges_hz'], f'{file}\'s shared.bow_onset_band_edges_hz', 1)
+        if len(edges) < 2:
+            raise DeltaError(f'{name}: {file}\'s shared.bow_onset_band_edges_hz needs two edges or more')
+        bank('bow_onset_mode_band')
+        sh['bow_onset_mode_band'] = array_value(
+            [n], [min(max(bisect.bisect_right(edges, x) - 1, 0), len(edges) - 2) for x in f3])
+    # 6. The explosive edge, on the envelopes of step 4 as written (exp, then ln again): in the upper velocity rows and
+    #    bands, the highs' fall slower and a swell on top.
+    wv = [smoothstep((v - xe['v_from']) / (1.0 - xe['v_from'])) for v in vel]
+    fc = [math.pow(10, (b + 20.5) / 10) * xe['band_f_scale'] for b in range(nb)]
+    hb = [smoothstep((math.log2(c) - math.log2(xe['f_from_hz'])) / (math.log2(xe['f_full_hz']) - math.log2(xe['f_from_hz'])))
+          for c in fc]
+    E = [[[math.log(max(math.exp(D[v][k][b]), 1e-30)) for b in range(nb)] for k in range(nfr)] for v in range(nv)]
+    O = [[list(E[v][k]) for k in range(nfr)] for v in range(nv)]
+    rise, hold, tau = xe['swell_rise_s'], xe['swell_hold_s'], xe['swell_tau_s']
+    for v in range(nv):
+        for b in range(nb):
+            x = wv[v] * hb[b]
+            if x <= 0:
+                continue
+            fa = 1 + (xe['attack'] - 1) * x
+            fdc = 1 + (xe['fall'] - 1) * x
+            col = [E[v][k][b] for k in range(ns2)]
+            tp = float(col.index(max(col)))
+            slope = (E[v][nfr - 1][b] - E[v][nfr - 11][b]) / 10.0
+            for k in range(nfr):
+                pos = k * fa if k * fa < tp else tp + (k - tp / fa) * fdc
+                lo = min(int(math.floor(pos)), nfr - 1)
+                h = min(lo + 1, nfr - 1)
+                w = min(max(pos - lo, 0), 1)
+                c = E[v][nfr - 1][b] + slope * (pos - (nfr - 1)) if pos > nfr - 1 else E[v][lo][b] * (1 - w) + E[v][h][b] * w
+                t = k * fd
+                u = min(max(t / rise, 0), 1)
+                shape = (u * u * (3 - 2 * u)) if t <= hold else math.exp(-(t - hold) / tau)
+                O[v][k][b] = c + (xe['swell_db'] * x * shape + 0.0 * x) / 20 * ln10
+    z['envelopes'] = array_value([nv, nfr, nb], [math.exp(O[v][k][b]) for v in range(nv) for k in range(nfr)
+                                                 for b in range(nb)])
+    # 7. The sizzle chain, measured on the base's bank: removed.
+    out.pop('chain', None)
+    return out
+
+
 def derive(base, rule, name, file):
-    """base derived by the delta's rule (chime-size or splash): a new tree."""
+    """base derived by the delta's rule (chime-size, splash or china): a new tree."""
     which = rule.get('rule') if isinstance(rule, dict) else None
     if which == CHIME_RULE:
         return derive_chime(base, rule, name, file)
     if which == SPLASH_RULE:
         return derive_splash(base, rule, name, file)
-    raise DeltaError(f'{name}: the part delta\'s derive.rule is {which!r}; this tool knows the rules {CHIME_RULE!r} and '
-                     f'{SPLASH_RULE!r}')
+    if which == CHINA_RULE:
+        return derive_china(base, rule, name, file)
+    raise DeltaError(f'{name}: the part delta\'s derive.rule is {which!r}; this tool knows the rules {CHIME_RULE!r}, '
+                     f'{SPLASH_RULE!r} and {CHINA_RULE!r}')
 
 
 def resolve(delta, base, name):
@@ -678,7 +1001,7 @@ def carries_everything(delta, base):
 
 def make(full, base, file, derive_block=None, carry=None):
     """The part delta that makes `full` from `base`, named `file` (its file name), with the derive block
-    `derive_block` (chime_rule() or splash_rule()) if given: then `full` is compared with the base as the rule derives
+    `derive_block` (chime_rule(), splash_rule() or china_rule()) if given: then `full` is compared with the base as the rule derives
     it, the rule's loose arrays to within its units in the last place. `carry` ({entry: keys}) names entry values the
     delta carries even where they equal the base's (tools/apply_tuning.py: values once tuned). Raises DeltaError,
     listing the differences, when full differs from base in anything a delta cannot carry."""
@@ -686,7 +1009,7 @@ def make(full, base, file, derive_block=None, carry=None):
         if not isinstance(bake, dict) or bake.get('format') != BAKE_FORMAT:
             raise DeltaError(f'{what} is not a full cymbalis bake' + (' (it is a part delta)' if is_delta(bake) else ''))
     rule = derive_block.get('rule') if derive_block is not None else None
-    splash = rule == SPLASH_RULE
+    whole = rule in WHOLE_PRESET_RULES  # a whole preset (the splash and china rules)
     base_file_name, base_checksum, base_lock = file, freq_checksum(base), bake_lock.lock(base)
     if derive_block is not None:
         base = derive(base, derive_block, 'the delta', file)
@@ -699,7 +1022,7 @@ def make(full, base, file, derive_block=None, carry=None):
     replace = {}
     for key in full:
         if key in TOP_LEVEL:
-            if (splash and key in SPLASH_REPLACE) or key not in base or differs(full[key], base[key], key):
+            if (whole and key in SPLASH_REPLACE) or key not in base or differs(full[key], base[key], key):
                 replace[key] = full[key]
         elif key != 'slots' and (key not in base or differs(full[key], base[key], key)):
             other.append(differs(full[key], base.get(key), key) if key in base else f'{key} (not in the base)')
@@ -709,7 +1032,7 @@ def make(full, base, file, derive_block=None, carry=None):
                 replace[key] = None
             else:
                 other.append(f'{key} (in the base, not in the full bake)')
-    if splash and 'tuning' not in full and 'tuning' not in base:
+    if whole and 'tuning' not in full and 'tuning' not in base:
         replace['tuning'] = None
     entries = {}
     fs, bs = full.get('slots'), base.get('slots')
@@ -721,7 +1044,7 @@ def make(full, base, file, derive_block=None, carry=None):
             keep = carry.get(f['name'], ())
             for key in f:
                 if key in ENTRY_KEYS:
-                    if (splash and key in NULLABLE_ENTRY_KEYS) or key in keep or key not in b or differs(f[key], b[key], key):
+                    if (whole and key in NULLABLE_ENTRY_KEYS) or key in keep or key not in b or differs(f[key], b[key], key):
                         mine[key] = f[key]
                 elif key not in b or differs(f[key], b[key], key):
                     other.append(f'slots[{f["name"]}].' + (differs(f[key], b[key], key) if key in b else f'{key} (not in the base)'))
@@ -732,7 +1055,7 @@ def make(full, base, file, derive_block=None, carry=None):
                     else:
                         other.append(f'slots[{f["name"]}].{key} (in the base, not in the full bake)')
             for key in NULLABLE_ENTRY_KEYS:
-                if key not in f and key not in b and (splash or key in keep):
+                if key not in f and key not in b and (whole or key in keep):
                     mine[key] = None
             if mine:
                 entries[f['name']] = mine
@@ -754,9 +1077,9 @@ def make(full, base, file, derive_block=None, carry=None):
                                  'derived by the rule below, with the values below in place of its own. Resolving it '
                                  'gives back the full part bake it was made from, value for value but for the last '
                                  'bits of mode_step (the maths library\'s exp, cos and sin).')
-    elif splash:
+    elif whole:
         delta['description'] = (f'A delta that is a whole preset (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas"): '
-                                 f'the bake {file} derived by the splash rule below, with the values below in place of '
+                                 f'the bake {file} derived by the {rule} rule below, with the values below in place of '
                                  'its own: its preset, notes, geometry and tuning block, and every entry\'s skip '
                                  'threshold and tunable values (null: the entry has none), so that a re-tune of the base '
                                  'never reaches it. The lock on the base (base.lock_fnv1a64, tools/bake_lock.py) stops '
@@ -788,6 +1111,9 @@ def main():
     rules.add_argument('--derive-splash', metavar='RULE.json',
                        help='FULL is a splash made from BASE by the splash rule with this rule data file: the delta '
                             'carries the rule and a lock on BASE')
+    rules.add_argument('--derive-china', metavar='RULE.json',
+                       help='FULL is a china made from BASE by the china rule with this rule data file: the delta '
+                            'carries the rule and a lock on BASE')
     args = ap.parse_args()
 
     if os.path.dirname(os.path.abspath(args.out)) != os.path.dirname(os.path.abspath(args.base)):
@@ -800,10 +1126,12 @@ def main():
         derive_block = None
         if args.derive_chime is not None:
             derive_block = chime_rule(args.derive_chime)
-        elif args.derive_splash is not None:
-            path = os.path.abspath(args.derive_splash)
+        elif args.derive_splash is not None or args.derive_china is not None:
+            rule_path = args.derive_splash if args.derive_splash is not None else args.derive_china
+            path = os.path.abspath(rule_path)
             source = os.path.relpath(path, REPO) if path.startswith(REPO + os.sep) else os.path.basename(path)
-            derive_block = splash_rule(read_json(args.derive_splash), source)
+            make_rule = splash_rule if args.derive_splash is not None else china_rule
+            derive_block = make_rule(read_json(rule_path), source)
         delta = make(full, base, file, derive_block)
         text = dump_json(delta) + '\n'
         # The check: the delta as written, read back and resolved against BASE as read from its file, is FULL.
@@ -824,8 +1152,8 @@ def main():
     if derive_block is not None and derive_block['rule'] == CHIME_RULE:
         print(f'  derive: the chime rule, {derive_block["diameter_in"]:g}" from {derive_block["reference_diameter_in"]:g}"')
     elif derive_block is not None:
-        print(f'  derive: the splash rule, f x {derive_block["f_ratio"]!r}, time / {derive_block["t_ratio"]!r}; '
-              f'base lock {delta["base"]["lock_fnv1a64"]}')
+        print(f'  derive: the {derive_block["rule"]} rule, f x {derive_block["f_ratio"]!r}, time / '
+              f'{derive_block["t_ratio"]!r}; base lock {delta["base"]["lock_fnv1a64"]}')
     if loose is not None:
         print('  ' + ', '.join(f'{k} within {v} unit{"" if v == 1 else "s"} in the last place'
                                for k, v in sorted(loose.worst.items()))
