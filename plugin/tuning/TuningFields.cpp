@@ -188,6 +188,7 @@ const std::vector<ArticulationField>& articulationFields()
         { kLevelKey, "Level at velocity 1.0", "dB", -40.0, 40.0, 2, &A::levelDb },
         { kVel06Key, "Offset at velocity 0.6", "dB", -24.0, 24.0, 1, &A::vel06Db },
         { kVel03Key, "Offset at velocity 0.3", "dB", -24.0, 24.0, 1, &A::vel03Db },
+        { kVelRangeKey, "Velocity range (dB at 1.0)", "dB", 0.0, kVelRangeMax, 1, &A::velRangeDb, false, false, false, true, 0.1 },
         { kBrightnessKey, "Brightness vs velocity (tilt at 0.3, pivot 1 kHz)", "dB/oct", kBrightnessMin, kBrightnessMax, 2,
           &A::brightnessDbOct },
         { kDoubletsKey, "DOUBLETS (twin partners a few Hz from the bank's modes, measured from the captures, so they beat "
@@ -346,7 +347,9 @@ juce::DynamicObject* articulationValues (const BakeData& b, const Tuning& t, siz
             // DOUBLETS only above 0 or where it differs from the bake, in both blocks: a missing key loads as 0, and a
             // file or session at 0 % keeps no doublets_pct anywhere, so a build from before DOUBLETS (which refuses
             // the key) still loads it.
-            if (f.doublets ? (v > 0.0 || differs) : (! onlyChanged || differs))
+            // VELOCITY RANGE only when it isn't 0, in both blocks: a missing key loads as 0, so every file and
+            // session at 0 reads as before the value existed.
+            if (f.zeroOmitted ? ! juce::exactlyEqual (v, 0.0) : f.doublets ? (v > 0.0 || differs) : (! onlyChanged || differs))
             {
                 a->setProperty (f.key, v);
                 any = true;
@@ -545,6 +548,10 @@ juce::String readValues (const juce::var& cymbal, const juce::var& articulations
     // articulation at 0 % on a bake at 0 % (the writer leaves the key out there).
     for (size_t s = 0; s < b.slots.size(); ++s)
         t.articulations[s].doubletsPct = 0.0;
+    // A missing velocity_range_db is 0 dB: the writer leaves it out at 0 (a file from before the value, or one saved
+    // with the range at 0 on a bake whose tuning block sets one).
+    for (size_t s = 0; s < b.slots.size(); ++s)
+        t.articulations[s].velRangeDb = 0.0;
     if (auto* a = articulations.getDynamicObject())
         for (const auto& p : a->getProperties())
         {
@@ -636,6 +643,9 @@ juce::String readValues (const juce::var& cymbal, const juce::var& articulations
     for (size_t s = 0; s < b.slots.size(); ++s)
         if (! (t.articulations[s].doubletsPct >= 0.0 && t.articulations[s].doubletsPct <= kDoubletsMax))
             return juce::String ("The tuning file's ") + kDoubletsKey + " must lie in 0 to 200 %.";
+    for (size_t s = 0; s < b.slots.size(); ++s)
+        if (! (t.articulations[s].velRangeDb >= 0.0 && t.articulations[s].velRangeDb <= kVelRangeMax))
+            return juce::String ("The tuning file's ") + kVelRangeKey + " must lie in 0 to 18 dB.";
     out = t;
     return {};
 }

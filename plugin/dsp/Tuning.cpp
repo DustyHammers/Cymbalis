@@ -306,14 +306,25 @@ void spacedStereoHalfAngles(const CymbalTuning& c, const BakeData& b, double* ha
     }
 }
 
+double velocityRangeDb(const ArticulationTuning& a, double v) noexcept
+{
+    if (a.velRangeDb == 0.0)
+        return 0.0;
+    const double x = std::min(std::max((v - 0.4) / 0.6, 0.0), 1.0);
+    return a.velRangeDb * (x * x * (3.0 - 2.0 * x));
+}
+
 double velocityCurveDb(const ArticulationTuning& a, double v) noexcept
 {
+    // VELOCITY RANGE adds to the curve; at 0 the curve is returned untouched (not summed with 0).
+    const double range = velocityRangeDb(a, v);
     if (a.vel06Db == 0.0 && a.vel03Db == 0.0)
-        return 0.0;
+        return range;
     constexpr double x6 = -0.51082562376599068, x3 = -1.2039728043259361; // ln 0.6, ln 0.3
     const double x = std::log(std::min(std::max(v, 1e-4), 1.0));
     const double db = x >= x6 ? a.vel06Db * x / x6 : a.vel06Db + (a.vel03Db - a.vel06Db) * (x - x6) / (x3 - x6);
-    return std::min(std::max(db, -60.0), 60.0);
+    const double curve = std::min(std::max(db, -60.0), 60.0);
+    return range == 0.0 ? curve : curve + range;
 }
 
 void edgeVoiceAlpha(const BakeData& b, double* alpha)
@@ -649,6 +660,12 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
                     throw std::runtime_error("tuning: " + kv.first + "." + v.first + " is not finite");
                 if (v.first == kVel06Key) t.articulations[size_t(slot)].vel06Db = x;
                 else if (v.first == kVel03Key) t.articulations[size_t(slot)].vel03Db = x;
+                else if (v.first == kVelRangeKey)
+                {
+                    if (! (x >= 0.0 && x <= kVelRangeMax))
+                        throw std::runtime_error("tuning: " + kv.first + "." + kVelRangeKey + " must lie in 0 to 18");
+                    t.articulations[size_t(slot)].velRangeDb = x;
+                }
                 else if (v.first == kBrightnessKey) t.articulations[size_t(slot)].brightnessDbOct = x;
                 else if (v.first == kStickGainKey) t.articulations[size_t(slot)].stickGain = x;
                 else if (v.first == kStickLoKey) t.articulations[size_t(slot)].stickLoHz = x;

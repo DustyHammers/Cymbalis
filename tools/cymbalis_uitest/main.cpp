@@ -30,6 +30,7 @@
 //   splash10  click the CYMBAL box, then 10" SPLASH (the thirteenth)    -> preset splash_10
 //   splash8   click the CYMBAL box, then 8" SPLASH (the fourteenth)     -> preset splash_8
 //   splash6   click the CYMBAL box, then 6" SPLASH (the fifteenth)      -> preset splash_6
+//   china     click the CYMBAL box, then 18" CHINA LOW (the sixteenth)  -> preset china_18_low
 //   hihatplay (on 14" HI HATS) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
 //             the pedal open, 46 must ring on long after a closed one has gone; the pedal
@@ -120,6 +121,10 @@
 //                preset's tuning's cymbal and effective blocks (on by default), then false in both, then true
 //                again (a test, always written; docs/TUNING.md, "Spaced stereo (test)"). The session stores a
 //                preset's tuning only when it differs from the bake, so run it after a step that changes a value
+//   velrange     click the first "Velocity range (dB at 1.0)" slider halfway along (VELOCITY RANGE, 0 to 18 dB in 0.1 dB
+//                steps; docs/TUNING.md)                              -> moved, and the session's tuning holds
+//                velocity_range_db on the preset's first articulation only (written only when it isn't 0); a
+//                savetuning and loadtuning after it carry it through a tuning file
 //   fixedphases  click FIXED PHASES' switch, then click it again     -> fixed_phases true in both blocks
 //                (on by default), then false in both, then true again (always written; after a step that
 //                changes a value, as spacedstereo)
@@ -1450,6 +1455,39 @@ private:
                 return juce::String ("moved");
             };
         }
+        else if (name == "velrange")
+        {
+            // VELOCITY RANGE: the first row (the preset's first articulation) halfway along. The session's tuning then holds
+            // velocity_range_db on that articulation only, on a 0.1 dB step: the writer leaves it out where it is 0.
+            s.actions = { [this] { actionError = cymbalis::uitest::clickTuningSlider (*editor, "Velocity range", 0.5f); }, wait, wait };
+            s.key = "VELOCITY RANGE";
+            s.expected = "moved, on the first articulation only";
+            s.probe = [this] {
+                if (actionError.isNotEmpty())
+                    return actionError;
+                const auto t = currentTuning (sessionNow()); // held here: arts points into it
+                auto* arts = t["effective"]["articulations"].getDynamicObject();
+                if (arts == nullptr || arts->getProperties().isEmpty())
+                    return juce::String ("no tuning in the session");
+                const auto firstArticulation = arts->getProperties().getName (0).toString();
+                juce::StringArray with;
+                double first = -1.0;
+                for (const auto& p : arts->getProperties())
+                    if (const auto& v = p.value["velocity_range_db"]; ! v.isVoid())
+                    {
+                        with.add (p.name.toString());
+                        if (first < 0.0)
+                            first = (double) v;
+                    }
+                std::printf ("      %s: VELOCITY RANGE on %s; the first %.2f dB\n", attribute (sessionNow(), "preset").toRawUTF8(),
+                             with.joinIntoString (", ").toRawUTF8(), first);
+                if (with.joinIntoString (", ") != firstArticulation)
+                    return "on " + with.joinIntoString (", ");
+                if (std::abs (first * 10.0 - std::round (first * 10.0)) > 1e-6)
+                    return "not on a 0.1 dB step: " + juce::String (first, 6);
+                return first > 3.0 && first < 15.0 ? juce::String ("moved, on the first articulation only") : "the first at " + juce::String (first);
+            };
+        }
         else if (name == "spacedstereo")
         {
             // SPACED STEREO (a test): its key in the preset's tuning, in both blocks: "absent", "on", "off", or what each holds.
@@ -2560,6 +2598,13 @@ private:
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + row * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = name == "splash10" ? "splash_10" : name == "splash8" ? "splash_8" : "splash_6";
+        }
+        else if (name == "china")
+        {
+            // The same list; 18" CHINA LOW is its sixteenth row, the last.
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 15.0f * 32.0f + 16.0f), wait };
+            s.key = "preset";
+            s.expected = "china_18_low";
         }
         else
         {

@@ -1,6 +1,6 @@
 // PartDelta.h — a part delta: a bake file that names a base bake and carries only what differs from it
-// (docs/BUILDS.md, "Part deltas"; docs/PORT_MAP.md, "CHIME STACKS" and "SPLASHES"). A delta may stand for a stack
-// part (the CHIME STACKS' chimes) or for a whole preset (the SPLASHES).
+// (docs/BUILDS.md, "Part deltas"; docs/PORT_MAP.md, "CHIME STACKS", "SPLASHES" and "18\" CHINA LOW"). A delta may
+// stand for a stack part (the CHIME STACKS' chimes) or for a whole preset (the SPLASHES, 18" CHINA LOW).
 //
 // A delta is JSON, written by tools/make_part_delta.py:
 //
@@ -27,7 +27,7 @@
 //   * the entries' tunable values (version 1: only stack_row and skip_threshold);
 //   * base.lock_fnv1a64, the lock (lock() below): resolve() computes the base's lock and refuses the delta when it
 //     differs, so a refit or re-bake of the base stops the build instead of silently changing what is built on it;
-//   * the splash rule.
+//   * the splash and china rules.
 //
 // `derive` (optional) names a rule that makes the base's bank another cymbal's before the values are put in:
 //   * "chime-size" (docs/PORT_MAP.md, "CHIME STACKS", "The derivation") moves the base chime's modes to another
@@ -45,6 +45,16 @@
 //     within the last bits of the maths library's log, exp and pow. A base with added modes, doublets, a hi-hat
 //     block, a sizzle chain or an entry's own modes or envelopes is refused for the rule; it needs the base's
 //     recorded edge (edge_npz and edge_tail).
+//   * "china" (docs/PORT_MAP.md, "18\" CHINA LOW") makes a smaller, higher, faster china from the base's bank and
+//     recorded edge, every mode keeping its own edge envelope band: the frequencies x f_ratio and scattered, the
+//     times / t_ratio and scattered, the long ring times pulled toward the median, a level scatter, the edge
+//     envelopes sped up in place (each band's rise to its peak faster again by attack) and faded, the voicing (band
+//     gains, a few modes detuned) and the explosive edge (in the upper velocity rows and bands, the highs' fall slower
+//     under a swell). The base's sizzle chain block is removed. The delta carries the rule's eight values, voice_gains,
+//     detune, explode and its three scatter arrays (as drawn, never drawn again); resolve() computes the arrays in the
+//     order of operations of the project session's china_rule_ref.py, to within the last bits of the maths library's
+//     log, exp, pow and cos. A base with added modes, doublets, a hi-hat block, an entry's own modes or envelopes, or
+//     edge envelopes of other than 20 bands is refused for the rule; it needs the base's recorded edge.
 #pragma once
 
 #include "Json.h"

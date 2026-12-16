@@ -819,7 +819,7 @@ void TuningPanel::rebuild()
             {
                 if (f.inBands || ! articulationFieldApplies (f, partBake, s)) // the hi-hat's click weights stay 1; DOUBLETS on a bake with doublets
                     continue;
-                auto row = std::make_unique<ValueRow> (f.label, f.unit, f.lo, f.hi, f.decimals, false);
+                auto row = std::make_unique<ValueRow> (f.label, f.unit, f.lo, f.hi, f.decimals, false, f.step);
                 auto* r = row.get();
                 const auto member = f.member;
                 row->onChange = [this, part, s, member] (double v) { changePart (part, [&] (Tuning& t) { t.articulations[s].*member = v; }); };

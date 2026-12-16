@@ -49,6 +49,10 @@ struct ArticulationTuning
     double levelDb = 0.0; // level at velocity 1.0: the slot's level trim (slots[].level_trim.gain_db)
     double vel06Db = 0.0; // level offset at velocity 0.6, on top of the level law
     double vel03Db = 0.0; // level offset at velocity 0.3 (and its slope from 0.6 continues below)
+    // VELOCITY RANGE (docs/TUNING.md), 0 .. +18 dB: added to the velocity curve as
+    // R x smoothstep((v - 0.4) / 0.6), so 0 up to velocity 0.4, R / 2 at 0.7 and R at 1.0. It raises the
+    // loud end without moving soft hits. 0: none (a tuning file writes it only when it isn't 0).
+    double velRangeDb = 0.0;
     // Excitation gain of each band (dB): scales the energy this articulation's strikes put
     // into the modes of the band, in every coupling path. Stored in the bake with the slot
     // (slots[].excitation_band_gains_db).
@@ -298,6 +302,8 @@ constexpr double kRingBandMin = 0.25, kRingBandMax = 4.0;
 constexpr const char* kLevelKey = "level_db";
 constexpr const char* kVel06Key = "vel_0.6_db";
 constexpr const char* kVel03Key = "vel_0.3_db";
+constexpr const char* kVelRangeKey = "velocity_range_db"; // VELOCITY RANGE, dB at velocity 1.0
+constexpr double kVelRangeMax = 18.0;
 constexpr const char* kBandGainsKey = "band_gains_db";
 constexpr double kBandGainMinDb = -24.0, kBandGainMaxDb = 12.0;
 constexpr const char* kOnsetDelayKey = "onset_delay_ms";
@@ -338,8 +344,12 @@ constexpr double kDoubletsMax = 200.0;
 std::string articulationId(const std::string& entryName, const std::string& overlay);
 
 // Level offset (dB) of the velocity curve at velocity v: 0 at 1.0, vel06Db at 0.6, vel03Db
-// at 0.3, linear in log velocity in between and with the 0.6-to-0.3 slope below 0.3.
+// at 0.3, linear in log velocity in between and with the 0.6-to-0.3 slope below 0.3; plus the
+// VELOCITY RANGE (velocityRangeDb). With every value at 0 it is exactly 0.
 double velocityCurveDb(const ArticulationTuning& a, double v) noexcept;
+// VELOCITY RANGE at velocity v: velRangeDb x smoothstep((v - 0.4) / 0.6), smoothstep(x) = x^2 (3 - 2x)
+// with x clamped to 0 .. 1. Exactly 0 while velRangeDb is 0.
+double velocityRangeDb(const ArticulationTuning& a, double v) noexcept;
 
 // Whether any band gain of the articulation is not 0 dB.
 bool hasBandGains(const ArticulationTuning& a) noexcept;

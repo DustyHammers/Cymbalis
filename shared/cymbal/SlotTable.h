@@ -153,7 +153,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 15;
+constexpr int kNumPresets = 16;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -345,6 +345,19 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         kNoRow,
         kNoRow,
     }}, "BELL", false, false },
+    // 18" CHINA LOW (docs/PORT_MAP.md, "18\" CHINA LOW"; 2026-12-15): a china made from 22" SWISH by the
+    // china rule. Its bake is a part delta of SWISH's (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas"),
+    // resolved when the plugin loads it, with its own tuning block and entry values: tuning the china never
+    // touches SWISH, nor SWISH the china. SWISH's five rows, entries, stick choices and blend knobs; one
+    // engine copy, 900 modes, as SWISH.
+    { "china_18_low", "18\" CHINA LOW", "china_18_low.bake.json", &ui::kChina18LowShape, {{
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
+        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
+    }} },
 }};
 
 constexpr int kDefaultMidiChannel = 16;

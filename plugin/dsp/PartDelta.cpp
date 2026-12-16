@@ -46,6 +46,21 @@ const char* const kSplashKeys[] = { "rule", "description", "f_ratio", "t_ratio",
                                     "freq_scatter", "t60_scatter", "level_scatter_db" };
 // A base the splash rule cannot derive from: blocks of more than the one bank and its recorded edge.
 const char* const kNotForSplashRule[] = { "added_modes", "doublets", "hihat", "chain" };
+const char* const kChinaValues[] = { "f_ratio", "t_ratio", "tail_exp", "f_max_hz", "attack", "peak_search_s", "env_fade_from_s",
+                                     "env_fade_db_s" };
+const char* const kChinaPositive[] = { "f_ratio", "t_ratio", "f_max_hz", "attack", "peak_search_s" };
+const char* const kChinaKeys[] = { "rule", "description", "f_ratio", "t_ratio", "tail_exp", "f_max_hz", "attack", "peak_search_s",
+                                   "env_fade_from_s", "env_fade_db_s", "voice_gains", "detune", "explode", "freq_scatter",
+                                   "t60_scatter", "level_scatter_db" };
+// The explosive edge's values (derive.explode), and those that must be above 0 (the rest finite; v_from below 1).
+const char* const kChinaExplode[] = { "v_from", "f_from_hz", "f_full_hz", "band_f_scale", "attack", "fall", "swell_db", "swell_rise_s",
+                                      "swell_hold_s", "swell_tau_s" };
+const char* const kChinaExplodePositive[] = { "f_from_hz", "f_full_hz", "band_f_scale", "attack", "fall", "swell_rise_s", "swell_tau_s" };
+// A base the china rule cannot derive from: blocks of more than the one bank and its recorded edge (its sizzle chain,
+// measured on the base's bank, the rule removes).
+const char* const kNotForChinaRule[] = { "added_modes", "doublets", "hihat" };
+// The edge envelope bands the china rule reads: SWISH's, a tenth of a decade each from 100 Hz.
+constexpr size_t kChinaBands = 20;
 // The lock's walk skips these top-level values (a delta replaces them, or they only record how the bake was made) and,
 // in each entry, the values an entry of a delta may carry (kEntry).
 const char* const kLockSkippedTopLevel[] = { "generator", "created_utc", "python", "preset", "notes", "geometry", "stack", "tuning" };
@@ -131,8 +146,13 @@ std::string needsVersion2 (const json::Value& delta)
     if (const auto* b = member (delta, "base"); b != nullptr && member (*b, "lock_fnv1a64") != nullptr)
         return "a lock on its base (base.lock_fnv1a64)";
     if (const auto* d = member (delta, "derive"))
-        if (const auto* rule = member (*d, "rule"); rule != nullptr && rule->isString() && rule->string() == "splash")
-            return "the splash rule";
+        if (const auto* rule = member (*d, "rule"); rule != nullptr && rule->isString())
+        {
+            if (rule->string() == "splash")
+                return "the splash rule";
+            if (rule->string() == "china")
+                return "the china rule";
+        }
     if (const auto* replace = member (delta, "replace"))
         for (const auto& [key, value] : replace->object())
             if (value.isNull())
@@ -776,6 +796,384 @@ Members deriveSplash (const json::Value& base, const json::Value& rule, const st
     return root;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The china rule (`derive`, rule "china"; docs/PORT_MAP.md, "18\" CHINA LOW"): a smaller, higher, faster china from the
+// base's bank and recorded edge, every mode keeping its own edge envelope band, as the project session's
+// china_rule_ref.py makes it, in its order of operations (tools/make_part_delta.py's derive_china mirrors it). Its log,
+// exp, pow and cos make the ring times, the excitations, the steps and the edge's velocity weights and envelopes to
+// within the last bits of the maths library.
+
+// 0 at or below 0, 1 at or above 1, x^2 (3 - 2x) between.
+double smoothstep (double x)
+{
+    return x <= 0.0 ? 0.0 : x >= 1.0 ? 1.0 : x * x * (3.0 - 2.0 * x);
+}
+
+// The first frame of the largest value among frames 0 .. count - 1 of band b of one velocity row (frames x bands, ln).
+double peakFrame (const double* rowLog, size_t count, size_t bands, size_t b)
+{
+    size_t best = 0;
+    for (size_t k = 1; k < count; ++k)
+        if (rowLog[k * bands + b] > rowLog[best * bands + b])
+            best = k;
+    return static_cast<double> (best);
+}
+
+Members deriveChina (const json::Value& base, const json::Value& rule, const std::string& name, const std::string& file)
+{
+    checkObject (&rule, "derive", kChinaKeys, name);
+    const auto* ruleName = member (rule, "rule");
+    if (ruleName == nullptr || ! ruleName->isString() || ruleName->string() != "china")
+        throw BakeError (name + ": the part delta's derive.rule is " + text (ruleName) + ", not the china rule \"china\"");
+    const auto number = [&] (const json::Value* v, const std::string& where, bool positive) {
+        if (v == nullptr || ! v->isNumber() || ! std::isfinite (v->number()) || (positive && ! (v->number() > 0.0)))
+            throw BakeError (name + ": the part delta's " + where + " must be a number" + (positive ? " above 0" : ""));
+        return v->number();
+    };
+    const auto value = [&] (const char* key) { return number (member (rule, key), std::string ("derive.") + key, among (key, kChinaPositive)); };
+    for (const char* key : kChinaValues)
+        value (key);
+    // The voicing's band gains: [lo_hz, hi_hz, db] each.
+    struct BandGain
+    {
+        double lo, hi, db;
+    };
+    std::vector<BandGain> gains;
+    const auto* gainsV = member (rule, "voice_gains");
+    if (gainsV == nullptr || ! gainsV->isArray())
+        throw BakeError (name + ": the part delta's derive.voice_gains must be a list of [lo_hz, hi_hz, db]");
+    for (const auto& g : gainsV->array())
+    {
+        if (! g.isArray() || g.array().size() != 3)
+            throw BakeError (name + ": the part delta's derive.voice_gains must be a list of [lo_hz, hi_hz, db]");
+        gains.push_back ({ number (&g.array()[0], "derive.voice_gains lo_hz", true), number (&g.array()[1], "derive.voice_gains hi_hz", true),
+                           number (&g.array()[2], "derive.voice_gains db", false) });
+    }
+    // The explosive edge's values.
+    const auto* explode = member (rule, "explode");
+    checkObject (explode, "derive.explode", kChinaExplode, name);
+    const auto xe = [&] (const char* key) {
+        return number (member (*explode, key), std::string ("derive.explode.") + key, among (key, kChinaExplodePositive));
+    };
+    for (const char* key : kChinaExplode)
+        xe (key);
+    if (! (xe ("v_from") < 1.0))
+        throw BakeError (name + ": the part delta's derive.explode.v_from must be below 1");
+    if (! (xe ("f_full_hz") > xe ("f_from_hz")))
+        throw BakeError (name + ": the part delta's derive.explode.f_full_hz must be above its f_from_hz");
+    for (const char* key : kNotForChinaRule)
+        if (const auto* v = member (base, key); v != nullptr && ! v->isNull())
+            throw BakeError (name + ": the china rule derives a cymbal of one bank; its base " + file + " has a " + key + " block");
+    const auto* nModes = member (base, "n_modes");
+    const auto* rate = member (base, "sample_rate");
+    const auto* sharedV = member (base, "shared");
+    const auto* slotsV = member (base, "slots");
+    const auto* constants = member (base, "constants");
+    const auto* log1000 = constants == nullptr ? nullptr : member (*constants, "log1000");
+    if (nModes == nullptr || ! nModes->isNumber() || ! (nModes->number() >= 1.0) || nModes->number() != std::floor (nModes->number())
+        || rate == nullptr || ! rate->isNumber() || sharedV == nullptr || ! sharedV->isObject() || slotsV == nullptr
+        || ! slotsV->isArray() || log1000 == nullptr || ! log1000->isNumber())
+        throw BakeError (name + ": the china rule needs its base " + file + "'s n_modes, sample_rate, constants.log1000, shared and slots");
+    const auto* z = member (base, "edge_npz");
+    const auto* et = member (base, "edge_tail");
+    if (z == nullptr || ! z->isObject() || z->object().empty() || et == nullptr || ! et->isObject() || et->object().empty())
+        throw BakeError (name + ": the china rule needs its base " + file + "'s recorded edge (edge_npz and edge_tail)");
+    for (const auto& slot : slotsV->array())
+        for (const char* key : { "own_modes", "envelope_npz" })
+            if (const auto* v = member (slot, key); v != nullptr && ! v->isNull())
+                throw BakeError (name + ": the china rule moves the bank only; its base " + file + " has an entry with " + key);
+    const size_t n = static_cast<size_t> (nModes->number());
+    const double sr = rate->number(), l1000 = log1000->number();
+    const std::string owner = file + "'s";
+    // The detuned modes: [mode index, factor] each.
+    std::vector<std::pair<size_t, double>> detune;
+    const auto* detuneV = member (rule, "detune");
+    const std::string detuneShape = ": the part delta's derive.detune must be a list of [mode index (0 to n_modes - 1), factor]";
+    if (detuneV == nullptr || ! detuneV->isArray())
+        throw BakeError (name + detuneShape);
+    for (const auto& d : detuneV->array())
+    {
+        if (! d.isArray() || d.array().size() != 2 || ! d.array()[0].isNumber())
+            throw BakeError (name + detuneShape);
+        const double i = d.array()[0].number();
+        if (! (i >= 0.0 && i < static_cast<double> (n)) || i != std::floor (i))
+            throw BakeError (name + detuneShape);
+        detune.emplace_back (static_cast<size_t> (i), number (&d.array()[1], "derive.detune factor", true));
+    }
+
+    // A checked array of the base; with `ofN`, its last dimension n_modes.
+    const auto checked = [&] (const json::Value* v, const std::string& where, size_t rank, bool ofN) {
+        Array a = arrayAt (v, where, rank, name, owner, "china");
+        if (ofN && a.shape.back() != n)
+            throw BakeError (name + ": " + owner + " " + where + " does not match its shape (n_modes per row)");
+        return a;
+    };
+    const auto bank = [&] (const char* key) { return checked (member (*sharedV, key), std::string ("shared.") + key, 1, true); };
+    const auto scatter = [&] (const char* key, bool positive) {
+        Array a = arrayAt (member (rule, key), std::string ("derive.") + key, 1, name, "the part delta's", "china");
+        if (a.shape[0] != n)
+            throw BakeError (name + ": the part delta's derive." + key + " does not have n_modes values");
+        for (double x : a.data)
+            if (! std::isfinite (x) || (positive && ! (x > 0.0)))
+                throw BakeError (name + ": the part delta's derive." + key + " must hold finite numbers" + (positive ? " above 0" : ""));
+        return a.data;
+    };
+    const double rf = value ("f_ratio"), rt = value ("t_ratio"), atk = value ("attack");
+    const auto fj = scatter ("freq_scatter", true), tj = scatter ("t60_scatter", true), dbj = scatter ("level_scatter_db", false);
+    const Array f = bank ("freq_hz"), t60 = bank ("t60_s");
+
+    // 1. Frequency x f_ratio, the scatter, sorted rising; ring time / t_ratio, the scatter, by index; ring times above
+    //    the median pulled toward it.
+    std::vector<double> f2 (n), t2 (n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        f2[i] = (f.data[i] * rf) * fj[i];
+        t2[i] = (t60.data[i] / rt) * tj[i];
+    }
+    std::sort (f2.begin(), f2.end());
+    std::vector<double> srt = t2;
+    std::sort (srt.begin(), srt.end());
+    const double med = n % 2 == 0 ? (srt[n / 2 - 1] + srt[n / 2]) / 2.0 : srt[n / 2];
+    const double e = 1.0 - value ("tail_exp");
+    for (auto& t : t2)
+        if (t > med)
+            t = t * std::pow (med / t, e);
+    // 2. Per-mode level: the scatter (no tilt).
+    std::vector<double> lvl (n);
+    for (size_t i = 0; i < n; ++i)
+        lvl[i] = std::pow (10.0, dbj[i] / 20.0);
+
+    // 3. The bank: drift, the onset peak times (the edge's faster by attack), the excitations x lvl, 0 at or above
+    //    f_max_hz (the modes stay in the bank).
+    Members shared = sharedV->object();
+    Array drift = bank ("drift_hz");
+    for (auto& d : drift.data)
+        d = d * rf;
+    put (shared, "drift_hz", arrayValue (drift));
+    for (const char* key : { "pk_t_bow_s", "pk_t_edge_s", "pk_t_edge_by_vel_s" })
+    {
+        const auto* v = member (*sharedV, key);
+        if (v == nullptr || v->isNull())
+            continue;
+        const auto* shape = member (*v, "shape");
+        Array a = checked (v, std::string ("shared.") + key, shape != nullptr && shape->isArray() ? shape->array().size() : 1, true);
+        const double by = rt * (std::strstr (key, "edge") != nullptr ? atk : 1.0);
+        for (auto& x : a.data)
+            x = x / by;
+        put (shared, key, arrayValue (a));
+    }
+    const double fMax = value ("f_max_hz");
+    std::vector<bool> hi (n);
+    for (size_t i = 0; i < n; ++i)
+        hi[i] = f2[i] >= fMax;
+    std::vector<Array> exc;
+    for (const char* key : { "exc_norm", "edge_weight", "bell_weight" })
+    {
+        Array a = bank (key);
+        for (size_t i = 0; i < n; ++i)
+            a.data[i] = hi[i] ? 0.0 : a.data[i] * lvl[i];
+        exc.push_back (std::move (a));
+    }
+
+    // 4. The recorded edge envelopes, every band in its place (band_index and rms_correction unchanged): each band's
+    //    rise to its peak t_ratio x attack faster, the rest t_ratio faster; the fade. In ln, as D.
+    Members edge = z->object();
+    const Array env = checked (member (*z, "envelopes"), "edge_npz.envelopes", 3, false);
+    const size_t nv = env.shape[0], nfr = env.shape[1], nb = env.shape[2];
+    if (nb != kChinaBands)
+        throw BakeError (name + ": the china rule reads " + std::to_string (kChinaBands)
+                         + " edge envelope bands (a tenth of a decade each from 100 Hz); " + owner + " edge envelopes have "
+                         + std::to_string (nb));
+    if (nfr < 11)
+        throw BakeError (name + ": the china rule needs " + owner + " edge envelopes with 11 frames or more");
+    checked (member (*z, "band_index"), "edge_npz.band_index", 1, true);
+    const auto* frameDur = member (*z, "frame_dur_s");
+    const auto* onset = member (*z, "onset_s");
+    if (frameDur == nullptr || ! frameDur->isNumber())
+        throw BakeError (name + ": the china rule needs " + owner + " edge_npz.frame_dur_s");
+    if (onset == nullptr || ! onset->isNumber())
+        throw BakeError (name + ": the china rule needs " + owner + " edge_npz.onset_s");
+    const Array vel = checked (member (*z, "velocities"), "edge_npz.velocities", 1, false);
+    if (vel.data.size() != nv)
+        throw BakeError (name + ": " + owner + " edge_npz.velocities does not have one velocity per envelope row");
+    const double fd = frameDur->number();
+    if (! (fd > 0.0))
+        throw BakeError (name + ": the china rule needs " + owner + " edge_npz.frame_dur_s above 0");
+    // round() as Python's, half to even (std::nearbyint in the default rounding mode).
+    const double searchFrames = std::max (1.0, std::nearbyint (value ("peak_search_s") / fd)), explodeFrames = std::nearbyint (0.5 / fd);
+    if (! (searchFrames <= double (nfr)) || ! (explodeFrames >= 1.0 && explodeFrames <= double (nfr)))
+    {
+        char counts[64];
+        std::snprintf (counts, sizeof counts, "%g and %g", searchFrames, explodeFrames);
+        throw BakeError (name + ": the china rule's peak searches (" + counts + " frames) need " + owner
+                         + " edge envelopes to have that many frames, one or more (they have " + std::to_string (nfr) + ")");
+    }
+    const size_t nsearch = static_cast<size_t> (searchFrames), ns2 = static_cast<size_t> (explodeFrames);
+    std::vector<double> lg (env.data.size());
+    for (size_t i = 0; i < lg.size(); ++i)
+        lg[i] = std::log (std::max (env.data[i], 1e-30));
+    const double f0 = value ("env_fade_from_s"), fdb = value ("env_fade_db_s"), ln10 = std::log (10.0);
+    const double fast = rt * atk;
+    std::vector<double> dl (env.data.size());
+    for (size_t v = 0; v < nv; ++v)
+    {
+        const double* L = lg.data() + v * nfr * nb;
+        for (size_t b = 0; b < nb; ++b)
+        {
+            const double tp = peakFrame (L, nsearch, nb, b);
+            const double last = L[(nfr - 1) * nb + b];
+            const double slope = (last - L[(nfr - 11) * nb + b]) / 10.0;
+            for (size_t k = 0; k < nfr; ++k)
+            {
+                const double kf = double (k) * fast;
+                const double pos = kf < tp ? kf : tp + (double (k) - tp / fast) * rt;
+                const size_t lo = std::min (static_cast<size_t> (std::floor (pos)), nfr - 1);
+                const size_t h = std::min (lo + 1, nfr - 1);
+                const double w = std::min (std::max (pos - double (lo), 0.0), 1.0);
+                const double x = pos > double (nfr - 1) ? last + slope * (pos - double (nfr - 1)) : L[lo * nb + b] * (1.0 - w) + L[h * nb + b] * w;
+                dl[(v * nfr + k) * nb + b] = x - std::max (double (k) * fd - f0, 0.0) * fdb / 20.0 * ln10;
+            }
+        }
+    }
+    put (edge, "onset_s", json::Value::makeNumber (onset->number() / rt));
+    Array velw = checked (member (*z, "velw"), "edge_npz.velw", 2, true);
+    for (size_t r = 0; r < velw.shape[0]; ++r)
+        for (size_t i = 0; i < n; ++i)
+            velw.data[r * n + i] = hi[i] ? 0.0 : velw.data[r * n + i] * lvl[i];
+    Members tail = et->object();
+    const auto* start = member (*et, "start_s");
+    if (start == nullptr || ! start->isNumber())
+        throw BakeError (name + ": the china rule needs " + owner + " edge_tail.start_s");
+    put (tail, "start_s", json::Value::makeNumber (start->number() / rt));
+    Array times = checked (member (*et, "times_s"), "edge_tail.times_s", 1, false);
+    for (auto& t : times.data)
+        t = t / rt;
+    put (tail, "times_s", arrayValue (times));
+
+    // 5. The voicing: the band gains on every excitation, then the listed modes detuned; the ring times, the steps and
+    //    the bands from the detuned frequencies.
+    constexpr double kPi = 3.141592653589793;
+    std::vector<double> g (n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const double x = std::log2 (std::max (f2[i], 1.0));
+        double total = 0.0;
+        for (const auto& bg : gains)
+        {
+            const double up = std::min (std::max ((x - (std::log2 (bg.lo) - 0.25)) / 0.5, 0.0), 1.0);
+            const double dn = std::min (std::max (((std::log2 (bg.hi) + 0.25) - x) / 0.5, 0.0), 1.0);
+            total += bg.db * (0.5 - 0.5 * std::cos (kPi * std::min (up, dn)));
+        }
+        g[i] = std::pow (10.0, total / 20.0);
+    }
+    const char* const excKeys[] = { "exc_norm", "edge_weight", "bell_weight" };
+    for (size_t k = 0; k < 3; ++k)
+    {
+        for (size_t i = 0; i < n; ++i)
+            exc[k].data[i] = exc[k].data[i] * g[i];
+        put (shared, excKeys[k], arrayValue (exc[k]));
+    }
+    for (size_t r = 0; r < velw.shape[0]; ++r)
+        for (size_t i = 0; i < n; ++i)
+            velw.data[r * n + i] = velw.data[r * n + i] * g[i];
+    put (edge, "velw", arrayValue (velw));
+    std::vector<double> f3 = f2;
+    for (const auto& [i, r] : detune)
+        f3[i] = f2[i] * r;
+    put (shared, "freq_hz", arrayValue ({ { n }, f3 }));
+    put (shared, "t60_s", arrayValue ({ { n }, t2 }));
+    bank ("mode_step_re");
+    bank ("mode_step_im");
+    std::vector<double> stepRe (n), stepIm (n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        stepRe[i] = std::exp (-l1000 / (t2[i] * sr)) * std::cos (2.0 * kPi * f3[i] / sr);
+        stepIm[i] = std::exp (-l1000 / (t2[i] * sr)) * std::sin (2.0 * kPi * f3[i] / sr);
+    }
+    put (shared, "mode_step_re", arrayValue ({ { n }, stepRe }));
+    put (shared, "mode_step_im", arrayValue ({ { n }, stepIm }));
+    // The velocity tilt's band per mode: np.digitize(f, [500, 2000, 8000]).
+    if (const auto* v = member (*sharedV, "vel_tilt_mode_band"); v != nullptr && ! v->isNull())
+    {
+        Array band = bank ("vel_tilt_mode_band");
+        for (size_t i = 0; i < n; ++i)
+            band.data[i] = double (int (f3[i] >= 500.0) + int (f3[i] >= 2000.0) + int (f3[i] >= 8000.0));
+        put (shared, "vel_tilt_mode_band", arrayValue (band));
+    }
+    // The bow onset's band per mode: clip(searchsorted(edges, f, 'right') - 1, 0, len(edges) - 2).
+    const auto* bowBand = member (*sharedV, "bow_onset_mode_band");
+    const auto* bowEdges = member (*sharedV, "bow_onset_band_edges_hz");
+    if (bowBand != nullptr && ! bowBand->isNull() && bowEdges != nullptr && ! bowEdges->isNull())
+    {
+        const Array edges = checked (bowEdges, "shared.bow_onset_band_edges_hz", 1, false);
+        if (edges.data.size() < 2)
+            throw BakeError (name + ": " + owner + " shared.bow_onset_band_edges_hz needs two edges or more");
+        Array band = bank ("bow_onset_mode_band");
+        for (size_t i = 0; i < n; ++i)
+        {
+            const long k = long (std::upper_bound (edges.data.begin(), edges.data.end(), f3[i]) - edges.data.begin()) - 1;
+            band.data[i] = double (std::min (std::max (k, 0L), long (edges.data.size()) - 2));
+        }
+        put (shared, "bow_onset_mode_band", arrayValue (band));
+    }
+
+    // 6. The explosive edge, on the envelopes of step 4 as written (exp, then ln again): in the upper velocity rows and
+    //    bands, the highs' fall slower and a swell on top; then exp.
+    const double vFrom = xe ("v_from"), fFrom = xe ("f_from_hz"), fFull = xe ("f_full_hz"), bandScale = xe ("band_f_scale");
+    const double xAttack = xe ("attack"), xFall = xe ("fall"), swellDb = xe ("swell_db");
+    const double rise = xe ("swell_rise_s"), hold = xe ("swell_hold_s"), tau = xe ("swell_tau_s");
+    std::vector<double> wv (nv), hb (nb);
+    for (size_t v = 0; v < nv; ++v)
+        wv[v] = smoothstep ((vel.data[v] - vFrom) / (1.0 - vFrom));
+    for (size_t b = 0; b < nb; ++b)
+    {
+        const double fc = std::pow (10.0, (double (b) + 20.5) / 10.0) * bandScale;
+        hb[b] = smoothstep ((std::log2 (fc) - std::log2 (fFrom)) / (std::log2 (fFull) - std::log2 (fFrom)));
+    }
+    std::vector<double> el (dl.size());
+    for (size_t i = 0; i < el.size(); ++i)
+        el[i] = std::log (std::max (std::exp (dl[i]), 1e-30));
+    std::vector<double> out = el;
+    for (size_t v = 0; v < nv; ++v)
+    {
+        const double* E = el.data() + v * nfr * nb;
+        for (size_t b = 0; b < nb; ++b)
+        {
+            const double x = wv[v] * hb[b];
+            if (x <= 0.0)
+                continue;
+            const double fa = 1.0 + (xAttack - 1.0) * x, fdc = 1.0 + (xFall - 1.0) * x;
+            const double tp = peakFrame (E, ns2, nb, b);
+            const double last = E[(nfr - 1) * nb + b];
+            const double slope = (last - E[(nfr - 11) * nb + b]) / 10.0;
+            for (size_t k = 0; k < nfr; ++k)
+            {
+                const double kf = double (k) * fa;
+                const double pos = kf < tp ? kf : tp + (double (k) - tp / fa) * fdc;
+                const size_t lo = std::min (static_cast<size_t> (std::floor (pos)), nfr - 1);
+                const size_t h = std::min (lo + 1, nfr - 1);
+                const double w = std::min (std::max (pos - double (lo), 0.0), 1.0);
+                const double c = pos > double (nfr - 1) ? last + slope * (pos - double (nfr - 1)) : E[lo * nb + b] * (1.0 - w) + E[h * nb + b] * w;
+                const double t = double (k) * fd;
+                const double u = std::min (std::max (t / rise, 0.0), 1.0);
+                const double shape = t <= hold ? u * u * (3.0 - 2.0 * u) : std::exp (-(t - hold) / tau);
+                out[(v * nfr + k) * nb + b] = c + (swellDb * x * shape + 0.0 * x) / 20.0 * ln10;
+            }
+        }
+    }
+    for (auto& o : out)
+        o = std::exp (o);
+    put (edge, "envelopes", arrayValue ({ env.shape, std::move (out) }));
+
+    Members root = base.object();
+    put (root, "shared", json::Value::makeObject (std::move (shared)));
+    put (root, "edge_npz", json::Value::makeObject (std::move (edge)));
+    put (root, "edge_tail", json::Value::makeObject (std::move (tail)));
+    // 7. The sizzle chain, measured on the base's bank: removed.
+    erase (root, "chain");
+    return root;
+}
+
 // The base's tree derived by the delta's rule.
 Members derive (const json::Value& base, const json::Value& rule, const std::string& name, const std::string& file)
 {
@@ -784,8 +1182,10 @@ Members derive (const json::Value& base, const json::Value& rule, const std::str
         return deriveChime (base, rule, name, file);
     if (which != nullptr && which->isString() && which->string() == "splash")
         return deriveSplash (base, rule, name, file);
+    if (which != nullptr && which->isString() && which->string() == "china")
+        return deriveChina (base, rule, name, file);
     throw BakeError (name + ": the part delta's derive.rule is " + text (which)
-                     + "; this plugin knows the rules \"chime-size\" and \"splash\"");
+                     + "; this plugin knows the rules \"chime-size\", \"splash\" and \"china\"");
 }
 } // namespace
 

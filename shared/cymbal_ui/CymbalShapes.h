@@ -917,4 +917,30 @@ inline constexpr CymbalShape kChimeStack96Shape = chimeStackSmall (6.0, kChimeSt
 inline constexpr CymbalShape kChimeStack10Shape = chimeStackLarge (10.0, "cs_10");
 inline constexpr CymbalShape kChimeStack107Shape = chimeStackSmall (7.0, kChimeStack10Shape, "cs_7");
 
+
+// 18" CHINA LOW (MOCKUP C1, 2026-12-15): fully lathed in an even light gold; a short, squared-off bell sloping into the
+// bow; a narrow profile, the bow lower over the lip than 22" SWISH's, the lip turned up to 0.58" at the rim; no rings.
+inline constexpr CymbalShape kChina18LowShape = [] {
+    CymbalShape s {};
+    s.key = "china_18_low";
+    s.R = 9.0;
+    s.bell = 0.17;
+    s.profile = { { { 0.0, 1.06 }, { 1.15, 1.05 }, { 1.30, 1.00 }, { 1.45, 0.89 }, { 1.65, 0.76 }, { 1.90, 0.66 },
+                    { 2.25, 0.59 }, { 2.80, 0.53 }, { 4.50, 0.43 }, { 6.40, 0.30 }, { 7.30, 0.22 }, { 7.80, 0.20 },
+                    { 8.30, 0.28 }, { 8.70, 0.42 }, { 9.00, 0.58 } } };
+    s.numProfile = 15;
+    s.hammer = Hammer::none;
+    s.gold = { { { 0.0, 1.0, 1.0 } } };
+    s.numGold = 1;
+    s.zoneEdges = false;
+    s.goldStep = 0.014;
+    s.hasEdgeLines = true; // edge_lines []: no rings at all
+    s.numEdgeLines = 0;
+    s.photoLum = &kPaperThinPhotoLum;
+    s.bellLine = false;
+    s.dented = false;
+    s.drawScale = kTrueSize (s.R);
+    return s;
+}();
+
 } // namespace cymbalis::ui

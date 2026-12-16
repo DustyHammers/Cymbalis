@@ -35,8 +35,9 @@ jobs:
   build:
     # macos-14 is retired on 2026-11-02 (brownouts before that); macos-15 replaces it.
     runs-on: macos-15
-    # 75 minutes: with full_tests the job took 59.9 minutes on #105's first head (docs/BUILDS.md).
-    timeout-minutes: 75
+    # 90 minutes: with full_tests the job took 59.9 minutes on #105's first head, 66.6 on #118's, and on #119's
+    # it reached 75 in the hit display timing with a cold compiler cache (docs/BUILDS.md).
+    timeout-minutes: 90
     env:
       # The Xcode the plugin is built with, pinned so that a new image default (26.x) doesn't
       # change the build: Xcode 16.4, macOS 15.5 SDK.
@@ -240,8 +241,9 @@ jobs:
       # 96 kHz / 256; then 20" 13" 9" PRIMAL STACK, its three parts in a dense stack pattern (--stack), with its
       # noise layer and without it (--no-noise), and 9" 6" CHIME STACK and 10" 7" CHIME STACK, each its two parts,
       # its rows in turn on eighth notes (--stack --preset), at 44.1, 48 and 96 kHz / 256; then 10" SPLASH, 8" SPLASH
-      # and 6" SPLASH, each a part delta of 16" THIN CRASH's bake (resolved against it in the same folder), at 44.1,
-      # 48 and 96 kHz / 256. Printed to the log and the job summary only; nothing is uploaded.
+      # and 6" SPLASH, each a part delta of 16" THIN CRASH's bake (resolved against it in the same folder), and 18" CHINA
+      # LOW, a part delta of 22" SWISH's, at 44.1, 48 and 96 kHz / 256. Printed to the log and the job summary only;
+      # nothing is uploaded.
       - name: CPU benchmark (fast engine, all slots playing)
         run: |
           CPU=$(sysctl -n machdep.cpu.brand_string)
@@ -318,6 +320,11 @@ jobs:
               echo
               "$BENCH" --bake "$BAKE" --seconds 60 --block 256 --sample-rate 44100 --sample-rate 48000 --sample-rate 96000
             done
+            # 18" CHINA LOW: one 900-mode engine copy, as SWISH (no sizzle chain).
+            echo
+            echo "#### china_18_low (a part delta of swish)"
+            echo
+            "$BENCH" --bake resources/presets/china_18_low.bake.json --seconds 60 --block 256 --sample-rate 44100 --sample-rate 48000 --sample-rate 96000
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
 
@@ -515,12 +522,13 @@ jobs:
       # NOVA SHOULDER PROFILE's bow profile, EXTRA PAPER THIN's and 16" THIN CRASH's bell_shoulder and bow_shoulder Nova's bell and
       # bow profiles (each preset's tuning then saved and loaded back), and 20" MEDIUM NOVA RIDE must have no such button; NOVA's first articulation's
       # three STICK CLICK weights must move; HIT VARIATION's switch must flip and its two spreads
-      # move (NOVA); a tuning file saved and loaded back (through
+      # move, and its first articulation's VELOCITY RANGE (NOVA); a tuning file saved and loaded back (through
       # stand-ins for the file panels) must hold and restore the tuning; on 14" HI HATS the panel
       # shows the values that act on it and hides the others, and the foot splash's SPLASH WINDOW
       # and SPLASH REOPEN must move and be saved and loaded back; 10" SPLASH, 8" SPLASH and 6" SPLASH chosen in the
-      # CYMBAL box (the list's last three rows, of 32 units since 2026-12-15), 10" SPLASH's EDGE VOICE FROM BOW moved and
-      # its tuning saved and loaded back; on the TUNING page, 20" THIN FLAT RIDE
+      # CYMBAL box (the list's thirteenth to fifteenth rows, of 32 units since 2026-12-15), 10" SPLASH's EDGE VOICE FROM BOW
+      # moved and its tuning saved and loaded back; 18" CHINA LOW chosen there (the sixteenth row, the last); on the
+      # TUNING page, 20" THIN FLAT RIDE
       # chosen in the CYMBAL box must show in the panel, a session saved on the page must reopen on
       # it (VST3), and the editor resized by the host must keep the panel's text size and fit it to
       # the page area (VST3: the AU host's resize does not reach the plugin's editor; both after the
@@ -536,14 +544,15 @@ jobs:
       # DOUBLETS's (its rows on 24" EXTRA PAPER-THIN RIDE, 20" PAPER-THIN RIDE and 20" THIN FLAT RIDE and none on 18" MEDIUM-THIN CRASH,
       # 20" MEDIUM NOVA RIDE and 14" HI HATS, a value set, saved and loaded, a file from before it, none written at 0 %);
       # 101 with the sizzle chain's (its switch and two values, in the session and a tuning file; none on 14" HI HATS);
-      # 101 again without DARK CRASH 18"'s step and with its old session's (2026-12-05); 113 with the SPLASHES' (2026-12-15).
+      # 101 again without DARK CRASH 18"'s step and with its old session's (2026-12-05); 113 with the SPLASHES' (2026-12-15);
+      # 114 with VELOCITY RANGE's (set on NOVA's first articulation, saved and loaded back); 115 with 18" CHINA LOW's.
       # On request only (full_tests) or on a v* tag.
       - name: Editor mouse test (AU and VST3)
         if: (github.event_name == 'workflow_dispatch' && inputs.full_tests) || startsWith(github.ref, 'refs/tags/v')
         timeout-minutes: 14
         run: |
           UITEST="build/CymbalisUiTest_artefacts/${BUILD_TYPE}/CymbalisUiTest.app/Contents/MacOS/CymbalisUiTest"
-          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation hitscatter fixedphases spacedstereo savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues hitscatter spacedstereo hihatopen hihatsplash hhprofile savetuning loadtuning splash10 voice savetuning loadtuning splash8 splash6 tuningpreset tuningclose stinerim tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
+          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendhidden hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation hitscatter fixedphases spacedstereo velrange savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues hitscatter spacedstereo hihatopen hihatsplash hhprofile savetuning loadtuning splash10 voice savetuning loadtuning splash8 splash6 china tuningpreset tuningclose stinerim tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
           echo "--- VST3 ---"
           "$UITEST" "$PWD/$VST3" $STEPS
           echo "--- AU ---"
@@ -599,7 +608,7 @@ jobs:
   # "Sizzle chain", "Off is off"): the six presets with a chain at 44.1, 48 and 96 kHz, 64- and
   # 512-sample blocks, HIT VARIATION on and off, with the bakes' switches (FIXED PHASES and SPACED STEREO on), and
   # with ZERO START, MERGE FADE and DOUBLETS 100 % each on and FIXED PHASES and SPACED STEREO off at 48 kHz / 512 (93 configurations, 22 cases each, on the runner's cores). A job of its
-  # own, on its own runner, alongside the build job: there it would take the 75-minute job past its
+  # own, on its own runner, alongside the build job: there it would take the 90-minute job past its
   # limit with the other long tests. arm64 only (the tool's cases do not depend on the slice). On
   # request (full_tests) or on a v* tag, as the long tests. Printed to the log and the job summary.
   chain-off-full:
