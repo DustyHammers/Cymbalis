@@ -106,6 +106,7 @@ Since 2026-12-12 (`docs/PORT_MAP.md`, live-engine decision 41 and "PRIMAL STACK"
   - The lookup must answer for `azcrash.bake.pack` too: a kit without 16" THIN CRASH still needs it for the splashes. Without it a splash fails: "10" SPLASH: its base bake azcrash.bake.json is missing from the plugin".
   - A splash keeps no packed bytes after `load` (it has no PITCH and no stack block), so it holds one bake, its own, as any one-bake preset. Its sessions, TUNING page and tuning files are a one-bake preset's (`docs/TUNING.md`, "Tuning files"). The layer's only change for them is in the resolver (`delta::resolve`: the rule, the version 2 keys and the lock); no new interface.
   - **18" CHINA LOW** (since 2026-12-15; `docs/PORT_MAP.md`, "18" CHINA LOW") is a whole preset of the same kind: a delta of 22" SWISH's `swish.bake.json` with the china rule, which derives an 18" china's mode bank, its recorded edge envelopes and its voicing from SWISH's, carrying every value of its own as the splashes' do. It locks SWISH's bake (`0xfc2c469b54c0bfa3`). The lookup must answer for `swish.bake.pack` too: a kit without 22" SWISH still needs it for the china. Without it the china fails: "18" CHINA LOW: its base bake swish.bake.json is missing from the plugin". The layer's only change for it is the rule in the resolver.
+  - **18" THIN DARK CRASH** (since 2026-12-16; `docs/PORT_MAP.md`, "18" THIN DARK CRASH") is not a delta: its packed bake is a full bake of its own, as 18" MEDIUM-THIN CRASH's, with no base and no lock. The lookup needs only its own `thin_dark_crash_18.bake.pack` for it. The layer has no change for it.
   - The lookup must answer for a base by name whether or not the base's own preset is among the owner's presets (a kit without PRIMAL STACK still needs `primal_stack_chime.bake.pack` for both CHIME STACKs). A base it does not have fails the preset: "9" 6" CHIME STACK (chime_9): its base bake primal_stack_chime.bake.json is missing from the plugin", and 10" 7" CHIME STACK likewise.
   - The owner packs a delta as it is: `tools/pack_bake` checks that it resolves against its base and loads, and writes the delta's own tree.
   - `PartData::basePacked` keeps the base's packed bytes, one copy shared by the parts on that base, for `atPitch`, which resolves (and derives) the delta again and then pitches.
@@ -210,7 +211,7 @@ The root `CMakeLists.txt` adds `shared/dhpool`, `plugin/dsp` and `shared/cymbal`
 ## 8. Checks
 
 - **The layer's own test.** `cymbalis_instrument_test <resources/presets>` runs without JUCE, a few seconds, in CI's JUCE-free build on every run (`docs/BUILDS.md`). It checks:
-  - every preset loads from its packed bake (a test packer using the system zlib);
+  - every preset loads from its packed bake (a test packer using the system zlib), 18" THIN DARK CRASH (since 2026-12-16) with its rows' entries, as any one-bake preset;
   - three instruments sharing one library each play bit for bit what they play alone, on one thread and with their blocks on a dhpool job pool of 2 and 3 threads;
   - the note map's rules;
   - the saved state's round trip and its fall-backs, numbers read as JUCE reads them included (a VELOCITY RANGE value among them);
