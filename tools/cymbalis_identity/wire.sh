@@ -7,7 +7,7 @@
 # 0.62), and the two rose ends bronze() gives are checked (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D; the others #704A3A and #DEB096),
 # and each shape's copper colour (PRIMAL STACK's four pieces colour B #806858, new since 2026-12-12, and the CHIME STACKS'
 # four chimes, since 2026-12-13; the three SPLASHES' grey-brown #9A8066, since 2026-12-15; the others, 18" CHINA LOW's
-# included, COPPER #C46E42).
+# and 18" THIN DARK CRASH's included, COPPER #C46E42).
 # REF's and the working tree's model (shared/cymbal_ui since 2026-12-08, plugin/ui before) are each
 # compiled with wire.cpp into a temporary directory, with the plugin's optimisation (-O3); nothing
 # else is written.
@@ -66,6 +66,8 @@ grep -q kChimeStack96Shape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_
 grep -q kSplash10Shape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_SPLASHES)
 # A REF from before 18" CHINA LOW (2026-12-15) has no kChina18LowShape: wire.cpp leaves it out of REF's list.
 grep -q kChina18LowShape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_CHINA18)
+# A REF from before 18" THIN DARK CRASH (2026-12-16) has no kThinDarkCrash18Shape: wire.cpp leaves it out of REF's list.
+grep -q kThinDarkCrash18Shape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_THIN_DARK_CRASH18)
 
 "$CXX" "${FLAGS[@]}" ${REFDEFS[@]+"${REFDEFS[@]}"} -I"$TMP/ref" "$TMP/ref/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/ref/wire" &
 "$CXX" "${FLAGS[@]}" -I"$TMP/new" "$TMP/new/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/new/wire" &

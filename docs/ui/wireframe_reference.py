@@ -113,6 +113,12 @@ History:
   sloping into the bow; a narrow profile, the bow lower over the lip than 22" SWISH's, the lip turned up to
   0.58" at the rim; no rings, no hammering. The felt, washer and wing nut on the bell; its rows land on it as
   on any one-cymbal preset.
+- 2026-12-15, approved by the owner from the project session's mockup, from the owner's reference photo of an 18" crash:
+  18" THIN DARK CRASH (thin_dark_crash_18), true size: 18" MEDIUM-THIN CRASH's profile and bell; lathed all over,
+  bell included, in wide lathe lines (gold_step 0.034); large, even dimples in regular rows (dent_spiral) with
+  small hammering between them, the zones placed as well as the spiral (zones_with_spiral); small dents left
+  dark, crust not lathed away (a dent zone's seventh value, dark), thickest in a ring near the edge, none on the
+  bell. The felt, washer and wing nut on the bell; its rows land on it as on any one-cymbal preset.
 """
 import math
 import numpy as np
@@ -684,6 +690,7 @@ class Cymbal2:
         self.dent_depth = c.get('dent_depth', self.dent_depth); self.dent_light = dent_light; self.dent_contrast = dent_contrast; self.small_dents = small_dents; self.simplify = simplify
         self.dents = self._make_dents()
         self.DZ = self._dz(self.XX, self.YY)
+        self.DK = self._dk(self.XX, self.YY)   # dark dents (18" THIN DARK CRASH); 0 on other shapes
         self.Z0 = self.height(self.RR) + self.DZ
         # rings drawn: every ring_step-th radial sample, plus the bell edge and the rim
         ring_step = c.get('ring_step', ring_step)
@@ -728,7 +735,7 @@ class Cymbal2:
             dzt = np.gradient(Zs, axis=1) / (2 * np.pi / nt) / np.maximum(self.RR, 1e-3)
             ny_ = -(dzr * np.sin(self.TT) + dzt * np.cos(self.TT))
             return np.clip((ny_ * LGT[1] + LGT[2]) / np.sqrt(dzr ** 2 + dzt ** 2 + 1), 0, 1)
-        f = np.clip(1 + self.dent_contrast * (shade_of(self.Z0) - shade_of(self.Z0 - self.DZ)), 0.25, 1.9)
+        f = np.clip(1 + self.dent_contrast * (shade_of(self.Z0) - shade_of(self.Z0 - self.DZ)), 0.25, 1.9) * (1 - self.DK)
         self.f_rest = f
         U = self.SCALE
         if not self.simplify:
@@ -794,9 +801,14 @@ class Cymbal2:
 
     # ------------------------------------------------------------ hammering as dents
     def _make_dents(self):
-        """(x, y, a (along), b (across), rot, depth) in units of R."""
+        """(x, y, a (along), b (across), rot, depth) in units of R. Each dent's darkness (0 .. 1, 0 but in a
+        dark zone) goes to self.dent_dark, one value per dent (2026-12-15, 18" THIN DARK CRASH)."""
         rng = np.random.default_rng(11)
         c = self.c; h = c['hammer']; z0, z1 = c['hammer_zone']; D = []
+        # zones_with_spiral (18" THIN DARK CRASH): the dent zones are placed as well as the spiral, after it;
+        # without it a spiral replaces them. Only such a shape draws a darkness number for each zone dent, so
+        # every other shape draws the numbers it did before and its dents stay where they were.
+        with_spiral = c.get('zones_with_spiral', False); self.dent_dark = []
         if 'dent_spiral' in c:
             # power-hammer dents along a spiral (RAVEN): each runs along the radius (its a axis) and
             # they grow toward the edge, with some randomness
@@ -815,19 +827,25 @@ class Cymbal2:
                               0.0042 * (a / 0.03) ** 0.7 * rng.uniform(1 - dv, 1 + dv)))
                 sv = sp.get('step_var', 0.1)
                 th += step * rng.uniform(1 - sv, 1 + sv); r += sp['pitch'] * k * step / (2 * np.pi)
-            return D
+            self.dent_dark = [0.0] * len(D)
+            if not with_spiral:
+                return D
         if 'dent_zones' in c:
-            # packed zones of dents (SWISH): random places, no overlap, as many as fit up to n
-            for (q0, q1, n, (amin, amax), (bmin, bmax), dk) in c['dent_zones']:
+            # packed zones of dents (SWISH): random places, no overlap, as many as fit up to n; a zone's
+            # optional seventh value, dark (0 .. 1, 18" THIN DARK CRASH), draws its dents dark, as crust left
+            # in them, and lets them sit in other dents
+            for zone in c['dent_zones']:
+                (q0, q1, n, (amin, amax), (bmin, bmax), dk), dark = zone[:6], (zone[6] if len(zone) > 6 else 0.0)
                 placed, tries = 0, 0
                 while placed < n and tries < 40 * n:
                     tries += 1
                     r = math.sqrt(rng.uniform(q0 ** 2, q1 ** 2)); t = rng.uniform(0, 2 * np.pi)
                     a = rng.uniform(amin, amax); bb = a * rng.uniform(bmin, bmax)
                     x, y = r * math.cos(t), r * math.sin(t)
-                    if any(math.hypot(x - d[0], y - d[1]) < 0.85 * (a + d[2]) for d in D):
+                    if dark <= 0 and any(math.hypot(x - d[0], y - d[1]) < 0.85 * (a + d[2]) for d in D):
                         continue
                     D.append((x, y, a, bb, t + rng.uniform(-0.6, 0.6), 0.0042 * (a / 0.03) ** 0.7 * rng.uniform(0.7, 1.1) * dk))
+                    self.dent_dark.append(dark * rng.uniform(0.75, 1.0) if with_spiral else 0.0)
                     placed += 1
             return D
         if h == 'dimple':
@@ -886,6 +904,24 @@ class Cymbal2:
             # a dish with a slight raised lip where the metal is pushed out
             dz[near] += d * self.dent_depth * (-np.exp(-1.6 * q) + self.lip * np.exp(-((np.sqrt(q) - 1.15) ** 2) / 0.08))
         return dz
+
+    def _dk(self, X, Y):
+        """The dark dents' darkness on the grid (18" THIN DARK CRASH, 2026-12-15): the crust left in a dent,
+        darkest at its centre, with a firm edge: dk = max(dk, dark x clip(1.6 (1 - q), 0, 1)), within 3 a of
+        its centre in x and y as _dz. The dent light f is multiplied by (1 - dk). 0 everywhere on other shapes."""
+        dk = np.zeros_like(X)
+        for (x, y, a, b, rot, d), dark in zip(self.dents, getattr(self, 'dent_dark', [])):
+            if dark <= 0:
+                continue
+            dx = X - x; dy = Y - y
+            near = (np.abs(dx) < 3 * a) & (np.abs(dy) < 3 * a)
+            if not near.any():
+                continue
+            u = dx[near] * math.cos(rot) + dy[near] * math.sin(rot)
+            v = -dx[near] * math.sin(rot) + dy[near] * math.cos(rot)
+            q = (u / a) ** 2 + (v / b) ** 2
+            dk[near] = np.maximum(dk[near], dark * np.clip(1.6 * (1 - q), 0, 1))
+        return dk
 
     def _lines(self):
         """Lathe lines and bell grooves: thin surface rings (no dents in lathed zones)."""
@@ -997,7 +1033,7 @@ class Cymbal2:
         Cc = np.minimum(self.c.get('copper_colour', COPPER) * kk[..., None] * (0.95 + 0.55 * light)[..., None], 255)
         C = np.where(self.copper_mask[..., None], Cc, C)
         # dent walls: shadowed sides fade, lit sides brighten toward the highlight
-        f = np.clip(1 + self.dent_contrast * dshade, 0.25, 1.9)[..., None]
+        f = (np.clip(1 + self.dent_contrast * dshade, 0.25, 1.9) * (1 - self.DK))[..., None]   # dark dents: x (1 - dk)
         C = np.where(f > 1, C + (rose_light * 1.15 - C) * np.clip(f - 1, 0, 1), C * f)
         C = C + (HOT - C) * g[..., None]
         P = np.stack([sx * 4, sy * 4], -1).astype(np.int32)
@@ -1479,6 +1515,36 @@ CYMBALS['china_18_low'] = dict(
     lathe=[], fine_lathe=[], gold=[(0.0, 1.0)], zone_edges=False, gold_step=0.014,
     photo_lum=[0.0] * 4 + [100.0] * 196, lum_gamma=1.0, bell_line=False, edge_lines=[],
     draw_scale=9.0 / 12)
+
+
+# =====================================================================================
+# 18" THIN DARK CRASH (2026-12-15, approved by the owner from the project session's mockup, from the owner's reference
+# photo of an 18" crash; CymbalShapes.h's kThinDarkCrash18Shape): 18" MEDIUM-THIN CRASH's profile and bell;
+# lathed all over, bell included (one gold zone from the hole, no zone edges), in wide lathe lines (gold_step
+# 0.034, crash18's 0.022); one ring, at the bell's edge (0.285 R). Large, even dimples in regular rows along a
+# spiral, and the dent zones placed as well (zones_with_spiral): small dents left dark (crust not lathed away,
+# the zones' seventh value), thickest in a ring near the edge, a few further in, none on the bell; and small
+# hammering between the dimples. The paper-thin rides' flat photo table. True size (R / 12), with the default
+# felt, washer and wing nut; its rows land on it as on any one-cymbal preset.
+# =====================================================================================
+
+CYMBALS['thin_dark_crash_18'] = dict(
+    title='18" THIN DARK CRASH', R=9.0, bell=0.28, hammer=None, hammer_zone=(0.05, 0.97),
+    profile=[(0.0, 1.60), (0.5, 1.56), (1.2, 1.38), (1.8, 1.06), (2.3, 0.80), (2.55, 0.72),
+             (3.5, 0.60), (5.5, 0.38), (7.5, 0.16), (9.0, 0.0)],   # 18" MEDIUM-THIN CRASH's
+    lathe=[], fine_lathe=[], gold=[(0.02, 1.0, 1.0)], zone_edges=False, gold_step=0.034, edge_lines=[0.285],
+    photo_lum=[0.0] * 4 + [100.0] * 196, lum_gamma=1.0, bell_line=False,
+    ring_step=4, dent_depth=1.4, dent_contrast=10.0, lines_follow_dents=True,
+    # large, even dimples in regular rows
+    dent_spiral=dict(zone=(0.34, 0.90), k=(1.0, 1.15), a=0.055, b=0.036, spacing=0.115, pitch=0.105,
+                     jitter_along=0.10, jitter_across=0.10, size=(0.92, 1.08), rot=0.12, skip=0.0,
+                     step_var=0.05, depth_var=0.12),
+    zones_with_spiral=True,
+    dent_zones=[(0.74, 0.96, 85, (0.010, 0.026), (0.45, 0.9), 0.7, 0.95),    # the dark marks, mostly near the edge
+                (0.42, 0.74, 22, (0.009, 0.020), (0.45, 0.9), 0.6, 0.95),    # a few further in; none on the bell
+                (0.34, 0.95, 120, (0.012, 0.018), (0.55, 0.9), 0.6, 0.0)],   # small hammering between the dimples
+    draw_scale=9.0 / 12)
+DENTED.add('thin_dark_crash_18')
 
 
 BELL_HARDWARE_SCALE = 0.75                        # the felt, washer and wing nut drawn at 75 % of their true size (2026-11-28)

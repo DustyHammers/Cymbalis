@@ -509,7 +509,7 @@ void Geometry::buildDentedMesh()
     // The dents: (x, y, a along, b across, rotation, depth), in units of R.
     struct Dent
     {
-        double x, y, a, b, rot, depth;
+        double x, y, a, b, rot, depth, dark = 0.0;
     };
     std::vector<Dent> dents;
     Uniform uniform;
@@ -540,7 +540,7 @@ void Geometry::buildDentedMesh()
         }
     }
     // Packed zones (SWISH): random places with no overlap, up to `count` per zone, 40 x count tries.
-    for (int k = 0; k < D.numZones && ! D.hasSpiral; ++k)
+    for (int k = 0; k < D.numZones && (! D.hasSpiral || D.zonesWithSpiral); ++k)
     {
         const auto& zone = D.zones[(size_t) k];
         for (int tries = 0, placed = 0; placed < zone.count && tries < 40 * zone.count; ++tries)
@@ -548,10 +548,14 @@ void Geometry::buildDentedMesh()
             const double r = std::sqrt (uniform (zone.from * zone.from, zone.to * zone.to)), t = uniform (0.0, twoPi);
             const double a = uniform (zone.aMin, zone.aMax), b = a * uniform (zone.ratioMin, zone.ratioMax);
             const double x = r * std::cos (t), y = r * std::sin (t);
-            if (! apart (x, y, a, 0.85))
+            if (zone.dark <= 0.0 && ! apart (x, y, a, 0.85)) // dark dents may sit in other dents
                 continue;
             const double rot = t + uniform (-0.6, 0.6);
-            dents.push_back ({ x, y, a, b, rot, 0.0042 * std::pow (a / 0.03, 0.7) * uniform (0.7, 1.1) * zone.depthScale });
+            const double depth = 0.0042 * std::pow (a / 0.03, 0.7) * uniform (0.7, 1.1) * zone.depthScale;
+            // A shape whose zones go with a spiral (18" THIN DARK CRASH) draws each dent's darkness too; the
+            // others draw no more numbers than before, so their dents stay where they were.
+            const double dark = D.zonesWithSpiral ? zone.dark * uniform (0.75, 1.0) : 0.0;
+            dents.push_back ({ x, y, a, b, rot, depth, dark });
             ++placed;
         }
     }
@@ -587,7 +591,7 @@ void Geometry::buildDentedMesh()
 
     // Their depth on the grid: dz = -depth x dent_depth x exp (-1.6 q), q = (u/a)^2 + (v/b)^2 in
     // the dent's rotated frame, within 3 a of its centre in x and y (no lip).
-    std::vector<double> dz ((size_t) (nr * nt), 0.0);
+    std::vector<double> dz ((size_t) (nr * nt), 0.0), dk ((size_t) (nr * nt), 0.0);
     const double dr = fineR[1] - fineR[0];
     for (const auto& d : dents)
     {
@@ -619,6 +623,8 @@ void Geometry::buildDentedMesh()
                 const double u = dx * cr + dy * sr, v = -dx * sr + dy * cr;
                 const double q = (u / d.a) * (u / d.a) + (v / d.b) * (v / d.b);
                 dz[(size_t) (i * nt + j)] -= d.depth * D.depth * std::exp (-1.6 * q);
+                if (d.dark > 0.0) // a dark dent: the crust left in it, darkest at its centre, with a firm edge
+                    dk[(size_t) (i * nt + j)] = std::max (dk[(size_t) (i * nt + j)], d.dark * std::clamp (1.6 * (1.0 - q), 0.0, 1.0));
             }
         }
     }
@@ -648,7 +654,7 @@ void Geometry::buildDentedMesh()
             const double dzt = (Z (j + 1) - Z (j - 1)) * 0.5 / dTheta / std::max (r, 1.0e-3);
             const double theta = j * dTheta;
             const double dshade = shadeOf (dzr, dzt, theta) - shadeOf (profileSlope, 0.0, theta);
-            f[(size_t) (i * nt + j)] = std::clamp (1.0 + D.contrast * dshade, 0.25, 1.9);
+            f[(size_t) (i * nt + j)] = std::clamp (1.0 + D.contrast * dshade, 0.25, 1.9) * (1.0 - dk[(size_t) (i * nt + j)]);
             if (shape.inverted)
                 fDrawn[(size_t) (i * nt + j)] =
                     std::clamp (1.0 + D.contrast * (shadeOf (-dzr, -dzt, theta) - shadeOf (-profileSlope, 0.0, theta)), 0.25, 1.9);

@@ -71,6 +71,7 @@ struct DentZone
     double from, to;
     int count;
     double aMin, aMax, ratioMin, ratioMax, depthScale;
+    double dark = 0.0; // how dark its dents are drawn, 0 .. 1: crust left in them, not lathed away (18" THIN DARK CRASH)
 };
 
 // Power-hammer dents along a spiral (the reference's dent_spiral, 22" RAVEN MEDIUM-THIN RIDE). From r = zone.from,
@@ -110,6 +111,7 @@ struct Dents
     bool hasSpiral = false;  // dent_spiral: it replaces the hammering and the zones
     DentSpiral spiral {};
     bool linesFollowDents = false; // the lathe and edge lines follow the dents (lines_follow_dents)
+    bool zonesWithSpiral = false; // the zones are placed as well as the spiral (18" THIN DARK CRASH)
 };
 
 // Each photo's mean brightness by radius, measured 2026-10-28 from resources/ui/<photo>.png:
@@ -561,6 +563,45 @@ inline constexpr CymbalShape kCrash18Shape = [] {
     s.dents.numZones = 2;
     s.dents.linesFollowDents = true;
     s.drawScale = kTrueSize (s.R); // true size, 2026-12-05
+    return s;
+}();
+
+// 18" THIN DARK CRASH (2026-12-15, approved from the project session's mockup, from the owner's reference
+// photo of an 18" crash): 18" MEDIUM-THIN CRASH's profile and bell; lathed all over, bell included, in wide
+// lathe lines; large, even dimples in regular rows (the spiral), small hammering between them; small dents
+// left dark (crust not lathed away) at random over the bow, thickest in a ring near the edge, none on the bell.
+inline constexpr CymbalShape kThinDarkCrash18Shape = [] {
+    CymbalShape s {};
+    s.key = "thin_dark_crash_18";
+    s.R = 9.0;
+    s.bell = 0.28; // as 18" MEDIUM-THIN CRASH's
+    s.profile = { { { 0.0, 1.60 }, { 0.5, 1.56 }, { 1.2, 1.38 }, { 1.8, 1.06 }, { 2.3, 0.80 }, { 2.55, 0.72 }, { 3.5, 0.60 },
+                    { 5.5, 0.38 }, { 7.5, 0.16 }, { 9.0, 0.0 } } }; // 18" MEDIUM-THIN CRASH's profile
+    s.numProfile = 10;
+    s.hammer = Hammer::none;
+    s.hammerZone = { 0.05, 0.97 };
+    s.gold = { { { 0.02, 1.0, 1.0 } } }; // lathed all over, bell too
+    s.numGold = 1;
+    s.zoneEdges = false;
+    s.goldStep = 0.034;
+    s.hasEdgeLines = true;
+    s.edgeLines = { { 0.285 } }; // the bell's edge, as 18" MEDIUM-THIN CRASH's
+    s.numEdgeLines = 1;
+    s.photoLum = &kPaperThinPhotoLum;
+    s.bellLine = false;
+    s.dented = true;
+    s.dents.ringStep = 4;
+    s.dents.depth = 1.4;
+    s.dents.contrast = 10.0;
+    s.dents.hasSpiral = true; // large, even dimples in regular rows
+    s.dents.spiral = { 0.34, 0.90, 1.0, 1.15, 0.055, 0.036, 0.115, 0.105, 0.10, 0.10, 0.92, 1.08, 0.12, 0.0, 0.05, 0.12 };
+    s.dents.zonesWithSpiral = true;
+    s.dents.zones = { { { 0.74, 0.96, 85, 0.010, 0.026, 0.45, 0.9, 0.7, 0.95 },  // the dark marks, mostly near the edge
+                        { 0.42, 0.74, 22, 0.009, 0.020, 0.45, 0.9, 0.6, 0.95 },  // a few further in; none on the bell
+                        { 0.34, 0.95, 120, 0.012, 0.018, 0.55, 0.9, 0.6, 0.0 } } }; // small hammering between them
+    s.dents.numZones = 3;
+    s.dents.linesFollowDents = true;
+    s.drawScale = kTrueSize (s.R);
     return s;
 }();
 
