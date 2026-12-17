@@ -101,10 +101,15 @@ struct ArticulationField
     bool doublets = false;   // DOUBLETS: only on a bake with doublets (doubletsApply)
     bool zeroOmitted = false; // VELOCITY RANGE: written only when it isn't 0; a missing key loads as 0
     double step = 0.0;        // the row's slider step (0: continuous)
+    bool swell = false;       // EDGE SWELL: on a bow entry of a bake with EDGE (swellApplies); the six are written
+                              // only when the amount isn't 0, and a missing key loads as its default
 };
 // Whether the articulation value f shows for (and may be set on) slot s of the bake.
 bool articulationFieldApplies (const ArticulationField& f, const BakeData& bake, size_t slot);
 const std::vector<ArticulationField>& articulationFields();
+// EDGE SWELL's handover end lies at least kSwellGapMs (5 ms) after its start: after `changed` (its start or its end)
+// moved, the other one moves to keep the gap (the end up to start + 5, or the start down to end - 5).
+void keepSwellGap (ArticulationTuning& a, double ArticulationTuning::*changed) noexcept;
 
 // A per-band value: one value per one-third-octave band, saved as all 22 (lowest band
 // first) when any differs from the bake.

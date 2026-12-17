@@ -2,6 +2,7 @@
 
 #include "SessionState.h"
 
+#include <algorithm>
 #include <cmath>
 #include <iterator>
 #include <type_traits>
@@ -191,6 +192,17 @@ const std::vector<ArticulationField>& articulationFields()
         { kVelRangeKey, "Velocity range (dB at 1.0)", "dB", 0.0, kVelRangeMax, 1, &A::velRangeDb, false, false, false, true, 0.1 },
         { kBrightnessKey, "Brightness vs velocity (tilt at 0.3, pivot 1 kHz)", "dB/oct", kBrightnessMin, kBrightnessMax, 2,
           &A::brightnessDbOct },
+        // EDGE SWELL (docs/TUNING.md): on the bow entries of a bake with EDGE.
+        { kSwellAmountKey, "EDGE SWELL amount (at velocity 1.0)", "%", 0.0, kSwellAmountMax, 0, &A::swellAmountPct,
+          false, false, false, false, 1.0, true },
+        { kSwellFromKey, "EDGE SWELL from velocity", "", 0.0, kSwellFromMax, 2, &A::swellFrom, false, false, false, false, 0.0, true },
+        { kSwellStartKey, "EDGE SWELL handover start", "ms", 0.0, kSwellStartMaxMs, 0, &A::swellStartMs,
+          false, false, false, false, 1.0, true },
+        { kSwellEndKey, "EDGE SWELL handover end", "ms", kSwellEndMinMs, kSwellEndMaxMs, 0, &A::swellEndMs,
+          false, false, false, false, 1.0, true },
+        { kSwellLevelKey, "EDGE SWELL level (dB over the bow, full handover)", "dB", kSwellLevelMinDb, kSwellLevelMaxDb, 2,
+          &A::swellLevelDb, false, false, false, false, 0.0, true },
+        { kSwellCapKey, "EDGE SWELL edge velocity cap", "", kSwellCapMin, 1.0, 2, &A::swellEdgeCap, false, false, false, false, 0.0, true },
         { kDoubletsKey, "DOUBLETS (twin partners a few Hz from the bank's modes, measured from the captures, so they beat "
                         "slowly like a real cymbal's mode pairs; 100 % = as measured)", "%", 0.0, kDoubletsMax, 0,
           &A::doubletsPct, false, false, true },
@@ -213,7 +225,19 @@ bool articulationFieldApplies (const ArticulationField& f, const BakeData& b, si
         return false;
     if (f.doublets && ! doubletsApply (b, slot))
         return false;
+    if (f.swell && ! swellApplies (b, slot))
+        return false;
     return true;
+}
+
+void keepSwellGap (ArticulationTuning& a, double ArticulationTuning::*changed) noexcept
+{
+    if (a.swellEndMs >= a.swellStartMs + kSwellGapMs)
+        return;
+    if (changed == &ArticulationTuning::swellEndMs)
+        a.swellStartMs = std::max (0.0, a.swellEndMs - kSwellGapMs);
+    else if (changed == &ArticulationTuning::swellStartMs)
+        a.swellEndMs = std::min (kSwellEndMaxMs, a.swellStartMs + kSwellGapMs);
 }
 
 const std::vector<BandField>& bandFields()
@@ -349,7 +373,12 @@ juce::DynamicObject* articulationValues (const BakeData& b, const Tuning& t, siz
             // the key) still loads it.
             // VELOCITY RANGE only when it isn't 0, in both blocks: a missing key loads as 0, so every file and
             // session at 0 reads as before the value existed.
-            if (f.zeroOmitted ? ! juce::exactlyEqual (v, 0.0) : f.doublets ? (v > 0.0 || differs) : (! onlyChanged || differs))
+            // EDGE SWELL's six only when its amount isn't 0, all six, in both blocks: a missing key loads as its
+            // default, so a file or session with no swell reads as before the values existed (and in a build from
+            // before them).
+            const bool swellOn = f.swell && ! juce::exactlyEqual (t.articulations[s].swellAmountPct, 0.0);
+            if (f.swell ? swellOn
+                        : f.zeroOmitted ? ! juce::exactlyEqual (v, 0.0) : f.doublets ? (v > 0.0 || differs) : (! onlyChanged || differs))
             {
                 a->setProperty (f.key, v);
                 any = true;
@@ -552,6 +581,11 @@ juce::String readValues (const juce::var& cymbal, const juce::var& articulations
     // with the range at 0 on a bake whose tuning block sets one).
     for (size_t s = 0; s < b.slots.size(); ++s)
         t.articulations[s].velRangeDb = 0.0;
+    // A missing EDGE SWELL key is its default (the writer leaves all six out at amount 0).
+    for (size_t s = 0; s < b.slots.size(); ++s)
+        for (const auto& f : articulationFields())
+            if (f.swell)
+                t.articulations[s].*(f.member) = ArticulationTuning {}.*(f.member);
     if (auto* a = articulations.getDynamicObject())
         for (const auto& p : a->getProperties())
         {
@@ -597,6 +631,8 @@ juce::String readValues (const juce::var& cymbal, const juce::var& articulations
                         {
                             if (f.doublets && ! articulationFieldApplies (f, b, (size_t) slot))
                                 return p.name.toString() + " has no doublets on this preset (" + f.key + ").";
+                            if (f.swell && ! articulationFieldApplies (f, b, (size_t) slot))
+                                return p.name.toString() + " takes no EDGE SWELL on this preset (" + f.key + ").";
                             t.articulations[(size_t) slot].*(f.member) = (double) q.value;
                             known = true;
                         }
@@ -646,6 +682,19 @@ juce::String readValues (const juce::var& cymbal, const juce::var& articulations
     for (size_t s = 0; s < b.slots.size(); ++s)
         if (! (t.articulations[s].velRangeDb >= 0.0 && t.articulations[s].velRangeDb <= kVelRangeMax))
             return juce::String ("The tuning file's ") + kVelRangeKey + " must lie in 0 to 18 dB.";
+    for (size_t s = 0; s < b.slots.size(); ++s)
+    {
+        for (const auto& f : articulationFields())
+            if (f.swell)
+            {
+                const double v = t.articulations[s].*(f.member);
+                if (! (v >= f.lo && v <= f.hi))
+                    return juce::String ("The tuning file's ") + f.key + " must lie in " + juce::String (f.lo) + " to "
+                           + juce::String (f.hi) + (juce::String (f.unit).isEmpty() ? "" : juce::String (" ") + f.unit) + ".";
+            }
+        if (! (t.articulations[s].swellEndMs >= t.articulations[s].swellStartMs + kSwellGapMs))
+            return juce::String ("The tuning file's ") + kSwellEndKey + " must lie at least 5 ms after " + kSwellStartKey + ".";
+    }
     out = t;
     return {};
 }

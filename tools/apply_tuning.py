@@ -43,6 +43,11 @@ tuning block it already has). Then:
   * each articulation's VELOCITY RANGE (velocity_range_db, 0 to 18 dB at velocity 1.0; docs/TUNING.md), on every
     bake, goes into the tuning block where it is not 0; a file without it (from before it, or saved with it at 0)
     gives 0 dB;
+  * each articulation's EDGE SWELL (swell_amount_pct, swell_from, swell_start_ms, swell_end_ms, swell_level_db,
+    swell_edge_cap; docs/TUNING.md, "EDGE SWELL"), only on a bow entry of a bake with an entry named EDGE (not the
+    hi-hat or a part of a preset made of parts), goes into the tuning block, all six, where the amount is not 0; none
+    of them where it is 0. A file without a key gives its default (0 %, 0.40, 15 ms, 90 ms, 0 dB, 1.00); the end
+    must lie at least 5 ms after the start;
   * each articulation's stick click (stick_gain, stick_bp_lo, stick_bp_hi, stick_len_ms,
     stick_decay_ms, and its position weights stick_bow_weight, stick_bell_weight,
     stick_edge_weight) goes into the tuning block where it differs from the slot's own value
@@ -224,6 +229,19 @@ DOUBLETS_MAX = 200.0
 # it is not 0; a file without it gives 0 dB (the plugin writes it only when it is not 0).
 VELRANGE_KEY = 'velocity_range_db'
 VELRANGE_MAX = 18.0
+# EDGE SWELL (docs/TUNING.md, plugin/dsp/Tuning.h): key -> (default, lo, hi), on a bow entry of a bake with an entry
+# named EDGE (swell_applies). All six go into the tuning block where the amount is not 0, none where it is 0; a file
+# without a key gives its default. The end lies at least SWELL_GAP_MS after the start.
+SWELL_KEYS = {
+    'swell_amount_pct': (0.0, 0.0, 100.0),
+    'swell_from': (0.40, 0.0, 0.95),
+    'swell_start_ms': (15.0, 0.0, 200.0),
+    'swell_end_ms': (90.0, 5.0, 500.0),
+    'swell_level_db': (0.0, -12.0, 18.0),
+    'swell_edge_cap': (1.0, 0.05, 1.0),
+}
+SWELL_AMOUNT_KEY = 'swell_amount_pct'
+SWELL_GAP_MS = 5.0
 # Excitation band gains (plugin/dsp/Tuning.h): 22 one-third-octave bands, edge j at
 # 11404 x 2^((j - 21) / 3) Hz, 89.1 Hz up to 14368 Hz.
 BANDS_KEY, SLOT_BANDS_KEY = 'band_gains_db', 'excitation_band_gains_db'
@@ -329,6 +347,15 @@ def articulation_id(slot):
     if slot.get('articulation'):
         return slot['articulation']
     return slot['overlay'] if slot.get('overlay') else slot['name'].lower()
+
+
+def swell_applies(bake, slot):
+    """Whether EDGE SWELL's values apply to the entry (plugin/dsp/Bake.cpp, swellApplies): an entry struck on the bow
+    (position above 0.25 and below 0.75; not the rim strike) of a bake with an entry named EDGE, neither the hi-hat
+    nor a part of a preset made of parts."""
+    if bake.get('hihat') or bake.get('stack') or not any(s.get('name') == 'EDGE' for s in bake['slots']):
+        return False
+    return 0.25 < float(slot.get('position', -1.0)) < 0.75 and articulation_id(slot) != 'rim'
 
 
 def own_values(bake):
@@ -550,6 +577,12 @@ def apply_one(tun, bake_path, source):
     for aid in ids:
         if VELRANGE_KEY not in ((tun.get('articulations') or {}).get(aid) or {}):
             curves[aid][VELRANGE_KEY] = 0.0
+    # EDGE SWELL: a file without one of its keys for an articulation it applies to gives the key's default.
+    for aid, i in ids.items():
+        if swell_applies(bake, bake['slots'][i]):
+            for key, (default, _, _) in SWELL_KEYS.items():
+                if key not in ((tun.get('articulations') or {}).get(aid) or {}):
+                    curves[aid][key] = default
     for aid, vals in (tun.get('articulations') or {}).items():
         if aid not in ids:
             fail(f'the bake has no articulation {aid!r} (it has {sorted(ids)})')
@@ -575,6 +608,13 @@ def apply_one(tun, bake_path, source):
                 curves[aid][key] = finite(f'{aid}.{key}', v)
                 if not 0.0 <= curves[aid][key] <= VELRANGE_MAX:
                     fail(f'{aid}.{key} must lie in 0 to {VELRANGE_MAX:g} dB')
+            elif key in SWELL_KEYS:
+                if not swell_applies(bake, bake['slots'][ids[aid]]):
+                    fail(f'{aid}.{key}: the articulation takes no EDGE SWELL (a bow entry of a bake with EDGE)')
+                _, lo, hi = SWELL_KEYS[key]
+                curves[aid][key] = finite(f'{aid}.{key}', v)
+                if not lo <= curves[aid][key] <= hi:
+                    fail(f'{aid}.{key} must lie in {lo:g} to {hi:g}')
             elif key in STICK_KEYS:
                 lo, hi = STICK_KEYS[key][1]
                 curves[aid][key] = finite(f'{aid}.{key}', v)
@@ -608,7 +648,13 @@ def apply_one(tun, bake_path, source):
         lo = vals.get('stick_bp_lo', stick['stick_bp_lo'])
         if not lo < vals.get('stick_bp_hi', stick['stick_bp_hi']):
             fail(f'{aid}: stick_bp_lo must be below stick_bp_hi')
+        # EDGE SWELL: all six where the amount is not 0, none where it is.
+        swell = {k: vals.pop(k) for k in list(vals) if k in SWELL_KEYS}
+        if swell and not swell['swell_end_ms'] >= swell['swell_start_ms'] + SWELL_GAP_MS:
+            fail(f'{aid}: swell_end_ms must lie at least {SWELL_GAP_MS:g} ms after swell_start_ms')
         kept = {k: v for k, v in vals.items() if v != stick.get(k, 0.0)}
+        if swell and swell[SWELL_AMOUNT_KEY] != 0.0:
+            kept.update({k: swell[k] for k in SWELL_KEYS})
         if kept:
             new_arts[aid] = kept
     now = datetime.datetime.now(datetime.timezone.utc).strftime('%Y-%m-%dT%H:%M:%SZ')
