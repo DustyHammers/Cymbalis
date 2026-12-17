@@ -29,11 +29,6 @@ void drawAt (juce::Graphics& g, const juce::Font& f, const juce::String& text, f
     drawInkText (g, f, text, { left, y }, c);
 }
 
-// r / R where a strike at `pos` lands: the bell's middle at 1, mid-bow at 0.5, the rim at 0.
-float radiusOf (float pos)
-{
-    return pos >= 0.5f ? 0.62f + (pos - 0.5f) / 0.5f * (0.12f - 0.62f) : 0.97f + pos / 0.5f * (0.62f - 0.97f);
-}
 } // namespace
 
 // ---- MapButton
@@ -102,48 +97,63 @@ void VelocityMapWindow::refreshFromModel()
     repaint();
 }
 
+// The drum window's lanes: HIT STRENGTH at 104, 180 high, and the lower lane at 326, 180 high (or HIT STRENGTH
+// alone, 402 high). Where the preset has more than one lane besides HIT STRENGTH, tabs in the header choose the
+// lower one: BELL 1, BELL 2 and EDGE SWELL.
 void VelocityMapWindow::layout()
 {
     lanes.clear();
     areas.clear();
-    profile.clear();
+    tabs.clear();
+    tabAreas.clear();
     if (preset < 0 || preset >= kNumPresets)
         return;
     const float x = kPlotX, w = kPlotW;
+    const juce::Rectangle<float> top { x, 104.0f, w, 180.0f }, lower { x, 326.0f, w, 180.0f };
     if (mapHasSwell (preset))
     {
-        if (const auto* s = kPresets[(size_t) preset].shape)
-            for (int i = 0; i < s->numProfile; ++i)
-                profile.push_back ({ (float) (s->profile[(size_t) i].r / s->R), (float) (s->profile[(size_t) i].z / s->R) });
-        profileArea = { x + 20.0f, 92.0f, w - 40.0f, 72.0f };
-        // the lanes from y 200 to 532, each title 26 above its lane (44 between lanes); the bell lanes slimmer
-        const bool b1 = mapHasBell1 (preset), b2 = mapHasBell2 (preset);
-        if (b1 && b2)
+        if (mapHasBell1 (preset))
+            tabs.push_back ((int) Lane::bell1);
+        if (mapHasBell2 (preset))
+            tabs.push_back ((int) Lane::bell2);
+        tabs.push_back ((int) Lane::swell);
+        tab = juce::jlimit (0, (int) tabs.size() - 1, tab);
+        lanes = { Lane::strength, (Lane) tabs[(size_t) tab] };
+        areas = { top, lower };
+        if (tabs.size() < 2) // one lane besides HIT STRENGTH: no tabs
+            tabs.clear();
+        // the tabs, right-aligned before the close
+        const auto tabFont = fonts.font (kRowSize, 2.6f);
+        float right = (float) closeArea().getX() - 22.0f;
+        tabAreas.resize (tabs.size());
+        for (int k = (int) tabs.size() - 1; k >= 0; --k)
         {
-            lanes = { Lane::strength, Lane::bell1, Lane::bell2, Lane::swell };
-            areas = { { x, 200.0f, w, 56.0f }, { x, 300.0f, w, 34.0f }, { x, 378.0f, w, 34.0f }, { x, 456.0f, w, 76.0f } };
-        }
-        else if (b1 || b2)
-        {
-            lanes = { Lane::strength, b1 ? Lane::bell1 : Lane::bell2, Lane::swell };
-            areas = { { x, 214.0f, w, 86.0f }, { x, 338.0f, w, 58.0f }, { x, 436.0f, w, 96.0f } };
-        }
-        else
-        {
-            lanes = { Lane::strength, Lane::swell };
-            areas = { { x, 214.0f, w, 130.0f }, { x, 392.0f, w, 140.0f } };
+            const char* name = tabs[(size_t) k] == (int) Lane::bell1 ? "BELL 1" : tabs[(size_t) k] == (int) Lane::bell2 ? "BELL 2" : "EDGE SWELL";
+            const float tw = inkBounds (tabFont, name).getWidth();
+            tabAreas[(size_t) k] = juce::Rectangle<float> (right - tw - 6.0f, 22.0f, tw + 12.0f, 30.0f).toNearestInt();
+            right -= tw + 30.0f;
         }
     }
     else if (mapHasPedal (preset))
     {
         lanes = { Lane::strength, Lane::pedal };
-        areas = { { x, 96.0f, w, 190.0f }, { x, 362.0f, w, 170.0f } };
+        areas = { top, lower.withY (346.0f) }; // 20 lower: HIT STRENGTH's velocity numbers sit between them
     }
     else
     {
         lanes = { Lane::strength };
-        areas = { { x, 96.0f, w, 436.0f } };
+        areas = { { x, 104.0f, w, 402.0f } };
     }
+}
+
+void VelocityMapWindow::choose (int t)
+{
+    if (t == tab)
+        return;
+    tab = t;
+    sel = {};
+    layout();
+    repaint();
 }
 
 std::vector<velmap::VelPoint>& VelocityMapWindow::points (Lane l)
@@ -349,20 +359,26 @@ void VelocityMapWindow::timerCallback()
 void VelocityMapWindow::mouseMove (const juce::MouseEvent& e)
 {
     const bool c = closeArea().contains (e.getPosition()), r = resetArea().contains (e.getPosition());
-    if (c != closeOver || r != resetOver)
+    int t = -1;
+    for (int k = 0; k < (int) tabAreas.size(); ++k)
+        if (tabAreas[(size_t) k].contains (e.getPosition()))
+            t = k;
+    if (c != closeOver || r != resetOver || t != tabOver)
     {
         closeOver = c;
         resetOver = r;
+        tabOver = t;
         repaint();
     }
-    setMouseCursor (c || r || pointAt (e.position).lane >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    setMouseCursor (c || r || t >= 0 || pointAt (e.position).lane >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
 }
 
 void VelocityMapWindow::mouseExit (const juce::MouseEvent&)
 {
-    if (closeOver || resetOver)
+    if (closeOver || resetOver || tabOver >= 0)
     {
         closeOver = resetOver = false;
+        tabOver = -1;
         repaint();
     }
 }
@@ -375,6 +391,13 @@ void VelocityMapWindow::mouseDown (const juce::MouseEvent& e)
         drag = Drag::close;
         return;
     }
+    for (int k = 0; k < (int) tabAreas.size(); ++k)
+        if (tabAreas[(size_t) k].contains (e.getPosition()))
+        {
+            choose (k);
+            drag = Drag::tab;
+            return;
+        }
     if (resetArea().contains (e.getPosition()))
     {
         drag = Drag::reset;
@@ -467,8 +490,28 @@ void VelocityMapWindow::paint (juce::Graphics& g)
     g.fillRect (b);
     drawBoxOutline (g, b, palette::boxOutline);
     drawInkText (g, fonts.font (kHeaderSize, 3.3f), "VELOCITY MAP", { 34.0f, 30.0f }, palette::label);
-    if (preset >= 0 && preset < kNumPresets)
-        drawInkText (g, fonts.font (kRowSize, 2.4f), kPresets[(size_t) preset].name, { 238.0f, 31.0f }, palette::secondary);
+    if (tabs.empty())
+    {
+        if (preset >= 0 && preset < kNumPresets)
+            drawInkText (g, fonts.font (kRowSize, 2.4f), kPresets[(size_t) preset].name, { 238.0f, 31.0f }, palette::secondary);
+    }
+    else // the lower lane's tabs: the chosen one lit and underlined, as the page's CYMBAL / TUNING
+    {
+        const auto tabFont = fonts.font (kRowSize, 2.6f);
+        for (int k = 0; k < (int) tabs.size(); ++k)
+        {
+            const auto r = tabAreas[(size_t) k].toFloat();
+            const char* name = tabs[(size_t) k] == (int) Lane::bell1 ? "BELL 1" : tabs[(size_t) k] == (int) Lane::bell2 ? "BELL 2" : "EDGE SWELL";
+            const bool on = k == tab;
+            drawAt (g, tabFont, name, r.getCentreX(), 31.0f, on ? palette::label : (k == tabOver ? palette::label.withAlpha (0.8f) : palette::secondary),
+                    Anchor::centre);
+            if (on)
+            {
+                g.setColour (palette::bronze);
+                g.fillRect (juce::Rectangle<float> (r.getX() + 4.0f, 50.0f, r.getWidth() - 8.0f, 1.5f));
+            }
+        }
+    }
     {
         const auto c = closeArea().toFloat().getCentre();
         g.setColour (closeOver ? palette::openOutline : palette::label);
@@ -478,8 +521,6 @@ void VelocityMapWindow::paint (juce::Graphics& g)
     const auto endFont = fonts.font (kRowSize, 2.0f);
     for (int lane = 0; lane < (int) lanes.size(); ++lane)
         paintLane (g, lane);
-    if (! profile.empty())
-        paintProfile (g);
 
     // each axis under the last lane that uses it
     for (int lane = 0; lane < (int) lanes.size(); ++lane)
@@ -494,8 +535,9 @@ void VelocityMapWindow::paint (juce::Graphics& g)
         else
             for (int v : { 1, 16, 32, 48, 64, 80, 96, 112, 127 })
                 drawAt (g, endFont, juce::String (v), xOf (lane, (float) v), a.getBottom() + 14.0f, palette::secondary, Anchor::centre);
-        drawAt (g, endFont, ccAxis (lane) ? "PEDAL CC IN" : "VELOCITY IN", a.getCentreX(), a.getBottom() + 42.0f, palette::secondary,
-                Anchor::centre);
+        if (lane + 1 == (int) lanes.size()) // the axis's name under the last lane only
+            drawAt (g, endFont, ccAxis (lane) ? "PEDAL CC IN" : "VELOCITY IN", a.getCentreX(), a.getBottom() + 42.0f, palette::secondary,
+                    Anchor::centre);
     }
 
     // the selected point's readout, or how to add one; RESET
@@ -528,18 +570,11 @@ void VelocityMapWindow::paintLane (juce::Graphics& g, int lane)
     const auto a = area (lane);
     const auto endFont = fonts.font (kRowSize, 2.0f);
     const bool bellLane = l == Lane::bell1 || l == Lane::bell2;
-    const char* name = l == Lane::strength ? "HIT STRENGTH" : l == Lane::bell1 ? "BELL 1" : l == Lane::bell2 ? "BELL 2" : l == Lane::swell ? "EDGE SWELL" : "PEDAL";
+    // the bell lanes as the drum window's: STRIKE POSITION (the tab says which bell row)
+    const char* name = l == Lane::strength ? "HIT STRENGTH" : bellLane ? "STRIKE POSITION" : l == Lane::swell ? "EDGE SWELL" : "PEDAL";
     const char* top = l == Lane::strength ? "HARD" : bellLane ? "BOW" : l == Lane::swell ? "EDGE" : "OPEN";
     const char* bottom = l == Lane::strength ? "SOFT" : bellLane ? "BELL" : l == Lane::swell ? "BOW" : "CLOSED";
     drawAt (g, fonts.font (kRowSize, 2.6f), name, a.getX(), a.getY() - 26.0f, palette::label);
-    juce::String right;
-    if (bellLane)
-        right = "ROUND BLEND POSITION 1";
-    else if (l == Lane::swell)
-        right = map.swellEdited ? "x BLEND POSITION 2" : "AS TUNED  " + kDot + "  x BLEND POSITION 2";
-    else if (l == Lane::pedal)
-        right = "CC " + juce::String (model.pedalCc());
-    drawAt (g, endFont, right, a.getRight(), a.getY() - 24.0f, palette::secondary, Anchor::right);
 
     g.setColour (palette::divider);
     for (int v = 16; v < 127; v += 16)
@@ -639,90 +674,6 @@ void VelocityMapWindow::paintLane (juce::Graphics& g, int lane)
         {
             g.setColour (kGlow.withAlpha (al * bright));
             g.fillEllipse (juce::Rectangle<float> (2 * r, 2 * r).withCentre ({ x, y }));
-        }
-    }
-}
-
-float VelocityMapWindow::heightAt (float r) const
-{
-    for (size_t i = 1; i < profile.size(); ++i)
-        if (r <= profile[i].first)
-        {
-            const float t = (r - profile[i - 1].first) / std::max (1.0e-6f, profile[i].first - profile[i - 1].first);
-            return profile[i - 1].second + t * (profile[i].second - profile[i - 1].second);
-        }
-    return profile.back().second;
-}
-
-juce::Point<float> VelocityMapWindow::surface (float r) const
-{
-    const auto& a = profileArea;
-    const float half = a.getWidth() * 0.5f;
-    float hmax = 0.0f;
-    for (const auto& q : profile)
-        hmax = std::max (hmax, q.second);
-    // at true proportions, the radius filling the width; flatter only where a tall bell would leave the area
-    const float k = hmax > 0.0f ? std::min (half, (a.getHeight() - 18.0f) / hmax) : half;
-    return { a.getCentreX() + r * half, a.getBottom() - 14.0f - heightAt (r) * k };
-}
-
-void VelocityMapWindow::paintProfile (juce::Graphics& g)
-{
-    const auto& a = profileArea;
-    const auto endFont = fonts.font (kRowSize, 2.0f);
-    drawAt (g, fonts.font (kRowSize, 2.6f), "POSITION", kPlotX, a.getY() - 26.0f, palette::label);
-    for (int side : { -1, 1 })
-    {
-        juce::Path p;
-        for (int k = 0; k <= 200; ++k)
-        {
-            const float r = (float) k / 200.0f;
-            auto q = surface (r);
-            q.x = a.getCentreX() + (float) side * (q.x - a.getCentreX());
-            if (k == 0)
-                p.startNewSubPath (q);
-            else
-                p.lineTo (q);
-        }
-        g.setColour (palette::bronze.withAlpha (0.85f));
-        g.strokePath (p, juce::PathStrokeType (2.0f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
-        juce::Path under (p);
-        under.applyTransform (juce::AffineTransform::translation (0.0f, 4.0f));
-        g.setColour (palette::bronze.withAlpha (0.35f));
-        g.strokePath (under, juce::PathStrokeType (1.0f));
-    }
-    g.setColour (palette::secondary.withAlpha (0.5f));
-    g.fillRect (juce::Rectangle<float> (a.getCentreX() - 2.0f, surface (0.0f).y + 4.0f, 4.0f, a.getBottom() - surface (0.0f).y + 6.0f));
-    for (const auto& [name, pos] : { std::pair { "BELL", 1.0f }, std::pair { "BOW", 0.5f }, std::pair { "EDGE", 0.0f } })
-        drawAt (g, endFont, name, surface (radiusOf (pos)).x, a.getBottom() + 4.0f, palette::secondary, Anchor::centre);
-
-    // the hits where they landed, oldest first; a swelling bow hit glides toward the edge as far as its share
-    const double now = juce::Time::getMillisecondCounterHiRes();
-    for (const auto& h : lit)
-    {
-        const float bright = (float) (1.0 - (now - h.startMs) / (kHitFadeS * 1000.0));
-        if (bright <= 0.0f)
-            continue;
-        float pos = juce::jlimit (0.0f, 1.0f, h.position);
-        if (h.share > 0.0f)
-        {
-            const float from = pos;
-            pos = juce::jlimit (0.0f, 1.0f, from - 0.5f * h.share);
-            const float r0 = radiusOf (from), r1 = radiusOf (pos);
-            constexpr int n = 60;
-            for (int k = 0; k < n; ++k)
-            {
-                const float t = (float) k / (float) (n - 1);
-                const auto q = surface (r0 + (r1 - r0) * t) + juce::Point<float> (0.0f, -6.0f);
-                g.setColour (kGlow.withAlpha ((0.05f + 0.30f * t) * bright));
-                g.fillEllipse (juce::Rectangle<float> (3.0f + 2.0f * t, 3.0f + 2.0f * t).withCentre (q));
-            }
-        }
-        const auto c = surface (radiusOf (pos)) + juce::Point<float> (0.0f, -6.0f);
-        for (const auto& [r, al] : { std::pair { 13.0f, 0.10f }, std::pair { 8.0f, 0.25f }, std::pair { 4.5f, 1.0f } })
-        {
-            g.setColour (kGlow.withAlpha (al * bright));
-            g.fillEllipse (juce::Rectangle<float> (2 * r, 2 * r).withCentre (c));
         }
     }
 }

@@ -140,7 +140,7 @@ The order comes from the design of 2026-12-17.
 
 ## 8. The cymbal map
 
-Per preset, session state (`velmap_<preset id>`, written only when the map isn't standard), not parameters. `shared/cymbal/CymbalVelocityMap.h` (the lanes, their ranges, which presets have which), `CymbalInstrument` (the tables and the strike), `shared/cymbal_ui/VelocityMapWindow.h` (the window, `docs/UI_SPEC.md` section 12).
+Per preset, session state (`velmap_<preset id>`, written only when the map isn't standard), not parameters. `shared/cymbal/CymbalVelocityMap.h` (the lanes, their ranges, which presets have which), `CymbalInstrument` (the tables and the strike), `shared/cymbal_ui/VelocityMapWindow.h` (the window, at the drum window's resolution with tabs for the lower lane; `docs/UI_SPEC.md` section 12).
 
 | Lane | Range (`velmap::Range`) | What it moves | Standard | Presets |
 |---|---|---|---|---|

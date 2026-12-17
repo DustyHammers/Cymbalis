@@ -1,16 +1,15 @@
 #pragma once
-// The cymbal VELOCITY MAP's window (docs/VELOCITY_MAP.md, "The window"; docs/UI_SPEC.md section 12): the
-// selected cymbal's map (cymbalis::CymbalVelocityMap), drawn and handled as Modalis's drum window, with the
-// cymbal's own lanes, approved by the owner from the mockups of 2026-12-17:
+// The cymbal VELOCITY MAP's window (docs/VELOCITY_MAP.md section 8; docs/UI_SPEC.md section 12): the selected
+// cymbal's map (cymbalis::CymbalVelocityMap), drawn and handled as Modalis's drum window: HIT STRENGTH in its top
+// lane, the cymbal's other lane in its lower one, each 180 high (HIT STRENGTH alone 402). Where a preset has more
+// than one other lane, tabs in the header choose it (owner, 2026-12-17: option 2, the tabs):
 //
-//   POSITION         the preset's side profile, each hit a dot where it lands; a swelling bow hit's dot glides
-//                    toward the edge as far as its share takes it (presets with the swell).
 //   HIT STRENGTH     the velocity struck with, drawn as played through VELOCITY SENSITIVITY; the dotted diagonal
 //                    is as played without the map.
-//   BELL 1, BELL 2   where the BELL row (BELL 1) and the BELL2 row (BELL 2) land between BELL and BOW, each its
-//                    own lane: BLEND POSITION 1 (the dashed line) plus the lane's offset.
+//   BELL 1, BELL 2   (tabs; the lane titled STRIKE POSITION, as the drums') where the BELL row and the BELL2 row
+//                    land between BELL and BOW: BLEND POSITION 1 (the dashed line; it moves both) plus the offset.
 //   EDGE SWELL       the share a bow hit hands to the edge at BLEND POSITION 2 at 100 %; until edited, the tuned
-//                    swell, drawn through HIT STRENGTH and VELOCITY SENSITIVITY.
+//                    swell, drawn through HIT STRENGTH and VELOCITY SENSITIVITY, without points.
 //   PEDAL            the pedal CC in -> the opening (14" HI HATS), on its own axis.
 //
 // Drag a point; double-click to add one or to remove one (the ends stay at their x, up and down only); RESET:
@@ -54,6 +53,8 @@ public:
     void refreshFromModel();
     // A hit of the selected cymbal (the owner's hit queue): lit where it played, fading over 1.2 s.
     void showHit (const HitEvent& e);
+    // The lower lane's tab (0 the first), where the preset has tabs.
+    void choose (int t);
 
     void paint (juce::Graphics& g) override;
     void mouseMove (const juce::MouseEvent& e) override;
@@ -63,6 +64,7 @@ public:
     void mouseUp (const juce::MouseEvent& e) override;
     void mouseDoubleClick (const juce::MouseEvent& e) override;
     void visibilityChanged() override;
+    void resized() override { layout(); }
 
     static constexpr float kPlotX = 150.0f, kPlotW = 530.0f;
 
@@ -84,7 +86,8 @@ private:
         none,
         point,
         close,
-        reset
+        reset,
+        tab
     };
     struct LitHit
     {
@@ -119,9 +122,6 @@ private:
     juce::Rectangle<int> closeArea() const { return { getWidth() - 56, 21, 32, 32 }; }
     juce::Rectangle<int> resetArea() const { return { (int) (kPlotX + kPlotW) - 132, getHeight() - 50, 132, 34 }; }
     void paintLane (juce::Graphics& g, int lane);
-    void paintProfile (juce::Graphics& g);
-    juce::Point<float> surface (float r) const;
-    float heightAt (float r) const;
 
     CymbalPageModel& model;
     const Fonts& fonts;
@@ -129,8 +129,11 @@ private:
     CymbalVelocityMap map;
     std::vector<Lane> lanes;
     std::vector<juce::Rectangle<float>> areas;
-    std::vector<std::pair<float, float>> profile; // (r / R, height / R), centre outwards
-    juce::Rectangle<float> profileArea;
+    // The lower lane's choices (presets with more than one besides HIT STRENGTH): BELL 1, BELL 2 and EDGE SWELL, as
+    // tabs in the header. The choice is kept while the window is open.
+    std::vector<int> tabs;
+    std::vector<juce::Rectangle<int>> tabAreas;
+    int tab = 0, tabOver = -1;
     Sel sel;
     Drag drag = Drag::none;
     std::vector<LitHit> lit;
