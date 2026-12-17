@@ -558,40 +558,28 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     poolSlots_ = hihat_ ? kMaxPool : kMaxComponents;
     components_.resize(hihat_ ? kMaxPool : kMaxComponents + kFadeSpares);
     for (auto& c : components_)
+        initComponent(c, np);
+    // EDGE SWELL (decision 43): held slots for its edge strikes, on a bake with an EDGE entry that has a loudness
+    // table and an articulation the swell can hand over from that has one too.
+    if (const int edge = swellEdgeSlot(b); edge >= 0 && ! b.slots[size_t(edge)].loudnessDb.empty())
     {
-        for (auto* v : {&c.Br, &c.Bi, &c.D, &c.dmul, &c.invDmul, &c.gm1, &c.rsl})
-            v->assign(np, 0.0f);
-        c.rc0.assign(np, 1.0f);
-        for (auto* v : {&c.epsK, &c.pt})
-            v->assign(np, 0.0);
-        if (chain_.built())
+        bool from = false;
+        for (size_t s = 0; s < b.slots.size(); ++s)
+            from = from || (swellApplies(b, s) && ! b.slots[s].loudnessDb.empty());
+        if (from)
         {
-            c.chainS.assign(np, kChainScaleBow);
-            if (envBake_)
-                c.chainX.assign(np, 1.0f);
+            swellEdgeSlot_ = edge;
+            held_.resize(size_t(kMaxHeldSwells));
+            for (auto& h : held_)
+            {
+                initComponent(h.comp, np);
+                if (chain_.built())
+                {
+                    h.chainRate.assign(n, 0.0);
+                    h.chainDamp.assign(n, 1.0);
+                }
+            }
         }
-        if (envBake_)
-        {
-            for (auto* v : {&c.Er, &c.Ei, &c.fd, &c.em0, &c.em1, &c.emax})
-                v->assign(np, 0.0f);
-            c.envRingInv.assign(size_t(envBands_), 1.0);
-        }
-        if (tailOn_) // the edge tail (decision 29)
-        {
-            for (auto* v : {&c.tailP, &c.tailHold})
-                v->assign(np, 1.0f);
-            c.tailPeak.assign(size_t(envBands_), 0.0f);
-            Component::TailRun& tc = c.tcOwn;
-            for (auto* v : {&tc.a, &tc.b, &tc.ra, &tc.rb})
-                v->assign(np, 1.0);
-            tc.g.assign(np, 1.0f);
-            for (auto* v : {&tc.te, &tc.rate, &tc.d})
-                v->assign(size_t(envBands_), 0.0);
-            tc.seg.assign(size_t(envBands_), -1);
-            tc.dseg.assign(size_t(envBands_), -1);
-        }
-        if (hihat_)
-            c.hhEnv.assign(size_t(kExcitationBands) * size_t(b.hihat.maxFrames + 1), 0.0f);
     }
 
     actIdx_.assign(np, 0);
@@ -759,6 +747,45 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
             cascWEff_[size_t(nBase_) + t] = 0.0f;
         cascWK_ = 0.0;
     }
+}
+
+// A component's arrays at the bake's sizes (the pool's slots and EDGE SWELL's held slots). Allocates.
+void FastEngine::initComponent(Component& c, size_t np) const
+{
+    const BakeData& b = *bake_;
+    for (auto* v : {&c.Br, &c.Bi, &c.D, &c.dmul, &c.invDmul, &c.gm1, &c.rsl})
+        v->assign(np, 0.0f);
+    c.rc0.assign(np, 1.0f);
+    for (auto* v : {&c.epsK, &c.pt})
+        v->assign(np, 0.0);
+    if (chain_.built())
+    {
+        c.chainS.assign(np, kChainScaleBow);
+        if (envBake_)
+            c.chainX.assign(np, 1.0f);
+    }
+    if (envBake_)
+    {
+        for (auto* v : {&c.Er, &c.Ei, &c.fd, &c.em0, &c.em1, &c.emax})
+            v->assign(np, 0.0f);
+        c.envRingInv.assign(size_t(envBands_), 1.0);
+    }
+    if (tailOn_) // the edge tail (decision 29)
+    {
+        for (auto* v : {&c.tailP, &c.tailHold})
+            v->assign(np, 1.0f);
+        c.tailPeak.assign(size_t(envBands_), 0.0f);
+        Component::TailRun& tc = c.tcOwn;
+        for (auto* v : {&tc.a, &tc.b, &tc.ra, &tc.rb})
+            v->assign(np, 1.0);
+        tc.g.assign(np, 1.0f);
+        for (auto* v : {&tc.te, &tc.rate, &tc.d})
+            v->assign(size_t(envBands_), 0.0);
+        tc.seg.assign(size_t(envBands_), -1);
+        tc.dseg.assign(size_t(envBands_), -1);
+    }
+    if (hihat_)
+        c.hhEnv.assign(size_t(kExcitationBands) * size_t(b.hihat.maxFrames + 1), 0.0f);
 }
 
 // About 2.8 ms between control points at every supported rate. With NPZ edge data (a band
@@ -954,6 +981,10 @@ void FastEngine::prepare(double sampleRate)
         c.used = false;
         c.fadeOut = c.fadeIn = false;
     }
+    for (auto& h : held_) // EDGE SWELL: no edge strike waits to join
+        h.used = false;
+    swellHeld_ = 0;
+    swellAny_ = false;
     fadeAt_ = -1;
     activeContacts_ = 0;
     splashUntil_ = -1.0; // the hi-hat's foot splash: nothing rings to splash after
@@ -1318,6 +1349,8 @@ void FastEngine::renderFree(float* left, float* right, int n) noexcept
                 endGainRamp();
             if (decayPending_)
                 applyDecay();
+            if (swellHeld_ > 0 && sampleNow_ >= swellNextJoin_ && fadeAt_ < 0)
+                joinSwell(); // EDGE SWELL (decision 43): the edge strikes whose hand-over starts here (after a merge fade)
             if (chainEnvOn_)
                 chainEnvAdvance(); // envelope strikes: the chain's extra decay over the block that ended here
             if (chain_.built() && chain_.on())
@@ -1502,7 +1535,7 @@ void FastEngine::addKink(const Component& c, int mode, double d0, double te0) no
     km.env1 = c.env1;
     km.g0 = modeGain(k, blkLf0_, blkMf0_);
     km.g1 = modeGain(k, blkLf1_, blkMf1_);
-    if (c.rhoOn) // its re-hit damping
+    if (c.rhoOn || c.swOn) // its re-hit damping (and EDGE SWELL's gain)
     {
         km.g0 *= static_cast<double>(c.rho0);
         km.g1 *= static_cast<double>(c.rho1);
@@ -1584,10 +1617,14 @@ void FastEngine::dropQuietModes() noexcept
     const v4f t2 = splat(static_cast<float>(thr2));
     float* __restrict E = dropE_.data();
     const float* __restrict W = dropW_.data();
+    bool swell = false;
     for (auto& c : components_)
     {
-        if (!c.used || c.pending || c.fadeOut) // MERGE FADE's spares: the merged component counts for them
+        if (!c.used || c.pending || c.fadeOut || c.swOn) // MERGE FADE's spares: the merged component counts for them
+        {
+            swell = swell || (c.used && ! c.pending && ! c.fadeOut && c.swOn);
             continue;
+        }
         ++nUsed;
         const float* __restrict D = c.D.data();
         const float* __restrict Br = c.Br.data();
@@ -1608,6 +1645,32 @@ void FastEngine::dropQuietModes() noexcept
         if (!(alive[0] | alive[1] | alive[2] | alive[3]))
             c.used = false;
     }
+    // EDGE SWELL (decision 43): a strike in its hand-over counts at the largest gain it can still have, the edge's
+    // at the hand-over's end, the bow's at 1 (a loop of its own, so that the loop above is the code before it).
+    if (swell)
+        for (auto& c : components_)
+        {
+            if (! c.used || c.pending || c.fadeOut || ! c.swOn)
+                continue;
+            ++nUsed;
+            const v4f g2 = splat(c.swEdge ? static_cast<float>(c.swFin * c.swFin) : 1.0f);
+            v4i alive = {0, 0, 0, 0};
+            for (int o = 0; o < nPad_; o += 4)
+            {
+                const v4f d = ld(c.D.data() + o), r = ld(c.Br.data() + o), m = ld(c.Bi.data() + o);
+                v4f ce = (r * r + m * m) * (d * d);
+                if (c.envOn)
+                {
+                    const v4f er = ld(c.Er.data() + o), ei = ld(c.Ei.data() + o), mx = ld(c.emax.data() + o);
+                    ce += (er * er + ei * ei) * (mx * mx);
+                }
+                ce *= g2;
+                st(E + o, ld(E + o) + ce);
+                alive |= (ce * ld(W + o) >= t2);
+            }
+            if (! (alive[0] | alive[1] | alive[2] | alive[3]))
+                c.used = false;
+        }
 
     int w = 0;
     for (int r = 0; r < nAct_; ++r)
@@ -2040,7 +2103,7 @@ void FastEngine::cymbalWideAtStrike(double t) noexcept
 void FastEngine::sumComponents(double t0, double t1) noexcept
 {
     int nS = 0, nO = 0, nR = 0, nE = 0;
-    bool rho = false;
+    bool rho = false, swAny = false;
     for (auto& c : components_)
     {
         if (!c.used || c.pending)
@@ -2070,6 +2133,29 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
                 c.rho0 = static_cast<float>(rhoAt(c, t0));
                 c.rho1 = static_cast<float>(rhoAt(c, t1));
                 rho = true;
+            }
+        }
+        // EDGE SWELL (decision 43): its gain at the block's ends, times its re-hit damping's; after the
+        // hand-over's end it goes into the amplitudes (its gain there is its end value, so nothing changes).
+        if (c.swOn)
+        {
+            if (t0 >= c.swEnd)
+            {
+                foldSwell(c, c.swFin);
+                if (! c.rhoOn)
+                    c.rho0 = c.rho1 = 1.0f;
+            }
+            else
+            {
+                c.dr0 = c.rhoOn ? c.rho0 : 1.0f;
+                c.dr1 = c.rhoOn ? c.rho1 : 1.0f;
+                c.sw0 = static_cast<float>(swellGain(c, t0));
+                c.sw1 = static_cast<float>(swellGain(c, t1));
+                c.swNow = c.sw1;
+                c.rho0 = c.dr0 * c.sw0;
+                c.rho1 = c.dr1 * c.sw1;
+                rho = true;
+                swAny = true;
             }
         }
         // After its onset window an envelope strike rings with its own decaying amplitude
@@ -2207,6 +2293,7 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
             tailBound(c);
     }
     rhoAny_ = rho;
+    swellAny_ = swAny;
     nKinks_ = 0;
     if (fadeAt_ >= 0)
     {
@@ -2607,6 +2694,11 @@ void FastEngine::rebaseComponents() noexcept
     {
         if (!c.used || c.pending)
             continue;
+        if (c.swOn) // EDGE SWELL (decision 43): a step of its own
+        {
+            rebaseSwell(c, j, frac);
+            continue;
+        }
         // Re-hit damping: its gain here, as rendered, goes into the amplitudes; the rest of its
         // ramp continues relative to it.
         float rr = 1.0f;
@@ -2682,9 +2774,9 @@ void FastEngine::rebaseComponents() noexcept
 // at its end, linear between them as the kernel renders it; x1 at a control point. With no block
 // since the free phase started at this sample, the envelope here (the next block's start). With the
 // sizzle chain on (Chain, a template argument as in sumBlock), x1 takes the block's extra decay, as
-// sumBlock gives it.
-template <bool Chain>
-void FastEngine::addEnvelopeShare(Component& c, int j, float frac) noexcept
+// sumBlock gives it. With Gain (EDGE SWELL, rebaseSwell) x takes the strike's swell gain.
+template <bool Chain, bool Gain>
+void FastEngine::addEnvelopeShare(Component& c, int j, float frac, [[maybe_unused]] float gain) noexcept
 {
     if (j == 0 && freePos_ == 0)
     {
@@ -2716,6 +2808,8 @@ void FastEngine::addEnvelopeShare(Component& c, int j, float frac) noexcept
             const v4f x0 = ld(m0 + o) * f0 * (one + g * e0);
             x = x0 + (x - x0) * fr;
         }
+        if constexpr (Gain)
+            x *= splat(gain);
         st(sumR_.data() + o, ld(sumR_.data() + o) + ld(er + o) * x);
         st(sumI_.data() + o, ld(sumI_.data() + o) + ld(ei + o) * x);
     }
@@ -2957,6 +3051,7 @@ void FastEngine::mergeComponents(Component& into, Component& from, bool dropEnve
         into.eps = (eInto * into.eps + eFrom * from.eps) / (eInto + eFrom);
     into.order = std::max(into.order, from.order);
     into.cascade = false;
+    into.swId = 0; // EDGE SWELL: a bow strike merged before its edge strike joins plays without it
     // Re-hit damping: what is left of either ramp, weighted by energy (merges happen where
     // both ramps are at 1: at a strike, or between components without one).
     if (into.rhoOn || from.rhoOn)
@@ -2983,7 +3078,9 @@ void FastEngine::mergeComponents(Component& into, Component& from, bool dropEnve
 }
 
 // A free component slot. When the pool is full, the two settled components with the
-// closest decay are merged; failing that, the two oldest are merged.
+// closest decay are merged; failing that, the two oldest are merged. EDGE SWELL (decision 43): a bow strike whose
+// edge strike is held (from the hit to its join, at most four of them) is left out of both choices, so that a full pool
+// doesn't take its hit's swell; with no strike held the choice is as before.
 FastEngine::Component& FastEngine::allocateComponent() noexcept
 {
     if (hihat_)
@@ -2995,6 +3092,12 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
         if (!pool[i].used)
             return pool[i];
     CYM_PROF_COUNT(poolFull);
+    std::array<bool, kMaxComponents> keep {}; // EDGE SWELL: the bow strikes of the held edge strikes
+    if (swellHeld_ > 0)
+        for (int i = 0; i < slots; ++i)
+            if (pool[i].swId != 0)
+                for (const auto& h : held_)
+                    keep[size_t(i)] = keep[size_t(i)] || (h.used && h.id == pool[i].swId);
     Component* a = nullptr;
     Component* b = nullptr;
     double best = 1e300;
@@ -3003,7 +3106,8 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
         {
             Component& x = pool[i];
             Component& y = pool[j];
-            if (x.settled && y.settled && !x.pending && !y.pending && std::fabs(x.eps - y.eps) < best)
+            if (x.settled && y.settled && !x.pending && !y.pending && !keep[size_t(i)] && !keep[size_t(j)]
+                && std::fabs(x.eps - y.eps) < best)
             {
                 best = std::fabs(x.eps - y.eps);
                 a = &x;
@@ -3017,7 +3121,7 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
         for (int i = 0; i < slots; ++i)
         {
             Component& x = pool[i];
-            if (x.pending)
+            if (x.pending || keep[size_t(i)])
                 continue;
             if (a == nullptr || x.order < a->order)
             {
@@ -3047,6 +3151,13 @@ FastEngine::Component& FastEngine::allocateComponent() noexcept
         CYM_PROF_COUNT(mergeSettled);
     // MERGE FADE (a test): the pair as it was goes into the spares, which play it into the start of the next
     // control block while the merged component plays into its end (sumBlock<, true>); the merge is today's.
+    // EDGE SWELL (decision 43): a strike of the pair in its hand-over keeps the gain it has here.
+    for (Component* x : {a, b})
+        if (x->swOn)
+        {
+            foldSwell(*x, x->swNow);
+            x->rho0 = x->rho1 = 1.0f;
+        }
     const bool fade = dropEnvelopes && mergeFade_ && fadeAt_ < 0;
     if (fade)
     {
@@ -4190,6 +4301,25 @@ void FastEngine::startRehit(const Component& struck, int slot, double velocity) 
         c.rhoT = rehitTimeS_;
         c.rho0 = c.rho1 = 1.0f;
     }
+    // EDGE SWELL (decision 43): an edge strike waiting to join takes it too; its amplitudes are its hit's, so its
+    // ramp runs from its gain now, from this strike's time.
+    if (swellHeld_ > 0)
+    {
+        const double t = timeSeconds();
+        for (auto& h : held_)
+        {
+            Component& c = h.comp;
+            if (! h.used || (! c.rhoOn && s >= 1.0))
+                continue;
+            const double now = c.rhoOn ? rhoAt(c, t) : 1.0;
+            const double rest = c.rhoOn ? c.rhoB : 1.0;
+            c.rhoOn = true;
+            c.rhoA = now;
+            c.rhoB = rest * s;
+            c.rhoT0 = t;
+            c.rhoT = rehitTimeS_;
+        }
+    }
 }
 
 // Loud-band damping and the energy cascade, at a control point, once the components are
@@ -4403,7 +4533,7 @@ FastEngine::Component* FastEngine::cascadeComponent() noexcept
                 Component& x = pool[i];
                 Component& y = pool[j];
                 if (x.settled && y.settled && ! x.pending && ! y.pending && ! x.rhoOn && ! y.rhoOn && ! x.fadeIn && ! y.fadeIn &&
-                    std::fabs(x.eps - y.eps) < best)
+                    ! x.swOn && ! y.swOn && x.swId == 0 && y.swId == 0 && std::fabs(x.eps - y.eps) < best) // (swId: held, decision 43)
                 {
                     best = std::fabs(x.eps - y.eps);
                     a = &x;
@@ -4429,6 +4559,8 @@ FastEngine::Component* FastEngine::cascadeComponent() noexcept
     c.cascade = true;
     c.rhoOn = false;
     c.rho0 = c.rho1 = 1.0f;
+    c.swOn = false;
+    c.swId = 0;
     c.order = ++componentOrder_;
     c.contactStart = sampleNow_;
     c.tStrike = timeBase_ + static_cast<double>(sampleNow_) / sr_;
@@ -4805,7 +4937,7 @@ void FastEngine::continueFrom(const FastEngine& previous) noexcept
 
 bool FastEngine::isSilent() const noexcept
 {
-    if (nAct_ != 0 || activeContacts_ != 0 || stickActive_ != 0)
+    if (nAct_ != 0 || activeContacts_ != 0 || stickActive_ != 0 || swellHeld_ != 0)
         return false;
     for (const auto& c : components_)
         if (c.used)
@@ -5067,6 +5199,14 @@ void FastEngine::hitScatter(double zone) noexcept
     }
 }
 
+void FastEngine::strike(int slotIndex, double velocity, double position, double swell) noexcept
+{
+    swellK_ = swell > 0.0 ? std::min(swell, 1.0) : 0.0;
+    strike(slotIndex, velocity, position);
+    swellK_ = 0.0;
+    swellPlan_.on = false;
+}
+
 void FastEngine::strike(int slotIndex, double velocity, double position) noexcept
 {
     if (!isPrepared() || slotIndex < 0 || slotIndex >= numSlots()) return;
@@ -5080,6 +5220,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     CYM_PROF_BEGIN(strike);
     if (hitVar_)
         varyHit(position, velocity); // every use of the strike's position and velocity below takes these
+    if (swellK_ > 0.0)
+        planSwell(slotIndex, velocity); // EDGE SWELL (decision 43): at the varied velocity
     const SlotData& s = bake_->slots[size_t(slotIndex)];
     const BakeData& b = *bake_;
     const EngineParams& p = params_;
@@ -5202,6 +5344,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     comp.rhoOn = false;
     comp.rho0 = comp.rho1 = 1.0f;
     comp.fadeIn = comp.fadeOut = false;
+    comp.swOn = false; // EDGE SWELL: holdSwellEdge marks a swelling hit's bow strike
+    comp.swId = 0;
     CYM_PROF_END(strikeAlloc);
     CYM_PROF_BEGIN(strikeRehit);
     startRehit(comp, slotIndex, velocity);
@@ -5635,6 +5779,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     CYM_PROF_BEGIN(strikeStick);
     startStick(slotIndex, velocity, rawPos, calib);
     CYM_PROF_END(strikeStick);
+    if (swellPlan_.on)
+        holdSwellEdge(comp, strikeTime); // EDGE SWELL: its edge strike, after every draw of the bow's
 
     freeStarted_ = false;
     freePos_ = 0;
@@ -5645,6 +5791,658 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         CYM_PROF_END(strikeFreeStart);
     }
     CYM_PROF_END(strike);
+}
+
+// ===================================================================================
+// EDGE SWELL (docs/PORT_MAP.md, live-engine decision 43; docs/TUNING.md, "EDGE SWELL")
+//
+// One hit, two strikes: the bow strike as strike() plays it, and on the same sample a strike of the bake's EDGE entry
+// at velocity min(v, cap), its own component. Their gains: the bow's cos(thetaMax r(t)), the edge's
+// sin(thetaMax r(t)) x L(v), thetaMax = pi/2 x share, r(t) = smoothstep((t - start) / (end - start)). The edge
+// strike is built at the hit (holdSwellEdge) but held outside the pool, so nothing of it plays before the hand-over's
+// start, its contact included: it joins the pool at the first control point of the free phase at or after start
+// (joinSwell), with its state as if it had rung from the hit, and from there both gains move at the control points.
+
+namespace
+{
+constexpr double kHalfPi = 1.57079632679489661923;
+}
+
+void FastEngine::planSwell(int slot, double velocity) noexcept
+{
+    swellPlan_.on = false;
+    if (swellEdgeSlot_ < 0 || slot == swellEdgeSlot_ || swellHeld_ >= kMaxHeldSwells)
+        return;
+    const BakeData& b = *bake_;
+    const size_t bs = size_t(slot), es = size_t(swellEdgeSlot_);
+    if (! swellHasTables(b, bs))
+        return;
+    const ArticulationTuning& a = slotCurve_[bs];
+    const double v = clamp01(velocity);
+    const double share = swellShare(a, swellK_, v);
+    if (! (share > 0.0))
+        return;
+    // L(v) (the addendum): the bow's loudness at v with its level and velocity curve now, over the edge's at
+    // min(v, cap) with its level and curve as baked, and the swell's level on top. The edge strike plays with its
+    // own level and curve now, so they move the swell's edge by what they move from the baked ones.
+    const double ve = std::min(v, a.swellEdgeCap);
+    const ArticulationTuning& eb = b.baked.articulations[es];
+    if (! (slotTrim_[bs] > 0.0))
+        return;
+    const double bowDb = loudnessAt(b.slots[bs], v) + 20.0 * std::log10(slotTrim_[bs]) + velocityCurveDb(a, v);
+    const double edgeDb = loudnessAt(b.slots[es], ve) + eb.levelDb + velocityCurveDb(eb, ve);
+    swellPlan_.on = true;
+    swellPlan_.ve = ve;
+    swellPlan_.theta = kHalfPi * share;
+    swellPlan_.L = std::pow(10.0, (bowDb - edgeDb + a.swellLevelDb) / 20.0);
+    swellPlan_.startS = a.swellStartMs * 1e-3;
+    swellPlan_.endS = a.swellEndMs * 1e-3;
+}
+
+double FastEngine::swellGain(const Component& c, double t) noexcept
+{
+    double r = 1.0;
+    if (t < c.swEnd)
+    {
+        const double x = t > c.swStart ? (t - c.swStart) / (c.swEnd - c.swStart) : 0.0;
+        r = x * x * (3.0 - 2.0 * x);
+    }
+    const double a = c.swTheta * r;
+    // The bow's cos as sin(pi/2 - a): exactly 0 at a full hand-over.
+    return c.swEdge ? std::sin(a) * c.swL : std::sin(kHalfPi - a);
+}
+
+void FastEngine::foldSwell(Component& c, double g) noexcept
+{
+    const v4f gv = splat(static_cast<float>(g));
+    for (int o = 0; o < nPad_; o += 4)
+    {
+        st(c.Br.data() + o, ld(c.Br.data() + o) * gv);
+        st(c.Bi.data() + o, ld(c.Bi.data() + o) * gv);
+        if (c.envOn)
+        {
+            st(c.Er.data() + o, ld(c.Er.data() + o) * gv);
+            st(c.Ei.data() + o, ld(c.Ei.data() + o) * gv);
+        }
+    }
+    c.swOn = false;
+}
+
+// The edge strike of a swelling hit, built as strike() builds a strike of the EDGE entry at position 0 and velocity
+// min(v, cap) with its level x L, into a held slot: everything of strike() that makes the strike's own component
+// (its phases from the engine's streams after the bow's draws, HIT VARIATION's stick scatter as an edge strike's, the
+// coupling, decay, sizzle chain damping, band envelope and edge tail, onset shift, ramp and attack gains). What is
+// cymbal-wide stays the hit's, the bow's: no HIT VARIATION draw, rebase, re-hit damping of what rings, wander scales,
+// LF/MF, chain drive, stick click, strike count, onset meters or free start here (joinSwell adds the edge's share
+// of the wander, LF/MF and drive at the join). Its contact is not played: joinSwell takes its contact response.
+void FastEngine::holdSwellEdge(Component& bow, double strikeTime) noexcept
+{
+    swellPlan_.on = false;
+    HeldSwell* h = nullptr;
+    for (auto& x : held_)
+        if (! x.used)
+        {
+            h = &x;
+            break;
+        }
+    if (h == nullptr)
+        return;
+    const int slotIndex = swellEdgeSlot_;
+    const size_t slot = size_t(slotIndex);
+    const SlotData& s = bake_->slots[slot];
+    const BakeData& b = *bake_;
+    const EngineParams& p = params_;
+    const size_t n = size_t(n_);
+    const double velocity = swellPlan_.ve;
+    const double position = 0.0;
+    Component& comp = h->comp;
+
+    const double range = b.phaseHigh - b.phaseLow;
+    drawPhasesAhead(n_);
+    rng_ = aheadRng_;
+    if (! drawIdx_.empty())
+        addRng_ = aheadAddRng_;
+    aheadDone_ = 0;
+    const double twinK = slotCurve_[slot].doubletsPct;
+    const bool twins = twinFactors(twinK); // the cascade's twin weights stay the bow's (setCascadeTwins)
+    const size_t nb = size_t(nBase_);
+    auto drawTwinPhases = [&] {
+        const size_t nt = twinParent_.size();
+        for (size_t d = 0; d < nt; ++d)
+            scratchPhase_[nb + size_t(twinDrawOrder_[d])] = twinRng_.uniform(b.phaseLow, range);
+        vecmath::sinCosArray(scratchPhase_.data() + nb, phaseSin_.data() + nb, phaseCos_.data() + nb, static_cast<int>(nt));
+    };
+    if (! twinParent_.empty())
+        drawTwinPhases();
+
+    const double v = clamp01(velocity);
+    if (s.hasBowVp)
+        velocityParticipation(s.bowVp, v, scratchVel_.data());
+    else
+        hertzVelocity(velocity, scratchVel_.data());
+    const double edgeFrac = 1.0; // position 0
+    for (size_t i = 0; i < n; ++i)
+        scratchPosW_[i] = b.edgeWeight[i];
+    if (s.edgeLevelBoost > 1.0)
+    {
+        const double g = 1.0 + (s.edgeLevelBoost - 1.0) * velocity * edgeFrac;
+        for (size_t i = 0; i < n; ++i)
+            scratchPosW_[i] = scratchPosW_[i] * g;
+    }
+    const double curveDb = velocityCurveDb(slotCurve_[slot], velocity);
+    const double calib = s.calibScalar * slotTrim_[slot] * (curveDb != 0.0 ? std::pow(10.0, curveDb / 20.0) : 1.0);
+    comp.used = true;
+    comp.pending = false;
+    comp.stack = nullptr;
+    comp.cascade = false;
+    comp.rhoOn = false;
+    comp.rho0 = comp.rho1 = 1.0f;
+    comp.fadeIn = comp.fadeOut = false;
+    comp.swOn = false;
+    comp.swId = 0;
+    comp.contactStart = sampleNow_;
+
+    const bool ownRow = s.stack.ownData;
+    const EdgeNpz* slotZ = ! ownRow ? nullptr : slotNpz_[slot];
+    const bool npzEdge = b.edgeNpz.present && b.edgeNpz.useVelw && slotZ == nullptr;
+    const bool npzSlot = slotZ != nullptr && slotZ->useVelw;
+    double npzLevel = 0.0;
+    if (npzEdge || npzSlot)
+    {
+        if (npzEdge)
+            npzCoupling(b.edgeNpz, velw_.data(), remapTable_.data(), remapExp_, velocity, scratchBellVel_.data());
+        else
+            npzCoupling(*slotZ, velw_.data() + slotVelwAt_[slot], slotRemap_[slot].data(), slotRemapExp_[slot], velocity,
+                        scratchBellVel_.data());
+        npzLevel = numpyScalarPower(velocity, (npzEdge ? b.edgeNpz : *slotZ).levelVelGainPower);
+        if (npzSlot && ! slotZ->levelTableV.empty())
+        {
+            const auto& tv = slotZ->levelTableV;
+            const auto& td = slotZ->levelTableDb;
+            double db = td.front();
+            if (velocity >= tv.back())
+                db = td.back();
+            else if (velocity > tv.front())
+            {
+                size_t k = 1;
+                while (velocity > tv[k])
+                    ++k;
+                db = td[k - 1] + (td[k] - td[k - 1]) * (velocity - tv[k - 1]) / (tv[k] - tv[k - 1]);
+            }
+            npzLevel *= std::pow(10.0, db / 20.0);
+        }
+        if (drawIdx_.empty())
+            for (size_t i = 0; i < nb; ++i)
+                scratchPhase_[i] = rng_.uniform(b.phaseLow, range);
+        else
+            for (int d = 0; d < nBase_; ++d)
+                scratchPhase_[size_t(drawIdx_[size_t(d)])] = drawPhase(d);
+        vecmath::sinCosArray(scratchPhase_.data(), phaseSin_.data(), phaseCos_.data(), nBase_);
+        if (! twinParent_.empty())
+            drawTwinPhases();
+    }
+    if (fixedPhases_)
+        fixedStartPhases();
+    else if (zeroStart_)
+        zeroStartPhases();
+    if (hitVar_ && (hitScatterM_ > 0.0 || hitBrightSpread_ > 0.0))
+        hitScatter(0.8); // an edge strike's
+    const float* excGain = excGainOn_[slot] != 0 ? excGain_.data() + slot * n : nullptr;
+    const bool tilt = brightnessGainLn(slotCurve_[slot], velocity, logF1k_.data(), n_, vmArg_.data());
+    if (tilt)
+        vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
+    const OwnModes& own = s.ownModes;
+    if (own.present)
+        ownWeights(own, clamp01(velocity));
+    const double* exc = own.present ? ownExc_.data() : b.excNorm.data();
+    for (size_t i = 0; i < nb; ++i)
+    {
+        double m = npzEdge || npzSlot ? scratchBellVel_[i] * npzLevel
+                                      : (exc[i] * numpyScalarPower(scratchVel_[i], s.velGainPower)) * scratchPosW_[i];
+        if (excGain != nullptr)
+            m *= static_cast<double>(excGain[i]);
+        if (tilt)
+            m *= vmExp_[i];
+        if (twins)
+            if (const int tw = twinOf_[i]; tw >= 0)
+            {
+                twinM_[size_t(tw)] = m;
+                m *= twinC_[size_t(tw)];
+            }
+        comp.Br[i] = static_cast<float>((m * phaseCos_[i]) * calib);
+        comp.Bi[i] = static_cast<float>((m * phaseSin_[i]) * calib);
+    }
+    for (size_t t = 0; t < twinParent_.size(); ++t)
+    {
+        const size_t i = nb + t;
+        const double m = twins ? twinM_[t] * twinS_[t] : 0.0;
+        comp.Br[i] = static_cast<float>((m * phaseCos_[i]) * calib);
+        comp.Bi[i] = static_cast<float>((m * phaseSin_[i]) * calib);
+    }
+    if (own.present)
+        for (int k : own.index)
+            ownExc_[size_t(k)] = 0.0;
+
+    const double washDamp = std::max(kWashDampFloor, 1.0 + p.velLenTilt * (velocity - p.velLenTiltRef));
+    comp.eps = std::max(washDamp - oscWash_, 0.0);
+    for (size_t i = 0; i < n; ++i)
+        comp.epsK[i] = comp.eps;
+    if (own.present)
+        ownDecay(comp, own, clamp01(velocity));
+    comp.chainDamped = false;
+    if (chain_.built())
+    {
+        const double chainPos = chainCountsAsBow(s.id) ? 0.5 : chainCountsAsEdge(s.id) ? 0.0 : position;
+        const double sc = chainScale(chainPos);
+        std::fill(comp.chainS.begin(), comp.chainS.end(), sc);
+        const double* damp = chain_.dampingFactor();
+        const bool on = chain_.on();
+        comp.chainDamped = on;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double first = on ? (oscWash_ + comp.eps) * damp[i] - oscWash_ : comp.epsK[i];
+            h->chainRate[i] = -negLambda_[i] * (oscWash_ + first);
+            if (on)
+                comp.epsK[i] = (oscWash_ + comp.eps) * (1.0 + sc * (chainDamp_[i] - 1.0)) - oscWash_;
+        }
+        if (own.present)
+            ownChain(comp, sc, damp, on);
+        std::copy(chainDamp_.begin(), chainDamp_.begin() + n_, h->chainDamp.begin()); // the factors it carries
+    }
+    comp.tStrike = strikeTime;
+
+    comp.rampOn = false;
+    comp.onsetOn = false;
+    comp.ptMax = 0.0;
+    comp.gm1Max = 0.0;
+    comp.envOn = envOn_ && edgeFrac > 0.1;
+    comp.envWindow = envWindowS_;
+    comp.frameRestart = frameRestart_;
+    comp.npz = comp.envOn ? &b.edgeNpz : nullptr;
+    comp.tailOn = false;
+    if (slotZ != nullptr && slotZ->envelopeActive && (! ownRow || envOn_))
+    {
+        comp.envOn = true;
+        comp.envWindow = slotZ->onsetS;
+        comp.frameRestart = slotZ->frameDecayRestart;
+        if (ownRow)
+        {
+            if (envWindowS_ != s.stack.pieceWindowS)
+                comp.envWindow = envWindowS_;
+            if (frameRestart_ != s.stack.pieceFrameDecayRestart)
+                comp.frameRestart = frameRestart_;
+        }
+        comp.npz = slotZ;
+    }
+    comp.envRing = comp.envOn && envRingOn_;
+    if (comp.envOn)
+    {
+        startEnvelope(comp, velocity); // E: the coupling (joinSwell brings it to the join)
+        if (comp.envRing)
+        {
+            std::copy(envRingInv_.begin(), envRingInv_.end(), comp.envRingInv.begin());
+            comp.envKeep = envRingKeepS_;
+            comp.envWindow = comp.envWindow * envWindowStretch_;
+        }
+    }
+    const ArticulationTuning& art = slotCurve_[slot];
+    const bool shift = onsetShiftOn_[slot] != 0;
+    const double* dly = art.delayMs.data();
+    const double* spd = art.speed.data();
+    if (shift && shiftLayers_[slot] != 0)
+    {
+        layeredShift(art, onsetLayerT(velocity), strikeDelay_.data(), strikeSpeed_.data());
+        dly = strikeDelay_.data();
+        spd = strikeSpeed_.data();
+    }
+    comp.envShift = comp.envOn && shift;
+    if (comp.envShift)
+        for (size_t j = 0; j < size_t(kExcitationBands); ++j)
+        {
+            comp.envDelay[j] = static_cast<float>(dly[j] * 1e-3);
+            comp.envSpeed[j] = static_cast<float>(spd[j]);
+        }
+    if (p.bandEnvOnset)
+    {
+        const double ef = 1.0;
+        if (! b.pkTEdgeByVel.empty())
+        {
+            const int nv = static_cast<int>(b.pkTEdgeVelocities.size());
+            for (size_t i = 0; i < n; ++i)
+                scratchPkT_[i] = ef * numpyInterp(velocity, b.pkTEdgeVelocities.data(), b.pkTEdgeByVel.data() + i,
+                                                  nv, n_) +
+                                 (1.0 - ef) * b.pkTBow[i];
+        }
+        else
+            for (size_t i = 0; i < n; ++i)
+                scratchPkT_[i] = ef * b.pkTEdge[i] + (1.0 - ef) * b.pkTBow[i];
+        if (p.velTilt)
+        {
+            const int nv = static_cast<int>(b.velTiltVelocities.size());
+            const int nbands = b.velTiltBands;
+            for (int band = 0; band < nbands; ++band)
+            {
+                const double frac =
+                    numpyInterp(velocity, b.velTiltVelocities.data(), b.velTiltFractions.data() + band, nv, nbands);
+                const double ref = b.velTiltReference[size_t(band)];
+                const double ratio = ref > 1e-9 ? frac / ref : 1.0;
+                scratchBandScale_[size_t(band)] = 1.0 / std::sqrt(std::max(ratio, 0.01));
+            }
+            for (size_t i = 0; i < n; ++i)
+            {
+                double sm = scratchBandScale_[size_t(b.velTiltModeBand[i])];
+                sm = 1.0 + ef * (sm - 1.0);
+                scratchPkT_[i] = scratchPkT_[i] * sm;
+            }
+        }
+        const bool baseRamp = ! comp.envOn;
+        comp.rampOn = baseRamp || (shift && ! comp.envOn);
+        if (comp.rampOn)
+            for (size_t i = 0; i < n; ++i)
+            {
+                double pt = baseRamp && scratchPkT_[i] > 0.001 ? scratchPkT_[i] : 0.0;
+                if (shift)
+                {
+                    const size_t j = modeBand_[i];
+                    pt = pt / spd[j] + dly[j] * 1e-3;
+                    pt = pt > 0.001 ? pt : 0.0;
+                }
+                comp.pt[i] = pt;
+                comp.rc0[i] = pt > 0.0 ? static_cast<float>(p.birthFrac) : 1.0f;
+                comp.rsl[i] = pt > 0.0 ? static_cast<float>((1.0 - p.birthFrac) / pt) : 0.0f;
+                comp.ptMax = std::max(comp.ptMax, pt);
+            }
+        if (comp.rampOn && ! baseRamp && comp.ptMax <= 0.0)
+            comp.rampOn = false;
+    }
+    {
+        const double* gm1 = attackGm1_.data() + slot * size_t(kExcitationBands);
+        double gm1Max = attackGm1Max_[slot];
+        bool on = attackOn_[slot] != 0;
+        if (attackLayers_[slot] != 0)
+        {
+            layeredAttack(art, onsetLayerT(velocity), strikeAttackDb_.data());
+            gm1Max = 0.0;
+            for (size_t j = 0; j < size_t(kExcitationBands); ++j)
+            {
+                const double g = std::pow(10.0, strikeAttackDb_[j] / 20.0);
+                strikeGm1_[j] = std::fabs(g - 1.0) > 1e-3 ? g - 1.0 : 0.0;
+                if (bandHasModes_[j])
+                    gm1Max = std::max(gm1Max, std::fabs(strikeGm1_[j]));
+            }
+            gm1 = strikeGm1_.data();
+            on = gm1Max > 0.0;
+        }
+        comp.onsetOn = on; // edge fraction 1: an edge articulation's attack gains apply at the edge
+        if (comp.onsetOn)
+        {
+            comp.onsetTau = attackTauS_[slot];
+            for (size_t i = 0; i < n; ++i)
+                comp.gm1[i] = static_cast<float>(gm1[modeBand_[i]]);
+            comp.gm1Max = gm1Max;
+        }
+    }
+    comp.settled = ! comp.rampOn && ! comp.onsetOn && ! comp.envOn;
+
+    // The hand-over: the edge's gain and the bow's, and when the edge joins.
+    const double theta = swellPlan_.theta;
+    comp.swEdge = true;
+    comp.swStart = strikeTime + swellPlan_.startS;
+    comp.swEnd = strikeTime + swellPlan_.endS;
+    comp.swTheta = theta;
+    comp.swL = swellPlan_.L;
+    comp.swFin = std::sin(theta) * swellPlan_.L;
+    bow.swEdge = false;
+    bow.swStart = comp.swStart;
+    bow.swEnd = comp.swEnd;
+    bow.swTheta = theta;
+    bow.swL = 1.0;
+    bow.swFin = std::sin(kHalfPi - theta);
+    bow.swId = ++swellIds_;
+    h->used = true;
+    h->id = bow.swId;
+    h->hit = sampleNow_;
+    h->join = sampleNow_ + static_cast<int64_t>(std::ceil(swellPlan_.startS * sr_ - 1e-6));
+    h->ve = velocity;
+    h->sin2 = std::sin(theta) * std::sin(theta);
+    h->strikes = strikesApplied_;
+    swellNextJoin_ = swellHeld_ == 0 ? h->join : std::min(swellNextJoin_, h->join);
+    ++swellHeld_;
+}
+
+// At a control point of the free phase, the held edge strikes whose start has come join the pool (after a rebase and
+// the cymbal-wide state brought here, as applyDecay): each takes a pool slot (a full pool merges as for any strike),
+// and its state here is what it would hold had it rung from the hit without its swell gain: its coupling through its
+// contact response (H, the contact presets') and the shared oscillator's turn and decay with its own decay since the
+// contact's end (its band envelope's coupling E without its own decay, with the sizzle chain's extra decay on an
+// envelope strike over the whole time), its frame phase on the grid, its chain damping moved to the chain's factors
+// now. Then both gains run (sumComponents), and the edge strike's share of the cymbal-wide effects goes in, in
+// proportion to sin^2(thetaMax): the wander scales (1 + v_e sin^2 x edge wander depth and rate; only when no strike
+// has followed the hit, else that strike's stay), the LF/MF build-up (its contribution added as at the hit, decayed
+// to here, and kept out of the scales until the next strike as the bow's own) and the sizzle chain's drive (a record
+// at its weight x sin^2). A hit whose bow strike is gone by then (merged into another component, or released) drops
+// its edge strike and stays its bow strike.
+void FastEngine::joinSwell() noexcept
+{
+    // Drop the held strikes due here whose bow strike is gone, before anything moves.
+    bool due = false;
+    int64_t next = INT64_MAX;
+    for (auto& h : held_)
+    {
+        if (! h.used)
+            continue;
+        if (sampleNow_ < h.join)
+        {
+            next = std::min(next, h.join);
+            continue;
+        }
+        bool bowHere = false;
+        for (const auto& c : components_)
+            bowHere = bowHere || (c.used && ! c.pending && ! c.fadeOut && c.swId == h.id);
+        if (! bowHere)
+        {
+            h.used = false;
+            --swellHeld_;
+            continue;
+        }
+        due = true;
+    }
+    swellNextJoin_ = next;
+    if (! due)
+        return;
+    const EngineParams& p = params_;
+    const double t = timeBase_ + static_cast<double>(sampleNow_) / sr_;
+    rebaseComponents(); // (no merge fade runs: renderFree waits for its block)
+    cymbalWideAtStrike(t);
+    const size_t n = size_t(n_);
+    const bool contact = p.contactPermode && Hr_.size() == n;
+    for (auto& h : held_)
+    {
+        if (! h.used || sampleNow_ < h.join)
+            continue;
+        // A slot (a full pool merges, leaving the held strikes' bow strikes, this one's too, out of the choice; only
+        // a pool of contacts that are all still running reuses its oldest, which can be this bow strike: then it is
+        // gone). Then the held slot is free.
+        Component& slotRef = allocateComponent();
+        h.used = false;
+        --swellHeld_;
+        Component* bow = nullptr;
+        for (auto& c : components_)
+            if (c.used && ! c.pending && ! c.fadeOut && c.swId == h.id)
+                bow = &c;
+        if (bow == nullptr)
+            continue;
+        std::swap(slotRef, h.comp); // the held strike into the pool, the slot's arrays into the held slot
+        Component& e = slotRef;
+        e.order = ++componentOrder_;
+        const int64_t d = sampleNow_ - h.hit;
+        const int64_t extra = contact ? std::max<int64_t>(0, d - static_cast<int64_t>(contactLen_)) : d;
+        const double dt = static_cast<double>(extra) / sr_;
+        // Its coupling through the contact (H) and turned by the oscillator since the contact's end.
+        for (size_t k = 0; k < n; ++k)
+            vmArg2_[k] = omega_[k] * dt;
+        vecmath::sinCosArray(vmArg2_.data(), vmSin_.data(), vmCos_.data(), n_);
+        for (size_t k = 0; k < n; ++k)
+        {
+            double cr = e.Br[k], ci = e.Bi[k];
+            if (contact)
+            {
+                const double r = cr * Hr_[k] - ci * Hi_[k];
+                ci = cr * Hi_[k] + ci * Hr_[k];
+                cr = r;
+            }
+            const double ur = vmCos_[k], ui = vmSin_[k];
+            e.Br[k] = static_cast<float>(cr * ur - ci * ui);
+            e.Bi[k] = static_cast<float>(cr * ui + ci * ur);
+        }
+        if (e.envOn)
+        {
+            // E: the oscillator's decay only (and the chain's extra decay on an envelope strike, as chainEnvAdvance
+            // takes it, from the contact's end).
+            const double blocks = static_cast<double>(extra) / static_cast<double>(K_);
+            for (size_t k = 0; k < n; ++k)
+                vmArg_[k] = negLambda_[k] * oscWash_ * dt + (chainEnvOn_ ? e.chainS[k] * chainEnvLn_[k] * blocks : 0.0);
+            vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
+            for (size_t k = 0; k < n; ++k)
+            {
+                e.Er[k] = static_cast<float>(e.Br[k] * vmExp_[k]);
+                e.Ei[k] = static_cast<float>(e.Bi[k] * vmExp_[k]);
+            }
+        }
+        for (size_t k = 0; k < n; ++k)
+            vmArg_[k] = negLambda_[k] * (oscWash_ + e.epsK[k]) * dt;
+        vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
+        for (size_t k = 0; k < n; ++k)
+        {
+            e.Br[k] = static_cast<float>(e.Br[k] * vmExp_[k]);
+            e.Bi[k] = static_cast<float>(e.Bi[k] * vmExp_[k]);
+        }
+        // The sizzle chain's damping: from the factors it carries (the hit's) to the chain's now, as
+        // chainDampComponent moves a ringing strike.
+        if (chain_.built())
+        {
+            const bool on = chainEnvOn_; // the state applyChainDamping last gave the ringing strikes
+            const bool same = std::equal(chainDamp_.begin(), chainDamp_.begin() + n_, h.chainDamp.begin());
+            if (e.chainDamped != on || (on && ! same))
+            {
+                for (size_t k = 0; k < n; ++k)
+                {
+                    double total = oscWash_ + e.epsK[k];
+                    const double si = e.chainS[k];
+                    if (e.chainDamped)
+                        total /= 1.0 + si * (h.chainDamp[k] - 1.0);
+                    if (on)
+                        total *= 1.0 + si * (chainDamp_[k] - 1.0);
+                    e.epsK[k] = total - oscWash_;
+                }
+                e.chainDamped = on;
+            }
+            if (e.envOn && chainEnvOn_)
+                chainEnvComponent(e);
+        }
+        setDecayAll(e);
+        std::fill(e.D.begin(), e.D.end(), 1.0f);
+        if (e.envOn)
+            restartFrames(e, t - e.tStrike);
+        // Their gains from here (re-hit damping: the edge's own ramp from a later strike, at its value here).
+        e.swOn = bow->swOn = true;
+        e.swId = bow->swId = 0;
+        e.sw0 = e.sw1 = e.swNow = static_cast<float>(swellGain(e, t));
+        e.dr0 = e.dr1 = e.rhoOn ? static_cast<float>(rhoAt(e, t)) : 1.0f;
+        e.rho0 = e.rho1 = e.dr0 * e.sw0;
+        bow->sw0 = bow->sw1 = bow->swNow = static_cast<float>(swellGain(*bow, t));
+        bow->dr0 = bow->dr1 = 1.0f; // rebased: a ramp's gain here is in its amplitudes
+        bow->rho0 = bow->rho1 = bow->sw0;
+        swellAny_ = true;
+        // The edge strike's share of the cymbal-wide effects.
+        const double th = e.tStrike;
+        const bool latest = strikesApplied_ == h.strikes; // no strike since the hit
+        if (latest)
+        {
+            wanderScale_ = 1.0 + h.ve * h.sin2 * p.edgeWanderDepth;
+            edgeRateScale_ = std::max(1.0 + h.ve * h.sin2 * p.edgeWanderRate, 0.1);
+        }
+        const auto addEdge = [&](Accumulator& acc, double tau, double amount) {
+            const double ae = amount * std::exp(-std::max(t - th, 0.0) / tau);
+            const double keep = std::exp(-std::max(t - acc.t0, 0.0) / tau);
+            acc.s0 = acc.at(t, tau) + ae;
+            acc.latest = acc.latest * keep + (latest ? ae : 0.0);
+            acc.t0 = t;
+            acc.started = true;
+        };
+        if (lfOn_)
+            addEdge(lfAcc_, p.lfTau, h.ve * p.lfWEdge * h.sin2);
+        if (mfOn_)
+            addEdge(mfAcc_, p.mfTau, h.ve * p.mfWEdge * h.sin2);
+        if (wanderOn_)
+            tauRate_ = params_.wanderRateHz * wanderRate(t);
+        if (chain_.built())
+            chain_.strike(0.0, h.ve, e.Br.data(), e.Bi.data(), h.chainRate.data(), h.sin2);
+    }
+    freeStarted_ = false;
+    startFreePhase(true);
+}
+
+// rebaseComponents' step for a component with EDGE SWELL's gain on (swOn): its re-hit damping gain here goes into
+// its amplitudes as there (dr0, dr1: the damping's own), its swell gain does not (it is a function of time): what it
+// adds to the state here is its amplitude x the swell gain as rendered (sw0, sw1), and the gain there is swNow.
+void FastEngine::rebaseSwell(Component& c, int j, float frac) noexcept
+{
+    float rr = 1.0f;
+    if (c.rhoOn)
+    {
+        rr = j == 0 ? c.dr1 : c.dr0 + (c.dr1 - c.dr0) * frac;
+        if (! (rr > 0.0f))
+            rr = 0.0f;
+        c.rhoA = rr > 0.0f ? c.rhoA / rr : 1.0;
+        c.rhoB = rr > 0.0f ? c.rhoB / rr : 1.0;
+    }
+    const float sg = j == 0 ? c.sw1 : c.sw0 + (c.sw1 - c.sw0) * frac;
+    const v4f rv = splat(rr), gv = splat(sg), fr = splat(frac);
+    float* __restrict Br = c.Br.data();
+    float* __restrict Bi = c.Bi.data();
+    const float* __restrict D = c.D.data();
+    const float* __restrict inv = c.invDmul.data();
+    const bool envShare = c.envOn && ! hihat_;
+    for (int o = 0; o < nPad_; o += 4)
+    {
+        v4f dt = ld(D + o);
+        if (j != 0)
+        {
+            const v4f d0 = dt * ld(inv + o);
+            dt = d0 + (dt - d0) * fr;
+        }
+        if (c.rhoOn)
+            dt *= rv;
+        const v4f br = ld(Br + o) * dt, bi = ld(Bi + o) * dt;
+        const v4f ur = ld(rotR_.data() + o), ui = ld(rotI_.data() + o);
+        const v4f nr = br * ur - bi * ui, ni = br * ui + bi * ur;
+        st(Br + o, nr);
+        st(Bi + o, ni);
+        if (! envShare)
+        {
+            st(sumR_.data() + o, ld(sumR_.data() + o) + nr * gv);
+            st(sumI_.data() + o, ld(sumI_.data() + o) + ni * gv);
+        }
+    }
+    if (c.envOn)
+        multiplyAmplitudes(c.Er.data(), c.Ei.data(), rotR_.data(), rotI_.data());
+    if (c.envOn && c.rhoOn)
+        for (int o = 0; o < nPad_; o += 4)
+        {
+            st(c.Er.data() + o, ld(c.Er.data() + o) * rv);
+            st(c.Ei.data() + o, ld(c.Ei.data() + o) * rv);
+        }
+    if (envShare)
+    {
+        if (chainEnvOn_ && freePos_ > 0)
+            addEnvelopeShare<true, true>(c, j, frac, sg);
+        else
+            addEnvelopeShare<false, true>(c, j, frac, sg);
+    }
+    c.swNow = c.sw0 = c.sw1 = sg;
+    c.dr0 = c.dr1 = 1.0f;
+    c.rho0 = c.rho1 = sg;
 }
 
 // The stick click of a strike (_add_transient lines 1194-1211): a noise burst of the
@@ -6073,10 +6871,30 @@ void FastEngine::startFreePhase(bool sameGrid) noexcept
         }
         return false;
     };
+    // EDGE SWELL (decision 43): an edge strike in its hand-over keeps every mode it can still give at its gain at the
+    // hand-over's end (the state above holds it at its gain now).
+    std::array<const Component*, kMaxPool> swKeep {};
+    int nSwKeep = 0;
+    if (swellAny_)
+        for (const auto& c : components_)
+            if (c.used && ! c.pending && c.swOn && c.swEdge)
+                swKeep[size_t(nSwKeep++)] = &c;
+    const auto swellKeeps = [&](size_t k) {
+        for (int q = 0; q < nSwKeep; ++q)
+        {
+            const Component& c = *swKeep[size_t(q)];
+            double e = double(c.Br[k]) * c.Br[k] + double(c.Bi[k]) * c.Bi[k];
+            if (c.envOn)
+                e += (double(c.Er[k]) * c.Er[k] + double(c.Ei[k]) * c.Ei[k]) * (double(c.emax[k]) * c.emax[k]);
+            if (e * (c.swFin * c.swFin) >= thr2)
+                return true;
+        }
+        return false;
+    };
     for (int i = 0; i < n_; ++i)
     {
         const size_t k = size_t(i);
-        if (below(zr_[k], zi_[k]) && ! envKeeps(k))
+        if (below(zr_[k], zi_[k]) && ! envKeeps(k) && ! swellKeeps(k))
         {
             // Below the skip threshold for this segment (as Engine): what it holds is dropped.
             for (auto& c : components_)

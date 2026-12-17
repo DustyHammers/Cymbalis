@@ -575,6 +575,46 @@ bool doubletsApply(const BakeData& b, size_t slot) noexcept
     return b.doublets.present && ! b.hihat.present && slot < b.slots.size();
 }
 
+int swellEdgeSlot(const BakeData& b) noexcept
+{
+    if (b.hihat.present || b.stack.present)
+        return -1;
+    for (size_t i = 0; i < b.slots.size(); ++i)
+        if (b.slots[i].name == "EDGE")
+            return static_cast<int>(i);
+    return -1;
+}
+
+bool swellApplies(const BakeData& b, size_t slot) noexcept
+{
+    if (slot >= b.slots.size() || swellEdgeSlot(b) < 0)
+        return false;
+    const SlotData& s = b.slots[slot];
+    return s.position > 0.25 && s.position < 0.75 && ! chainCountsAsEdge(s.id);
+}
+
+bool swellHasTables(const BakeData& b, size_t slot) noexcept
+{
+    return swellApplies(b, slot) && ! b.slots[slot].loudnessDb.empty()
+           && ! b.slots[size_t(swellEdgeSlot(b))].loudnessDb.empty();
+}
+
+double loudnessAt(const SlotData& s, double v) noexcept
+{
+    const auto& tv = s.loudnessV;
+    const auto& td = s.loudnessDb;
+    if (tv.empty() || td.size() != tv.size())
+        return 0.0;
+    if (! (v > tv.front()))
+        return td.front();
+    if (v >= tv.back())
+        return td.back();
+    size_t k = 1;
+    while (v > tv[k])
+        ++k;
+    return td[k - 1] + (td[k] - td[k - 1]) * (v - tv[k - 1]) / (tv[k] - tv[k - 1]);
+}
+
 bool doubletsOn(const BakeData& b, const Tuning& t) noexcept
 {
     if (! b.doublets.present || b.hihat.present)
@@ -1762,6 +1802,7 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
         {
             throw BakeError(path + ": " + e.what());
         }
+        b.baked = b.tuning; // EDGE SWELL's levels as baked (decision 43)
         // Decision 42: a round-robin row on its entry's own envelope data keeps the piece's edge values as loaded
         // (the bake's defaults): at them it plays its data's own, at any other value that value.
         for (auto& s : b.slots)

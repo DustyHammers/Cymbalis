@@ -100,6 +100,17 @@ struct ArticulationTuning
     // measured. 0: none (and while every articulation is at 0 no twin lanes are built). Only on a bake with
     // doublets (doubletsApply); elsewhere it stays 0.
     double doubletsPct = 0.0;
+    // EDGE SWELL (docs/TUNING.md; docs/PORT_MAP.md, live-engine decision 43): a strike on this bow articulation
+    // hands over to a strike of the bake's EDGE entry. The share at velocity 1.0 (0: none) times BLEND
+    // POSITION 2, the velocity it starts from, the handover's start and end after the hit, the edge's level over
+    // the bow at a full handover (with the edge at its baked levels) and the edge strike's velocity cap. Only on
+    // an articulation that takes it (swellApplies); a tuning file writes the six only when the amount isn't 0.
+    double swellAmountPct = 0.0;
+    double swellFrom = 0.40;
+    double swellStartMs = 15.0;
+    double swellEndMs = 90.0;
+    double swellLevelDb = 0.0;
+    double swellEdgeCap = 1.0;
 };
 
 constexpr int kMaxArticulations = 8;
@@ -338,6 +349,17 @@ constexpr double kStickLenMinMs = 1.0, kStickLenMaxMs = 50.0;
 constexpr double kStickDecayMinMs = 0.5, kStickDecayMaxMs = 50.0;
 constexpr const char* kDoubletsKey = "doublets_pct"; // DOUBLETS, %
 constexpr double kDoubletsMax = 200.0;
+// EDGE SWELL (ArticulationTuning::swell*): its six keys and ranges. The handover's end lies at least
+// kSwellGapMs after its start.
+constexpr const char* kSwellAmountKey = "swell_amount_pct";
+constexpr const char* kSwellFromKey = "swell_from";
+constexpr const char* kSwellStartKey = "swell_start_ms";
+constexpr const char* kSwellEndKey = "swell_end_ms";
+constexpr const char* kSwellLevelKey = "swell_level_db";
+constexpr const char* kSwellCapKey = "swell_edge_cap";
+constexpr double kSwellAmountMax = 100.0, kSwellFromMax = 0.95, kSwellStartMaxMs = 200.0;
+constexpr double kSwellEndMinMs = 5.0, kSwellEndMaxMs = 500.0, kSwellGapMs = 5.0;
+constexpr double kSwellLevelMinDb = -12.0, kSwellLevelMaxDb = 18.0, kSwellCapMin = 0.05;
 
 // The articulation id of a bake entry without an "articulation" key: its overlay, or its
 // name in lower case (the loader's SlotData::id).
@@ -350,6 +372,13 @@ double velocityCurveDb(const ArticulationTuning& a, double v) noexcept;
 // VELOCITY RANGE at velocity v: velRangeDb x smoothstep((v - 0.4) / 0.6), smoothstep(x) = x^2 (3 - 2x)
 // with x clamped to 0 .. 1. Exactly 0 while velRangeDb is 0.
 double velocityRangeDb(const ArticulationTuning& a, double v) noexcept;
+
+// EDGE SWELL: the member of `a` a swell key names (nullptr: not a swell key), and the key's range.
+double* swellValue(ArticulationTuning& a, const std::string& key) noexcept;
+void swellRange(const std::string& key, double& lo, double& hi) noexcept;
+// EDGE SWELL's share of a strike at engine velocity v with BLEND POSITION 2 at k (0 .. 1): k x amount / 100 x
+// smoothstep((v - from) / (1 - from)), x clamped to 0 .. 1. Exactly 0 when k, the amount or v - from is 0 or less.
+double swellShare(const ArticulationTuning& a, double k, double v) noexcept;
 
 // Whether any band gain of the articulation is not 0 dB.
 bool hasBandGains(const ArticulationTuning& a) noexcept;

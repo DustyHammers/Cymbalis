@@ -282,6 +282,12 @@ struct SlotData
     // row-major. Each row is DC-normalised. Empty when contact is off.
     std::vector<double> contactForce;
     int contactLen = 0;
+
+    // EDGE SWELL's loudness table (slots[].loudness_db_by_velocity, written by tools/set_loudness_tables.py from
+    // cymbalis_trims --loudness; docs/TUNING.md, "EDGE SWELL"): the entry's level (dB) at each of loudnessV, the rms
+    // over 0.2-1.5 s after a single strike (the two channels' mean power) on a fresh engine with HIT VARIATION off
+    // and its level trim and velocity curve at 0 dB. Empty: none (no swell plays from or to the entry).
+    std::vector<double> loudnessV, loudnessDb;
 };
 
 // Doublets (docs/PORT_MAP.md, live-engine decision 27; the bake's optional "doublets" block, written
@@ -435,6 +441,9 @@ struct BakeData
     // block (level trims included), `tuning` the values in use. pythonT60S and
     // pythonLfoRateHz are the bake's arrays before the ring length and wander rate apply.
     Tuning untuned, tuning;
+    // The bake's values as loaded, its tuning block applied. applyTuning leaves it: EDGE SWELL takes the EDGE
+    // entry's level and velocity curve as baked from it (docs/PORT_MAP.md, live-engine decision 43).
+    Tuning baked;
     bool hasTuningBlock = false;
     double outputGainDb = 0.0;
     std::vector<double> pythonT60S, pythonLfoRateHz;
@@ -460,6 +469,18 @@ std::shared_ptr<const BakeData> loadBakeFromJson(const json::Value& root, const 
 // Whether the DOUBLETS tuning value applies to slot s of the bake: every articulation of a bake with
 // a doublets block (not the hi-hat).
 bool doubletsApply(const BakeData& b, size_t slot) noexcept;
+// EDGE SWELL (docs/PORT_MAP.md, live-engine decision 43): whether its values apply to slot s of the bake: an
+// entry struck on the bow (position above 0.25 and below 0.75; not the rim strike, which counts as the edge) of a
+// bake with an entry named EDGE, neither the hi-hat nor a stack part. swellEdgeSlot: that EDGE entry, or -1 for a
+// bake the swell does not apply to.
+bool swellApplies(const BakeData& b, size_t slot) noexcept;
+int swellEdgeSlot(const BakeData& b) noexcept;
+// Whether the swell can play on slot s: it applies there and both the entry and the bake's EDGE entry have a loudness
+// table (SlotData::loudnessDb). Without them it is off, whatever the values.
+bool swellHasTables(const BakeData& b, size_t slot) noexcept;
+// An entry's loudness at velocity v from its table (SlotData::loudnessDb): linear in dB between the points, the
+// first value below the first point and the last above the last. 0 without a table.
+double loudnessAt(const SlotData& s, double v) noexcept;
 // Whether the cymbal plays its twins with tuning t: the bake has doublets and an articulation's DOUBLETS is
 // above 0. Then it is built from bakeWithTwins(); otherwise from the bake itself, as without doublets.
 bool doubletsOn(const BakeData& b, const Tuning& t) noexcept;

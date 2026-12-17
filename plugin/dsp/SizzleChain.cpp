@@ -342,7 +342,11 @@ void SizzleChain::computeWeights() noexcept
 {
     for (int s = 0; s < kMaxStrikes; ++s)
         if (recUsed_[(size_t) s])
+        {
             recWeight_[(size_t) s] = strikeWeight (recPos_[(size_t) s], recVel_[(size_t) s]);
+            if (recShare_[(size_t) s] != 1.0)
+                recWeight_[(size_t) s] *= recShare_[(size_t) s];
+        }
 }
 
 // Each resonator's coefficients (its mode's chain-damped t60, at most 0.6 s) and its output gains:
@@ -417,7 +421,8 @@ void SizzleChain::computeResonators() noexcept
     }
 }
 
-void SizzleChain::strike (double position, double velocity, const float* re, const float* im, const double* rate) noexcept
+void SizzleChain::strike (double position, double velocity, const float* re, const float* im, const double* rate,
+                          double weight) noexcept
 {
     if (! built_ || sr_ <= 0.0 || nLo_ == 0)
         return;
@@ -467,6 +472,9 @@ void SizzleChain::strike (double position, double velocity, const float* re, con
     recPos_[(size_t) slot] = position;
     recVel_[(size_t) slot] = velocity;
     recWeight_[(size_t) slot] = strikeWeight (position, velocity);
+    recShare_[(size_t) slot] = weight;
+    if (weight != 1.0)
+        recWeight_[(size_t) slot] *= weight;
     recUsed_[(size_t) slot] = true;
     // The swing: its modes take this strike's weighted amplitudes, scaled as its drive, and its
     // decay.

@@ -160,6 +160,11 @@ public:
     // Strikes `slot` at `position` (0 edge, 0.5 bow, 1 bell) on the next sample that
     // process() renders. Call it between process() calls to place a strike exactly.
     void strike(int slot, double velocity, double position) noexcept;
+    // The same with EDGE SWELL's scale k (BLEND POSITION 2, 0 .. 1; docs/PORT_MAP.md, live-engine decision 43):
+    // a strike on an articulation with the swell's values hands over to a strike of the bake's EDGE entry with
+    // the share k x amount x smoothstep((v - from) / (1 - from)). The engine finds the EDGE entry and the
+    // loudness tables itself; without them, or with k or the share at 0, exactly the strike above.
+    void strike(int slot, double velocity, double position, double swell) noexcept;
 
     // Renders numSamples of stereo output, overwriting left and right. On the hi-hat a FOOT
     // the pedal fires inside the span is struck at its sample.
@@ -397,6 +402,17 @@ private:
         std::vector<float> tailP, tailHold;
         std::vector<float> tailPeak; // per envelope band: its envelope's peak, the level bound before the tail
         mutable TailRun tcOwn;
+        // EDGE SWELL (decision 43): a hit's bow strike and its edge strike, from the hand-over's start (the edge's
+        // join) to its end. swId: the hit (0: none), on the bow strike from the hit. While swOn its contribution
+        // is scaled by its swell gain g(t) (the bow's cos(thetaMax r(t)), the edge's sin(thetaMax r(t)) x L,
+        // r(t) = smoothstep((t - swStart) / (swEnd - swStart))) at the control points, apart from its amplitudes
+        // (as a re-hit damping ramp's gain is, and with it: rho0 and rho1 hold their product, dr0 and dr1 the
+        // damping's own and sw0 and sw1 the swell's); from swEnd on the gain is the constant swFin and goes into
+        // the amplitudes (swOn off). swNow: the gain at the latest rebase.
+        bool swOn = false, swEdge = false;
+        uint64_t swId = 0;
+        double swStart = 0.0, swEnd = 0.0, swTheta = 0.0, swL = 1.0, swFin = 1.0;
+        float sw0 = 1.0f, sw1 = 1.0f, dr0 = 1.0f, dr1 = 1.0f, swNow = 1.0f;
     };
 
     // A component of one mode whose onset ramp reaches 1 inside the current block.
@@ -428,8 +444,8 @@ private:
     template <int G, bool Ramp, bool Spaced>
     void kernel(int m) noexcept;
     void rebaseComponents() noexcept;
-    template <bool Chain>
-    void addEnvelopeShare(Component& c, int j, float frac) noexcept;
+    template <bool Chain, bool Gain = false> // Gain: EDGE SWELL's gain g on the share (rebaseSwell)
+    void addEnvelopeShare(Component& c, int j, float frac, float g = 1.0f) noexcept;
     void multiplyAmplitudes(Component& c, const float* ur, const float* ui) noexcept;
     void multiplyAmplitudes(float* re, float* im, const float* ur, const float* ui) noexcept;
     Component& allocateComponent() noexcept;
@@ -458,6 +474,21 @@ private:
     void computeBandRef() noexcept;
     void bandBlock() noexcept;
     void startRehit(const Component& struck, int slot, double velocity) noexcept;
+    // EDGE SWELL (docs/PORT_MAP.md, live-engine decision 43). planSwell: at a strike with swellK_ above 0, after
+    // HIT VARIATION, its share, the edge strike's velocity and level, and whether it swells (swellPlan_).
+    // holdSwellEdge: at the end of that strike, the edge strike built as strike() builds it, into a held slot
+    // (not the pool, so nothing of it plays) with its own random draws after the bow's. joinSwell: at the first
+    // control point of the free phase at or after the hand-over's start, the held strikes due there join the
+    // pool, their state as if they had rung from the hit. swellGain: a component's swell gain at time t.
+    // foldSwell: its gain g into its amplitudes (swOn off). rebaseSwell: rebaseComponents' step for a component
+    // with swOn. initComponent: a component's arrays (the constructor's, for the pool and the held slots).
+    void planSwell(int slot, double velocity) noexcept;
+    void holdSwellEdge(Component& bow, double strikeTime) noexcept;
+    void joinSwell() noexcept;
+    static double swellGain(const Component& c, double t) noexcept;
+    void foldSwell(Component& c, double g) noexcept;
+    void rebaseSwell(Component& c, int j, float frac) noexcept;
+    void initComponent(Component& c, size_t np) const;
     Component* cascadeComponent() noexcept;
     void commitBlockGains() noexcept;
     void clearBlockGains() noexcept;
@@ -803,6 +834,34 @@ private:
     int activeContacts_ = 0;
 
     std::vector<Component> components_;
+    // EDGE SWELL (decision 43): the edge strikes held from their hit to their join (built only when the bake has an
+    // EDGE entry the swell can hand over to; kMaxHeldSwells at once, a hit finding none free plays as without the
+    // swell). hit, join: the hit's engine sample and the join's (the hit + start, rounded up); id: the hit's swId;
+    // ve, sin2: the edge strike's velocity and sin^2(thetaMax), its share of the cymbal-wide effects; strikes: the
+    // engine's strike count after the hit (a strike since: its wander scales stay); chainRate: its drive's decay rate
+    // per mode; chainDamp: the chain's damping factors its decay carries.
+    struct HeldSwell
+    {
+        bool used = false;
+        Component comp;
+        uint64_t id = 0, strikes = 0;
+        int64_t hit = 0, join = 0;
+        double ve = 0.0, sin2 = 0.0;
+        std::vector<double> chainRate, chainDamp;
+    };
+    static constexpr int kMaxHeldSwells = 4;
+    std::vector<HeldSwell> held_;
+    int swellHeld_ = 0;            // held edge strikes
+    int64_t swellNextJoin_ = 0;    // the earliest join among them
+    bool swellAny_ = false;        // a pool component may have swOn (sumComponents clears it when none has)
+    uint64_t swellIds_ = 0;
+    int swellEdgeSlot_ = -1;       // the bake's EDGE entry (swellEdgeSlot), -1: no swell
+    double swellK_ = 0.0;          // the strike's swell scale (strike(..., swell)), 0 between strikes
+    struct SwellPlan
+    {
+        bool on = false;
+        double ve = 0.0, theta = 0.0, L = 1.0, startS = 0.0, endS = 0.0;
+    } swellPlan_;
     int64_t baseSample_ = 0; // engine sample the components' amplitudes refer to
     int64_t sampleNow_ = 0;  // engine sample being rendered (between process() calls: the next one)
 
