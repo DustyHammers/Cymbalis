@@ -26,7 +26,7 @@ import sys
 SKIPPED_TOP_LEVEL = ('generator', 'created_utc', 'python', 'preset', 'notes', 'geometry', 'stack', 'tuning')
 # The values an entry of a delta may carry (tools/make_part_delta.py ENTRY_KEYS; PartDelta.cpp kEntry).
 ENTRY_KEYS = ('stack_row', 'skip_threshold', 'calib_scalar', 'level_trim', 'excitation_band_gains_db',
-              'onset_shift', 'attack_band_gains')
+              'onset_shift', 'attack_band_gains', 'loudness_db_by_velocity')
 
 _OFFSET = 0xcbf29ce484222325
 _PRIME = 0x100000001b3

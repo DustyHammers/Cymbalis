@@ -21,15 +21,16 @@ using Members = std::vector<std::pair<std::string, json::Value>>;
 const char* const kDeltaKeys[] = { "format", "format_version", "description", "generator", "base", "derive", "replace", "entries" };
 const char* const kBaseKeys[] = { "file", "n_modes", "freq_hz_fnv1a64", "lock_fnv1a64" };
 const char* const kTopLevel[] = { "preset", "notes", "geometry", "stack", "tuning" };
-// The values an entry may carry: its stack row, its skip threshold and its tunable values (the values
-// tools/apply_tuning.py writes into an entry). The same list as tools/make_part_delta.py's and tools/bake_lock.py's.
+// The values an entry may carry: its stack row, its skip threshold, its tunable values (the values
+// tools/apply_tuning.py writes into an entry) and its loudness table (EDGE SWELL's, tools/set_loudness_tables.py;
+// docs/TUNING.md, "EDGE SWELL"). The same list as tools/make_part_delta.py's and tools/bake_lock.py's.
 const char* const kEntry[] = { "stack_row", "skip_threshold", "calib_scalar", "level_trim", "excitation_band_gains_db",
-                               "onset_shift", "attack_band_gains" };
+                               "onset_shift", "attack_band_gains", "loudness_db_by_velocity" };
 // What a delta of format version 2 may give as null, "none" (the key is removed): the tuning block, and an entry's
-// skip threshold and tunable values.
+// skip threshold, tunable values and loudness table.
 const char* const kNullableTopLevel[] = { "tuning" };
 const char* const kNullableEntry[] = { "skip_threshold", "calib_scalar", "level_trim", "excitation_band_gains_db", "onset_shift",
-                                       "attack_band_gains" };
+                                       "attack_band_gains", "loudness_db_by_velocity" };
 // What an entry of a delta of format version 1 may carry.
 const char* const kVersion1Entry[] = { "stack_row", "skip_threshold" };
 const char* const kChimeKeys[] = { "rule", "description", "diameter_in", "reference_diameter_in", "thickness_m", "shear_c",
