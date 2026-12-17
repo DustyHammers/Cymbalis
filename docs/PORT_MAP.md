@@ -3163,7 +3163,7 @@ Its CPU cost (`cymbalis_bench`, 60 s, every slot playing, this container): 4.45 
 
 ## 18" THIN DARK CRASH
 
-Added 2026-12-16. One preset of one bake: **18" THIN DARK CRASH** (id `thin_dark_crash_18`), an 18" crash built from the owner's SPEAR captures of an 18" crash, last in the list after 18" CHINA LOW. The owner approved the sound by ear from the project session's renders on 2026-12-15, at the point the preset was named (the edge as built, bow version 4 and bell version Kc, heard together), and the drawing from the project session's page mockup (`docs/UI_SPEC.md` section 11). Its bake is the project session's, committed as a locked base file (`docs/BASELINE_MANIFEST.md`, "18" THIN DARK CRASH"), as PRIMAL STACK's bases are; the compiled-in bake is a copy of it (`docs/BUILDS.md`, "18" THIN DARK CRASH").
+Added 2026-12-16. One preset of one bake: **18" THIN DARK CRASH** (id `thin_dark_crash_18`), an 18" crash built from the owner's SPEAR captures of an 18" crash, last in the list after 18" CHINA LOW. The owner approved the sound by ear from the project session's renders on 2026-12-15, at the point the preset was named (the edge as built, bow version 4 and bell version Kc, heard together), and the drawing from the project session's page mockup (`docs/UI_SPEC.md` section 11). Its bake is the project session's, committed as a locked base file (`docs/BASELINE_MANIFEST.md`, "18" THIN DARK CRASH"), as PRIMAL STACK's bases are; the compiled-in bake is it with the owner's tuning of 2026-12-16 applied ("The owner's tuning" below; `docs/BUILDS.md`, "18" THIN DARK CRASH").
 
 **No engine change.** The preset plays through the engine as 18" MEDIUM-THIN CRASH does ("Crash 18"" above): one engine copy, 900 modes, the edge on its recorded envelope data (`edge_npz`, its envelope on), the T60s without V19's cap. What changed: the `SlotTable.h` entry; the packed list (`CMakeLists.txt`); the drawing (`CymbalShapes.h`'s `kThinDarkCrash18Shape` and two additions to the dent model, off by default, `docs/UI_SPEC.md` section 11); the preset list, seventeen rows (section 6); the CPU benchmark step; and the test tools (the mouse test's `thindark`, `HitTiming.cpp`, `wire.cpp` and `wire.sh`).
 
@@ -3196,9 +3196,51 @@ The trims are the project session's, in the bake (`slots[].level_trim`): velocit
 
 **The EDGE's cap was measured after the output gain** (`peak_limit` 0.9 on every entry; the other presets use 0.25365, which is 0.9 before the −11 dB output gain, `docs/BUILDS.md`, "Headroom"). Only the EDGE is capped: BELL's and BOW's peaks are under 0.25365 too, so the house limit would not have capped them either. So the EDGE sits about 11 dB hotter against the bow than the house cap allows: one EDGE hit at velocity 1.0 peaks at about 0.90 at the output, before Volume (18" MEDIUM-THIN CRASH's EDGE about 0.25), and `cymbalis_bench`, every slot playing, reports peaks of 1.09 to 1.15 over its 600 strikes. **The owner approved this balance by ear;** the trims are left as they are.
 
-### Checks (2026-12-16, in memory; scratch harnesses, nothing written to the repo)
+### The owner's tuning (2026-12-16): the preset's defaults
 
-1. **The preset plays as its base bake:** the preset from its pack (through the instrument layer's preset library) against `presets/thin_dark_crash_18/base/thin_dark_crash_18.bake.json` loaded from the file, the float output sample for sample, 0 of 288,000 samples differing for each of EDGE at velocity 0.8 and BOW, BELL, BELL_SHOULDER and BOW_SHOULDER at 0.7, 3 s each at 48 kHz. The compiled-in bake is the base bake's copy, the same MD5.
+The compiled-in bake is not the base bake's copy: it is the base bake with the owner's tuning file of 2026-12-16 written into it by `tools/apply_tuning.py`, and the skip thresholds measured again on the result (`docs/BUILDS.md`, "18" THIN DARK CRASH", the rebuild rule and the values). MD5 `d78aab9a91a5b305292a5986d1fb85b2`; the base bake (`fee0479b…`) is unchanged, the record of the sound approved when the preset was named. The owner keeps a tuning file of the base bake's values to go back to.
+
+**Why.** On the EDGE, from about half velocity up, a high hiss builds just after the attack and dies before the rest of the modes have decayed, at about 10.2 kHz (band 20, 9.05–11.4 kHz). It grows with the loud layer's share (row 3, velocity 1.0) and is not in a resynthesis of the loud capture's SPEAR partials. In the capture that band is carried by many partials that start 50–140 ms after the onset, peak at 0.1–0.25 s and are gone by 0.3–0.4 s; the engine plays the band's tones from one shared band envelope, all starting together, and cannot start some of a band's tones late. The data fits tried in the project session (onset smoothing, row and envelope reshaping, mode and attack refits, nearest-tone weights, per-layer band levels) all left it audible, so the owner tuned it out by ear on the TUNING page: band 20's EDGE gain −3.99 dB and ring length ×0.307, with its neighbours' ring lengths lengthened (bands 19 and 21 ×1.106 and ×1.235). An engine that could give a band's tones their own onsets is a possible later change; nothing here changes the engine.
+
+**What else the file holds:** EDGE level +11.04 dB (was +14.97); the cymbal's hit scatter, plate thickness, brightness spread and wander values; the shoulder rows voiced on their own (BELL_SHOULDER −5.57 dB, BOW_SHOULDER −2.13 dB, each with its own band and attack gains; before, each had its tip's level and voice). BELL and BOW are as in the base bake. The trims and skip thresholds now in the bake:
+
+| Entry | Trim (base bake) | Trim (tuned) | Skip threshold (tuned) |
+|---|---|---|---|
+| BELL | −0.93 dB | −0.93 dB | 2.675e-7 |
+| BOW | +2.06 dB | +2.06 dB | 2.016e-7 |
+| EDGE | +14.97 dB | +11.04 dB | 2.101e-7 |
+| BELL_SHOULDER | −0.93 dB | −5.57 dB | 9.329e-7 |
+| BOW_SHOULDER | +2.06 dB | −2.13 dB | 4.3e-7 |
+
+### Checks of the tuned bake (2026-12-16; scratch harnesses, nothing written to the repo)
+
+1. **Its pack:** `cymbalis_pack_bake` 240,748 bytes from 577,649 bytes of JSON; the unpack check gives the same tree, 23 of 23 damaged copies the same, its lock `0x2c2af3803ae9836c` the same as `tools/bake_lock.py`'s.
+2. **Levels** (single hits, the first 0.5 s, before Volume, 48 kHz, the mean of the two channels' dB; tuned, with the base bake's on the same harness in brackets, which match check 2 of the base bake below):
+
+   | 48 kHz | 0.2 | 0.5 | 0.8 | 1.0 |
+   |---|---|---|---|---|
+   | BELL | −45.7 (−46.4) | −36.4 (−37.1) | −31.7 (−32.4) | −29.5 (−30.2) |
+   | BOW | −45.1 (−45.9) | −36.1 (−36.9) | −31.4 (−32.3) | −29.3 (−30.2) |
+   | EDGE | −39.1 (−35.4) | −28.1 (−25.1) | −21.0 (−18.4) | −18.7 (−16.2) |
+   | BELL_SHOULDER | −42.5 (−46.4) | −32.4 (−37.1) | −27.3 (−32.4) | −24.8 (−30.2) |
+   | BOW_SHOULDER | −43.5 (−45.9) | −34.8 (−36.9) | −30.3 (−32.3) | −28.2 (−30.2) |
+
+   BELL and BOW are 0.7–0.9 dB louder with the same trims: the cymbal values (plate thickness, wander, hit scatter) move every row. The EDGE is 2.5–3.7 dB quieter, the shoulders 2.1–5.6 dB louder.
+3. **Peaks** (velocity 1.0, 16 hits, the first second, both channels, before Volume; the largest and the median; on the scratch renderer, so the base bake's numbers differ a little from check 3 of the base bake below):
+
+   | 48 kHz | Tuned | Base bake |
+   |---|---|---|
+   | BELL | 0.212 / 0.188 | 0.195 / 0.189 |
+   | BOW | 0.239 / 0.215 | 0.233 / 0.229 |
+   | EDGE | 0.845 / 0.644 | 0.914 / 0.903 |
+   | BELL_SHOULDER | 0.424 / 0.368 | 0.195 / 0.189 |
+   | BOW_SHOULDER | 0.319 / 0.258 | 0.233 / 0.229 |
+
+4. **Cost:** `cymbalis_bench --bake`, 30 s, 256-sample blocks, one run: 5.35 % at 44.1 kHz, 6.07 % at 48 kHz, 9.55 % at 96 kHz of one core (10.5× real time at 96 kHz); the bench's peak 0.887–0.896. Within the 3× rule; CI's benchmark step runs it again.
+
+### Checks (2026-12-16, of the base bake, before the owner's tuning; in memory; scratch harnesses, nothing written to the repo)
+
+1. **The preset plays as its base bake:** the preset from its pack (through the instrument layer's preset library) against `presets/thin_dark_crash_18/base/thin_dark_crash_18.bake.json` loaded from the file, the float output sample for sample, 0 of 288,000 samples differing for each of EDGE at velocity 0.8 and BOW, BELL, BELL_SHOULDER and BOW_SHOULDER at 0.7, 3 s each at 48 kHz. At the time the compiled-in bake was the base bake's copy, the same MD5 (now it holds the owner's tuning, above).
 2. **Levels** (single hits on a fresh engine, the first 0.5 s, before Volume, HIT VARIATION on as baked; dB full scale; the same at 44.1 kHz to 0.1 dB, and within 0.2 dB with HIT VARIATION off):
 
    | 48 kHz, both channels (the mean of the two channels' dB) | 0.2 | 0.5 | 0.8 | 1.0 |
@@ -3232,13 +3274,15 @@ The trims are the project session's, in the bake (`slots[].level_trim`): velocit
 | 18" MEDIUM-THIN CRASH | 6.32 % | 6.47 % | 10.49 % | 9.5× |
 | 18" THIN DARK CRASH | 5.25–5.55 % | 5.91–6.02 % | 9.73–10.05 % | 10.0–10.3× |
 
-The project session measured 7.0, 7.7 and 12.5 % (18" MEDIUM-THIN CRASH 8.0 % at 48 kHz). The 3× rule is CI's to judge: its CPU benchmark step runs the preset at 44.1, 48 and 96 kHz. The pack is 239,832 bytes; the Linux VST3 is 14,980,320 bytes with it (14,735,656 on `4011875`).
+The project session measured 7.0, 7.7 and 12.5 % (18" MEDIUM-THIN CRASH 8.0 % at 48 kHz). The 3× rule is CI's to judge: its CPU benchmark step runs the preset at 44.1, 48 and 96 kHz. Of the base bake: the pack was 239,832 bytes (240,748 with the owner's tuning); the Linux VST3 is 14,980,320 bytes with it (14,735,656 on `4011875`).
 
 ### Anything in the data that looks wrong
 
 Nothing that stops the preset; reported, not changed:
 
-- **The EDGE's headroom** (above): one hit at velocity 1.0 peaks at about 0.90 before Volume, 11 dB over what the house cap allows, and dense playing goes over full scale (the bench: 1.09 to 1.15). At Volume's default, 0 dB, hard EDGE playing clips a host's master. Approved by the owner by ear.
+- **BELL_SHOULDER's attack** (the owner's tuning): its attack gains (+12 dB on bands 12–14) make its full-hit peak 19.4 dB over its level (`cymbalis_trims`, peak 0.758 at velocity 1.0 in that tool's measure), and its peak at velocity 1.0 is about twice BELL's (check 3 of the tuned bake). Approved by ear; noted for the kit's headroom.
+
+- **The EDGE's headroom** (above): one hit of the base bake at velocity 1.0 peaks at about 0.90 before Volume (0.85 at most with the owner's tuning, median 0.64), 11 dB over what the house cap allows, and dense playing goes over full scale (the bench: 1.09 to 1.15). At Volume's default, 0 dB, hard EDGE playing clips a host's master. Approved by the owner by ear.
 - **The level trims' records describe an earlier bow and bell.** Each entry's `level_trim` records a measured gain and an RMS that do not give its stored trim (BOW: measured −1.95 dB, stored +2.06 dB; BELL: measured +6.72 dB, stored −0.93 dB), and measured again today (check 6) the method gives BOW +2.64 dB and BELL −2.28 dB: the bow and bell revisions (versions 4 and Kc) changed their levels after the trims were measured, and the trims were set again by hand. As it plays, BOW is 0.58 dB under Nova BOW, and BELL is at BOW's level (check 2: −30.2 dB both at velocity 1.0) rather than its target, 1.86 dB under. Small, and approved by ear.
 - **The project session's level table** reads "the mean of the channels" as the RMS of (L + R) / 2 (check 2), which it matches exactly; measured on each channel the EDGE is up to 2.9 dB louder than the table reads. A note on the measure, not a fault in the data.
 
@@ -3248,9 +3292,9 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 
 - **One more one-bake preset,** 18" THIN DARK CRASH, `thin_dark_crash_18`, one engine copy, as any cymbal; its type in the kit, a crash, is Modalis's call.
 - **Preset indices:** `kNumPresets` 16 → 17, the new preset last. Every existing preset keeps its index and id.
-- **Bakes:** the kit's preset pipeline carries one more full bake, 239,832 bytes packed; it needs no other bake.
+- **Bakes:** the kit's preset pipeline carries one more full bake, 240,748 bytes packed (with the owner's tuning); it needs no other bake.
 - **UI:** `kThinDarkCrash18Shape` and the two dent-model additions (`DentZone::dark` and `Dents::zonesWithSpiral`, both off by default, `docs/UI_SPEC.md` section 11) reach the shared page and the KIT page renderer. Every other cymbal draws exactly as before.
-- **Headroom:** its EDGE peaks about 11 dB higher than the other cymbals' at velocity 1.0 (above). In a kit it is by far the loudest cymbal, so watch the kit's headroom.
+- **Headroom:** its EDGE peaks about 10 dB higher than the other cymbals' at velocity 1.0 (above), and BELL_SHOULDER about twice BELL. In a kit it is by far the loudest cymbal, so watch the kit's headroom.
 - **Nothing else:** no host parameters, no tuning keys, no saved-state format change (the session saves its four stick choices as it saves every preset's), no engine or dhpool change; every other cymbal plays bit for bit.
 
 ## PRIMAL STACK

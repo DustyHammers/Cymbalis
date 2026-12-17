@@ -359,9 +359,10 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         kNoRow,
     }} },
     // 18" THIN DARK CRASH (docs/PORT_MAP.md, "18\" THIN DARK CRASH"; 2026-12-16): an 18" crash built from SPEAR
-    // captures. Its bake is a copy of the locked base bake (presets/thin_dark_crash_18/base/), trims, skip thresholds,
-    // tuning block and geometry in it. 18" MEDIUM-THIN CRASH's five rows, entries, stick choices and blend knobs; one
-    // engine copy, 900 modes, the edge on its envelope data, as 18" MEDIUM-THIN CRASH.
+    // captures. Its bake is the locked base bake (presets/thin_dark_crash_18/base/) with the owner's tuning of
+    // 2026-12-16 applied (docs/BUILDS.md); trims, skip thresholds, tuning block and geometry in it. 18" MEDIUM-THIN
+    // CRASH's five rows, entries, stick choices and blend knobs; one engine copy, 900 modes, the edge on its envelope
+    // data, as 18" MEDIUM-THIN CRASH.
     { "thin_dark_crash_18", "18\" THIN DARK CRASH", "thin_dark_crash_18.bake.json", &ui::kThinDarkCrash18Shape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },

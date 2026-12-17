@@ -405,9 +405,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 2.707e-07,
+        "rel": 2.675e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 8.65,
+        "full_hit_peak_db_re_level": 8.55,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -580,9 +580,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 2.051e-07,
+        "rel": 2.016e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 6.24,
+        "full_hit_peak_db_re_level": 6.09,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -734,7 +734,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 14.97,
+        "gain_db": 11.04,
         "spear_target_db": 19.76,
         "capped": true,
         "capped_level_db": 13.403053449922673,
@@ -756,18 +756,31 @@
         "peak_limit": 0.9,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 1.967e-07,
+        "rel": 2.101e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 5.88,
+        "full_hit_peak_db_re_level": 6.45,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-3.994,0.0],
+        "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z)"
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.198,0.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.198,0.0],
+        "time_ms": 80.0,
+        "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z)"
       }
     },
     {
@@ -915,7 +928,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": -0.9339834594726559,
+        "gain_db": -5.57,
         "same_as": "BELL",
         "measured_gain_db": 6.723818522613404,
         "level_db": -1.8600000000000003,
@@ -933,18 +946,31 @@
         "peak_limit": 0.9,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 2.707e-07,
+        "rel": 9.329e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 8.65,
+        "full_hit_peak_db_re_level": 19.4,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,1.07,2.96,2.19,0.42,-0.66,-0.02,4.56,7.68,5.22,4.03,3.49,-1.57,-5.1,-5.62,-4.07,-0.93],
+        "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z)"
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,12.0,12.0,12.0,5.11,5.11,5.11,-11.02,-11.02,-11.02,3.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,12.0,12.0,12.0,5.11,5.11,5.11,-11.02,-11.02,-11.02,3.0],
+        "time_ms": 300.0,
+        "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z)"
       }
     },
     {
@@ -1092,7 +1118,7 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 2.061196136474609,
+        "gain_db": -2.13,
         "same_as": "BOW",
         "measured_gain_db": -1.951497181372531,
         "level_db": -6.661338147750939e-16,
@@ -1110,18 +1136,31 @@
         "peak_limit": 0.9,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z); the measurement fields describe the trim before that"
       },
       "skip_threshold": {
-        "rel": 2.051e-07,
+        "rel": 4.3e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 6.24,
+        "full_hit_peak_db_re_level": 12.67,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [-12.0,0.0,0.0,2.473,3.95,5.66,6.96,9.12,5.83,2.57,1.78,3.71,6.59,7.27,4.44,3.61,4.39,3.18,1.12,-1.46,-3.04,-3.75],
+        "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z)"
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [-1.58,-1.58,-1.58,-0.26,-0.26,-0.26,0.45,0.45,0.45,0.82,0.82,0.82,0.92,0.92,0.92,0.92,0.92,0.92,-0.67,-0.67,-0.67,-1.58],
+        "gains_db_soft": [-1.58,-1.58,-1.58,-0.26,-0.26,-0.26,0.45,0.45,0.45,0.82,0.82,0.82,0.92,0.92,0.92,0.92,0.92,0.92,-0.67,-0.67,-0.67,-1.58],
+        "time_ms": 80.0,
+        "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z)"
       }
     }
   ],
@@ -1233,14 +1272,22 @@
     "format": "cymbalis-tuning",
     "version": 1,
     "applied_by": "tools/apply_tuning.py",
-    "applied_utc": "2026-12-16T00:41:56Z",
+    "applied_utc": "2026-12-17T00:15:48Z",
     "source": "thin_dark_crash_18.tuning.json",
-    "source_date": null,
+    "source_date": "2026-12-16T16:12:14.230-08:00",
     "cymbal": {
       "output_gain_db": -11.0,
+      "wander_depth": 0.2999899517684887,
+      "wander_rate_hz": 0.6480047980305466,
+      "edge_wander_depth": 0.6017885852090032,
+      "edge_wander_rate": 0.2697447749196141,
+      "hit_scatter_in": 0.1991810691318328,
+      "plate_thickness_mm": 0.7181094252411576,
+      "hit_brightness_spread_db": 0.1142735128617363,
       "hit_variation": true,
       "fixed_phases": true,
-      "spaced_stereo": true
+      "spaced_stereo": true,
+      "ring_length_bands": [1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.0,1.105634905955302,0.3070821869824187,1.234805978095614]
     },
     "articulations": {
       "bell": {
@@ -1253,7 +1300,8 @@
       },
       "bell_shoulder": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "brightness_db_per_oct": -0.8800720018589228
       },
       "bow_shoulder": {
         "vel_0.6_db": 4.437,

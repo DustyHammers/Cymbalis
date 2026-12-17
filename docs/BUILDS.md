@@ -117,7 +117,7 @@ The plugin plays seventeen presets: eight baked from the Python engine's data wi
 | 8" SPLASH | `resources/presets/splash_8.bake.json` (the same) | `presets/splash_8/` and 16" THIN CRASH's bake (the same) |
 | 6" SPLASH | `resources/presets/splash_6.bake.json` (the same) | `presets/splash_6/` and 16" THIN CRASH's bake (the same) |
 | 18" CHINA LOW | `resources/presets/china_18_low.bake.json` (a delta of `swish.bake.json`, derived at load) | `presets/china_18_low/` and 22" SWISH's bake (`tools/make_part_delta.py --derive-china`; "18" CHINA LOW" below) |
-| 18" THIN DARK CRASH | `resources/presets/thin_dark_crash_18.bake.json` (a copy of its base bake) | `presets/thin_dark_crash_18/base/` (built outside the repo; "18" THIN DARK CRASH" below) |
+| 18" THIN DARK CRASH | `resources/presets/thin_dark_crash_18.bake.json` (its base bake with the owner's tuning of 2026-12-16 applied) | `presets/thin_dark_crash_18/base/` (built outside the repo; "18" THIN DARK CRASH" below) |
 
 The JSON bakes are the source: `tools/bake_preset.py`, `tools/apply_tuning.py` and the tuning files read and write them. The plugin embeds each bake in a packed form instead (in its binary, through BinaryData): when CMake builds the plugin's binary data, `tools/pack_bake` packs every bake into `<build>/presets/<preset>.bake.pack`. A packed bake (`plugin/PackedBake.h`) is the bake's JSON tree in binary, compressed with zlib: every number as its exact double (or int32 where it is exactly one), so the plugin loads exactly the values the JSON gives. It carries a format version and an FNV-1a checksum; a packed preset that does not match them fails to load with a message, like a bake with another format version. The tool checks each packed bake before writing it: it must unpack to the same JSON, bit for bit, and load as a bake, and 20" THIN FLAT RIDE and 22" SWISH must give EDGE VOICE FROM BOW's check values at 100 % (`docs/TUNING.md`), and every bake must have its geometry block ("Geometry" below), or the build stops. Re-baking one of them from new data calls for that table to be updated (in `tools/pack_bake/main.cpp` and the doc). Since 2026-12-08 the plugin unpacks them with the instrument layer (`shared/cymbal/BakeUnpack.h`: the system zlib, no JUCE); `plugin/PackedBake.*` stays for `tools/pack_bake`, which packs with JUCE, and for the check that both unpacks give the same tree ("What CI runs").
 
@@ -450,15 +450,27 @@ python tools/make_part_delta.py build/china/china_18_low.bake.json resources/pre
 
 **18" THIN DARK CRASH** (2026-12-16; `docs/PORT_MAP.md`, "18" THIN DARK CRASH"; `docs/BASELINE_MANIFEST.md`, "18" THIN DARK CRASH"). 18" THIN DARK CRASH is one bake, `resources/presets/thin_dark_crash_18.bake.json`. Its source is a locked file from the project session, `presets/thin_dark_crash_18/base/thin_dark_crash_18.bake.json` (MD5 `fee0479b12637320da6fa30d8bcb30bf`): the full bake, built outside the repo from the owner's SPEAR captures with the standard builder, the T60 refit and by ear (`docs/PORT_MAP.md`), with its tuning block, level trims, skip thresholds and geometry (18) in it, as the owner heard it. `tools/bake_preset.py` cannot remake it: its builder data is not in the repo, as PRIMAL STACK's base bakes' is not.
 
-- **The rebuild rule:** copy the base bake to `resources/presets/`, unchanged. There is no `tools/bake_preset.py` step, no tuning block, trims, skip thresholds or geometry to add: they are in it. The compiled-in bake is the base bake's copy, the same MD5, until a tuning file is applied to it (below).
+- **The rebuild rule:** copy the base bake to `resources/presets/`, apply the owner's tuning file of 2026-12-16 to it with `tools/apply_tuning.py`, then measure and write the skip thresholds again. There is no `tools/bake_preset.py` step and no geometry to add: it is in the base bake. The tuning file (`thin_dark_crash_18.tuning.json`, saved 2026-12-16T16:12:14.230-08:00) is the owner's and is not in the repo; the values it wrote are listed below, and the bake's tuning block records its name and date.
 
 ```
 cp presets/thin_dark_crash_18/base/thin_dark_crash_18.bake.json resources/presets/thin_dark_crash_18.bake.json
+python3 tools/apply_tuning.py thin_dark_crash_18.tuning.json
+build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/thin_dark_crash_18.bake.json --skip-thresholds --json skip.json
+python3 tools/set_skip_thresholds.py resources/presets/thin_dark_crash_18.bake.json skip.json
 ```
 
-- **Packing:** packed and compiled in as any bake (`thin_dark_crash_18.bake.pack`, 239,832 bytes from 573,288 bytes of JSON); it has its geometry block, so `tools/pack_bake` takes it; the unpack check covers it, with its lock.
-- **Tuning:** `tools/apply_tuning.py` with a tuning file for `thin_dark_crash_18` writes `resources/presets/thin_dark_crash_18.bake.json`, as for any one-bake preset; the base bake stays as it is, the record of the approved sound.
-- **Its EDGE trim** was capped at a peak of 0.9 measured after the −11 dB output gain (`level_trim.peak_limit` 0.9), not at 0.25365 as the other presets' ("Headroom" below; `docs/PORT_MAP.md`, "18" THIN DARK CRASH", "Level trims and the EDGE's headroom"). Approved by the owner by ear: left as it is.
+  The result is MD5 `d78aab9a91a5b305292a5986d1fb85b2` (577,649 bytes). The base bake stays as it is, the record of the sound approved when the preset was named.
+- **The owner's tuning (2026-12-16), the preset's defaults:** it tunes out a hiss of the EDGE's loud layer near 10.2 kHz (band 20, 9.05–11.4 kHz), which comes from how the engine plays that band's data, not from the data (`docs/PORT_MAP.md`, "18" THIN DARK CRASH", "The owner's tuning"). The values, as the Tuning page shows them (the Tuning page compares against this bake, so they show as unmodified; the owner keeps a tuning file of the base bake's values to go back to):
+  - **Cymbal:** HIT SCATTER IN 0.199, plate thickness 0.718 mm, hit brightness spread 0.114 dB, wander depth 0.300 and rate 0.648 Hz, edge wander depth 0.602 and rate 0.270, ring length bands 19, 20 and 21 ×1.106, ×0.307 and ×1.235.
+  - **EDGE:** level +11.04 dB (was +14.97); band 20's gain −3.99 dB; band 20's attack +0.198 (both layers).
+  - **BELL_SHOULDER:** level −5.57 dB (was BELL's −0.93), brightness −0.88 dB/oct, attack time 300 ms, band gains on bands 6–21 and attack gains on bands 12–21.
+  - **BOW_SHOULDER:** level −2.13 dB (was BOW's +2.06), band gains on all 22 bands and attack gains on all 22 bands.
+  - BELL and BOW are as in the base bake.
+- **Skip thresholds** measured again on the tuned bake: BELL 2.675e-7, BOW 2.016e-7, EDGE 2.101e-7, BELL_SHOULDER 9.329e-7, BOW_SHOULDER 4.3e-7.
+
+- **Packing:** packed and compiled in as any bake (`thin_dark_crash_18.bake.pack`, 240,748 bytes from 577,649 bytes of JSON); it has its geometry block, so `tools/pack_bake` takes it; the unpack check covers it, with its lock.
+- **Tuning:** `tools/apply_tuning.py` with a tuning file for `thin_dark_crash_18` writes `resources/presets/thin_dark_crash_18.bake.json`, as for any one-bake preset (the owner's tuning above was applied that way); the base bake stays as it is, the record of the approved sound.
+- **Its EDGE trim** was capped at a peak of 0.9 measured after the −11 dB output gain (`level_trim.peak_limit` 0.9), not at 0.25365 as the other presets' ("Headroom" below; `docs/PORT_MAP.md`, "18" THIN DARK CRASH", "Level trims and the EDGE's headroom"). Approved by the owner by ear. The owner's tuning took it to +11.04 dB (above).
 
 A new preset gets its tuning block (the output gain below, and any velocity curve) before its trims are measured: the trims tool measures the reference, Nova, with its −11 dB, so a bake without it would come out 11 dB too quiet once the block is added (Raven, `docs/PORT_MAP.md`, "Raven"; Paper Thin, "Extra Paper Thin Ride 24""; Crash 16, "Crash 16""; Stine, "Stine Flat Ride"; Crash 18, "Crash 18"").
 
