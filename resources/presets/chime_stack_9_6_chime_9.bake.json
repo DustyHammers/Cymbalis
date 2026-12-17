@@ -1,6 +1,6 @@
 {
   "format": "cymbalis-part-delta",
-  "format_version": 1,
+  "format_version": 2,
   "description": "A part delta (plugin/dsp/PartDelta.h; docs/BUILDS.md, \"Part deltas\"): the bake primal_stack_chime.bake.json with the values below in place of its own. Resolving it gives back the full part bake it was made from, value for value.",
   "generator": "tools/make_part_delta.py",
   "base": {
@@ -45,6 +45,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-131.756,-119.177,-111.839,-106.643,-102.617,-99.331,-96.555,-94.152,-92.034,-90.14],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     "BOW": {
@@ -58,6 +65,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-83.97,-71.307,-63.917,-58.68,-54.622,-51.308,-48.507,-46.082,-43.944,-42.032],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     "EDGE": {
@@ -71,6 +85,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-75.311,-69.29,-65.768,-63.27,-61.331,-59.748,-58.409,-57.249,-56.226,-55.311],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     "CTIP": {
@@ -90,6 +111,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-83.389,-70.804,-63.471,-58.281,-54.261,-50.981,-48.21,-45.812,-43.698,-41.809],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     "CEDGE": {
@@ -109,6 +137,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-78.358,-65.764,-58.428,-53.235,-49.215,-45.935,-43.164,-40.767,-38.654,-36.765],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     }
   }

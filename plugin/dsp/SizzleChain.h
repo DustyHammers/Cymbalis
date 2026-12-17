@@ -90,8 +90,10 @@ public:
     const double* dampingFactor() const noexcept { return damp_.data(); }
 
     // A strike: its position (0 edge, 0.5 bow, 1 bell) and velocity, its coupling (re, im) of
-    // every mode and each mode's amplitude decay rate (1/s, > 0).
-    void strike (double position, double velocity, const float* re, const float* im, const double* rate) noexcept;
+    // every mode and each mode's amplitude decay rate (1/s, > 0). weight scales its drive's d^2 (its share of
+    // a hit: EDGE SWELL's edge strike counts sin^2 of its share, docs/PORT_MAP.md, live-engine decision 43).
+    void strike (double position, double velocity, const float* re, const float* im, const double* rate,
+                 double weight = 1.0) noexcept;
 
     // Adds the sizzle into left and right (while on or fading), and moves the drive on. FastEngine
     // calls beginSpan() at each span's start and process() for its parts (with the chain on, up to
@@ -131,6 +133,7 @@ private:
     int nLo_ = 0, nLoPad_ = 0;
     std::vector<float> recC_, recM_; // kMaxStrikes x nLoPad_
     std::array<double, kMaxStrikes> recSum_ {}, recPos_ {}, recVel_ {}, recWeight_ {};
+    std::array<double, kMaxStrikes> recShare_ {}; // strike()'s weight (1: a whole strike)
     std::array<bool, kMaxStrikes> recUsed_ {};
     std::vector<double> rateScratch_;
     double driveNow_ = 0.0, gateNow_ = 0.0;

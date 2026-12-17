@@ -51,7 +51,7 @@ Layout v3, approved by Kris 2026-10-25 (mockup v3): layout v2 with the MIDI CHAN
 | DHammers logo | ink centred at 199.5,950: in the left column under the CYMBAL box (its centre x 199.5), level with the bottom row's −/+ and L/R marks | Section 4. Not clickable, drawn above the background; it stays decorative (the TUNING tab opens the TUNING page) |
 | Hit display | on the wireframe cymbal, under every control | Each strike moves the cymbal and flashes where it struck, and the row that played it lights (sections 10 and 11) |
 | Blend Position 1 knob (BELL ↔ BOW) | centre 1349,642 | Hidden on 14" HI HATS, with its label and end labels (below), and on every preset whose rows it doesn't move (`PresetInfo::blendKnobs` false: 20" 13" 9" PRIMAL STACK, the chime stacks and, since 2026-12-15, the splashes; section 8) |
-| Blend Position 2 knob (BOW ↔ EDGE) | centre 1350,881 | Hidden on 14" HI HATS, with its label and end labels (below), and on every preset whose rows it doesn't move (as Blend Position 1) |
+| Blend Position 2 knob (BOW ↔ EDGE) | centre 1350,881 | Since 2026-12-17 EDGE SWELL's amount (section 9): shown, with its label and BOW · EDGE end labels (below), wherever it swells the bow rows (`swellKnob` in `shared/cymbal/SlotTable.h`: a preset of one bake, without a pedal, with a BOW row and an EDGE row), so on the rides, the crashes, 22" SWISH, 18" CHINA LOW and, since then, the three splashes; hidden on 14" HI HATS, 20" 13" 9" PRIMAL STACK and the chime stacks. Until 2026-12-17 it was hidden as Blend Position 1 (the splashes too) |
 | Articulation rows | box tops at y 140 / 220 / 300 / 380 / 460 (BELL, BOW, EDGE, BELL2, BOW2); on 20" THIN FLAT RIDE six rows 64 apart: 140 / 204 / 268 / 332 / 396 / 460 (CENTER, BOW, EDGE, RIM, CENTER2, BOW2) | Each row has a stick box and a MIDI note box. 14" HI HATS has all five since 2026-11-29 (until then only BOW, 220, and EDGE, 300), section 8. 20" THIN FLAT RIDE's sixth row, RIM, since 2026-12-05 (section 8), fourth, its rows in the five's space (the first box top at 140, the last at 460); the project session's order A, which the owner can change on the build. Each label sits at its row's box top plus its own offset, as on the five-row presets (CENTER, BOW and BOW2 8 below, EDGE and CENTER2 7, RIM 8: labels at y 148, 212, 275, 340, 403 and 468); the boxes stay at x 1265 and 1424. 20" 13" 9" PRIMAL STACK (since 2026-12-13) has six rows 64 apart too, but in slot order (`PresetInfo::rowsInSlotOrder`): CHINA TIP 140, CHINA EDGE 204, HATS TIP 268, HATS EDGE 332, CHIME TIP 396, CHIME EDGE 460 (section 8). A preset with rows in slot order uses these row tops whatever its row count (`kSlotOrderRowTop` in `shared/cymbal_ui/RowsColumn.cpp`; the owner's choice, 2026-12-13): 9" 6" CHIME STACK and 10" 7" CHIME STACK (since 2026-12-13) have four rows, at 140, 204, 268 and 332, 64 apart as in the approved mockup (section 8); PRIMAL STACK and every other preset draw exactly as before (checked pixel for pixel). 10" SPLASH, 8" SPLASH and 6" SPLASH (since 2026-12-15) have two rows in their slots, not in slot order: BOW at 220 and EDGE at 300, where the crashes draw theirs (labels at 228 and 307); the other slots draw nothing (section 8). Every other preset keeps its five rows at 140–460, and 14" HI HATS its PEDAL row at 540. RIM can't go at 540: the Blend Position 1 knob is there on this preset |
 | PEDAL row (14" HI HATS only) | below the hi-hat's five rows, under BOW2: label at 1201,547; box 1265,540, 99×25 (since 2026-11-29; until then below its BOW and EDGE rows, in the fourth row's place: label at 1201,387, box 1265,380) | The hi-hat pedal's MIDI CC (section 9), read on every MIDI channel (since 2026-11-21: a keyboard's mod wheel sends on its own channel, usually 1, whatever the MIDI CHANNEL box says); the notes are read on MIDI CHANNEL only. The label **PEDAL** is drawn like the row labels (section 4). The box is drawn like a stick box (2 px border `#463C30`, hover `#76624C`, open `#A5A299`) and shows **CC 1** … **CC 127** in the stick boxes' font; a click opens a grid of CC 1–127 (section 6). It has no note box and never lights (the pedal plays no hit) |
 | Stick box (under STICK ARTICULATION) | x1265, 99×25, 2 px border `#463C30` | Shows **TIP** or **SHOULDER** (section 8); selectable where the preset has both (section 6) |
@@ -91,7 +91,7 @@ The CYMBALIS logo and "BRONZE MODELING INSTRUMENT" are part of the background im
 | BLEND POSITION 1 | 1269, 545 | 17.1 | 3.18 | `#A7A7A4` |
 | BELL · BOW (under Blend 1; CENTER · BOW on 20" THIN FLAT RIDE) | 1249, 720 · 1409, 720 | 15.6 | 3.33 · 2.88 | `#695E52` |
 | BLEND POSITION 2 | 1270, 783 | 17.1 | 2.98 | `#A7A7A4` |
-| BOW · EDGE (under Blend 2) | 1249, 958 · 1409, 958 | 15.6 | 2.88 · 2.83 | `#695E52` |
+| BOW · EDGE (under Blend 2; drawn wherever the knob shows, the splashes included) | 1249, 958 · 1409, 958 | 15.6 | 2.88 · 2.83 | `#695E52` |
 
 Values drawn inside boxes use the same font in `#A7A7A4`; secondary values (note number) use `#695E52`. The PEDAL box's value (**CC 1**) is drawn like a stick box's: 15.6, spacing 2.0, `#A7A7A4`, centred. On 14" HI HATS the BLEND POSITION 1 and 2 labels and their end labels are not drawn (their knobs are hidden). Until 2026-11-20 the TUNING button's text was drawn like the preset name: 17.1, spacing 3.2, `#A7A7A4`, centred.
 
@@ -203,9 +203,9 @@ The default notes are the same in every cymbal preset (section 8); 14" HI HATS h
 
 **Blend knobs have no MIDI notes of their own.** They change the character of the existing slots:
 - Blend 1 moves the BELL notes from full bell toward a bell/bow mix.
-- Blend 2 moves the BOW notes from full bow toward a bow/edge mix.
+- Blend 2 swells the BOW notes into the edge (since 2026-12-17, EDGE SWELL): a BOW or BOW2 hit keeps its bow attack, then hands over to the preset's edge, more of it the higher the knob and the harder the hit (section 9; `docs/TUNING.md`, "EDGE SWELL"). The rows still strike at 0.5.
 
-Blend 2 inherits the engine's hard bow-to-edge switch near position 0.45 (PORT_MAP, engine as-is).
+Until 2026-12-17 Blend 2 moved the BOW notes' strike from the bow toward the edge (0.5 → 0.0) and inherited the engine's hard bow-to-edge switch near position 0.45 (PORT_MAP, engine as-is).
 
 ## 8. Slots
 
@@ -216,10 +216,10 @@ A preset can name a row (20" 13" 9" PRIMAL STACK names all six and the chime sta
 | Slot | Base position | Blend | Default note |
 |---|---|---|---|
 | BELL | 1.0 | Blend 1: 1.0 → 0.5 | C3 (60) |
-| BOW | 0.5 | Blend 2: 0.5 → 0.0 | D3 (62) |
+| BOW | 0.5 | Blend 2: EDGE SWELL, at 0.5 (0.5 → 0.0 until 2026-12-17) | D3 (62) |
 | EDGE | 0.0 | — | E3 (64) |
 | BELL2 | 1.0 | Blend 1: 1.0 → 0.5 | C#3 (61) |
-| BOW2 | 0.5 | Blend 2: 0.5 → 0.0 | D#3 (63) |
+| BOW2 | 0.5 | Blend 2: EDGE SWELL, at 0.5 (0.5 → 0.0 until 2026-12-17) | D#3 (63) |
 | RIM (20" THIN FLAT RIDE; 20" 13" 9" PRIMAL STACK's CHIME EDGE) | 0.5 | — | F3 (65) |
 
 **The sixth row, RIM** (since 2026-12-05; `docs/PORT_MAP.md`, "Rim strike"). Only 20" THIN FLAT RIDE plays it as RIM (`kRimSlot`, `kRimName` in `shared/cymbal/SlotTable.h`), and since 2026-12-12 20" 13" 9" PRIMAL STACK as CHIME EDGE (below); the other presets don't have it, as the hi-hat had no bell rows until 2026-11-29 (`rowPlays`), and draw their five rows as before. Its label, **RIM**, is drawn like the row labels with letter spacing 3.0, as the PEDAL label. Its stick box shows SHOULDER, fixed, as EDGE's, and opens nothing (`StickDisplay::shoulder`; a dash until 2026-12-07): the rim strike has no stick choice, and a click on the box saves no stick. Its hits carry SHOULDER to the hit display (section 10), which draws a rim strike the same either way. Its note box works like every row's: F3 (65) by default (G3, 67, until 2026-12-07), dragged, or a click for MIDI LEARN, RESET DEFAULT, NONE and the note list, which opens 3 below its box, clear of the cymbal area. Its note is a cymbal note (the notes the cymbal presets share), saved with the session as `note_RIM`; a session without the key, every session from before it, gets 65. Every shared note is written on save, so a session saved since RIM arrived (2026-12-05) stored `note_RIM`, 67 unless it was changed, and keeps it; RESET DEFAULT on RIM's note box takes it to 65. It lights when struck, as every row does (section 10, "Row highlight"). It is struck at 0.5, where its data was fitted; the blend knobs don't move it. Like the other rows' boxes, its two have no accessibility title of their own; `tools/cymbalis_uitest` finds them by their place, as it finds the others' (step `stinerim`). A bake without a RIM entry (the archived 20" THIN FLAT RIDE bake, `docs/BUILDS.md`) still loads: the row draws and plays nothing (`PresetSlot::mayBeMissing`).
@@ -395,7 +395,7 @@ BELL and BOW start on TIP, BELL2 and BOW2 on SHOULDER ("Default sticks" above), 
 | EDGE (2) | EDGE | `EDGE` | 0.0 | SHOULDER, fixed | E3 (64) |
 
 - **The other slots** (BELL, BELL2, BOW2 and RIM) play nothing (`kNoRow`), so their notes play nothing on these presets. The bake's other entries (`BELL`, `BELL_SHOULDER`, `BOW_SHOULDER`, as the crash's) are the rule's and play nowhere.
-- **Positions:** each row at its slot's base position, BOW 0.5 and EDGE 0.0; the blend knobs are hidden (`blendKnobs` false), as nothing they move plays.
+- **Positions:** each row at its slot's base position, BOW 0.5 and EDGE 0.0; Blend Position 1 is hidden (`blendKnobs` false), as nothing it moves plays. Blend Position 2 is shown since 2026-12-17, with its BOW · EDGE end labels: it swells the BOW row into the EDGE (EDGE SWELL, section 9); until then it was hidden too.
 - **Stick boxes:** both fixed, BOW on TIP and EDGE on SHOULDER, as the crashes' EDGE; a click opens nothing and saves no stick.
 - **Notes:** the cymbals' shared notes; BOW plays on D3 (62) and EDGE on E3 (64), as on the crashes.
 - **The rows column** draws the two rows where the crashes draw their BOW and EDGE, at 220 and 300 (section 3); labels on one line.
@@ -415,7 +415,7 @@ BELL and BOW start on TIP, BELL2 and BOW2 on SHOULDER ("Default sticks" above), 
 - **The other slot** (RIM) plays nothing (`kNoRow`), as on SWISH.
 - **Stick choices:** its own, saved per preset (`stick_china_18_low_BELL`, `_BOW`, `_BELL2`, `_BOW2`), as SWISH's are.
 - **Notes:** the cymbals' shared notes.
-- **Blend knobs:** shown, moving BELL ↔ BOW and BOW ↔ EDGE as on SWISH.
+- **Blend knobs:** shown, Blend Position 1 moving BELL ↔ BOW and Blend Position 2 swelling BOW into EDGE (EDGE SWELL since 2026-12-17; until then it moved BOW ↔ EDGE), as on SWISH.
 - **The rows column** draws the five rows where SWISH draws them, at 140, 220, 300, 380 and 460 (section 3); labels on one line.
 - **No pedal, no sizzle chain, no parts.** SWISH's chain is not carried over (`docs/PORT_MAP.md`, "18" CHINA LOW"): no SIZZLE CHAIN group on its TUNING page and no beads on its drawing. The drawing and hit display: sections 10 and 11.
 - **TUNING page:** as any one-bake preset's (`docs/TUNING.md`): SWISH's five articulations (BELL, BOW, EDGE, BELL_SHOULDER, BOW_SHOULDER), EDGE's VELOCITY RANGE at +9 dB from its bake. Tuning the china writes its own delta and never reaches SWISH, nor SWISH's tuning the china (`docs/TUNING.md`, "Presets made of parts").
@@ -434,7 +434,7 @@ BELL and BOW start on TIP, BELL2 and BOW2 on SHOULDER ("Default sticks" above), 
 - **The other slot** (RIM) plays nothing (`kNoRow`), as on 18" MEDIUM-THIN CRASH.
 - **Stick choices:** its own, saved per preset (`stick_thin_dark_crash_18_BELL`, `_BOW`, `_BELL2`, `_BOW2`).
 - **Notes:** the cymbals' shared notes.
-- **Blend knobs:** shown, moving BELL ↔ BOW and BOW ↔ EDGE, as on 18" MEDIUM-THIN CRASH.
+- **Blend knobs:** shown, Blend Position 1 moving BELL ↔ BOW and Blend Position 2 swelling BOW into EDGE (EDGE SWELL since 2026-12-17; until then it moved BOW ↔ EDGE), as on 18" MEDIUM-THIN CRASH.
 - **The rows column** draws the five rows at 140, 220, 300, 380 and 460 (section 3); labels on one line.
 - **No pedal, no sizzle chain, no parts.** The drawing and hit display: sections 10 and 11.
 - **TUNING page:** as any one-bake preset's (`docs/TUNING.md`): its five articulations (BELL, BOW, EDGE, BELL_SHOULDER, BOW_SHOULDER), and EDGE VOICE FROM BOW, since its EDGE has envelope data.
@@ -447,7 +447,7 @@ Placeholder ranges until Kris revises them. At the defaults the plugin sounds th
 | `velocity_sensitivity` | Velocity Sensitivity | 0–1 (shown 0–100%) | **1.0 (100%)** | Engine velocity = vf + s·(v_in − vf), where v_in = MIDI velocity / 127, vf = 100/127 and s is this parameter. At 100% this is the engine's own velocity response; at 0% every hit plays at velocity 100 | `100%` |
 | `volume_db` | Volume | −60 to +6 dB | **0 dB** | Output gain. Knob curve dB = 6 − 66·(1 − p)², p = knob position 0–1, so 0 dB sits at p ≈ 0.70. Smoothed (no zipper noise) | `+0.0 dB` |
 | `blend_1` | Blend Position 1 (BELL → BOW) | 0–1 (shown 0–100%) | **0 (full BELL)** | BELL and BELL2 strike at position 1.0 − 0.5·blend_1 (1.0 = bell, 0.5 = bow). Read at strike time | `BELL 100 · 0 BOW` |
-| `blend_2` | Blend Position 2 (BOW → EDGE) | 0–1 (shown 0–100%) | **0 (full BOW)** | BOW and BOW2 strike at position 0.5 − 0.5·blend_2 (0.5 = bow, 0.0 = edge). Read at strike time. The engine's bow-to-edge excitation switches abruptly near position 0.45 (engine as-is) | `BOW 100 · 0 EDGE` |
+| `blend_2` | Blend Position 2 (BOW → EDGE) | 0–1 (shown 0–100%) | **0 (full BOW)** | EDGE SWELL's amount, k (since 2026-12-17; `docs/TUNING.md`, "EDGE SWELL"; `docs/PORT_MAP.md`, live-engine decision 43): a BOW or BOW2 hit strikes at 0.5 and hands over to the preset's edge by k × the articulation's own swell (its amount and from velocity), so at 0 every hit is as before, bit for bit. Read at strike time: a hit keeps its k, and moving the knob changes the next hits. Shown, and acting, wherever it swells the bow rows (section 3): the rides, the crashes, 22" SWISH, 18" CHINA LOW and the splashes; hidden, doing nothing, on 14" HI HATS, the stacks and the chimes. Until 2026-12-17: BOW and BOW2 struck at position 0.5 − 0.5·blend_2 (0.5 = bow, 0.0 = edge), the engine's bow-to-edge excitation switching abruptly near 0.45, and the splashes hid it | `BOW 100 · 0 EDGE` |
 | `pan` | Pan | −1 to +1 | **0 (centre)** | Overall stereo pan of the cymbal, to place it in a mix (added 2026-10-25 at Kris's request). Applied after Volume, as the last stage, smoothed over 20 ms like the volume (linearly: it runs through 0). At centre the output is exactly as without it | `C`; else `L n` / `R n`, n = round(\|p\| × 100), e.g. `L 35` |
 
 **Pan law.** Each input channel is placed at a position and panned at constant power; both move together:

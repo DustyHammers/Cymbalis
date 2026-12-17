@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdint>
 #include <stdexcept>
 
@@ -312,6 +313,52 @@ double velocityRangeDb(const ArticulationTuning& a, double v) noexcept
         return 0.0;
     const double x = std::min(std::max((v - 0.4) / 0.6, 0.0), 1.0);
     return a.velRangeDb * (x * x * (3.0 - 2.0 * x));
+}
+
+double* swellValue(ArticulationTuning& a, const std::string& key) noexcept
+{
+    return key == kSwellAmountKey ? &a.swellAmountPct
+           : key == kSwellFromKey ? &a.swellFrom
+           : key == kSwellStartKey ? &a.swellStartMs
+           : key == kSwellEndKey ? &a.swellEndMs
+           : key == kSwellLevelKey ? &a.swellLevelDb
+           : key == kSwellCapKey ? &a.swellEdgeCap
+                                 : nullptr;
+}
+
+void swellRange(const std::string& key, double& lo, double& hi) noexcept
+{
+    lo = 0.0;
+    hi = 0.0;
+    if (key == kSwellAmountKey)
+        hi = kSwellAmountMax;
+    else if (key == kSwellFromKey)
+        hi = kSwellFromMax;
+    else if (key == kSwellStartKey)
+        hi = kSwellStartMaxMs;
+    else if (key == kSwellEndKey)
+    {
+        lo = kSwellEndMinMs;
+        hi = kSwellEndMaxMs;
+    }
+    else if (key == kSwellLevelKey)
+    {
+        lo = kSwellLevelMinDb;
+        hi = kSwellLevelMaxDb;
+    }
+    else if (key == kSwellCapKey)
+    {
+        lo = kSwellCapMin;
+        hi = 1.0;
+    }
+}
+
+double swellShare(const ArticulationTuning& a, double k, double v) noexcept
+{
+    if (! (k > 0.0) || ! (a.swellAmountPct > 0.0) || ! (v > a.swellFrom))
+        return 0.0;
+    const double x = std::min(std::max((v - a.swellFrom) / (1.0 - a.swellFrom), 0.0), 1.0);
+    return std::min(k, 1.0) * (a.swellAmountPct / 100.0) * (x * x * (3.0 - 2.0 * x));
 }
 
 double velocityCurveDb(const ArticulationTuning& a, double v) noexcept
@@ -683,10 +730,28 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
                         throw std::runtime_error("tuning: " + kv.first + "." + kDoubletsKey + " must lie in 0 to 200");
                     t.articulations[size_t(slot)].doubletsPct = x;
                 }
+                else if (double* sw = swellValue(t.articulations[size_t(slot)], v.first); sw != nullptr)
+                {
+                    if (! swellApplies(b, size_t(slot)))
+                        throw std::runtime_error("tuning: " + kv.first + " takes no EDGE SWELL (" + v.first + ")");
+                    double lo = 0.0, hi = 0.0;
+                    swellRange(v.first, lo, hi);
+                    if (! (x >= lo && x <= hi))
+                    {
+                        char range[64];
+                        std::snprintf(range, sizeof range, " must lie in %g to %g", lo, hi);
+                        throw std::runtime_error("tuning: " + kv.first + "." + v.first + range);
+                    }
+                    *sw = x;
+                }
                 else
                     throw std::runtime_error("tuning: unknown articulation value \"" + v.first + "\" (the level is "
                                              "slots[].level_trim.gain_db)");
             }
+            const ArticulationTuning& a = t.articulations[size_t(slot)];
+            if (! (a.swellEndMs >= a.swellStartMs + kSwellGapMs))
+                throw std::runtime_error("tuning: " + kv.first + "." + kSwellEndKey + " must lie at least 5 ms after "
+                                         + kSwellStartKey);
         }
     if (! (t.cymbal.ringLength > 0.0) || ! (t.cymbal.edgeRemapExponent > 0.0))
         throw std::runtime_error("tuning: ring_length and edge_velocity_remap_exponent must be > 0");

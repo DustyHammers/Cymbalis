@@ -55,6 +55,15 @@
 // damping; no sizzle, which lies above 3.5 kHz) and HIT VARIATION off, the bake's trims and
 // tuning as played, divided by the output gain squared (the sizzle passes through the output
 // gain as the cymbal does). With --json, written for tools/set_chain_ref.py, which stores it.
+//
+//   cymbalis_trims --bake BAKE.json --loudness [--json LOUDNESS.json]
+//
+// EDGE SWELL's loudness tables instead (docs/TUNING.md, "EDGE SWELL"; docs/PORT_MAP.md, live-engine decision 43): per
+// slot, at each engine velocity 0.1, 0.2 ... 1.0, the level of one strike at the slot's base position: the rms over
+// 0.2-1.5 s after it (the mean of the two channels' power), in dB re full scale. Each strike is the first on a fresh
+// engine at the bake's sample rate, with HIT VARIATION off and the slot's level trim and velocity curve (its 0.6 and
+// 0.3 offsets and VELOCITY RANGE) at 0 dB, so the plugin adds the live ones. A part delta is measured as it resolves.
+// With --json, written for tools/set_loudness_tables.py, which stores the tables in the bake (or the delta).
 #include "Bake.h"
 #include "FastEngine.h"
 
@@ -225,6 +234,77 @@ int chainRef(const std::shared_ptr<const cymbalis::BakeData>& bake, const std::s
     return 0;
 }
 
+// --loudness: per slot, EDGE SWELL's loudness table (see the top of this file). The bake comes without trims, velocity
+// curves and HIT VARIATION.
+constexpr double kLoudnessFromS = 0.2, kLoudnessToS = 1.5, kLoudnessFloorDb = -200.0;
+constexpr int kLoudnessPoints = 10; // velocity 0.1 to 1.0 in steps of 0.1
+int loudness(const std::shared_ptr<const cymbalis::BakeData>& bake, const std::string& jsonPath)
+{
+    const double sr = bake->sampleRate;
+    const long from = std::lround(kLoudnessFromS * sr), to = std::lround(kLoudnessToS * sr);
+    const int numSlots = static_cast<int>(bake->slots.size());
+    std::vector<std::vector<double>> db(static_cast<size_t>(numSlots));
+    std::printf("Loudness by velocity: rms over %.1f-%.1f s after one strike at the slot's base position (the two channels' "
+                "mean power), dB re full scale; a fresh engine at %.0f Hz, HIT VARIATION off, no level trim, no velocity "
+                "curve\n\n| Slot | Position |", kLoudnessFromS, kLoudnessToS, sr);
+    for (int i = 1; i <= kLoudnessPoints; ++i)
+        std::printf(" %.1f |", i / 10.0);
+    std::printf("\n|---|---|");
+    for (int i = 1; i <= kLoudnessPoints; ++i)
+        std::printf("---|");
+    std::printf("\n");
+    constexpr int block = 512;
+    std::vector<float> L(block), R(block);
+    for (int k = 0; k < numSlots; ++k)
+    {
+        const auto& s = bake->slots[size_t(k)];
+        std::printf("| %s | %.2f |", s.name.c_str(), s.position);
+        for (int i = 1; i <= kLoudnessPoints; ++i)
+        {
+            cymbalis::FastEngine engine(bake);
+            engine.prepare(sr);
+            engine.strike(k, i / 10.0, s.position);
+            double sum = 0.0;
+            for (long start = 0; start < to; start += block)
+            {
+                const int n = static_cast<int>(std::min<long>(block, to - start));
+                engine.process(L.data(), R.data(), n);
+                for (int j = 0; j < n; ++j)
+                    if (start + j >= from)
+                        sum += double(L[size_t(j)]) * L[size_t(j)] + double(R[size_t(j)]) * R[size_t(j)];
+            }
+            const double power = sum / (2.0 * double(to - from));
+            const double level = power > 0.0 ? std::max(10.0 * std::log10(power), kLoudnessFloorDb) : kLoudnessFloorDb;
+            db[size_t(k)].push_back(level);
+            std::printf(" %.2f |", level);
+        }
+        std::printf("\n");
+    }
+    if (!jsonPath.empty())
+    {
+        std::FILE* f = std::fopen(jsonPath.c_str(), "w");
+        if (f == nullptr)
+            throw std::runtime_error("cannot write " + jsonPath);
+        std::fprintf(f, "{\n  \"measured_by\": \"tools/cymbalis_trims --loudness (FastEngine)\",\n");
+        std::fprintf(f, "  \"sample_rate\": %.17g,\n  \"window_s\": [%.17g, %.17g],\n  \"floor_db\": %.17g,\n  \"velocities\": [",
+                     sr, kLoudnessFromS, kLoudnessToS, kLoudnessFloorDb);
+        for (int i = 1; i <= kLoudnessPoints; ++i)
+            std::fprintf(f, "%.1f%s", i / 10.0, i < kLoudnessPoints ? ", " : "],\n");
+        std::fprintf(f, "  \"slots\": {\n");
+        for (int k = 0; k < numSlots; ++k)
+        {
+            std::fprintf(f, "    \"%s\": {\"position\": %.17g, \"db\": [", bake->slots[size_t(k)].name.c_str(),
+                         bake->slots[size_t(k)].position);
+            for (int i = 0; i < kLoudnessPoints; ++i)
+                std::fprintf(f, "%.17g%s", db[size_t(k)][size_t(i)], i + 1 < kLoudnessPoints ? ", " : "]}");
+            std::fprintf(f, "%s\n", k + 1 < numSlots ? "," : "");
+        }
+        std::fprintf(f, "  }\n}\n");
+        std::fclose(f);
+    }
+    return 0;
+}
+
 // --skip-thresholds: per slot, the median peak of a velocity-1.0 hit against the slot's level,
 // and the skip threshold factor 140 dB below it.
 int skipThresholds(const std::shared_ptr<const cymbalis::BakeData>& bake, int hits, const std::string& jsonPath)
@@ -272,7 +352,7 @@ int main(int argc, char** argv)
     std::string bakePath, jsonPath, referencePath;
     double velocity = 0.9, windowSeconds = 1.0, peakLimit = 0.0;
     int peakHits = 1024;
-    bool skipMode = false, chainMode = false, peakHitsGiven = false, noLevelTable = false;
+    bool skipMode = false, chainMode = false, loudnessMode = false, peakHitsGiven = false, noLevelTable = false;
     std::map<std::string, double> targets;
     std::map<std::string, std::string> sameAs;
     bool usage = false;
@@ -293,6 +373,7 @@ int main(int argc, char** argv)
         else if (a == "--skip-thresholds") skipMode = true;
         else if (a == "--no-level-table") noLevelTable = true;
         else if (a == "--chain-ref") chainMode = true;
+        else if (a == "--loudness") loudnessMode = true;
         else if (a == "--spear-target" && i + 1 < argc)
         {
             const std::string t = argv[++i];
@@ -315,7 +396,8 @@ int main(int argc, char** argv)
                              "[--window S] [--spear-target SLOT=DB ...] [--peak-limit P] [--peak-hits N] "
                              "[--same-as SLOT=SOURCE ...] [--no-level-table] [--json TRIMS.json]\n"
                              "       cymbalis_trims --bake BAKE.json --skip-thresholds [--peak-hits N] [--json SKIP.json]\n"
-                             "       cymbalis_trims --bake BAKE.json --chain-ref [--json CHAIN.json]\n");
+                             "       cymbalis_trims --bake BAKE.json --chain-ref [--json CHAIN.json]\n"
+                             "       cymbalis_trims --bake BAKE.json --loudness [--json LOUDNESS.json]\n");
         return 2;
     }
     try
@@ -341,6 +423,22 @@ int main(int argc, char** argv)
             auto b = std::make_shared<cymbalis::BakeData>(*cymbalis::loadBake(bakePath));
             b->tuning.cymbal.hitVariation = false;
             return chainRef(b, jsonPath);
+        }
+        if (loudnessMode)
+        {
+            // No trim, no velocity curve, HIT VARIATION off (the strikes' own tuning otherwise as baked).
+            auto b = untrimmed(bakePath);
+            for (auto& s : b->slots)
+            {
+                s.articulation.levelDb = 0.0;
+                s.articulation.vel06Db = s.articulation.vel03Db = s.articulation.velRangeDb = 0.0;
+            }
+            for (int s = 0; s < b->tuning.numArticulations; ++s)
+            {
+                auto& a = b->tuning.articulations[size_t(s)];
+                a.levelDb = a.vel06Db = a.vel03Db = a.velRangeDb = 0.0;
+            }
+            return loudness(b, jsonPath);
         }
         auto bake = untrimmed(bakePath);
         if (skipMode)

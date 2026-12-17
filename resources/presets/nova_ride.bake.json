@@ -445,6 +445,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-67.561,-61.873,-58.674,-56.491,-54.861,-53.58,-52.536,-51.666,-50.927,-50.291],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -648,6 +655,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-54.6,-48.866,-45.624,-43.576,-42.205,-40.675,-39.266,-38.736,-37.761,-35.81],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -842,6 +856,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-53.69,-45.864,-41.286,-39.045,-41.737,-40.194,-36.422,-32.19,-32.063,-29.065],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -1045,6 +1066,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-73.282,-67.582,-64.37,-62.173,-60.527,-59.229,-58.168,-57.279,-56.52,-55.864],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -1292,6 +1320,13 @@
           "velocities": [0.1,0.2,0.3,0.45,0.6,0.75,0.825,0.875,0.9,0.95,1.0],
           "db": [8.73,6.85,2.58,1.32,2.27,3.2,1.9,-0.26,0.26,3.81,5.53]
         }
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-56.174,-50.227,-47.198,-44.779,-43.675,-41.966,-40.274,-39.754,-38.743,-37.37],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     }
   ],
@@ -1416,6 +1451,22 @@
       "edge": {
         "vel_0.6_db": -2.0,
         "vel_0.3_db": -2.0
+      },
+      "bow_tip": {
+        "swell_amount_pct": 100.0,
+        "swell_from": 0.4,
+        "swell_start_ms": 15.0,
+        "swell_end_ms": 90.0,
+        "swell_level_db": 5.75,
+        "swell_edge_cap": 1.0
+      },
+      "bow_shoulder": {
+        "swell_amount_pct": 100.0,
+        "swell_from": 0.4,
+        "swell_start_ms": 15.0,
+        "swell_end_ms": 90.0,
+        "swell_level_db": 5.75,
+        "swell_edge_cap": 1.0
       }
     }
   },

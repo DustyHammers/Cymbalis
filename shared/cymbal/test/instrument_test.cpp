@@ -49,6 +49,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #if defined(__SSE__) || defined(__x86_64__)
@@ -774,6 +775,20 @@ void deltaChecks (const std::string& dir, const std::map<std::string, std::vecto
         std::string says;
     };
     const auto v2 = with (deltaTree, "format_version", json::Value::makeNumber (2));
+    // The delta in format version 1: its entries without their EDGE SWELL loudness tables, which only version 2 holds.
+    std::vector<std::pair<std::string, json::Value>> v1Entries;
+    for (const auto& e : entries.object())
+    {
+        std::vector<std::pair<std::string, json::Value>> keep;
+        for (const auto& m : e.second.object())
+            if (m.first != "loudness_db_by_velocity")
+                keep.push_back (m);
+        v1Entries.emplace_back (e.first, json::Value::makeObject (std::move (keep)));
+    }
+    const auto v1 = with (with (deltaTree, "format_version", json::Value::makeNumber (1)), "entries",
+                          json::Value::makeObject (std::move (v1Entries)));
+    const auto& entries1 = v1.at ("entries");
+    check (delta::resolve (v1, baseTree, file).isObject(), "the delta without its loudness tables resolves in format version 1");
     const Case cases[] = {
         { "another format version", with (deltaTree, "format_version", json::Value::makeNumber (3)), "format_version 3" },
         { "a base in a folder", with (deltaTree, "base", with (base, "file", json::Value::makeString ("../" + baseFile))), "no folder" },
@@ -787,12 +802,15 @@ void deltaChecks (const std::string& dir, const std::map<std::string, std::vecto
           with (deltaTree, "entries", with (entries, "CTIP", with (entries.at ("CTIP"), "params", json::Value::makeObject ({})))),
           "in entry CTIP, not 'params'" },
         { "an entry the base lacks", with (deltaTree, "entries", with (entries, "NOPE", json::Value::makeObject ({}))), "no entry NOPE" },
-        { "a removed value in version 1", with (deltaTree, "replace", with (deltaTree.at ("replace"), "tuning", json::Value::makeNull())),
+        { "a removed value in version 1", with (v1, "replace", with (v1.at ("replace"), "tuning", json::Value::makeNull())),
           "format_version 1 cannot hold replace.tuning null" },
         { "a tunable value in version 1",
-          with (deltaTree, "entries", with (entries, "CTIP", with (entries.at ("CTIP"), "level_trim", json::Value::makeNumber (0.5)))),
+          with (v1, "entries", with (entries1, "CTIP", with (entries1.at ("CTIP"), "level_trim", json::Value::makeNumber (0.5)))),
           "format_version 1 cannot hold entry CTIP's level_trim" },
-        { "a lock in version 1", with (deltaTree, "base", with (base, "lock_fnv1a64", json::Value::makeString (delta::lock (baseTree)))),
+        { "a loudness table in version 1",
+          with (v1, "entries", with (entries1, "CTIP", entries.at ("CTIP"))),
+          "format_version 1 cannot hold entry CTIP's loudness_db_by_velocity" },
+        { "a lock in version 1", with (v1, "base", with (base, "lock_fnv1a64", json::Value::makeString (delta::lock (baseTree)))),
           "format_version 1 cannot hold a lock" },
         { "a removed value it may not remove", with (v2, "replace", with (deltaTree.at ("replace"), "geometry", json::Value::makeNull())),
           "cannot remove" },
@@ -1000,6 +1018,37 @@ long long ulpsApart (double x, double y)
     return ix > iy ? ix - iy : iy - ix;
 }
 
+// A resolved bake without its EDGE SWELL data: each entry's loudness table and the six swell values in its tuning block
+// (an articulation that holds nothing else goes with them), which the presets/ bakes the owner approved predate (docs/TUNING.md, "EDGE SWELL").
+json::Value withoutSwell (const json::Value& bake)
+{
+    const auto drop = [] (const json::Value& object, bool (*gone) (const std::string&))
+    {
+        std::vector<std::pair<std::string, json::Value>> keep;
+        for (const auto& m : object.object())
+            if (! gone (m.first))
+                keep.push_back (m);
+        return json::Value::makeObject (std::move (keep));
+    };
+    std::vector<json::Value> slots;
+    for (const auto& slot : bake.at ("slots").array())
+        slots.push_back (drop (slot, [] (const std::string& k) { return k == "loudness_db_by_velocity"; }));
+    auto out = with (bake, "slots", json::Value::makeArray (std::move (slots)));
+    if (const auto* tuning = bake.find ("tuning"); tuning != nullptr && tuning->isObject())
+        if (const auto* arts = tuning->find ("articulations"); arts != nullptr && arts->isObject())
+        {
+            std::vector<std::pair<std::string, json::Value>> kept;
+            for (const auto& [name, values] : arts->object())
+            {
+                auto rest = drop (values, [] (const std::string& k) { return k.rfind ("swell_", 0) == 0; });
+                if (! rest.object().empty() || values.object().empty()) // an articulation that held only the swell values goes
+                    kept.emplace_back (name, std::move (rest));
+            }
+            out = with (out, "tuning", with (*tuning, "articulations", json::Value::makeObject (std::move (kept))));
+        }
+    return out;
+}
+
 // a against b, every number bit for bit and the keys in order, but for the splash rule's eight arrays (computed with
 // log, exp and pow), whose values may differ by up to 64 units in the last place (their checksums then differ too),
 // and each entry's skip_threshold (measured after the full bake). The first difference's path, or empty; `worst`
@@ -1096,14 +1145,14 @@ void splashChecks (const std::string& dir, const std::shared_ptr<const PresetLib
             continue;
 
         // Resolved, against the full bake the owner approved (presets/, locked): every value the same, the rule's eight arrays
-        // within 64 units in the last place, the entries' skip thresholds measured since.
+        // within 64 units in the last place, the entries' skip thresholds measured since, EDGE SWELL's tables and values aside.
         const auto resolved = delta::resolve (tree, baseTree, file);
         const auto full = json::parseFile (dir + "/../../presets/" + id + "/base/" + file);
         long long worst = 0;
-        const auto diff = splashCompare (resolved, full, "", worst);
+        const auto diff = splashCompare (withoutSwell (resolved), full, "", worst);
         check (diff.empty(), file + ": resolves to presets/" + id + "/base/" + file + ", the rule's arrays within "
-                                 + std::to_string (worst) + " units in the last place, every other value bit for bit"
-                                 + (diff.empty() ? "" : " (differs at " + diff + ")"));
+                                 + std::to_string (worst) + " units in the last place, every other value bit for bit, EDGE SWELL's "
+                                 + "tables and values aside" + (diff.empty() ? "" : " (differs at " + diff + ")"));
         bool own = true;
         for (const auto& slot : resolved.at ("slots").array())
             for (const char* key : { "calib_scalar", "level_trim", "skip_threshold" })
@@ -1239,16 +1288,16 @@ void chinaChecks (const std::string& dir, const std::shared_ptr<const PresetLibr
         return;
 
     // Resolved, against the full bake the owner approved (presets/, locked): every value the same, the rule's eight arrays
-    // within 64 units in the last place, the entries' skip thresholds measured since. The notes are the delta's own: the
-    // full bake's, with the owner's name left out.
+    // within 64 units in the last place, the entries' skip thresholds measured since, EDGE SWELL's tables and values aside.
+    // The notes are the delta's own: the full bake's, with the owner's name left out.
     const auto resolved = delta::resolve (tree, baseTree, file);
     const auto full = json::parseFile (dir + "/../../presets/" + id + "/base/" + file);
     long long worst = 0;
-    const auto diff = splashCompare (resolved, with (full, "notes", tree.at ("replace").at ("notes")), "", worst);
+    const auto diff = splashCompare (withoutSwell (resolved), with (full, "notes", tree.at ("replace").at ("notes")), "", worst);
     check (diff.empty() && resolved.find ("chain") == nullptr && baseTree.find ("chain") != nullptr,
            file + ": resolves to presets/" + id + "/base/" + file + ", the rule's arrays within " + std::to_string (worst)
-               + " units in the last place, every other value bit for bit, SWISH's sizzle chain removed"
-               + (diff.empty() ? "" : " (differs at " + diff + ")"));
+               + " units in the last place, every other value bit for bit, EDGE SWELL's tables and values aside, SWISH's sizzle "
+               + "chain removed" + (diff.empty() ? "" : " (differs at " + diff + ")"));
     bool own = tree.at ("entries").object().size() == resolved.at ("slots").array().size();
     for (const auto& [name, entry] : tree.at ("entries").object())
         for (const char* key : { "calib_scalar", "level_trim", "skip_threshold", "excitation_band_gains_db", "onset_shift", "attack_band_gains" })
@@ -1472,6 +1521,126 @@ void velocityRangeChecks (const std::shared_ptr<const PresetLibrary>& library)
 }
 #endif
 
+// EDGE SWELL (docs/TUNING.md, "EDGE SWELL"; live-engine decision 43): every entry of every bake has its loudness table;
+// the swell's values on the bow articulations the BOW and BOW2 rows play on a preset with the knob, and nowhere else;
+// BLEND POSITION 2 hands a bow row over to the edge from the join on, and changes nothing where it may not.
+void swellChecks (const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("swell\n");
+    int entries = 0;
+    std::string missing;
+    for (int k = 0; k < kNumPresets; ++k)
+        for (int part = 0; part < partCount (k); ++part)
+        {
+            const auto& b = library->preset (k).parts[(std::size_t) part].bake;
+            if (b == nullptr)
+            {
+                missing += std::string (" ") + kPresets[(std::size_t) k].id + " (not loaded)";
+                continue;
+            }
+            for (const auto& slot : b->slots)
+            {
+                ++entries;
+                if (slot.loudnessDb.size() != 10)
+                    missing += std::string (" ") + kPresets[(std::size_t) k].id + "/" + slot.name;
+            }
+        }
+    check (missing.empty(), "a loudness table (10 velocities) on every entry of every bake, " + std::to_string (entries) + " entries"
+                                + (missing.empty() ? "" : ": none on" + missing));
+
+    // The values: amount 100, from 0.40, start 15 ms, end 90 ms, level +5.75 dB, cap 1.00 on the entries the bow rows
+    // play, on the presets with the knob; amount 0 on every other entry.
+    std::string withD, wrong;
+    for (int k = 0; k < kNumPresets; ++k)
+        for (int part = 0; part < partCount (k); ++part)
+        {
+            const auto& b = library->preset (k).parts[(std::size_t) part].bake;
+            if (b == nullptr)
+                continue;
+            std::vector<bool> bowRow (b->slots.size(), false);
+            if (swellKnob (k))
+                for (int row = 0; row < kNumSlots; ++row)
+                    for (int stick = 0; stick < 2; ++stick)
+                    {
+                        const int e = library->preset (k).entry[(std::size_t) row][(std::size_t) stick];
+                        if (e >= 0 && rowSwell (k, row, 1.0) > 0.0 && swellHasTables (*b, (std::size_t) e))
+                            bowRow[(std::size_t) e] = true;
+                    }
+            for (std::size_t e = 0; e < b->slots.size(); ++e)
+            {
+                const auto& a = b->tuning.articulations[e];
+                const std::string name = std::string (kPresets[(std::size_t) k].id) + "/" + b->slots[e].name;
+                if (bowRow[e])
+                {
+                    const bool d = a.swellAmountPct == 100.0 && a.swellFrom == 0.40 && a.swellStartMs == 15.0 && a.swellEndMs == 90.0
+                                   && a.swellLevelDb == 5.75 && a.swellEdgeCap == 1.0;
+                    if (d)
+                        withD += (withD.empty() ? "" : ", ") + name;
+                    else
+                        wrong += " " + name + fmt (" (amount %.0f)", a.swellAmountPct);
+                }
+                else if (a.swellAmountPct != 0.0)
+                    wrong += " " + name + fmt (" has amount %.0f", a.swellAmountPct);
+            }
+        }
+    std::printf ("  the swell's values on: %s\n", withD.c_str());
+    check (wrong.empty() && ! withD.empty(), "the swell's values on the entries the BOW and BOW2 rows play where the knob shows, "
+                                                  "no amount elsewhere" + (wrong.empty() ? "" : ":" + wrong));
+
+    // The instrument: a row struck with BLEND POSITION 2 at `blend2`, 0.5 s at 48 kHz (blocks of 240, L then R).
+    constexpr int kBlock = 240, kBlocks = 100;
+    const auto render = [&] (int k, int row, double v, double blend2) {
+        CymbalInstrument c (library);
+        c.setPreset (k);
+        c.prepare (48000.0);
+        std::vector<float> l ((std::size_t) kBlock), r ((std::size_t) kBlock), out;
+        CymbalInstrument::BlockInputs in;
+        in.blend2 = blend2;
+        for (int b = 0; b < kBlocks; ++b)
+        {
+            c.beginBlock (l.data(), r.data(), kBlock, in);
+            if (b == 0)
+                c.strikeRow (row, Stick::tip, v, 0);
+            c.endBlock();
+            HitEvent e;
+            while (c.popHit (e)) {}
+            out.insert (out.end(), l.begin(), l.end());
+            out.insert (out.end(), r.begin(), r.end());
+        }
+        return out;
+    };
+    // The first block (L and R) where a and b differ, or -1.
+    const auto firstBlock = [&] (const std::vector<float>& a, const std::vector<float>& b) {
+        for (std::size_t i = 0; i < a.size() && i < b.size(); ++i)
+            if (std::memcmp (&a[i], &b[i], sizeof (float)) != 0)
+                return (int) (i / (2 * kBlock));
+        return a.size() == b.size() ? -1 : 0;
+    };
+    const int tdc = presetIndex ("thin_dark_crash_18"), splash = presetIndex ("splash_8"), hihat = presetIndex ("hihat");
+    if (tdc < 0 || splash < 0 || hihat < 0)
+    {
+        check (false, "18\" THIN DARK CRASH, 8\" SPLASH and 14\" HI HATS in the preset list");
+        return;
+    }
+    // The join: start 15 ms after the hit, 720 samples at 48 kHz, the third block's end: the first three blocks the same.
+    for (const auto& [k, row, label] : { std::tuple<int, int, const char*> { tdc, 1, "18\" THIN DARK CRASH BOW" },
+                                         std::tuple<int, int, const char*> { tdc, 4, "18\" THIN DARK CRASH BOW2 (BOW_SHOULDER)" },
+                                         std::tuple<int, int, const char*> { splash, 1, "8\" SPLASH BOW" } })
+    {
+        const auto plain = render (k, row, 1.0, 0.0), swell = render (k, row, 1.0, 1.0);
+        const int first = firstBlock (plain, swell);
+        check (first == 3, std::string (label) + " at 1.0 with BLEND POSITION 2 at 1: bit for bit up to the join (720 samples), "
+                               + "then the swell (first block that differs " + std::to_string (first) + ", of 240 samples)");
+    }
+    // Where it does nothing: velocity at or below `from`, the bell and edge rows, the hi-hat.
+    check (firstBlock (render (tdc, 1, 0.4, 0.0), render (tdc, 1, 0.4, 1.0)) < 0,
+           "18\" THIN DARK CRASH BOW at 0.4 (= from): BLEND POSITION 2 at 1 changes nothing, bit for bit");
+    check (firstBlock (render (tdc, 0, 1.0, 0.0), render (tdc, 0, 1.0, 1.0)) < 0 && firstBlock (render (tdc, 2, 1.0, 0.0), render (tdc, 2, 1.0, 1.0)) < 0,
+           "18\" THIN DARK CRASH BELL and EDGE: BLEND POSITION 2 at 1 changes nothing, bit for bit");
+    check (firstBlock (render (hihat, 1, 1.0, 0.0), render (hihat, 1, 1.0, 1.0)) < 0,
+           "14\" HI HATS BOW (no knob): BLEND POSITION 2 at 1 changes nothing, bit for bit");
+}
+
 int main (int argc, char** argv)
 {
     if (argc != 2)
@@ -1495,6 +1664,7 @@ int main (int argc, char** argv)
     deriveChecks (dir, library);
     splashChecks (dir, library);
     chinaChecks (dir, library);
+    swellChecks (library);
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

@@ -266,9 +266,11 @@ int run (const juce::File& fontFile)
         check (cymbalInk > 5000 && rowsInk > 2000 && knobsInk > 2000 && (! hasPedal || pedalInk > 500), "every group draws");
         check (view.isVisible() && rows.isVisible() && knobs.isVisible() && pedal.isVisible() == hasPedal,
                hasPedal ? "the pedal shows" : "the pedal is hidden");
-        const bool blendShown = kPresets[(size_t) p].blendKnobs;
-        check (rows.knob (0).isVisible() == blendShown && rows.knob (1).isVisible() == blendShown,
-               blendShown ? "the Blend Position knobs show" : "the Blend Position knobs are hidden");
+        const bool blend1Shown = kPresets[(size_t) p].blendKnobs, blend2Shown = swellKnob (p);
+        check (rows.knob (0).isVisible() == blend1Shown,
+               blend1Shown ? "BLEND POSITION 1 shows" : "BLEND POSITION 1 is hidden");
+        check (rows.knob (1).isVisible() == blend2Shown,
+               blend2Shown ? "BLEND POSITION 2 shows (EDGE SWELL)" : "BLEND POSITION 2 is hidden");
     }
 
     // The model's values reach the drawing.

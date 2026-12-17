@@ -414,6 +414,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-79.711,-66.728,-59.145,-53.77,-49.604,-46.203,-43.329,-40.842,-38.648,-36.687],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -589,6 +596,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-80.128,-67.553,-60.199,-54.983,-50.936,-47.63,-44.834,-42.413,-40.276,-38.366],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -781,6 +795,13 @@
         "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.198,0.0],
         "time_ms": 80.0,
         "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z)"
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-63.899,-56.333,-52.151,-49.298,-44.884,-42.525,-40.38,-38.527,-37.211,-36.609],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -971,6 +992,13 @@
         "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,12.0,12.0,12.0,5.11,5.11,5.11,-11.02,-11.02,-11.02,3.0],
         "time_ms": 300.0,
         "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z)"
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-74.643,-61.078,-53.142,-47.521,-43.16,-39.597,-36.584,-33.975,-31.674,-29.617],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -1161,6 +1189,13 @@
         "gains_db_soft": [-1.58,-1.58,-1.58,-0.26,-0.26,-0.26,0.45,0.45,0.45,0.82,0.82,0.82,0.92,0.92,0.92,0.92,0.92,0.92,-0.67,-0.67,-0.67,-1.58],
         "time_ms": 80.0,
         "set_by": "tools/apply_tuning.py from thin_dark_crash_18.tuning.json (2026-12-17T00:15:48Z)"
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-72.936,-60.507,-53.248,-48.1,-44.11,-40.85,-38.094,-35.708,-33.603,-31.72],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     }
   ],
@@ -1296,7 +1331,13 @@
       },
       "bow": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "swell_amount_pct": 100.0,
+        "swell_from": 0.4,
+        "swell_start_ms": 15.0,
+        "swell_end_ms": 90.0,
+        "swell_level_db": 5.75,
+        "swell_edge_cap": 1.0
       },
       "bell_shoulder": {
         "vel_0.6_db": 4.437,
@@ -1305,7 +1346,13 @@
       },
       "bow_shoulder": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "swell_amount_pct": 100.0,
+        "swell_from": 0.4,
+        "swell_start_ms": 15.0,
+        "swell_end_ms": 90.0,
+        "swell_level_db": 5.75,
+        "swell_edge_cap": 1.0
       }
     }
   },

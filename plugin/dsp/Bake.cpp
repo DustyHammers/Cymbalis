@@ -575,6 +575,46 @@ bool doubletsApply(const BakeData& b, size_t slot) noexcept
     return b.doublets.present && ! b.hihat.present && slot < b.slots.size();
 }
 
+int swellEdgeSlot(const BakeData& b) noexcept
+{
+    if (b.hihat.present || b.stack.present)
+        return -1;
+    for (size_t i = 0; i < b.slots.size(); ++i)
+        if (b.slots[i].name == "EDGE")
+            return static_cast<int>(i);
+    return -1;
+}
+
+bool swellApplies(const BakeData& b, size_t slot) noexcept
+{
+    if (slot >= b.slots.size() || swellEdgeSlot(b) < 0)
+        return false;
+    const SlotData& s = b.slots[slot];
+    return s.position > 0.25 && s.position < 0.75 && ! chainCountsAsEdge(s.id);
+}
+
+bool swellHasTables(const BakeData& b, size_t slot) noexcept
+{
+    return swellApplies(b, slot) && ! b.slots[slot].loudnessDb.empty()
+           && ! b.slots[size_t(swellEdgeSlot(b))].loudnessDb.empty();
+}
+
+double loudnessAt(const SlotData& s, double v) noexcept
+{
+    const auto& tv = s.loudnessV;
+    const auto& td = s.loudnessDb;
+    if (tv.empty() || td.size() != tv.size())
+        return 0.0;
+    if (! (v > tv.front()))
+        return td.front();
+    if (v >= tv.back())
+        return td.back();
+    size_t k = 1;
+    while (v > tv[k])
+        ++k;
+    return td[k - 1] + (td[k] - td[k - 1]) * (v - tv[k - 1]) / (tv[k] - tv[k - 1]);
+}
+
 bool doubletsOn(const BakeData& b, const Tuning& t) noexcept
 {
     if (! b.doublets.present || b.hihat.present)
@@ -1316,6 +1356,29 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
                 slot.skipThresholdRel = rel;
                 rep.push_back("skip thresh. slot " + slot.name + ": " + fmt("%.4g x level", rel));
             }
+            // Optional (plugin bake; docs/TUNING.md, "EDGE SWELL"): the entry's loudness by velocity, measured
+            // with tools/cymbalis_trims --loudness and stored by tools/set_loudness_tables.py.
+            if (const auto* loud = s.find("loudness_db_by_velocity"); loud != nullptr && ! loud->isNull())
+            {
+                const std::string name = "slots[" + slot.name + "].loudness_db_by_velocity";
+                const auto& vs = loud->at("velocities").array();
+                const auto& ds = loud->at("db").array();
+                if (vs.size() < 2 || ds.size() != vs.size())
+                    throw BakeError(name + ": needs at least two velocities and one level per velocity");
+                for (size_t k = 0; k < vs.size(); ++k)
+                {
+                    const double v = vs[k].number(), d = ds[k].number();
+                    if (!(v > 0.0 && v <= 1.0) || (k > 0 && !(v > slot.loudnessV.back())))
+                        throw BakeError(name + ".velocities: must rise strictly within (0, 1]");
+                    if (! std::isfinite(d) || std::fabs(d) > 200.0)
+                        throw BakeError(name + ".db: each level must be finite, within 200 dB");
+                    slot.loudnessV.push_back(v);
+                    slot.loudnessDb.push_back(d);
+                }
+                rep.push_back("loudness     slot " + slot.name + ": " + std::to_string(vs.size()) +
+                              fmt(" velocities (%.2f", slot.loudnessV.front()) + fmt(" to %.2f)", slot.loudnessV.back()) +
+                              fmt(", %.1f", slot.loudnessDb.front()) + fmt(" to %.1f dB", slot.loudnessDb.back()));
+            }
             // Optional (plugin bake, docs/TUNING.md): this articulation's excitation gain per
             // one-third-octave band, written by tools/apply_tuning.py.
             if (const auto* bands = s.find("excitation_band_gains_db"); bands != nullptr && ! bands->isNull())
@@ -1762,6 +1825,7 @@ std::shared_ptr<const BakeData> buildBake(const json::Value& root, const std::st
         {
             throw BakeError(path + ": " + e.what());
         }
+        b.baked = b.tuning; // EDGE SWELL's levels as baked (decision 43)
         // Decision 42: a round-robin row on its entry's own envelope data keeps the piece's edge values as loaded
         // (the bake's defaults): at them it plays its data's own, at any other value that value.
         for (auto& s : b.slots)

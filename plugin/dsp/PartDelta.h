@@ -12,19 +12,19 @@
 //
 // resolve() is the one place a delta becomes a bake: the base's JSON tree, derived by the delta's rule if it has
 // one, with the delta's own values in place of its values. `replace` may hold the top-level values preset, notes,
-// geometry, stack and tuning; `entries`, per entry of the base by name, its stack_row, skip_threshold and tunable
+// geometry, stack and tuning; `entries`, per entry of the base by name, its stack_row, skip_threshold, tunable
 // values (calib_scalar, level_trim, excitation_band_gains_db, onset_shift and attack_band_gains, the values
-// tools/apply_tuning.py writes into an entry). Each replaces the value whole (or is added where there is none). The
+// tools/apply_tuning.py writes into an entry) and loudness table (loudness_db_by_velocity, EDGE SWELL's). Each replaces the value whole (or is added where there is none). The
 // base is named by its bake file's name (a bare file name, no folder) and must be a full bake (no chains of deltas),
 // with the delta's n_modes and the same shared.freq_hz checksum. Anything else is refused with a BakeError.
 // loadBake(path) resolves a delta against the base in the same folder; the instrument layer's PresetLibrary against
 // the base's packed bake, which it asks its owner for by name (shared/cymbal/PresetLibrary.h, docs/INSTRUMENT.md).
 //
 // Format versions 1 and 2 are read. Version 2 adds, and version 1 may not hold:
-//   * null, "none": replace.tuning null and an entry's skip_threshold or tunable value null remove the value (the
+//   * null, "none": replace.tuning null and an entry's skip_threshold, tunable value or loudness table null remove the value (the
 //     resolved bake has no tuning block, the entry none of that value), so a delta can say that it has none where its
 //     base has one; nothing else may be null;
-//   * the entries' tunable values (version 1: only stack_row and skip_threshold);
+//   * the entries' tunable values and loudness tables (version 1: only stack_row and skip_threshold);
 //   * base.lock_fnv1a64, the lock (lock() below): resolve() computes the base's lock and refuses the delta when it
 //     differs, so a refit or re-bake of the base stops the build instead of silently changing what is built on it;
 //   * the splash and china rules.

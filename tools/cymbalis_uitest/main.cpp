@@ -66,6 +66,9 @@
 //             new rows at their defaults
 //   blendhidden (on 14" HI HATS) no slider at either Blend Position knob   -> hidden
 //   blendshown  (on another preset) both Blend Position knobs give their values -> shown
+//   blendswell  (on a splash, the CYMBAL page) no slider at Blend Position 1; Blend Position 2 (EDGE SWELL,
+//             docs/TUNING.md) gives its value, a drag of 40 design units up moves its parameter and the value it
+//             shows, and a double-click puts it back at 0          -> 1 hidden, 2 shown and moved
 //   wheel     the scroll wheel over the five knobs, a note box, a stick box, the CYMBAL and
 //             MIDI CHANNEL boxes                                     -> state and parameters unchanged
 //   arcs      (on the CYMBAL page) for each of the five knobs: drag it 40 design units, double-
@@ -126,6 +129,11 @@
 //                steps; docs/TUNING.md)                              -> moved, and the session's tuning holds
 //                velocity_range_db on the preset's first articulation only (written only when it isn't 0); a
 //                savetuning and loadtuning after it carry it through a tuning file
+//   swellamount  (on a preset whose bow articulations have EDGE SWELL's values) click the first "EDGE SWELL amount
+//                (at velocity 1.0)" slider halfway along (0 to 100 % in steps of 1; docs/TUNING.md, "EDGE SWELL")
+//                                                                    -> moved, on whole percents, the six swell keys
+//                on that articulation (written with the amount not 0); a savetuning and loadtuning after it carry them
+//                through a tuning file
 //   fixedphases  click FIXED PHASES' switch, then click it again     -> fixed_phases true in both blocks
 //                (on by default), then false in both, then true again (always written; after a step that
 //                changes a value, as spacedstereo)
@@ -1487,6 +1495,100 @@ private:
                 if (std::abs (first * 10.0 - std::round (first * 10.0)) > 1e-6)
                     return "not on a 0.1 dB step: " + juce::String (first, 6);
                 return first > 3.0 && first < 15.0 ? juce::String ("moved, on the first articulation only") : "the first at " + juce::String (first);
+            };
+        }
+        else if (name == "swellamount")
+        {
+            // EDGE SWELL amount: the first row (the first articulation with the swell) halfway along, from the bake's 100 %.
+            // The session's tuning then holds the six keys on every articulation whose amount isn't 0, that one's amount
+            // moved to a whole percent.
+            s.actions = { [this] { actionError = cymbalis::uitest::clickTuningSlider (*editor, "EDGE SWELL amount", 0.5f); }, wait, wait };
+            s.key = "EDGE SWELL amount";
+            s.expected = "moved, on whole percents, with its six keys";
+            s.probe = [this] {
+                if (actionError.isNotEmpty())
+                    return actionError;
+                const auto t = currentTuning (sessionNow());
+                auto* arts = t["effective"]["articulations"].getDynamicObject();
+                if (arts == nullptr || arts->getProperties().isEmpty())
+                    return juce::String ("no tuning in the session");
+                const char* const keys[] = { cymbalis::kSwellAmountKey, cymbalis::kSwellFromKey, cymbalis::kSwellStartKey,
+                                             cymbalis::kSwellEndKey,    cymbalis::kSwellLevelKey, cymbalis::kSwellCapKey };
+                juce::StringArray moved, all;
+                juce::String wrong;
+                for (const auto& p : arts->getProperties())
+                {
+                    const auto& amount = p.value[keys[0]];
+                    if (amount.isVoid())
+                        continue;
+                    all.add (p.name.toString() + " " + juce::String ((double) amount, 0) + " %");
+                    for (const char* k : keys)
+                        if (p.value[k].isVoid())
+                            wrong << " " << p.name.toString() << " without " << k << ";";
+                    const double a = (double) amount;
+                    if (std::abs (a - std::round (a)) > 1e-9)
+                        wrong << " " << p.name.toString() << " at " << juce::String (a, 6) << " %;";
+                    if (std::abs (a - 100.0) > 1e-9)
+                        moved.add (p.name.toString());
+                }
+                std::printf ("      %s: EDGE SWELL amount on %s\n", attribute (sessionNow(), "preset").toRawUTF8(),
+                             all.joinIntoString (", ").toRawUTF8());
+                if (wrong.isNotEmpty())
+                    return wrong.trim();
+                if (moved.size() != 1)
+                    return "moved on " + juce::String (moved.size()) + " articulations (" + all.joinIntoString (", ") + ")";
+                const double a = (double) arts->getProperty (moved[0])[keys[0]];
+                return a > 20.0 && a < 90.0 ? juce::String ("moved, on whole percents, with its six keys") : moved[0] + " at " + juce::String (a) + " %";
+            };
+        }
+        else if (name == "blendswell")
+        {
+            // On a splash (UI_SPEC section 3): Blend Position 1 hidden, Blend Position 2 (EDGE SWELL) shown. Its drag and
+            // double-click must each move the parameter and the value the knob shows, as the arcs step does.
+            auto st = std::make_shared<ArcCheck>();
+            const auto two = kArcKnobs[3];
+            s.actions = { [this, st, two] {
+                             for (auto* p : plugin->getParameters())
+                                 if (p->getName (64) == two.name)
+                                     st->param = p;
+                             if (st->param == nullptr)
+                                 return;
+                             st->def = st->param->getDefaultValue();
+                             st->start = st->param->getValue();
+                             st->textStart = cymbalis::uitest::sliderText (*editor, at (two.centre.x, two.centre.y));
+                             cymbalis::uitest::drag (*editor, at (two.centre.x, two.centre.y), at (two.centre.x, two.centre.y - 40.0f));
+                         },
+                          [this, st, two] {
+                              if (st->param == nullptr)
+                                  return;
+                              st->dragged = st->param->getValue();
+                              st->textDragged = cymbalis::uitest::sliderText (*editor, at (two.centre.x, two.centre.y));
+                              cymbalis::uitest::doubleClick (*editor, at (two.centre.x, two.centre.y));
+                          },
+                          [this, st, two] {
+                              if (st->param == nullptr)
+                                  return;
+                              st->reset = st->param->getValue();
+                              st->textReset = cymbalis::uitest::sliderText (*editor, at (two.centre.x, two.centre.y));
+                          } };
+            s.key = "Blend Position knobs on a splash";
+            s.expected = "1 hidden, 2 shown and moved";
+            s.probe = [this, st] {
+                const auto one = cymbalis::uitest::sliderText (*editor, at (kArcKnobs[2].centre.x, kArcKnobs[2].centre.y));
+                std::printf ("      %s: Blend Position 1 \"%s\"; 2 %.3f \"%s\", dragged %.3f \"%s\", double-click %.3f \"%s\"\n",
+                             attribute (sessionNow(), "preset").toRawUTF8(), one.toRawUTF8(), st->start, st->textStart.toRawUTF8(),
+                             st->dragged, st->textDragged.toRawUTF8(), st->reset, st->textReset.toRawUTF8());
+                if (one != "no slider at the point")
+                    return "Blend Position 1: " + one;
+                if (st->param == nullptr)
+                    return juce::String ("no parameter \"Blend Position 2\"");
+                if (st->textStart.isEmpty() || st->textStart.startsWith ("no "))
+                    return "Blend Position 2: " + st->textStart;
+                if (st->dragged - st->start < 0.05f || st->textDragged == st->textStart)
+                    return "the drag did not move it (" + juce::String (st->start, 3) + " to " + juce::String (st->dragged, 3) + ")";
+                if (std::abs (st->reset - st->def) > 0.002f || st->textReset == st->textDragged)
+                    return "the double-click left it at " + juce::String (st->reset, 3);
+                return juce::String ("1 hidden, 2 shown and moved");
             };
         }
         else if (name == "spacedstereo")

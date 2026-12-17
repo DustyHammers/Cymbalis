@@ -95,8 +95,8 @@ void RowsColumn::showPreset (int preset)
         noteBoxes[(size_t) s]->setVisible (rowPlays (preset, s));
         stickBoxes[(size_t) s]->setVisible (rowPlays (preset, s));
     }
-    for (size_t k = 0; k < numKnobs(); ++k)
-        knob (k).setVisible (info.blendKnobs);
+    knob (0).setVisible (info.blendKnobs); // BLEND POSITION 1
+    knob (1).setVisible (swellKnob (preset)); // BLEND POSITION 2 (EDGE SWELL)
     pedalCcBox.setVisible (info.pedal);
 }
 
@@ -125,7 +125,8 @@ void RowsColumn::paint (juce::Graphics& g)
     header ("STICK ARTICULATION", 1201.0f, 98.0f, 3.29f, palette::label);
     header ("MIDI NOTE", 1424.0f, 98.0f, 3.00f, palette::label);
 
-    // The Blend Position knobs' headers (hidden with their knobs on the hi-hat).
+    // The Blend Position knobs' headers, each hidden with its knob (BLEND POSITION 1 where blendKnobs is off,
+    // BLEND POSITION 2 where swellKnob is false: the hi-hat, the stacks and chimes).
     paintKnobHeaders (g);
 
     // BLEND POSITION 1 runs from the preset's bell rows (BELL; CENTER on 20" THIN FLAT RIDE) to BOW.
@@ -135,6 +136,10 @@ void RowsColumn::paint (juce::Graphics& g)
     {
         small (preset.blend1Left, 1249.0f, 720.0f, 3.33f);
         small ("BOW", 1409.0f, 720.0f, 2.88f);
+    }
+    // BLEND POSITION 2 runs from BOW to EDGE wherever it shows (swellKnob; the splashes too).
+    if (swellKnob (presetIndex))
+    {
         small ("BOW", 1249.0f, 958.0f, 2.88f);
         small ("EDGE", 1409.0f, 958.0f, 2.83f);
     }

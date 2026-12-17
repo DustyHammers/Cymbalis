@@ -15,12 +15,12 @@ own folder, or the base's packed bake by name). The delta holds:
   * base: BASE's file name, its n_modes and its shared.freq_hz checksum (fnv1a64), which the loader checks; with the
     splash and china rules also its lock (lock_fnv1a64, tools/bake_lock.py), which the loader checks too;
   * replace: the top-level values (preset, notes, geometry, stack, tuning) where FULL's differ from BASE's;
-  * entries: per entry by name, the values an entry may carry (ENTRY_KEYS: stack_row, skip_threshold and the tunable
-    values calib_scalar, level_trim, excitation_band_gains_db, onset_shift and attack_band_gains) where FULL's differ
-    from BASE's.
+  * entries: per entry by name, the values an entry may carry (ENTRY_KEYS: stack_row, skip_threshold, the tunable
+    values calib_scalar, level_trim, excitation_band_gains_db, onset_shift and attack_band_gains, and the loudness
+    table loudness_db_by_velocity) where FULL's differ from BASE's.
 
 A value FULL lacks and BASE has is written as null ("this entry has none", format version 2) where it is an entry's
-tunable value or skip threshold, or the tuning block; anything else FULL has that BASE has not, the same, is refused,
+tunable value, skip threshold or loudness table, or the tuning block; anything else FULL has that BASE has not, the same, is refused,
 as is any other value FULL lacks and BASE has. The delta is written, read back and resolved against BASE as read from
 its file, and the result must be FULL value for value (every number bit for bit, the keys in the same order), or
 nothing is written.
@@ -41,8 +41,8 @@ carries the rule (`derive`: its values and the three scatter arrays) and BASE's 
 edge_weight, bell_weight, mode_step_re and _im, edge velw and edge envelopes go through log, exp and pow, and may differ
 from the rule's by up to 64 units in the last place (the tool prints the largest); every other value must match bit
 for bit. The delta's replace holds FULL's preset, notes, geometry and tuning, and its entries every entry's
-skip_threshold and tunable values (or null where it has none), whether or not they equal BASE's: so a re-tune of
-BASE never reaches the splash.
+skip_threshold, tunable values and loudness table (or null where it has none), whether or not they equal BASE's: so a
+re-tune of BASE never reaches the splash.
 
 --derive-china RULE.json: FULL is a china made from BASE (22" SWISH) by the china rule with the rule data file
 RULE.json (presets/china_18_low/data/, format cymbalis-china-rule-data; docs/PORT_MAP.md, "18\" CHINA LOW"): every
@@ -73,12 +73,15 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DELTA_KEYS = ('format', 'format_version', 'description', 'generator', 'base', 'derive', 'replace', 'entries')
 BASE_KEYS = ('file', 'n_modes', 'freq_hz_fnv1a64', 'lock_fnv1a64')
 TOP_LEVEL = ('preset', 'notes', 'geometry', 'stack', 'tuning')
-# The values an entry may carry: its stack row, its skip threshold and its tunable values (the values
-# tools/apply_tuning.py writes into an entry: DELTA_SLOT_KEYS there, and calib_scalar).
+# The values an entry may carry: its stack row, its skip threshold, its tunable values (the values
+# tools/apply_tuning.py writes into an entry: DELTA_SLOT_KEYS there, and calib_scalar) and its loudness table
+# (EDGE SWELL's, tools/set_loudness_tables.py; docs/TUNING.md, "EDGE SWELL").
 TUNABLE_KEYS = ('calib_scalar', 'level_trim', 'excitation_band_gains_db', 'onset_shift', 'attack_band_gains')
-ENTRY_KEYS = ('stack_row', 'skip_threshold') + TUNABLE_KEYS
-# What a delta may give as null, "none" (format version 2): an entry's skip threshold and tunable values, the tuning block.
-NULLABLE_ENTRY_KEYS = ('skip_threshold',) + TUNABLE_KEYS
+LOUDNESS_KEY = 'loudness_db_by_velocity'
+ENTRY_KEYS = ('stack_row', 'skip_threshold') + TUNABLE_KEYS + (LOUDNESS_KEY,)
+# What a delta may give as null, "none" (format version 2): an entry's skip threshold, tunable values and loudness
+# table, the tuning block.
+NULLABLE_ENTRY_KEYS = ('skip_threshold',) + TUNABLE_KEYS + (LOUDNESS_KEY,)
 NULLABLE_TOP_LEVEL = ('tuning',)
 VERSION_1_ENTRY_KEYS = ('stack_row', 'skip_threshold')
 assert ENTRY_KEYS == bake_lock.ENTRY_KEYS
@@ -992,8 +995,8 @@ def load(path):
 
 
 def carries_everything(delta, base):
-    """Whether a delta carries its own tuning block and every entry's skip threshold and tunable values (a value or
-    null): then no re-tune of its base reaches it."""
+    """Whether a delta carries its own tuning block and every entry's skip threshold, tunable values and loudness
+    table (a value or null): then no re-tune of its base reaches it."""
     entries = delta.get('entries') or {}
     return 'tuning' in (delta.get('replace') or {}) and all(
         all(key in entries.get(s.get('name'), {}) for key in NULLABLE_ENTRY_KEYS) for s in base.get('slots') or [])

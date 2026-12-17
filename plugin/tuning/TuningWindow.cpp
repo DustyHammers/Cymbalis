@@ -819,10 +819,19 @@ void TuningPanel::rebuild()
             {
                 if (f.inBands || ! articulationFieldApplies (f, partBake, s)) // the hi-hat's click weights stay 1; DOUBLETS on a bake with doublets
                     continue;
-                auto row = std::make_unique<ValueRow> (f.label, f.unit, f.lo, f.hi, f.decimals, false, f.step);
+                // EDGE SWELL without the loudness tables (the entry's or EDGE's) is off: its rows say so.
+                const juce::String label = f.swell && ! swellHasTables (partBake, s) ? juce::String (f.label) + "  (off: no loudness table)"
+                                                                                    : juce::String (f.label);
+                auto row = std::make_unique<ValueRow> (label, f.unit, f.lo, f.hi, f.decimals, false, f.step);
                 auto* r = row.get();
                 const auto member = f.member;
-                row->onChange = [this, part, s, member] (double v) { changePart (part, [&] (Tuning& t) { t.articulations[s].*member = v; }); };
+                // EDGE SWELL's handover end stays at least 5 ms after its start (keepSwellGap moves the other one).
+                row->onChange = [this, part, s, member] (double v) {
+                    changePart (part, [&] (Tuning& t) {
+                        t.articulations[s].*member = v;
+                        keepSwellGap (t.articulations[s], member);
+                    });
+                };
                 refreshers.push_back ([this, r, part, s, member] {
                     r->setValues (processor.tuning (preset, part).articulations[s].*member,
                                   bakes[(size_t) part]->tuning.articulations[s].*member);
