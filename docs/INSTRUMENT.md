@@ -19,6 +19,7 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
 | `CymbalInstrument.h` | One cymbal playing one preset of a library (section 1.2): one engine, or one per part (section 1.5). |
 | `NoteMap.h` | Cymbalis's note map: MIDI channel, notes per row, MIDI learn, pedal CC, sticks (section 1.3). |
 | `SessionState.h` | The settings a session saves, as plain data (section 1.4). |
+| `CymbalSpec.h` | Each preset's spec (alloy, weight, finish) and its rows' text for the spec line (section 1.7). |
 | `test/instrument_test.cpp` | The layer's own test, without JUCE (section 8). |
 
 ### 1.1 The preset library
@@ -133,6 +134,10 @@ Since 2026-12-17 each preset has a **category**, in `SlotTable.h`, moved there f
 - **Not here:** which category may take another's place in a kit stays Modalis's rule (`cymbalCanReplace`). Cymbalis's own editor doesn't use the categories.
 - **For Modalis:** at its pin move it can delete its own `CymbalType`, `kCymbalTypes`, `kPresetTypes` and `cymbalType` and read these. Its own table has 16 lines; if it keeps it, it must add 18" THIN DARK CRASH, because its 17th line would otherwise have a null id, which `cymbalType` reads for a preset it doesn't list.
 
+### 1.7 The spec line's rows
+
+Since 2026-12-17 (`CymbalSpec.h`) a preset may have a **spec**, the owner's: its alloy, its weight in grams and up to two finish rows. `specRows (preset)` gives its rows as UTF-8 text: none for a preset without a spec, else the alloy and weight ("B20  ·  2169 G", the separator two spaces, U+00B7 and two spaces, as Modalis's) and then the finish rows, in capitals. Three presets have one (20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPER-THIN RIDE); the others none until the owner gives theirs, each one line in `kPresetSpecs`. The drawing is the owner's: Cymbalis draws the rows under its CYMBAL box (`docs/UI_SPEC.md` section 4), and Modalis can draw them on its CYMBAL tab.
+
 ## 2. Threads
 
 The owner drives everything. The layer creates no thread and has nothing static or global: several instruments may live in one process, each rendering on whatever thread calls it.
@@ -234,6 +239,7 @@ The root `CMakeLists.txt` adds `shared/dhpool`, `plugin/dsp` and `shared/cymbal`
   - 10" SPLASH, 8" SPLASH and 6" SPLASH (since 2026-12-15): each delta resolves to its full bake in `presets/splash_<d>/base/` (the rule's arrays within a few units in the last place, every other value bit for bit) and carries its tuning block, notes and every entry's tunable values; the library resolves it from the crash's packed bake as `loadBake` does from the folder; BOW and EDGE play through the note map; a splash tunes on its own, and a re-tune of the crash leaves the splashes as they were; a re-bake of the crash is refused by its lock.
   - 18" CHINA LOW (since 2026-12-15): its delta resolves to its full bake in `presets/china_18_low/base/` (the rule's arrays within 64 units in the last place, every other value bit for bit; no sizzle chain block) and carries its tuning block, notes, geometry and every entry's tunable values; VELOCITY RANGE +9 dB on its EDGE and 0 on the others; the library resolves it from SWISH's packed bake as `loadBake` does from the folder; its five rows play through the note map; it tunes on its own, a re-tune of SWISH leaves it as it was and a re-bake of SWISH is refused by its lock; the china rule refuses a base it cannot derive from and rule data it does not know, each with its reason.
   - the categories (since 2026-12-17): the six names in order, every preset's category preset by preset, RIDE out of range;
+  - the spec line's rows (since 2026-12-17): the three presets' rows exactly, none for every other preset or an index out of range;
 - **The unpack check.** `CymbalisUnpackCheck` runs on every run: every packed preset, and damaged copies of each, unpacked by the layer and by the JUCE unpack, must give the same tree bit for bit or the same error text.
 - **The processor identity check.** `tools/cymbalis_identity/processor/run.sh` builds Cymbalis's processor at a REF (default `origin/main`) and at the working tree, as two programs with the same driver (`main.cpp`, `target.cmake`). Both run the same scripted sessions through `processBlock`. For each case they print a hash of every output sample's bits, of what the editor reads after each block, and of the session `getStateInformation` then saves (with each tuning file's save time masked). The two must print the same. Both run REF's presets only (`--presets`, REF's list): a preset the working tree adds is left out, its rows' cases and onset peaks, and since 2026-12-15 what the saved session holds for it (its stick choices, own notes, sizzle chain switch and Tuning elements), cut out of the saved bytes before the hash; the rest of the session is hashed byte for byte as saved, and with no preset added the whole session is.
   - **The cases:**

@@ -1,5 +1,6 @@
 #include "PluginEditor.h"
 #include "ui/EditorSize.h"
+#include "CymbalSpec.h"
 
 #if CYMBALIS_TUNING
 #include "tuning/TuningWindow.h"
@@ -20,6 +21,8 @@ constexpr float kPresetNameSize = 16.1f; // the CYMBAL box (kHeaderSize elsewher
 constexpr float kPresetRowSize = 14.7f;  // its list (kRowSize elsewhere)
 
 const juce::Rectangle<int> kPresetBox (61, 371, 277, 62);
+// The spec line under it (paintSpecLine), in Modalis's drum page's measures.
+constexpr float kSpecTracking = 2.4f, kSpecMinTracking = 0.6f, kSpecPitch = 19.0f, kSpecGap = 91.0f, kSpecInset = 10.0f;
 const juce::Rectangle<int> kChannelBox (1404, 30, 110, 36); // top right, above the column headers (y 98)
 constexpr float kChannelLabelRight = 1384.0f; // MIDI CHANNEL ends here, on the box's line, to its left
 // Where the cymbal page's groups sit (UI_SPEC section 3; docs/CYMBAL_PAGE.md): the cymbal area,
@@ -457,6 +460,32 @@ void Content::paintLines (juce::Graphics& g)
     g.fillRect (1188, 110, 1, 850 - 110);
 }
 
+// The spec line (UI_SPEC section 4; approved by the owner on 2026-12-17, option A): the preset's spec rows
+// (CymbalSpec.h) under the CYMBAL box, as Modalis's drum page draws its drums' spec rows: the row font at
+// tracking 2.4 in the secondary colour, each row centred on the box and inside it (10 in from either edge; a row
+// still too wide closes its letters up, to 0.6 at most), the rows 19 apart, the block centred in the 91 units
+// under the box (Modalis's box-to-TUNING  > gap). A preset without a spec draws nothing.
+void Content::paintSpecLine (juce::Graphics& g)
+{
+    const auto rows = cymbalis::specRows (processor.presetIndex());
+    if (rows.empty())
+        return;
+    const auto specFont = assets.font (kRowSize, kSpecTracking);
+    const float midX = kPresetBox.toFloat().getCentreX(); // 199.5
+    const float capH = inkBounds (specFont, "H").getHeight();
+    const float block = (float) (rows.size() - 1) * kSpecPitch + capH;
+    const float top = (float) kPresetBox.getBottom() + (kSpecGap - block) * 0.5f;
+    for (size_t i = 0; i < rows.size(); ++i)
+    {
+        const auto text = juce::String::fromUTF8 (rows[i].c_str());
+        auto font = specFont;
+        for (float track = kSpecTracking; inkBounds (font, text).getWidth() > (float) kPresetBox.getWidth() - 2.0f * kSpecInset
+                                          && track > kSpecMinTracking + 1.0e-4f;)
+            font = assets.font (kRowSize, track -= 0.2f);
+        drawInkText (g, font, text, { midX - inkBounds (font, text).getWidth() * 0.5f, top + (float) i * kSpecPitch }, palette::secondary);
+    }
+}
+
 void Content::paintLabels (juce::Graphics& g)
 {
     const auto header = [this, &g] (const char* text, float x, float y, float spacing, juce::Colour c) {
@@ -464,6 +493,7 @@ void Content::paintLabels (juce::Graphics& g)
     };
 
     header ("CYMBAL", 160.0f, 348.0f, 3.45f, palette::label);
+    paintSpecLine (g);
     // MIDI CHANNEL on its box's line, to the left: its ink ends at x 1384, centred on the box.
     const auto channelInk = inkBounds (assets.font (kHeaderSize, 3.11f), "MIDI CHANNEL");
     header ("MIDI CHANNEL", kChannelLabelRight - channelInk.getWidth(), kChannelBox.toFloat().getCentreY() - channelInk.getHeight() * 0.5f,

@@ -33,6 +33,7 @@
 // In memory, nothing written; prints a line per check; exit status 1 on a failure.
 #include "BakeUnpack.h"
 #include "CymbalInstrument.h"
+#include "CymbalSpec.h"
 #include "NoteMap.h"
 #include "PartDelta.h"
 #include "PresetLibrary.h"
@@ -742,6 +743,26 @@ void categoryChecks()
     check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH)");
     check (presetCategory (-1) == CymbalCategory::ride && presetCategory (kNumPresets) == CymbalCategory::ride,
            "an index out of range is a RIDE, as Modalis's");
+}
+
+// The spec line's rows (CymbalSpec.h; the owner's three specs of 2026-12-17, the others none yet).
+void specChecks()
+{
+    std::printf ("spec line\n");
+    const std::string dot = "  \xc2\xb7  ";
+    const std::map<std::string, std::vector<std::string>> want {
+        { "nova_ride", { "B20" + dot + "2169 G", "TURK TOP / LATHED BOTTOM" } },
+        { "stine_flat_ride", { "B20" + dot + "1844 G", "HAND HAMMERED", "LATHED TOP / BOTTOM" } },
+        { "hammered_thin_ride", { "B20" + dot + "1587 G", "HAND HAMMERED", "LATHED TOP / BOTTOM" } },
+    };
+    bool ok = true;
+    for (int k = 0; k < kNumPresets; ++k)
+    {
+        const auto it = want.find (kPresets[(std::size_t) k].id);
+        ok = ok && specRows (k) == (it != want.end() ? it->second : std::vector<std::string> {});
+    }
+    check (ok, "20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE and 20\" PAPER-THIN RIDE give their spec rows, every other preset none");
+    check (specRows (-1).empty() && specRows (kNumPresets).empty(), "an index out of range gives none");
 }
 
 void deltaChecks (const std::string& dir, const std::map<std::string, std::vector<std::uint8_t>>& packs,
@@ -1696,6 +1717,7 @@ int main (int argc, char** argv)
     chinaChecks (dir, library);
     swellChecks (library);
     categoryChecks();
+    specChecks();
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

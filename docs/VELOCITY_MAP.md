@@ -129,6 +129,7 @@ The order comes from the design of 2026-12-17.
      - PEDAL, on the hi-hat's pedal CC.
    - **What they carry:** their per-velocity tables, their session state, the swell's share into the engine, and the pedal curve.
    - **The window,** in the shared cymbal page.
+   - **Its button,** VELOCITY MAP  >, in Cymbalis's left column under the CYMBAL box and its spec line (2026-12-17): at the box's bottom + 91 (y 524), as Modalis's TUNING  > sits under its drum page's spec rows.
    - **Bit for bit:** every standard map plays as before.
    - **Built on** `evalVelCurve`, `Range` and `sanitiseCurve`.
 3. **Modalis, its switch at a pin move.**
