@@ -441,8 +441,14 @@ bool CymbalInstrument::strikeRow (int row, Stick chosen, double velocity, int sa
     // through the preset's velocity map here, before the Velocity Sensitivity law. Nothing here yet.
     const double vIn = velocity;
     const double engineVelocity = kVelocityFloor + inputs.velocitySensitivity * (vIn - kVelocityFloor);
-    const double position = rowPosition (preset, row, inputs.blend1, inputs.blend2);
-    e->strike (entry, engineVelocity, position);
+    const double position = rowPosition (preset, row, inputs.blend1);
+    // EDGE SWELL: a bow row carries BLEND POSITION 2 as its swell scale (rowSwell); the engine finds the
+    // EDGE entry and the loudness tables itself. 0 plays the strike as before.
+    const double swell = rowSwell (preset, row, inputs.blend2);
+    if (swell > 0.0)
+        e->strike (entry, engineVelocity, position, swell);
+    else
+        e->strike (entry, engineVelocity, position);
     // Hit display: the stick as the row's box shows it, the chosen one or its fixed one. The rim zone for
     // the rim strike's row (a preset with one bake; a preset made of parts plays other rows there).
     const auto hitStick = choice || info.slots[s].stick != StickDisplay::shoulder ? (Stick) stick : Stick::shoulder;

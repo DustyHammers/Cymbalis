@@ -22,7 +22,7 @@ enum class Blend
 {
     none,
     bellToBow, // Blend Position 1: position 1.0 - 0.5 * blend_1
-    bowToEdge  // Blend Position 2: position 0.5 - 0.5 * blend_2
+    bowToEdge  // Blend Position 2: EDGE SWELL's scale (rowSwell); the strike stays at 0.5 (since 2026-12-17)
 };
 
 // Stick choice of a row, per preset. Saved with the session; not a parameter.
@@ -133,8 +133,9 @@ struct PresetInfo
     // Notes of its own (the hi-hat): its rows keep their own notes, apart from the notes the
     // cymbals share, with its own defaults (PresetSlot::defaultNote).
     bool ownNotes = false;
-    // The Blend Position knobs move its rows' strike positions (slotPosition); otherwise each row
-    // strikes at its base position, and the editor hides the knobs.
+    // BLEND POSITION 1 moves its bell rows' strike positions (slotPosition), and the editor shows it;
+    // otherwise each row strikes at its base position, and the editor hides it. BLEND POSITION 2 shows
+    // where it swells the bow rows (swellKnob), whatever this says.
     bool blendKnobs = true;
     // A pedal (the hi-hat's, a MIDI CC): the editor shows it and its PEDAL row.
     bool pedal = false;
@@ -443,29 +444,42 @@ inline const char* stickName (Stick s) noexcept
     return s == Stick::tip ? "TIP" : (s == Stick::shoulder ? "SHOULDER" : "");
 }
 
-// Strike position of a slot for the current blend knobs (UI_SPEC section 9). A preset whose
-// rows the knobs do not move (PresetInfo::blendKnobs) strikes each row at its base position, or at
-// the row's own (PresetSlot::position) where the preset gives one.
-inline double slotPosition (const SlotInfo& s, double blend1, double blend2) noexcept
+// Strike position of a slot for BLEND POSITION 1 (UI_SPEC section 9). A preset whose rows the knob
+// does not move (PresetInfo::blendKnobs) strikes each row at its base position, or at the row's own
+// (PresetSlot::position) where the preset gives one. BLEND POSITION 2 moves no row: since 2026-12-17
+// it swells the bow rows into the edge at their base position (rowSwell).
+inline double slotPosition (const SlotInfo& s, double blend1) noexcept
 {
-    switch (s.blend)
-    {
-        case Blend::bellToBow: return 1.0 - 0.5 * blend1;
-        case Blend::bowToEdge: return 0.5 - 0.5 * blend2;
-        case Blend::none: break;
-    }
-    return s.basePosition;
+    return s.blend == Blend::bellToBow ? 1.0 - 0.5 * blend1 : s.basePosition;
 }
 
-// Where a preset strikes a row: its own position if it has one, else as slotPosition, the knobs moving
+// Where a preset strikes a row: its own position if it has one, else as slotPosition, the knob moving
 // it only on a preset with blend knobs.
-inline double rowPosition (int preset, int slot, double blend1, double blend2) noexcept
+inline double rowPosition (int preset, int slot, double blend1) noexcept
 {
     const auto& p = kPresets[(size_t) preset];
     const auto& s = kSlots[(size_t) slot];
     if (p.slots[(size_t) slot].position >= 0.0)
         return p.slots[(size_t) slot].position;
-    return p.blendKnobs ? slotPosition (s, blend1, blend2) : s.basePosition;
+    return p.blendKnobs ? slotPosition (s, blend1) : s.basePosition;
+}
+
+// EDGE SWELL (docs/TUNING.md, "EDGE SWELL"; docs/PORT_MAP.md, live-engine decision 43): BLEND POSITION 2
+// swells the bow rows (Blend::bowToEdge: BOW and BOW2) into the edge on a preset of one bake, without a
+// pedal, that has a BOW row and an EDGE row: the rides, the crashes, 22" SWISH, 18" CHINA LOW and the
+// splashes; not 14" HI HATS, the stacks or the chimes. There the editor shows the knob.
+inline bool swellKnob (int preset) noexcept
+{
+    const auto& p = kPresets[(size_t) preset];
+    return p.numParts == 0 && ! p.pedal && rowPlays (preset, 1) && rowPlays (preset, 2); // BOW, EDGE
+}
+
+// The swell scale a row's strike carries (FastEngine::strike's swell): BLEND POSITION 2 on a row it
+// swells, else 0. The engine plays it where the struck entry takes the swell (swellApplies) and its
+// tuning values have it on.
+inline double rowSwell (int preset, int slot, double blend2) noexcept
+{
+    return kSlots[(size_t) slot].blend == Blend::bowToEdge && swellKnob (preset) ? blend2 : 0.0;
 }
 
 } // namespace cymbalis

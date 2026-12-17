@@ -130,7 +130,8 @@ public:
     void setStrikeObserver (StrikeObserver* o) noexcept { observer = o; }
 
     // ---- the audio thread, one block at a time
-    // The per-block inputs: Velocity Sensitivity (0..1) and the two Blend Position knobs (0..1).
+    // The per-block inputs: Velocity Sensitivity (0..1) and the two Blend Position knobs (0..1): BLEND
+    // POSITION 1 moves the bell rows (rowPosition), BLEND POSITION 2 swells the bow rows (rowSwell).
     struct BlockInputs
     {
         double velocitySensitivity = 1.0;
@@ -148,7 +149,8 @@ public:
     // Strikes row `row` at incoming velocity `velocity` (0..1) at sample `sample` of the block
     // (clamped to it), after rendering the block up to there. The row plays its preset's entry for
     // the stick `chosen` where the preset offers a choice on it (StickDisplay::choice), else its
-    // fixed entry, on its part's engine, at its position (rowPosition); a silent row does nothing. The
+    // fixed entry, on its part's engine, at its position (rowPosition), a bow row with BLEND POSITION 2 as
+    // its EDGE SWELL scale (rowSwell); a silent row does nothing. The
     // engine velocity follows the Velocity Sensitivity law vf + s (v - vf), vf = 100/127
     // (docs/UI_SPEC.md section 9). Pushes a hit event and reports the strike to the observer. Returns
     // whether it struck.
