@@ -13,7 +13,7 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
 
 | File | What it is |
 |---|---|
-| `SlotTable.h` | The presets (`kPresets`), the rows (`kSlots`), their default notes and sticks, the note sets, the hi-hat's own notes. Moved from `plugin/`; the editor and the tools include it from here. |
+| `SlotTable.h` | The presets (`kPresets`), the rows (`kSlots`), their default notes and sticks, the note sets, the hi-hat's own notes, each preset's category (section 1.6). Moved from `plugin/`; the editor and the tools include it from here. |
 | `BakeUnpack.h` | A packed bake (format 1, `docs/BUILDS.md`, "The compiled-in presets") unpacked with the system zlib: the same JSON tree, and for damaged data the same error text, as the JUCE unpack in `plugin/PackedBake.h`. |
 | `PresetLibrary.h` | Every preset parsed once, then only read (section 1.1); a preset made of parts, each part's bake (section 1.5). |
 | `CymbalInstrument.h` | One cymbal playing one preset of a library (section 1.2): one engine, or one per part (section 1.5). |
@@ -123,6 +123,16 @@ Since 2026-12-12 (`docs/PORT_MAP.md`, live-engine decision 41 and "PRIMAL STACK"
   - The former part ids appear in the shared code only in `kFormerParts` and the instrument test. Tuning files with the five-part lists load too (`docs/TUNING.md`, "Presets made of parts").
 - **Tests only.** `forceCapture (k)` (every round-robin strike plays capture k) and `testStackNoise (on, k)` (the noise layer off or on, its streams restarted as sequence k), between blocks, for the stack's reference check (`docs/PORT_MAP.md`, "PRIMAL STACK", "Checks"). Nothing in the plugin calls them.
 
+### 1.6 Categories
+
+Since 2026-12-17 each preset has a **category**, in `SlotTable.h`, moved there from Modalis's kit (`plugin/KitCymbals.h` at Modalis `8b988e5`) so a preset declares its own where it is added:
+
+- **The six, in order:** `CymbalCategory` (`ride`, `crash`, `hiHat`, `multi`, `china`, `splash`) and their names, `kCymbalCategoryNames`: RIDE, CRASH, HI HAT, MULTI, CHINA, SPLASH (singular: Modalis's lists' headers and the line under its CYMBAL tab's dropdown).
+- **Each preset's:** `kPresetCategories`, one line per preset in `kPresets`'s order, by id; a `static_assert` stops the build when a preset has no line or the lines are out of order. 22" SWISH and 18" CHINA LOW are CHINA, the stacks and the chimes MULTI, 18" THIN DARK CRASH a CRASH.
+- **Reading:** `presetCategory (preset)` (RIDE for an index out of range, as Modalis's `cymbalType`) and `categoryName (category)`.
+- **Not here:** which category may take another's place in a kit stays Modalis's rule (`cymbalCanReplace`). Cymbalis's own editor doesn't use the categories.
+- **For Modalis:** at its pin move it can delete its own `CymbalType`, `kCymbalTypes`, `kPresetTypes` and `cymbalType` and read these. Its own table has 16 lines; if it keeps it, it must add 18" THIN DARK CRASH, because its 17th line would otherwise have a null id, which `cymbalType` reads for a preset it doesn't list.
+
 ## 2. Threads
 
 The owner drives everything. The layer creates no thread and has nothing static or global: several instruments may live in one process, each rendering on whatever thread calls it.
@@ -223,6 +233,7 @@ The root `CMakeLists.txt` adds `shared/dhpool`, `plugin/dsp` and `shared/cymbal`
   - 9" 6" CHIME STACK and 10" 7" CHIME STACK (since 2026-12-13): their parts load, with every preset, their rows' entries in their parts (the first check above); the strike and PITCH checks run on PRIMAL STACK, whose paths the chime stacks share.
   - 10" SPLASH, 8" SPLASH and 6" SPLASH (since 2026-12-15): each delta resolves to its full bake in `presets/splash_<d>/base/` (the rule's arrays within a few units in the last place, every other value bit for bit) and carries its tuning block, notes and every entry's tunable values; the library resolves it from the crash's packed bake as `loadBake` does from the folder; BOW and EDGE play through the note map; a splash tunes on its own, and a re-tune of the crash leaves the splashes as they were; a re-bake of the crash is refused by its lock.
   - 18" CHINA LOW (since 2026-12-15): its delta resolves to its full bake in `presets/china_18_low/base/` (the rule's arrays within 64 units in the last place, every other value bit for bit; no sizzle chain block) and carries its tuning block, notes, geometry and every entry's tunable values; VELOCITY RANGE +9 dB on its EDGE and 0 on the others; the library resolves it from SWISH's packed bake as `loadBake` does from the folder; its five rows play through the note map; it tunes on its own, a re-tune of SWISH leaves it as it was and a re-bake of SWISH is refused by its lock; the china rule refuses a base it cannot derive from and rule data it does not know, each with its reason.
+  - the categories (since 2026-12-17): the six names in order, every preset's category preset by preset, RIDE out of range;
 - **The unpack check.** `CymbalisUnpackCheck` runs on every run: every packed preset, and damaged copies of each, unpacked by the layer and by the JUCE unpack, must give the same tree bit for bit or the same error text.
 - **The processor identity check.** `tools/cymbalis_identity/processor/run.sh` builds Cymbalis's processor at a REF (default `origin/main`) and at the working tree, as two programs with the same driver (`main.cpp`, `target.cmake`). Both run the same scripted sessions through `processBlock`. For each case they print a hash of every output sample's bits, of what the editor reads after each block, and of the session `getStateInformation` then saves (with each tuning file's save time masked). The two must print the same. Both run REF's presets only (`--presets`, REF's list): a preset the working tree adds is left out, its rows' cases and onset peaks, and since 2026-12-15 what the saved session holds for it (its stick choices, own notes, sizzle chain switch and Tuning elements), cut out of the saved bytes before the hash; the rest of the session is hashed byte for byte as saved, and with no preset added the whole session is.
   - **The cases:**

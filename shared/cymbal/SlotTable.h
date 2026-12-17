@@ -374,6 +374,73 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     }} },
 }};
 
+// The cymbal categories (moved here from Modalis's kit, plugin/KitCymbals.h, on 2026-12-17, so every preset
+// declares its own where it is added): Modalis's six, named in the singular (its lists' headers and the line
+// under its CYMBAL tab's dropdown), in this order. Cymbalis's own editor doesn't use them. Which category may
+// take another's place in a kit stays Modalis's rule (docs/INSTRUMENT.md, "Categories").
+enum class CymbalCategory
+{
+    ride,
+    crash,
+    hiHat,
+    multi, // several cymbals on one stand (the stacks)
+    china,
+    splash
+};
+constexpr int kNumCymbalCategories = 6;
+constexpr std::array<const char*, kNumCymbalCategories> kCymbalCategoryNames { { "RIDE", "CRASH", "HI HAT", "MULTI", "CHINA", "SPLASH" } };
+
+// Each preset's category: one line per preset, in kPresets's order, by its id (checked below, so a preset added
+// without its line, or out of order, doesn't compile).
+struct PresetCategoryLine
+{
+    const char* preset; // a kPresets id
+    CymbalCategory category;
+};
+constexpr std::array<PresetCategoryLine, kNumPresets> kPresetCategories { {
+    { "nova_ride", CymbalCategory::ride },           // 20" MEDIUM NOVA RIDE
+    { "stine_flat_ride", CymbalCategory::ride },     // 20" THIN FLAT RIDE
+    { "hammered_thin_ride", CymbalCategory::ride },  // 20" PAPER-THIN RIDE
+    { "swish", CymbalCategory::china },              // 22" SWISH (a china in Modalis's kit since 2026-12-16)
+    { "raven", CymbalCategory::ride },               // 22" RAVEN MEDIUM-THIN RIDE
+    { "paperthin", CymbalCategory::ride },           // 24" EXTRA PAPER-THIN RIDE
+    { "azcrash", CymbalCategory::crash },            // 16" THIN CRASH
+    { "crash18", CymbalCategory::crash },            // 18" MEDIUM-THIN CRASH
+    { "hihat", CymbalCategory::hiHat },              // 14" HI HATS
+    { "primal_stack", CymbalCategory::multi },       // 20" 13" 9" PRIMAL STACK
+    { "chime_stack_9_6", CymbalCategory::multi },    // 9" 6" CHIME STACK
+    { "chime_stack_10_7", CymbalCategory::multi },   // 10" 7" CHIME STACK
+    { "splash_10", CymbalCategory::splash },         // 10" SPLASH
+    { "splash_8", CymbalCategory::splash },          // 8" SPLASH
+    { "splash_6", CymbalCategory::splash },          // 6" SPLASH
+    { "china_18_low", CymbalCategory::china },       // 18" CHINA LOW
+    { "thin_dark_crash_18", CymbalCategory::crash }, // 18" THIN DARK CRASH
+} };
+static_assert ([] {
+    for (size_t k = 0; k < kPresets.size(); ++k)
+    {
+        const char* a = kPresetCategories[k].preset;
+        const char* b = kPresets[k].id;
+        if (a == nullptr)
+            return false;
+        while (*a != 0 && *a == *b)
+            ++a, ++b;
+        if (*a != *b)
+            return false;
+    }
+    return true;
+}(), "kPresetCategories: one line per preset, in kPresets's order");
+
+// A preset's category (RIDE for an index out of range, as Modalis's cymbalType), and a category's name.
+constexpr CymbalCategory presetCategory (int preset) noexcept
+{
+    return preset >= 0 && preset < kNumPresets ? kPresetCategories[(size_t) preset].category : CymbalCategory::ride;
+}
+constexpr const char* categoryName (CymbalCategory c) noexcept
+{
+    return kCymbalCategoryNames[(size_t) c];
+}
+
 constexpr int kDefaultMidiChannel = 16;
 constexpr int kDefaultPedalCc = 1; // the hi-hat pedal's MIDI CC (the mod wheel), per instance
 

@@ -46,6 +46,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <iterator>
 #include <map>
 #include <memory>
 #include <string>
@@ -712,6 +713,35 @@ int presetIndex (const char* id)
         if (std::string (kPresets[(std::size_t) k].id) == id)
             return k;
     return -1;
+}
+
+// The cymbal categories (SlotTable.h; Modalis's kit types, moved to Cymbalis 2026-12-17).
+void categoryChecks()
+{
+    std::printf ("categories\n");
+    const char* names[] = { "RIDE", "CRASH", "HI HAT", "MULTI", "CHINA", "SPLASH" };
+    bool namesOk = kNumCymbalCategories == 6;
+    for (int c = 0; c < kNumCymbalCategories; ++c)
+        namesOk = namesOk && std::string (kCymbalCategoryNames[(std::size_t) c]) == names[c]
+                  && std::string (categoryName ((CymbalCategory) c)) == names[c];
+    check (namesOk, "six categories, named RIDE, CRASH, HI HAT, MULTI, CHINA, SPLASH, in that order");
+    const std::pair<const char*, CymbalCategory> want[] = {
+        { "nova_ride", CymbalCategory::ride },        { "stine_flat_ride", CymbalCategory::ride },
+        { "hammered_thin_ride", CymbalCategory::ride }, { "swish", CymbalCategory::china },
+        { "raven", CymbalCategory::ride },            { "paperthin", CymbalCategory::ride },
+        { "azcrash", CymbalCategory::crash },         { "crash18", CymbalCategory::crash },
+        { "hihat", CymbalCategory::hiHat },           { "primal_stack", CymbalCategory::multi },
+        { "chime_stack_9_6", CymbalCategory::multi }, { "chime_stack_10_7", CymbalCategory::multi },
+        { "splash_10", CymbalCategory::splash },      { "splash_8", CymbalCategory::splash },
+        { "splash_6", CymbalCategory::splash },       { "china_18_low", CymbalCategory::china },
+        { "thin_dark_crash_18", CymbalCategory::crash },
+    };
+    bool every = (int) std::size (want) == kNumPresets;
+    for (const auto& [id, category] : want)
+        every = every && presetIndex (id) >= 0 && presetCategory (presetIndex (id)) == category;
+    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH)");
+    check (presetCategory (-1) == CymbalCategory::ride && presetCategory (kNumPresets) == CymbalCategory::ride,
+           "an index out of range is a RIDE, as Modalis's");
 }
 
 void deltaChecks (const std::string& dir, const std::map<std::string, std::vector<std::uint8_t>>& packs,
@@ -1665,6 +1695,7 @@ int main (int argc, char** argv)
     splashChecks (dir, library);
     chinaChecks (dir, library);
     swellChecks (library);
+    categoryChecks();
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }
