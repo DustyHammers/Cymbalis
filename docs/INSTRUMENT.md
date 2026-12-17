@@ -201,6 +201,8 @@ Cymbalis's processor keeps what is JUCE's or the plugin's own:
 
 `CymbalInstrument::strikeRow` (`CymbalInstrument.cpp`) has a marked place, `VELOCITY MAP for cymbals`, just before the Velocity Sensitivity law. The incoming velocity will go through the preset's velocity map there (a later task, `Cymbalis_To_Dos.md`, "VELOCITY MAP for cymbals"). Nothing is there yet: the incoming velocity goes straight to the law.
 
+Step 2 of the velocity map will put the cymbal map in the instrument layer, here, built on the shared map `shared/velmap` (`docs/VELOCITY_MAP.md`).
+
 ## 7. Building
 
 The root `CMakeLists.txt` adds `shared/dhpool`, `plugin/dsp` and `shared/cymbal` before anything that needs JUCE. So `cmake -DCYMBALIS_BUILD_PLUGIN=OFF` builds the layer and its test without fetching JUCE, which proves the layer is free of it.
