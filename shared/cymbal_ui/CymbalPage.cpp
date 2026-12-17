@@ -126,13 +126,14 @@ void CymbalPage::showPreset (int preset, const juce::String& error)
     knobRow.repaint();
 }
 
-// The page's groups while it shows, and the preset's: the rows it has, its Blend Position knobs
-// (RowsColumn::showPreset) and the pedal where it has one.
+// The page's groups while it shows, and the preset's: the rows it has (RowsColumn::showPreset), its
+// Blend Position knobs (KnobRow::showPreset) and the pedal where it has one.
 void CymbalPage::applyVisibility()
 {
     const int preset = model.presetIndex();
     cymbalView->setVisible (shown);
     rowsColumn.showPreset (preset);
+    knobRow.showPreset (preset);
     rowsColumn.setVisible (shown);
     knobRow.setVisible (shown);
     pedalDrawing.setVisible (shown && kPresets[(size_t) preset].pedal);

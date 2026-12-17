@@ -33,23 +33,27 @@ int rowTop (int preset, int slot) noexcept
     return (rowPlays (preset, kRimSlot) ? kSixRowTop : kRowTop)[(size_t) slot];
 }
 // The hi-hat's PEDAL row (UI_SPEC section 3), below its five rows (BOW2 at y 460, since 2026-11-29):
-// its label and its box, drawn like a row's label and stick box.
-const juce::Rectangle<int> kPedalBox (1265, 540, 99, 25);
-constexpr float kPedalLabelY = 547.0f;
+// its label and its box, drawn like a row's label and stick box. At y 510 since 2026-12-17, 25 below
+// BOW2's box and clear of LEVEL's header (y 573).
+const juce::Rectangle<int> kPedalBox (1265, 510, 99, 25);
+constexpr float kPedalLabelY = 517.0f;
 constexpr float kPedalLabelSpacing = 3.0f;
 constexpr int kPedalMenuLeft = 1196; // its grid's left: the right column's, clear of the cymbal area
 
-std::vector<KnobGroup::Spec> blendKnobs()
+// LEVEL (the Volume knob; its host parameter is still named Volume) and PAN below the rows, their
+// headers centred over them. Since 2026-12-17 they are here, in the places the Blend Position knobs
+// had (LEVEL 28 lower), which are in the knob row.
+std::vector<KnobGroup::Spec> levelAndPan()
 {
     using Id = CymbalPageModel::KnobId;
     return {
-        { Id::blendPosition1, { 1349.0f, 642.0f }, "BLEND POSITION 1", { 1269.0f, 545.0f }, false, 3.18f, palette::label, false },
-        { Id::blendPosition2, { 1350.0f, 881.0f }, "BLEND POSITION 2", { 1270.0f, 783.0f }, false, 2.98f, palette::label, false },
+        { Id::volume, { 1349.0f, 670.0f }, "LEVEL", { 0.0f, 573.0f }, true, 3.40f, palette::label, false },
+        { Id::pan, { 1350.0f, 881.0f }, "PAN", { 0.0f, 783.0f }, true, 3.40f, palette::label, true },
     };
 }
 } // namespace
 
-RowsColumn::RowsColumn (CymbalPageModel& m, const Fonts& f) : KnobGroup (m, f, frameOrigin(), blendKnobs()), pedalCcBox (f)
+RowsColumn::RowsColumn (CymbalPageModel& m, const Fonts& f) : KnobGroup (m, f, frameOrigin(), levelAndPan()), pedalCcBox (f)
 {
     // The hi-hat's PEDAL row: shown on a preset with a pedal (showPreset).
     pedalCcBox.setBounds (fromPage (kPedalBox));
@@ -95,8 +99,6 @@ void RowsColumn::showPreset (int preset)
         noteBoxes[(size_t) s]->setVisible (rowPlays (preset, s));
         stickBoxes[(size_t) s]->setVisible (rowPlays (preset, s));
     }
-    knob (0).setVisible (info.blendKnobs); // BLEND POSITION 1
-    knob (1).setVisible (swellKnob (preset)); // BLEND POSITION 2 (EDGE SWELL)
     pedalCcBox.setVisible (info.pedal);
 }
 
@@ -118,31 +120,17 @@ void RowsColumn::paint (juce::Graphics& g)
     const auto header = [this, &g] (const char* text, float x, float y, float spacing, juce::Colour c) {
         drawInkText (g, fonts.font (kHeaderSize, spacing), text, { x, y }, c);
     };
-    const auto small = [this, &g] (const char* text, float x, float y, float spacing) {
-        drawInkText (g, fonts.font (kRowSize, spacing), text, { x, y }, palette::secondary);
-    };
 
     header ("STICK ARTICULATION", 1201.0f, 98.0f, 3.29f, palette::label);
     header ("MIDI NOTE", 1424.0f, 98.0f, 3.00f, palette::label);
 
-    // The Blend Position knobs' headers, each hidden with its knob (BLEND POSITION 1 where blendKnobs is off,
-    // BLEND POSITION 2 where swellKnob is false: the hi-hat, the stacks and chimes).
+    // LEVEL's and PAN's headers, and their marks: - and + under LEVEL, L and R under PAN (on every preset).
     paintKnobHeaders (g);
+    paintKnobEnds (g, 0);
+    paintKnobEnds (g, 1, "L", "R");
 
-    // BLEND POSITION 1 runs from the preset's bell rows (BELL; CENTER on 20" THIN FLAT RIDE) to BOW.
     const int presetIndex = model.presetIndex();
     const auto& preset = kPresets[(size_t) presetIndex];
-    if (preset.blendKnobs)
-    {
-        small (preset.blend1Left, 1249.0f, 720.0f, 3.33f);
-        small ("BOW", 1409.0f, 720.0f, 2.88f);
-    }
-    // BLEND POSITION 2 runs from BOW to EDGE wherever it shows (swellKnob; the splashes too).
-    if (swellKnob (presetIndex))
-    {
-        small ("BOW", 1249.0f, 958.0f, 2.88f);
-        small ("EDGE", 1409.0f, 958.0f, 2.83f);
-    }
 
     // The preset's row labels (SlotTable.h), drawn like the row's own.
     for (size_t s = 0; s < kSlots.size(); ++s)
@@ -219,8 +207,8 @@ void RowsColumn::openStickMenu (int slot)
 
 // The pedal's CC, 1-127: a grid drawn like the MIDI CHANNEL box's, 8 a row (16 rows, the last
 // short) of items 40 x 24, so that it fits the right column: from x 1196 (the rows' labels), just
-// below the PEDAL box (336 x 400: y 568 to 968, to x 1532, over the hidden blend knobs' area), clear
-// of the cymbal area.
+// below the PEDAL box (336 x 400: y 538 to 938, to x 1532, over LEVEL and PAN while it is open),
+// clear of the cymbal area.
 void RowsColumn::openPedalMenu()
 {
     juce::StringArray items;

@@ -580,6 +580,27 @@ void KnobGroup::paintKnobHeaders (juce::Graphics& g) const
     }
 }
 
+// - a bar 11 x 1 under the knob's left, + centred under its right; or the two words, each ink centred
+// on its x.
+void KnobGroup::paintKnobEnds (juce::Graphics& g, size_t i, const char* left, const char* right) const
+{
+    if (! knobs[i]->isVisible())
+        return;
+    const auto c = specs[i].centre;
+    if (left == nullptr || right == nullptr)
+    {
+        g.setColour (palette::secondary);
+        g.fillRect (juce::Rectangle<float> (c.x - 81.0f, c.y + 81.0f, 11.0f, 1.0f));
+        const float px = c.x + 73.0f, py = c.y + 82.0f;
+        g.fillRect (juce::Rectangle<float> (px - 5.0f, py - 0.5f, 10.0f, 1.0f));
+        g.fillRect (juce::Rectangle<float> (px - 0.5f, py - 4.5f, 1.0f, 9.0f));
+        return;
+    }
+    const auto f = fonts.font (kRowSize);
+    for (auto [text, x] : { std::pair<const char*, float> { left, c.x - 73.0f }, { right, c.x + 73.0f } })
+        drawInkText (g, f, text, { x - inkBounds (f, text).getWidth() * 0.5f, c.y + 77.0f }, palette::secondary);
+}
+
 // The area of a knob's header, wide enough for its readout.
 juce::Rectangle<int> KnobGroup::labelArea (size_t i) const
 {

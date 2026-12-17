@@ -19,6 +19,7 @@
 #include <cstdio>
 #include <cstring>
 #include <deque>
+#include <iterator>
 #include <utility>
 
 namespace
@@ -266,11 +267,14 @@ int run (const juce::File& fontFile)
         check (cymbalInk > 5000 && rowsInk > 2000 && knobsInk > 2000 && (! hasPedal || pedalInk > 500), "every group draws");
         check (view.isVisible() && rows.isVisible() && knobs.isVisible() && pedal.isVisible() == hasPedal,
                hasPedal ? "the pedal shows" : "the pedal is hidden");
+        // The knob row's Blend Position knobs show with the preset; the rows column's LEVEL and PAN on every one.
         const bool blend1Shown = kPresets[(size_t) p].blendKnobs, blend2Shown = swellKnob (p);
-        check (rows.knob (0).isVisible() == blend1Shown,
-               blend1Shown ? "BLEND POSITION 1 shows" : "BLEND POSITION 1 is hidden");
-        check (rows.knob (1).isVisible() == blend2Shown,
-               blend2Shown ? "BLEND POSITION 2 shows (EDGE SWELL)" : "BLEND POSITION 2 is hidden");
+        check (knobs.knob (1).isVisible() == blend1Shown,
+               blend1Shown ? "BLEND POSITION 1 shows in the knob row" : "BLEND POSITION 1 is hidden in the knob row");
+        check (knobs.knob (2).isVisible() == blend2Shown,
+               blend2Shown ? "BLEND POSITION 2 shows in the knob row (EDGE SWELL)" : "BLEND POSITION 2 is hidden in the knob row");
+        check (knobs.knob (0).isVisible() && rows.knob (0).isVisible() && rows.knob (1).isVisible(),
+               "VELOCITY SENSITIVITY, LEVEL and PAN show");
     }
 
     // The model's values reach the drawing.
@@ -304,12 +308,21 @@ int run (const juce::File& fontFile)
         cymbalPage.refresh();
     }
     {
-        // The knobs follow their parameters: the rows column's Blend Position 1 and 2, the knob row's
-        // Velocity Sensitivity, Volume and Pan (RowsColumn.cpp, KnobRow.cpp).
+        // The knobs follow their parameters: the knob row's Velocity Sensitivity, Blend Position 1 and 2,
+        // the rows column's Volume (its header LEVEL) and Pan (KnobRow.cpp, RowsColumn.cpp).
         using K = CymbalPageModel::KnobId;
-        const std::pair<Knob*, K> attached[] { { &rows.knob (0), K::blendPosition1 }, { &rows.knob (1), K::blendPosition2 },
-                                               { &knobs.knob (0), K::velocitySensitivity }, { &knobs.knob (1), K::volume },
-                                               { &knobs.knob (2), K::pan } };
+        const std::pair<KnobGroup*, size_t> knobAt[] { { &knobs, 0 }, { &knobs, 1 }, { &knobs, 2 }, { &rows, 0 }, { &rows, 1 } };
+        const K ids[] { K::velocitySensitivity, K::blendPosition1, K::blendPosition2, K::volume, K::pan };
+        check (knobs.numKnobs() == 3 && rows.numKnobs() == 2, "the knob row has three knobs, the rows column two");
+        for (size_t k = 0; k < std::size (ids); ++k)
+            check (knobAt[k].first->spec (knobAt[k].second).id == ids[k],
+                   juce::String (knobAt[k].first == &knobs ? "the knob row's" : "the rows column's") + " knob "
+                       + juce::String ((int) knobAt[k].second) + " is " + model.knobParameter (ids[k]).getName (32));
+        check (juce::String (rows.spec (0).label) == "LEVEL" && juce::String (rows.spec (1).label) == "PAN",
+               "the Volume knob's header reads LEVEL, Pan's PAN");
+        const std::pair<Knob*, K> attached[] { { &knobs.knob (0), K::velocitySensitivity }, { &knobs.knob (1), K::blendPosition1 },
+                                               { &knobs.knob (2), K::blendPosition2 }, { &rows.knob (0), K::volume },
+                                               { &rows.knob (1), K::pan } };
         for (const auto& [knob, id] : attached)
         {
             auto& param = model.knobParameter (id);
