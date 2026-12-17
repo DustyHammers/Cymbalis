@@ -17,13 +17,14 @@
 //       RIDE's new drawing), how many colours differ; a shape REF does not have (18" MEDIUM-THIN CRASH against a REF from before it, 20" THIN FLAT
 //       RIDE's against one from before 2026-12-04, PRIMAL STACK's four pieces against one from before
 //       2026-12-12, the CHIME STACKS' four chimes against one from before 2026-12-13, the three SPLASHES
-//       against one from before 2026-12-15, 18" CHINA LOW against one from before it) is named, its rose
-//       ends checked. And each shape's two rose ends from bronze(): the light end at full light,
+//       against one from before 2026-12-15, 18" CHINA LOW and 18" THIN DARK CRASH against ones from before
+//       them) is named, its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
 //       (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096); and its
 //       copper colour (wire::Geometry::copper) to 8 bits: PRIMAL STACK's pieces and the CHIME STACKS'
 //       chimes colour B #806858, the SPLASHES their grey-brown #9A8066,
-//       every other shape (18" CHINA LOW's included) COPPER #C46E42. Exit status 1 if one fails.
+//       every other shape (18" CHINA LOW's and 18" THIN DARK CRASH's included) COPPER #C46E42. Exit status 1
+//       if one fails.
 //
 // REF's model may predate CymbalShape::roseK and bronze()'s roseK, or a shape's own copper colour
 // (wire::Geometry::copper, bronze()'s and surfaceColour()'s copperColour): the calls below fall back
@@ -94,6 +95,9 @@ const Named kShapes[] = {
 #endif
 #ifndef WIRE_REF_WITHOUT_CHINA18 // REF from before 18" CHINA LOW (2026-12-15; wire.sh): new, last
     { &kChina18LowShape, "18\" CHINA LOW" },
+#endif
+#ifndef WIRE_REF_WITHOUT_THIN_DARK_CRASH18 // REF from before 18" THIN DARK CRASH (2026-12-16; wire.sh): new, last
+    { &kThinDarkCrash18Shape, "18\" THIN DARK CRASH" },
 #endif
 };
 
