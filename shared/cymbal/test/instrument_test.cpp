@@ -1692,6 +1692,155 @@ void swellChecks (const std::shared_ptr<const PresetLibrary>& library)
            "14\" HI HATS BOW (no knob): BLEND POSITION 2 at 1 changes nothing, bit for bit");
 }
 
+// The cymbal VELOCITY MAP (CymbalVelocityMap.h): each lane against the strike it stands for, the saved text, and
+// a standard map bit for bit.
+void velocityMapChecks (const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("velocity map\n");
+    constexpr int kBlock = 240, kBlocks = 60;
+    struct Strike
+    {
+        int row;
+        double v;
+        double blend1 = 0.0, blend2 = 0.0;
+        int pedal = -1; // set before the strike (-1: not)
+    };
+    std::vector<HitEvent> lastHits;
+    const auto render = [&] (int k, const CymbalVelocityMap* map, const Strike& st) {
+        CymbalInstrument c (library);
+        c.setPreset (k);
+        if (map != nullptr)
+            c.setVelocityMap (k, *map);
+        c.prepare (48000.0);
+        std::vector<float> l ((std::size_t) kBlock), r ((std::size_t) kBlock), out;
+        CymbalInstrument::BlockInputs in;
+        in.blend1 = st.blend1;
+        in.blend2 = st.blend2;
+        lastHits.clear();
+        for (int b = 0; b < kBlocks; ++b)
+        {
+            c.beginBlock (l.data(), r.data(), kBlock, in);
+            if (b == 0 && st.pedal >= 0)
+                c.setPedal (st.pedal, 0);
+            if (b == 2)
+                c.strikeRow (st.row, Stick::tip, st.v, 0);
+            c.endBlock();
+            HitEvent e;
+            while (c.popHit (e))
+                lastHits.push_back (e);
+            out.insert (out.end(), l.begin(), l.end());
+            out.insert (out.end(), r.begin(), r.end());
+        }
+        return out;
+    };
+    const auto same = [] (const std::vector<float>& a, const std::vector<float>& b) {
+        return a.size() == b.size() && std::memcmp (a.data(), b.data(), a.size() * sizeof (float)) == 0;
+    };
+    const int nova = presetIndex ("nova_ride"), tdc = presetIndex ("thin_dark_crash_18"), hihat = presetIndex ("hihat"),
+              splash = presetIndex ("splash_8");
+    if (nova < 0 || tdc < 0 || hihat < 0 || splash < 0)
+    {
+        check (false, "the presets the map's checks play");
+        return;
+    }
+
+    // Lanes per preset.
+    check (mapHasBell1 (nova) && mapHasBell2 (nova) && mapHasSwell (nova) && ! mapHasPedal (nova) && mapHasSwell (splash)
+               && ! mapHasBell1 (splash) && ! mapHasBell2 (splash) && mapHasPedal (hihat) && ! mapHasBell1 (hihat)
+               && ! mapHasBell2 (hihat) && ! mapHasSwell (hihat),
+           "lanes: 20\" MEDIUM NOVA RIDE BELL 1, BELL 2 and EDGE SWELL, 8\" SPLASH EDGE SWELL, 14\" HI HATS PEDAL");
+
+    // A standard map, set or not: bit for bit.
+    {
+        const CymbalVelocityMap standard;
+        bool ok = standard.isStandard();
+        for (const Strike& st : { Strike { 0, 0.5 }, Strike { 3, 0.8, 0.6 }, Strike { 1, 0.9, 0.0, 1.0 } })
+            ok = ok && same (render (nova, nullptr, st), render (nova, &standard, st));
+        ok = ok && same (render (hihat, nullptr, Strike { 1, 0.7, 0.0, 0.0, 64 }), render (hihat, &standard, Strike { 1, 0.7, 0.0, 0.0, 64 }));
+        check (ok, "a standard map plays bit for bit as no map (BELL, BELL2 with BLEND POSITION 1, a swelling BOW, the hats with the pedal)");
+    }
+    // HIT STRENGTH: every velocity struck as 127 = a strike at 1.0.
+    {
+        CymbalVelocityMap m;
+        m.strength = { { 1.0f, 127.0f }, { 127.0f, 127.0f } };
+        check (same (render (nova, &m, Strike { 1, 10.0 / 127.0 }), render (nova, nullptr, Strike { 1, 1.0 })),
+               "HIT STRENGTH flat at 127: velocity 10 plays bit for bit as velocity 127");
+        render (nova, &m, Strike { 1, 10.0 / 127.0 });
+        check (! lastHits.empty() && std::abs (lastHits.back().velocityIn - 10.0f / 127.0f) < 1e-6f
+                   && std::abs (lastHits.back().velocity - 1.0f) < 1e-6f,
+               "the hit carries its incoming velocity (10) and the velocity it was struck with (127)");
+    }
+    // BELL 1 and BELL 2: +1 with the knob at 0 = the knob at 1, each on its own row only.
+    {
+        CymbalVelocityMap one, two;
+        one.bell1 = { { 1.0f, 1.0f }, { 127.0f, 1.0f } };
+        two.bell2 = { { 1.0f, 1.0f }, { 127.0f, 1.0f } };
+        check (same (render (nova, &one, Strike { 0, 0.7, 0.0 }), render (nova, nullptr, Strike { 0, 0.7, 1.0 }))
+                   && same (render (nova, &one, Strike { 3, 0.7, 0.0 }), render (nova, nullptr, Strike { 3, 0.7, 0.0 })),
+               "BELL 1 at +1 with BLEND POSITION 1 at 0 plays BELL as the knob at 1, and leaves BELL2 as it is");
+        check (same (render (nova, &two, Strike { 3, 0.7, 0.0 }), render (nova, nullptr, Strike { 3, 0.7, 1.0 }))
+                   && same (render (nova, &two, Strike { 0, 0.7, 0.0 }), render (nova, nullptr, Strike { 0, 0.7, 0.0 })),
+               "BELL 2 at +1 with BLEND POSITION 1 at 0 plays BELL2 as the knob at 1, and leaves BELL as it is");
+        check (same (render (nova, &one, Strike { 1, 0.7, 0.0 }), render (nova, nullptr, Strike { 1, 0.7, 0.0 })),
+               "the bell lanes leave the BOW row as it is");
+    }
+    // EDGE SWELL edited: the share itself, x BLEND POSITION 2.
+    {
+        CymbalVelocityMap m;
+        m.swellEdited = true;
+        m.swell = { { 1.0f, 0.5f }, { 127.0f, 0.5f } };
+        const auto edited = render (tdc, &m, Strike { 1, 0.3, 0.0, 1.0 });
+        const float share = lastHits.empty() ? -1.0f : lastHits.back().share;
+        const auto plain = render (tdc, nullptr, Strike { 1, 0.3, 0.0, 1.0 }); // 0.3 < from: no swell as tuned
+        check (! same (edited, plain) && std::abs (share - 0.5f) < 1e-6f,
+               "EDGE SWELL edited to 50 % swells a BOW hit at 0.3 (below the tuned from), with the share 0.5");
+        const auto off = render (tdc, &m, Strike { 1, 0.3, 0.0, 0.0 });
+        check (same (off, render (tdc, nullptr, Strike { 1, 0.3 })), "with BLEND POSITION 2 at 0 the edited lane does nothing, bit for bit");
+        CymbalVelocityMap zero;
+        zero.swellEdited = true; // flat at 0
+        check (same (render (tdc, &zero, Strike { 1, 1.0, 0.0, 1.0 }), render (tdc, nullptr, Strike { 1, 1.0 })),
+               "EDGE SWELL edited flat at 0: a BOW hit at 1.0 plays without the swell, bit for bit");
+    }
+    // PEDAL: CC 64 read as 127 = the pedal at 127.
+    {
+        CymbalVelocityMap m;
+        m.pedal = { { 0.0f, 0.0f }, { 64.0f, 127.0f }, { 127.0f, 127.0f } };
+        check (same (render (hihat, &m, Strike { 1, 0.7, 0.0, 0.0, 64 }), render (hihat, nullptr, Strike { 1, 0.7, 0.0, 0.0, 127 })),
+               "PEDAL: CC 64 mapped to 127 plays the hats as the pedal at 127");
+    }
+    // The saved text, and the session.
+    {
+        CymbalVelocityMap m;
+        m.strength = { { 1.0f, 6.0f }, { 48.0f, 70.25f }, { 127.0f, 127.0f } };
+        m.bell1 = { { 1.0f, -0.25f }, { 127.0f, 0.5f } };
+        m.bell2 = { { 1.0f, 0.0f }, { 64.0f, 0.125f }, { 127.0f, 0.25f } };
+        m.swellEdited = true;
+        m.swell = { { 1.0f, 0.0f }, { 76.0f, 0.3f }, { 127.0f, 1.0f } };
+        m.pedal = { { 0.0f, 0.0f }, { 96.0f, 88.9f }, { 127.0f, 127.0f } };
+        m.sanitise();
+        const auto text = velocitymap::toText (m);
+        check (velocitymap::fromText (text) == m, "a map through its saved text comes back the same: " + text);
+        check (velocitymap::toText (CymbalVelocityMap {}).empty(), "a standard map saves nothing");
+        SessionState st;
+        st.velocityMaps[(std::size_t) nova] = m;
+        const auto attrs = session::toAttributes (st);
+        int named = 0;
+        for (const auto& a : attrs)
+            named += a.name.rfind ("velmap_", 0) == 0 ? 1 : 0;
+        const auto back = session::fromAttributes (attrs);
+        bool others = true;
+        for (int k = 0; k < kNumPresets; ++k)
+            others = others && (k == nova || back.velocityMaps[(std::size_t) k].isStandard());
+        check (named == 1 && back.velocityMaps[(std::size_t) nova] == m && others,
+               "the session saves one velmap_ value (the preset with a map) and reads it back; the others standard");
+        bool none = true;
+        for (const auto& a : session::toAttributes (SessionState {}))
+            none = none && a.name.rfind ("velmap_", 0) != 0;
+        check (none,
+               "a session with standard maps has no velmap_ value (as before the map)");
+    }
+}
+
 int main (int argc, char** argv)
 {
     if (argc != 2)
@@ -1718,6 +1867,7 @@ int main (int argc, char** argv)
     swellChecks (library);
     categoryChecks();
     specChecks();
+    velocityMapChecks (library);
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

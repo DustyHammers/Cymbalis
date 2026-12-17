@@ -93,6 +93,86 @@ CymbalInstrument::CymbalInstrument (std::shared_ptr<const PresetLibrary> library
     // preset loaded later; each preset's strike-phase sequence starts from its own seed when it is
     // loaded.
     current = buildCymbal (0, 0.0).release();
+
+    // The VELOCITY MAP: every preset standard; each preset's tuned swell from its bake.
+    mapTables = std::make_unique<std::array<MapTables, kNumPresets>>();
+    for (auto& t : *mapTables)
+        for (int v = 0; v < 128; ++v)
+        {
+            t.strength[(std::size_t) v].store ((float) v / 127.0f);
+            t.bell1[(std::size_t) v].store (0.0f);
+            t.bell2[(std::size_t) v].store (0.0f);
+            t.swell[(std::size_t) v].store (0.0f);
+            t.pedal[(std::size_t) v].store ((float) v);
+        }
+    for (int k = 0; k < kNumPresets; ++k)
+    {
+        swellAmount[(std::size_t) k].store (0.0);
+        swellFrom[(std::size_t) k].store (0.4);
+        if (const auto& bake = presets->preset (k).parts[0].bake)
+            noteSwellTuning (k, bake->tuning);
+    }
+}
+
+// The BOW row's swell values in a preset's tuning (standardSwell).
+void CymbalInstrument::noteSwellTuning (int preset, const Tuning& t) noexcept
+{
+    if (! mapHasSwell (preset))
+        return;
+    const int entry = presets->preset (preset).entry[1][0]; // BOW, its tip
+    if (entry < 0 || entry >= t.numArticulations)
+        return;
+    swellAmount[(std::size_t) preset].store (t.articulations[(std::size_t) entry].swellAmountPct);
+    swellFrom[(std::size_t) preset].store (t.articulations[(std::size_t) entry].swellFrom);
+}
+
+CymbalInstrument::StandardSwell CymbalInstrument::standardSwell (int preset) const noexcept
+{
+    if (preset < 0 || preset >= kNumPresets)
+        return {};
+    return { swellAmount[(std::size_t) preset].load(), swellFrom[(std::size_t) preset].load() };
+}
+
+CymbalVelocityMap CymbalInstrument::velocityMap (int preset) const
+{
+    if (preset < 0 || preset >= kNumPresets)
+        return {};
+    const std::lock_guard<std::mutex> lock (mapLock);
+    return maps[(std::size_t) preset];
+}
+
+void CymbalInstrument::setVelocityMap (int preset, const CymbalVelocityMap& map)
+{
+    if (preset < 0 || preset >= kNumPresets)
+        return;
+    CymbalVelocityMap m = map;
+    m.sanitise();
+    auto& t = (*mapTables)[(std::size_t) preset];
+    for (int v = 1; v < 128; ++v)
+    {
+        const float x = (float) v;
+        t.strength[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.strength, x), 1.0f, 127.0f) / 127.0f);
+        t.bell1[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.bell1, x), -1.0f, 1.0f));
+        t.bell2[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.bell2, x), -1.0f, 1.0f));
+        t.swell[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.swell, x), 0.0f, 1.0f));
+    }
+    for (int v = 0; v < 128; ++v)
+        t.pedal[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.pedal, (float) v), 0.0f, 127.0f));
+    t.strengthStandard.store (m.strengthIsStandard());
+    t.bell1Flat.store (m.bell1IsFlat());
+    t.bell2Flat.store (m.bell2IsFlat());
+    t.swellEdited.store (m.swellEdited);
+    t.pedalStandard.store (m.pedalIsStandard());
+    const std::lock_guard<std::mutex> lock (mapLock);
+    maps[(std::size_t) preset] = std::move (m);
+}
+
+double CymbalInstrument::pedalOpening (int preset) const noexcept
+{
+    const auto& t = (*mapTables)[(std::size_t) preset];
+    if (t.pedalStandard.load (std::memory_order_relaxed))
+        return pedalValue / 127.0;
+    return t.pedal[(std::size_t) pedalValue].load (std::memory_order_relaxed) / 127.0;
 }
 
 CymbalInstrument::~CymbalInstrument()
@@ -276,7 +356,7 @@ void CymbalInstrument::prepare (double sampleRate)
                     p.engine->continueFrom (*clock); // also from a cymbal never prepared: time 0
         for (auto& p : c->parts)
             if (p.engine != nullptr)
-                p.engine->setPedal (pedalValue / 127.0, true); // the hi-hat takes the pedal where it is
+                p.engine->setPedal (pedalOpening (c->preset), true); // the hi-hat takes the pedal where it is
         delete current;
         current = c.release();
     }
@@ -342,7 +422,7 @@ void CymbalInstrument::beginBlock (float* left, float* right, int numSamples, co
                             auto& part = next->parts[(std::size_t) p];
                             if (now.engine != nullptr)
                                 part.engine->continueFrom (*now.engine);
-                            part.engine->setPedal (pedalValue / 127.0, true);
+                            part.engine->setPedal (pedalOpening (next->preset), true);
                             std::swap (now, part); // `next` now holds the old part
                         }
                     newCymbal = true;
@@ -365,7 +445,7 @@ void CymbalInstrument::beginBlock (float* left, float* right, int numSamples, co
                             p.engine->continueFrom (*clock);
                 for (auto& p : next->parts)
                     if (p.engine != nullptr)
-                        p.engine->setPedal (pedalValue / 127.0, true); // the hi-hat takes the pedal where it is
+                        p.engine->setPedal (pedalOpening (next->preset), true); // the hi-hat takes the pedal where it is
                 Cymbal* old = current;
                 current = next;
                 newCymbal = true;
@@ -437,23 +517,46 @@ bool CymbalInstrument::strikeRow (int row, Stick chosen, double velocity, int sa
         return false;
     const int at = clampToBlock (sample, blockSize);
     renderTo (at);
-    // VELOCITY MAP for cymbals (a later task, Cymbalis_To_Dos.md): the incoming velocity will go
-    // through the preset's velocity map here, before the Velocity Sensitivity law. Nothing here yet.
-    const double vIn = velocity;
+    // The VELOCITY MAP (CymbalVelocityMap.h; docs/VELOCITY_MAP.md), at the incoming velocity's whole value: HIT
+    // STRENGTH before the Velocity Sensitivity law, the BELL 1 lane's offset to BLEND POSITION 1 on the BELL row and the BELL 2 lane's on the BELL2 row, the bow rows'
+    // EDGE SWELL share. A standard lane is skipped: the strike as before the map existed.
+    const auto& map = (*mapTables)[(std::size_t) preset];
+    const auto vIdx = (std::size_t) std::clamp ((int) std::lround (velocity * 127.0), 1, 127);
+    double vIn = velocity;
+    if (! map.strengthStandard.load (std::memory_order_relaxed))
+        vIn = map.strength[vIdx].load (std::memory_order_relaxed);
     const double engineVelocity = kVelocityFloor + inputs.velocitySensitivity * (vIn - kVelocityFloor);
-    const double position = rowPosition (preset, row, inputs.blend1);
+    double blend1 = inputs.blend1;
+    if (row == kBell1MapSlot && ! map.bell1Flat.load (std::memory_order_relaxed) && bellLaneMoves (preset, row))
+        blend1 = std::clamp (blend1 + (double) map.bell1[vIdx].load (std::memory_order_relaxed), 0.0, 1.0);
+    else if (row == kBell2MapSlot && ! map.bell2Flat.load (std::memory_order_relaxed) && bellLaneMoves (preset, row))
+        blend1 = std::clamp (blend1 + (double) map.bell2[vIdx].load (std::memory_order_relaxed), 0.0, 1.0);
+    const double position = rowPosition (preset, row, blend1);
     // EDGE SWELL: a bow row carries BLEND POSITION 2 as its swell scale (rowSwell); the engine finds the
-    // EDGE entry and the loudness tables itself. 0 plays the strike as before.
+    // EDGE entry and the loudness tables itself. 0 plays the strike as before. An edited EDGE SWELL lane
+    // gives the share itself, the knob scaling it.
     const double swell = rowSwell (preset, row, inputs.blend2);
-    if (swell > 0.0)
+    double share = 0.0;
+    if (swell > 0.0 && map.swellEdited.load (std::memory_order_relaxed))
+    {
+        share = swell * (double) map.swell[vIdx].load (std::memory_order_relaxed);
+        if (share > 0.0)
+            e->strikeShare (entry, engineVelocity, position, share);
+        else
+            e->strike (entry, engineVelocity, position);
+    }
+    else if (swell > 0.0)
+    {
         e->strike (entry, engineVelocity, position, swell);
+        share = e->swellShareAt (entry, swell, engineVelocity);
+    }
     else
         e->strike (entry, engineVelocity, position);
     // Hit display: the stick as the row's box shows it, the chosen one or its fixed one. The rim zone for
     // the rim strike's row (a preset with one bake; a preset made of parts plays other rows there).
     const auto hitStick = choice || info.slots[s].stick != StickDisplay::shoulder ? (Stick) stick : Stick::shoulder;
     hits.push ({ (std::int8_t) row, (std::int8_t) hitStick, row == kRimSlot && info.numParts == 0, (float) position,
-                 (float) engineVelocity });
+                 (float) engineVelocity, (float) velocity, (float) share });
     if (observer != nullptr)
         observer->struck ({ row, entry, engineVelocity, at, part });
 #if CYMBALIS_TUNING
@@ -474,7 +577,7 @@ void CymbalInstrument::setPedal (int value, int sample) noexcept
     if (playing && engine->isHiHat())
     {
         renderTo (clampToBlock (sample, blockSize));
-        engine->setPedal (pedalValue / 127.0);
+        engine->setPedal (pedalOpening (current->preset));
     }
 }
 
@@ -596,6 +699,8 @@ void CymbalInstrument::setTuning (int preset, int part, const Tuning& t)
     const std::lock_guard<std::mutex> lock (tuningLock);
     tunings[(std::size_t) preset][(std::size_t) part] = t;
     publishTuning (preset);
+    if (part == 0)
+        noteSwellTuning (preset, t);
 }
 
 std::shared_ptr<const BakeData> CymbalInstrument::bakeAtPitch (int preset, int part, double semitones)

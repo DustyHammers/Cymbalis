@@ -5207,6 +5207,24 @@ void FastEngine::strike(int slotIndex, double velocity, double position, double 
     swellPlan_.on = false;
 }
 
+void FastEngine::strikeShare(int slotIndex, double velocity, double position, double share) noexcept
+{
+    const double sh = share > 0.0 ? std::min(share, 1.0) : 0.0;
+    swellK_ = sh > 0.0 ? 1.0 : 0.0;
+    swellFixed_ = sh;
+    strike(slotIndex, velocity, position);
+    swellK_ = 0.0;
+    swellFixed_ = -1.0;
+    swellPlan_.on = false;
+}
+
+double FastEngine::swellShareAt(int slotIndex, double swell, double velocity) const noexcept
+{
+    if (!isPrepared() || swellEdgeSlot_ < 0 || slotIndex < 0 || slotIndex >= numSlots() || slotIndex == swellEdgeSlot_)
+        return 0.0;
+    return swellShare(slotCurve_[size_t(slotIndex)], swell, clamp01(velocity));
+}
+
 void FastEngine::strike(int slotIndex, double velocity, double position) noexcept
 {
     if (!isPrepared() || slotIndex < 0 || slotIndex >= numSlots()) return;
@@ -5819,7 +5837,7 @@ void FastEngine::planSwell(int slot, double velocity) noexcept
         return;
     const ArticulationTuning& a = slotCurve_[bs];
     const double v = clamp01(velocity);
-    const double share = swellShare(a, swellK_, v);
+    const double share = swellFixed_ >= 0.0 ? swellFixed_ : swellShare(a, swellK_, v);
     if (! (share > 0.0))
         return;
     // L(v) (the addendum): the bow's loudness at v with its level and velocity curve now, over the edge's at

@@ -7,7 +7,7 @@
 // capture() reads them from an instrument and its note map, apply() sets them. toAttributes() gives
 // them as the named text values Cymbalis saves (the attributes of its session's Session element, in
 // their order, with their names and values: preset, midiChannel, pedalCc, note_..., stick_...,
-// chain_...); fromAttributes() reads such values back, with the same fall-backs as ever: a missing
+// chain_..., velmap_...); fromAttributes() reads such values back, with the same fall-backs as ever: a missing
 // value takes its default, a session naming a former preset (kFormerPresets: smoke_flat_ride) opens on
 // the preset in its place with the old one's notes and sticks, and a preset id the plugin does not
 // know (konstan, DARK CRASH 18", removed) opens on the first preset, its sticks and chain switch
@@ -45,6 +45,7 @@ struct SessionState
     std::array<std::array<int, kNumSlots>, kNumNoteSets> notes {};  // per note set (noteSet) and row
     std::array<std::array<Stick, kNumSlots>, kNumPresets> sticks {}; // per preset and row (rows with a choice)
     std::array<bool, kNumPresets> chainOn {};                        // per preset with a sizzle chain
+    std::array<CymbalVelocityMap, kNumPresets> velocityMaps {};       // per preset (standard: none saved)
 #if CYMBALIS_TUNING
     // Per preset with a bake, and per part (partCount; part 0 for a preset with one bake): its tuning.
     // capture() gives every one; apply() sets each one given and takes the others back to their bake's
