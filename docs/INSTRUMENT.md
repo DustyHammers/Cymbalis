@@ -44,7 +44,8 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
 - **Rows, not notes.** The core call is `strikeRow (row, stick, velocity, sample)`: strike row `row` at incoming velocity `velocity` (0..1, the MIDI velocity / 127) at sample `sample` of the block.
   - The block is rendered up to that sample first.
   - The row plays its preset's entry for `stick` where the preset offers a choice on it, else its fixed entry. A silent row does nothing.
-  - The position comes from the two Blend Position values where the preset has its blend knobs, else it is the row's base position.
+  - The position comes from Blend Position 1 on the bell rows where the preset has its blend knobs, else it is the row's base position (or the row's own, `PresetSlot::position`). Since 2026-12-17 Blend Position 2 moves no row: the bow rows strike at 0.5 and it is their swell scale (below).
+  - **The swell scale** (EDGE SWELL, since 2026-12-17; `docs/TUNING.md`, "EDGE SWELL"; `docs/PORT_MAP.md`, live-engine decision 43). On the bow rows (`Blend::bowToEdge`: BOW and BOW2) of a preset where Blend Position 2 swells (`swellKnob` in `SlotTable.h`: one bake, no pedal, a BOW row and an EDGE row; the rides, the crashes, 22" SWISH, 18" CHINA LOW and the splashes), the strike carries Blend Position 2 as its scale k (`rowSwell`): `FastEngine::strike (entry, velocity, position, k)`. Every other row, and every row of 14" HI HATS, the stacks and the chimes, carries 0 and calls the three-argument `strike`, as before; k = 0 plays the hit as before, bit for bit. The engine finds the bake's `EDGE` entry and the loudness tables itself and hands over where the entry's tuning has the swell on. It is still one hit: one hit event and one strike report, the bow's.
   - The engine velocity follows the Velocity Sensitivity law, vf + s (v − vf) with vf = 100/127 (section 6).
 - **The hi-hat's pedal.** `setPedal (value, sample)` takes 0 (closed) to 127 (open), from that sample on. `pedalOpenness()` is the engine's smoothed openness at the end of the last block, for the editor.
 - **The sizzle chain.** `setChainOn (preset, on)` is a switch per preset, which the cymbal of that preset takes at every block. `chainEnvelope()` gives its envelope for the editor.
@@ -179,7 +180,7 @@ cymbalis::session::apply (cymbalis::session::fromAttributes (attributes), *instr
 
 ## 4. Per-block inputs
 
-The owner passes Velocity Sensitivity (0..1) and the two Blend Position values (0..1) at each `beginBlock`. Cymbalis reads them from its host parameters. The instrument reads nothing else from the owner during a block.
+The owner passes Velocity Sensitivity (0..1) and the two Blend Position values (0..1) at each `beginBlock`. Cymbalis reads them from its host parameters. The instrument reads nothing else from the owner during a block. Blend Position 1 moves the bell rows; Blend Position 2 is EDGE SWELL's scale on the bow rows (section 3, since 2026-12-17). Modalis passes each kit cymbal's own Blend Position 2, the kit's control for that cymbal, so a kit cymbal swells as the plugin does; an owner that passes 0 plays every hit as before.
 
 ## 5. What stays in a plugin's shell
 

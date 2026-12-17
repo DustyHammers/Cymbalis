@@ -46,7 +46,7 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
 |---|---|---|---|---|
 | The cymbal area | `CymbalView` (`cymbal()`) | 780 × 710 | (400, 40) | The wireframe and its hit display. |
 | The hi-hat's pedal | `HiHatPedal` (`pedal()`) | 228 × 146 | (48, 594) | The pedal drawing; shown only on a preset with a pedal. |
-| The rows column | `RowsColumn` (`rows()`) | 344 × 896 | (1192, 88) | STICK ARTICULATION and MIDI NOTE headers, row labels, stick and note boxes, the PEDAL row, the Blend Position knobs with their labels and end labels (hidden on a preset without them). |
+| The rows column | `RowsColumn` (`rows()`) | 344 × 896 | (1192, 88) | STICK ARTICULATION and MIDI NOTE headers, row labels, stick and note boxes, the PEDAL row, the Blend Position knobs with their labels and end labels, each shown on its own (since 2026-12-17): Blend Position 1 where the preset's blend knobs move its bell rows (`PresetInfo::blendKnobs`), Blend Position 2 where it swells the bow rows (`swellKnob` in `shared/cymbal/SlotTable.h`, EDGE SWELL: the rides, the crashes, 22" SWISH, 18" CHINA LOW and the splashes; not 14" HI HATS, the stacks or the chimes). Until then both followed `blendKnobs`. |
 | The knob row | `KnobRow` (`knobs()`) | 840 × 224 | (344, 760) | Velocity Sensitivity, Volume and Pan, their headers, the − and + marks, L and R. |
 
 - **Drawing.** A group draws in reference-page units, through its frame origin (`PageGroup`). Its drawing code is the same as when it was part of Cymbalis's editor; placed at its frame origin, it draws exactly as it did there.
@@ -130,7 +130,7 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
   - Again for the hidden page and the cache (2026-12-10), at 1536 × 1024, 1104 × 736, 1000 × 666 and 960 × 640: also the TUNING page, a preset changed while the TUNING page shows and then the CYMBAL page shown again, and an editor opened on the TUNING page. Every pixel was equal.
 - **Independent of Cymbalis's shell (CI, every build).** A step fails if anything under `shared/cymbal_ui/` includes or names Cymbalis's processor, editor, page model, assets or binary data.
 - **With another owner (CI, every build).** `CymbalPageTest` (`tools/cymbal_page_test/main.cpp`) builds the groups against a fake model with fixed values, places them in a layout of its own and draws them off screen, on every preset. It checks:
-  - every group draws, and the pedal and Blend Position knobs show or hide with the preset;
+  - every group draws, and the pedal and each Blend Position knob show or hide with the preset (Blend Position 1 with `blendKnobs`, Blend Position 2 with `swellKnob`, checked one by one since 2026-12-17);
   - the model's values reach the drawing: a note, a stick, the pedal's CC and opening, the sizzle chain, each knob's parameter;
   - a hit is read through `popHit`, handed to the cymbal and lights its row;
   - each menu opens in the layer, inside the page, and draws;
