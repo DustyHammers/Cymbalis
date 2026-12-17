@@ -23,6 +23,8 @@ option(CYMBALIS_WITH_TUNING "Build Cymbalis with the TUNING page" ON)
 # ---------------------------------------------------------------------------
 # dhpool: the real-time job pool shared with Tympanis (shared/dhpool/README-pool.md)
 add_subdirectory(shared/dhpool)
+# velmap: the VELOCITY MAP's maths, shared by the drums (Modalis) and the cymbals (docs/VELOCITY_MAP.md)
+add_subdirectory(shared/velmap)
 add_subdirectory(plugin/dsp)
 # cymbalis_instrument: the cymbal instrument layer, free of JUCE (docs/INSTRUMENT.md)
 add_subdirectory(shared/cymbal)
