@@ -37,6 +37,7 @@ What the page reads and changes, and nothing else. The hosting plugin implements
 | Hits | `popHit`, `clearHits` | The oldest hit (false when none is left); drop them all. |
 | The knobs | `knobParameter (KnobId)` | The five knobs' `juce::RangedAudioParameter`: Velocity Sensitivity, Volume, Pan, Blend Position 1 and 2. |
 | Popups | `showPopup`, `closePopup` | Open a popup (the note menu, the TIP / SHOULDER popup, the PEDAL grid) in the hosting plugin's popup layer; close the open one (section 4). |
+| The VELOCITY MAP | `velocityMap`, `setVelocityMap`, `standardSwell` | The current preset's map and its tuned swell (`docs/VELOCITY_MAP.md` section 8). Not pure: an owner without the map keeps a standard one. |
 
 ## 3. The groups
 
@@ -150,3 +151,8 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
 
   Nothing of Cymbalis's shell is compiled into it (no processor, editor, `plugin/` include path or binary data).
 - **Behaviour.** The mouse test, the UI test in every mode and the hit display timing (`docs/BUILDS.md`, "What CI runs") pass unchanged.
+
+## 9. The VELOCITY MAP's window
+
+`VelocityMapWindow` (with its button, `MapButton`) is a component of its own, not one of the four groups: the owner places it over the cymbal area, opens it with the button, hides the cymbal with `CymbalPage::setCymbalCovered (true)` while it is open, and passes it each hit (`showHit`; Cymbalis's model forwards each hit `popHit` hands out). Its look and handling: `docs/UI_SPEC.md` section 12.
+

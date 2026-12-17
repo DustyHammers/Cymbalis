@@ -47,6 +47,11 @@ public:
     void setShown (bool shown);
     bool isShown() const noexcept { return shown; }
 
+    // Hides the cymbal area alone while something covers it (the VELOCITY MAP's window): its drawing stops and
+    // its hits are dropped (the model still hands them out), the rows, knobs and pedal stay. Uncovered, the
+    // cymbal shows at rest.
+    void setCymbalCovered (bool covered);
+
     // A mouse click anywhere on the owner's page (with no popup open) ends MIDI learn, unless it is
     // on the learning row's note box.
     void clicked (const juce::Component* target);
@@ -63,6 +68,7 @@ private:
     KnobRow knobRow;
 
     bool shown = true;
+    bool cymbalCovered = false;
     int shownPreset = -1;
     juce::String shownError;
     std::array<int, kNumSlots> shownNotes {};

@@ -40,7 +40,19 @@ public:
     bool chainOn (int preset) const override { return processor.chainOn (preset); }
     float chainEnvelope() const override { return processor.chainEnvelope(); }
 
-    bool popHit (cymbalis::HitEvent& e) override { return processor.popHit (e); }
+    // Each hit also goes to onHit (the VELOCITY MAP's window), as the page takes it.
+    bool popHit (cymbalis::HitEvent& e) override
+    {
+        const bool got = processor.popHit (e);
+        if (got && onHit)
+            onHit (e);
+        return got;
+    }
+    std::function<void (const cymbalis::HitEvent&)> onHit;
+
+    cymbalis::CymbalVelocityMap velocityMap() const override { return processor.velocityMap (processor.presetIndex()); }
+    void setVelocityMap (const cymbalis::CymbalVelocityMap& m) override { processor.setVelocityMap (processor.presetIndex(), m); }
+    cymbalis::CymbalInstrument::StandardSwell standardSwell() const override { return processor.standardSwell (processor.presetIndex()); }
     void clearHits() override { processor.clearHits(); }
 
     juce::RangedAudioParameter& knobParameter (KnobId knob) override;

@@ -101,7 +101,7 @@ void CymbalPage::refresh()
 void CymbalPage::setShown (bool s)
 {
     shown = s;
-    hitTracker->setPaused (! shown); // before the cymbal shows again: at rest
+    hitTracker->setPaused (! shown || cymbalCovered); // before the cymbal shows again: at rest
     if (shown)
     {
         shownOpening = -1.0f; // the hats and the pedal at the pedal's opening now
@@ -131,12 +131,21 @@ void CymbalPage::showPreset (int preset, const juce::String& error)
 void CymbalPage::applyVisibility()
 {
     const int preset = model.presetIndex();
-    cymbalView->setVisible (shown);
+    cymbalView->setVisible (shown && ! cymbalCovered);
     rowsColumn.showPreset (preset);
     knobRow.showPreset (preset);
     rowsColumn.setVisible (shown);
     knobRow.setVisible (shown);
     pedalDrawing.setVisible (shown && kPresets[(size_t) preset].pedal);
+}
+
+void CymbalPage::setCymbalCovered (bool covered)
+{
+    if (covered == cymbalCovered)
+        return;
+    cymbalCovered = covered;
+    cymbalView->setVisible (shown && ! cymbalCovered);
+    hitTracker->setPaused (! shown || cymbalCovered);
 }
 
 void CymbalPage::clicked (const juce::Component* target)
