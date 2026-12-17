@@ -6275,6 +6275,7 @@ void FastEngine::joinSwell() noexcept
         std::swap(slotRef, h.comp); // the held strike into the pool, the slot's arrays into the held slot
         Component& e = slotRef;
         e.order = ++componentOrder_;
+        ++swellJoins_;
         const int64_t d = sampleNow_ - h.hit;
         const int64_t extra = contact ? std::max<int64_t>(0, d - static_cast<int64_t>(contactLen_)) : d;
         const double dt = static_cast<double>(extra) / sr_;

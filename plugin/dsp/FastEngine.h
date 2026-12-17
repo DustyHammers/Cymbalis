@@ -180,6 +180,7 @@ public:
     double pedalOpenness() const noexcept { return hihat_ ? pedalAt(timeSeconds()) : 0.0; }
     uint64_t footStrikes() const noexcept { return footStrikes_; }
     uint64_t splashStrikes() const noexcept { return splashStrikes_; } // the foot splashes the pedal played
+    uint64_t swellJoins() const noexcept { return swellJoins_; }       // the EDGE SWELL edge strikes that joined
     double lastSplashTime() const noexcept { return lastSplashTime_; }  // the last one's engine time (-1: none)
     double lastFootTime() const noexcept { return lastFootTime_; }
     double lastFootVelocity() const noexcept { return lastFootVelocity_; }
@@ -1045,6 +1046,7 @@ private:
     int pedalHead_ = 0, pedalCount_ = 1;
     bool footArmed_ = false;
     uint64_t footStrikes_ = 0;
+    uint64_t swellJoins_ = 0;
     double lastFootTime_ = -1.0, lastFootVelocity_ = 0.0;
     // The foot splash: after a FOOT, armed until splashUntil_ (< 0: not armed), with the FOOT's
     // time and velocity and the reopen level then; one SPLASH per FOOT (splashStrike). The next

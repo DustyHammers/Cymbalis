@@ -1,7 +1,7 @@
 // cymbalis_bench — CPU cost of FastEngine, the plugin's real-time engine.
 //
 //   cymbalis_bench --bake BAKE.json [--sample-rate 48000 ...] [--seconds 60] [--block 256] [--chain] [--switches-off]
-//                  [--hit-scatter IN] [--brightness-spread DBOCT]
+//                  [--hit-scatter IN] [--brightness-spread DBOCT] [--swell]
 //
 // Plays every slot of the bake on a busy pattern: a strike every 1/8 s cycling through
 // the slots at their default positions, velocities cycling 0.3 .. 1.0, plus a second,
@@ -24,6 +24,9 @@
 // --hit-scatter IN and --brightness-spread DBOCT play with HIT VARIATION on and its STICK SCATTER (in) and
 // BRIGHTNESS SPREAD (dB per octave) at these values (docs/TUNING.md, "Hit variation"; live-engine decision 37),
 // the rest of the bake's tuning as it is; either one alone turns HIT VARIATION on with the other at the bake's.
+// --swell plays every strike with BLEND POSITION 2 at 1 (FastEngine::strike(..., swell); docs/TUNING.md, "EDGE SWELL";
+// live-engine decision 43): the bow articulations with EDGE SWELL's values hand over to the edge, the others play as
+// without it. The bake must have one such articulation; the strikes column gives the hand-overs that joined.
 //
 //   cymbalis_bench --dense --bake BAKE.json [--bake ...] [options]
 //
@@ -125,7 +128,7 @@ int main(int argc, char** argv)
     std::vector<double> rates;
     double seconds = 60.0, doubletsPct = -1.0, scatterIn = -1.0, brightSpread = -1.0;
     int block = 256;
-    bool chain = false, switchesOff = false;
+    bool chain = false, switchesOff = false, swell = false;
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
@@ -142,10 +145,12 @@ int main(int argc, char** argv)
         else if (a == "--switches-off") switchesOff = true;
         else if (a == "--hit-scatter") scatterIn = std::stod(next());
         else if (a == "--brightness-spread") brightSpread = std::stod(next());
+        else if (a == "--swell") swell = true;
         else
         {
             std::fprintf(stderr, "usage: cymbalis_bench --bake BAKE.json [--sample-rate SR ...] [--seconds S] [--block N] "
-                                 "[--doublets PCT] [--chain] [--switches-off] [--hit-scatter IN] [--brightness-spread DBOCT]\n");
+                                 "[--doublets PCT] [--chain] [--switches-off] [--hit-scatter IN] [--brightness-spread DBOCT] "
+                                 "[--swell]\n");
             return 2;
         }
     }
@@ -159,6 +164,16 @@ int main(int argc, char** argv)
             throw std::runtime_error(bakePath + " has no sizzle chain (--chain)");
         if (chain)
             std::printf("The sizzle chain on.\n\n");
+        if (swell)
+        {
+            std::string rows;
+            for (size_t s = 0; s < bake->slots.size(); ++s)
+                if (cymbalis::swellHasTables(*bake, s) && bake->slots[s].articulation.swellAmountPct > 0.0)
+                    rows += (rows.empty() ? "" : ", ") + bake->slots[s].name;
+            if (rows.empty())
+                throw std::runtime_error(bakePath + " has no articulation with EDGE SWELL (--swell)");
+            std::printf("EDGE SWELL on: BLEND POSITION 2 at 1 on every strike; %s hand over to the edge.\n\n", rows.c_str());
+        }
         if (switchesOff)
         {
             auto b = std::make_shared<cymbalis::BakeData>(*bake);
@@ -256,7 +271,10 @@ int main(int argc, char** argv)
                         continue;
                     }
                     const auto s0 = clock::now();
-                    engine.strike(hits[h].slot, hits[h].velocity, bake->slots[size_t(hits[h].slot)].position);
+                    if (swell)
+                        engine.strike(hits[h].slot, hits[h].velocity, bake->slots[size_t(hits[h].slot)].position, 1.0);
+                    else
+                        engine.strike(hits[h].slot, hits[h].velocity, bake->slots[size_t(hits[h].slot)].position);
                     strikeSeconds += std::chrono::duration<double>(clock::now() - s0).count();
                 }
                 if (pos < n) engine.process(L.data() + pos, R.data() + pos, n - pos);
@@ -275,7 +293,8 @@ int main(int argc, char** argv)
             const double audio = static_cast<double>(total) / sr;
             const std::string strikeText =
                 std::to_string(strikes) + (engine.isHiHat() ? " + " + std::to_string(engine.footStrikes()) + " FOOT + " +
-                                                 std::to_string(engine.splashStrikes()) + " SPLASH" : std::string());
+                                                 std::to_string(engine.splashStrikes()) + " SPLASH" : std::string())
+                + (swell ? " (" + std::to_string(engine.swellJoins()) + " swells)" : std::string());
             std::printf("| %.0f Hz | %d | %d | %s | %.2f %% | %.0f | %.0f | %.0f | %.0f | %s |\n", sr,
                         engine.controlBlock(), block, strikeText.c_str(), 100.0 * engineSeconds / audio,
                         1e6 * strikeSeconds / double(strikes), 1e6 * p99, 1e6 * worstBlock, 1e6 * block / sr,
