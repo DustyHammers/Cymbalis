@@ -70,7 +70,13 @@
         },
         "bow": {
           "vel_0.6_db": 4.437,
-          "vel_0.3_db": 10.458
+          "vel_0.3_db": 10.458,
+          "swell_amount_pct": 100.0,
+          "swell_from": 0.4,
+          "swell_start_ms": 15.0,
+          "swell_end_ms": 90.0,
+          "swell_level_db": 5.75,
+          "swell_edge_cap": 1.0
         },
         "bell_shoulder": {
           "vel_0.6_db": 4.437,
@@ -130,6 +136,13 @@
         "time_ms": 180.0,
         "set_by": "tools/apply_refit.py from azcrash_refit.json"
       },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-102.523,-89.415,-81.753,-76.319,-72.106,-68.665,-65.756,-63.237,-61.016,-59.029],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
       "excitation_band_gains_db": null,
       "onset_shift": null
     },
@@ -166,6 +179,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-94.468,-81.596,-74.074,-68.739,-64.602,-61.223,-58.366,-55.892,-53.709,-51.757],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       },
       "excitation_band_gains_db": null,
       "onset_shift": null,
@@ -208,6 +228,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-65.451,-59.43,-55.815,-52.575,-50.119,-48.339,-46.89,-45.591,-44.745,-45.333],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       },
       "excitation_band_gains_db": null,
       "onset_shift": null,
@@ -255,6 +282,13 @@
         "time_ms": 180.0,
         "set_by": "tools/apply_refit.py from azcrash_refit.json"
       },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-102.523,-89.415,-81.753,-76.319,-72.106,-68.665,-65.756,-63.237,-61.016,-59.029],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
       "excitation_band_gains_db": null,
       "onset_shift": null
     },
@@ -291,6 +325,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-89.884,-77.012,-69.49,-64.155,-60.018,-56.639,-53.782,-51.308,-49.125,-47.173],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       },
       "excitation_band_gains_db": null,
       "onset_shift": null,

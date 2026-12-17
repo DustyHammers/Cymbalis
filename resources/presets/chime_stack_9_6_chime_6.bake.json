@@ -1,6 +1,6 @@
 {
   "format": "cymbalis-part-delta",
-  "format_version": 1,
+  "format_version": 2,
   "description": "A part delta (plugin/dsp/PartDelta.h; docs/BUILDS.md, \"Part deltas\"): the bake primal_stack_chime.bake.json derived by the rule below, with the values below in place of its own. Resolving it gives back the full part bake it was made from, value for value but for the last bits of mode_step (the maths library's exp, cos and sin).",
   "generator": "tools/make_part_delta.py",
   "base": {
@@ -57,6 +57,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-140.613,-127.695,-120.16,-114.824,-110.69,-107.316,-104.466,-101.999,-99.825,-97.881],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     "BOW": {
@@ -70,6 +77,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-92.127,-79.196,-71.655,-66.315,-62.18,-58.805,-55.954,-53.487,-51.312,-49.368],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     "EDGE": {
@@ -83,6 +97,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-75.616,-69.595,-66.073,-63.574,-61.636,-60.053,-58.714,-57.554,-56.531,-55.616],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     "CTIP": {
@@ -102,6 +123,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-87.986,-75.015,-67.453,-62.1,-57.955,-54.574,-51.718,-49.247,-47.069,-45.122],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     "CEDGE": {
@@ -121,6 +149,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-82.737,-69.764,-62.201,-56.847,-52.701,-49.318,-46.462,-43.99,-41.811,-39.864],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     }
   }

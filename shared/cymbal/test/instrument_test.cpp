@@ -774,6 +774,20 @@ void deltaChecks (const std::string& dir, const std::map<std::string, std::vecto
         std::string says;
     };
     const auto v2 = with (deltaTree, "format_version", json::Value::makeNumber (2));
+    // The delta in format version 1: its entries without their EDGE SWELL loudness tables, which only version 2 holds.
+    std::vector<std::pair<std::string, json::Value>> v1Entries;
+    for (const auto& e : entries.object())
+    {
+        std::vector<std::pair<std::string, json::Value>> keep;
+        for (const auto& m : e.second.object())
+            if (m.first != "loudness_db_by_velocity")
+                keep.push_back (m);
+        v1Entries.emplace_back (e.first, json::Value::makeObject (std::move (keep)));
+    }
+    const auto v1 = with (with (deltaTree, "format_version", json::Value::makeNumber (1)), "entries",
+                          json::Value::makeObject (std::move (v1Entries)));
+    const auto& entries1 = v1.at ("entries");
+    check (delta::resolve (v1, baseTree, file).isObject(), "the delta without its loudness tables resolves in format version 1");
     const Case cases[] = {
         { "another format version", with (deltaTree, "format_version", json::Value::makeNumber (3)), "format_version 3" },
         { "a base in a folder", with (deltaTree, "base", with (base, "file", json::Value::makeString ("../" + baseFile))), "no folder" },
@@ -787,12 +801,15 @@ void deltaChecks (const std::string& dir, const std::map<std::string, std::vecto
           with (deltaTree, "entries", with (entries, "CTIP", with (entries.at ("CTIP"), "params", json::Value::makeObject ({})))),
           "in entry CTIP, not 'params'" },
         { "an entry the base lacks", with (deltaTree, "entries", with (entries, "NOPE", json::Value::makeObject ({}))), "no entry NOPE" },
-        { "a removed value in version 1", with (deltaTree, "replace", with (deltaTree.at ("replace"), "tuning", json::Value::makeNull())),
+        { "a removed value in version 1", with (v1, "replace", with (v1.at ("replace"), "tuning", json::Value::makeNull())),
           "format_version 1 cannot hold replace.tuning null" },
         { "a tunable value in version 1",
-          with (deltaTree, "entries", with (entries, "CTIP", with (entries.at ("CTIP"), "level_trim", json::Value::makeNumber (0.5)))),
+          with (v1, "entries", with (entries1, "CTIP", with (entries1.at ("CTIP"), "level_trim", json::Value::makeNumber (0.5)))),
           "format_version 1 cannot hold entry CTIP's level_trim" },
-        { "a lock in version 1", with (deltaTree, "base", with (base, "lock_fnv1a64", json::Value::makeString (delta::lock (baseTree)))),
+        { "a loudness table in version 1",
+          with (v1, "entries", with (entries1, "CTIP", entries.at ("CTIP"))),
+          "format_version 1 cannot hold entry CTIP's loudness_db_by_velocity" },
+        { "a lock in version 1", with (v1, "base", with (base, "lock_fnv1a64", json::Value::makeString (delta::lock (baseTree)))),
           "format_version 1 cannot hold a lock" },
         { "a removed value it may not remove", with (v2, "replace", with (deltaTree.at ("replace"), "geometry", json::Value::makeNull())),
           "cannot remove" },
@@ -1000,6 +1017,37 @@ long long ulpsApart (double x, double y)
     return ix > iy ? ix - iy : iy - ix;
 }
 
+// A resolved bake without its EDGE SWELL data: each entry's loudness table and the six swell values in its tuning block
+// (an articulation that holds nothing else goes with them), which the presets/ bakes the owner approved predate (docs/TUNING.md, "EDGE SWELL").
+json::Value withoutSwell (const json::Value& bake)
+{
+    const auto drop = [] (const json::Value& object, bool (*gone) (const std::string&))
+    {
+        std::vector<std::pair<std::string, json::Value>> keep;
+        for (const auto& m : object.object())
+            if (! gone (m.first))
+                keep.push_back (m);
+        return json::Value::makeObject (std::move (keep));
+    };
+    std::vector<json::Value> slots;
+    for (const auto& slot : bake.at ("slots").array())
+        slots.push_back (drop (slot, [] (const std::string& k) { return k == "loudness_db_by_velocity"; }));
+    auto out = with (bake, "slots", json::Value::makeArray (std::move (slots)));
+    if (const auto* tuning = bake.find ("tuning"); tuning != nullptr && tuning->isObject())
+        if (const auto* arts = tuning->find ("articulations"); arts != nullptr && arts->isObject())
+        {
+            std::vector<std::pair<std::string, json::Value>> kept;
+            for (const auto& [name, values] : arts->object())
+            {
+                auto rest = drop (values, [] (const std::string& k) { return k.rfind ("swell_", 0) == 0; });
+                if (! rest.object().empty() || values.object().empty()) // an articulation that held only the swell values goes
+                    kept.emplace_back (name, std::move (rest));
+            }
+            out = with (out, "tuning", with (*tuning, "articulations", json::Value::makeObject (std::move (kept))));
+        }
+    return out;
+}
+
 // a against b, every number bit for bit and the keys in order, but for the splash rule's eight arrays (computed with
 // log, exp and pow), whose values may differ by up to 64 units in the last place (their checksums then differ too),
 // and each entry's skip_threshold (measured after the full bake). The first difference's path, or empty; `worst`
@@ -1096,14 +1144,14 @@ void splashChecks (const std::string& dir, const std::shared_ptr<const PresetLib
             continue;
 
         // Resolved, against the full bake the owner approved (presets/, locked): every value the same, the rule's eight arrays
-        // within 64 units in the last place, the entries' skip thresholds measured since.
+        // within 64 units in the last place, the entries' skip thresholds measured since, EDGE SWELL's tables and values aside.
         const auto resolved = delta::resolve (tree, baseTree, file);
         const auto full = json::parseFile (dir + "/../../presets/" + id + "/base/" + file);
         long long worst = 0;
-        const auto diff = splashCompare (resolved, full, "", worst);
+        const auto diff = splashCompare (withoutSwell (resolved), full, "", worst);
         check (diff.empty(), file + ": resolves to presets/" + id + "/base/" + file + ", the rule's arrays within "
-                                 + std::to_string (worst) + " units in the last place, every other value bit for bit"
-                                 + (diff.empty() ? "" : " (differs at " + diff + ")"));
+                                 + std::to_string (worst) + " units in the last place, every other value bit for bit, EDGE SWELL's "
+                                 + "tables and values aside" + (diff.empty() ? "" : " (differs at " + diff + ")"));
         bool own = true;
         for (const auto& slot : resolved.at ("slots").array())
             for (const char* key : { "calib_scalar", "level_trim", "skip_threshold" })
@@ -1239,16 +1287,16 @@ void chinaChecks (const std::string& dir, const std::shared_ptr<const PresetLibr
         return;
 
     // Resolved, against the full bake the owner approved (presets/, locked): every value the same, the rule's eight arrays
-    // within 64 units in the last place, the entries' skip thresholds measured since. The notes are the delta's own: the
-    // full bake's, with the owner's name left out.
+    // within 64 units in the last place, the entries' skip thresholds measured since, EDGE SWELL's tables and values aside.
+    // The notes are the delta's own: the full bake's, with the owner's name left out.
     const auto resolved = delta::resolve (tree, baseTree, file);
     const auto full = json::parseFile (dir + "/../../presets/" + id + "/base/" + file);
     long long worst = 0;
-    const auto diff = splashCompare (resolved, with (full, "notes", tree.at ("replace").at ("notes")), "", worst);
+    const auto diff = splashCompare (withoutSwell (resolved), with (full, "notes", tree.at ("replace").at ("notes")), "", worst);
     check (diff.empty() && resolved.find ("chain") == nullptr && baseTree.find ("chain") != nullptr,
            file + ": resolves to presets/" + id + "/base/" + file + ", the rule's arrays within " + std::to_string (worst)
-               + " units in the last place, every other value bit for bit, SWISH's sizzle chain removed"
-               + (diff.empty() ? "" : " (differs at " + diff + ")"));
+               + " units in the last place, every other value bit for bit, EDGE SWELL's tables and values aside, SWISH's sizzle "
+               + "chain removed" + (diff.empty() ? "" : " (differs at " + diff + ")"));
     bool own = tree.at ("entries").object().size() == resolved.at ("slots").array().size();
     for (const auto& [name, entry] : tree.at ("entries").object())
         for (const char* key : { "calib_scalar", "level_trim", "skip_threshold", "excitation_band_gains_db", "onset_shift", "attack_band_gains" })

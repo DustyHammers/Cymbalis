@@ -420,6 +420,13 @@
         "gains_db_soft": [4.84,4.84,4.84,4.84,4.84,4.84,7.08,6.82,2.08,0.75,-2.22,-4.25,0.51,-10.13,-6.04,-1.94,0.08,-6.44,-0.29,-4.21,-0.98,-5.71],
         "time_ms": 60.0,
         "set_by": "tools/apply_refit.py from stine_flat_ride_refit.json"
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-72.946,-60.155,-52.672,-47.362,-43.243,-39.877,-37.031,-34.565,-32.391,-30.445],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -599,6 +606,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-64.006,-58.551,-55.047,-53.495,-51.724,-50.059,-48.49,-47.011,-45.618,-44.298],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -776,6 +790,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-74.142,-61.545,-54.18,-48.956,-44.905,-41.594,-38.795,-36.37,-34.232,-32.318],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -953,6 +974,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-72.944,-60.15,-52.666,-47.355,-43.235,-39.869,-37.022,-34.557,-32.381,-30.436],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -1130,6 +1158,13 @@
         "peak_hits": 16,
         "peak_statistic": "median",
         "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-74.142,-61.545,-54.18,-48.956,-44.905,-41.594,-38.795,-36.37,-34.232,-32.318],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     },
     {
@@ -1334,6 +1369,13 @@
           "file": "presets/stine/data/v5/stine_flat_ride_rim_strike.json",
           "md5": "92ac3e57512ce00be74ff55f13bb64f6"
         }
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-79.366,-66.182,-58.088,-52.062,-47.16,-42.956,-39.223,-35.827,-32.677,-29.716],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
       }
     }
   ],
@@ -1470,7 +1512,13 @@
       "bow": {
         "vel_0.6_db": 4.437,
         "vel_0.3_db": 10.458,
-        "doublets_pct": 100.0
+        "doublets_pct": 100.0,
+        "swell_amount_pct": 100.0,
+        "swell_from": 0.4,
+        "swell_start_ms": 15.0,
+        "swell_end_ms": 90.0,
+        "swell_level_db": 5.75,
+        "swell_edge_cap": 1.0
       },
       "center": {
         "vel_0.6_db": 4.437,
@@ -1478,7 +1526,13 @@
       },
       "bow_shoulder": {
         "vel_0.6_db": 4.437,
-        "vel_0.3_db": 10.458
+        "vel_0.3_db": 10.458,
+        "swell_amount_pct": 100.0,
+        "swell_from": 0.4,
+        "swell_start_ms": 15.0,
+        "swell_end_ms": 90.0,
+        "swell_level_db": 5.75,
+        "swell_edge_cap": 1.0
       },
       "center_shoulder": {
         "vel_0.6_db": 4.437,
