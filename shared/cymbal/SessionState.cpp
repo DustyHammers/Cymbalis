@@ -230,6 +230,8 @@ SessionState capture (const CymbalInstrument& instrument, const NoteMap& noteMap
             s.sticks[(std::size_t) k][(std::size_t) i] = noteMap.slotStick (k, i);
     for (int k = 0; k < kNumPresets; ++k)
         s.chainOn[(std::size_t) k] = instrument.presetHasChain (k) && instrument.chainOn (k);
+    for (int k = 0; k < kNumPresets; ++k)
+        s.velocityMaps[(std::size_t) k] = instrument.velocityMap (k);
 #if CYMBALIS_TUNING
     for (int k = 0; k < kNumPresets; ++k)
         for (int p = 0; p < partCount (k); ++p)
@@ -257,6 +259,8 @@ void apply (const SessionState& s, CymbalInstrument& instrument, NoteMap& noteMa
     for (int k = 0; k < kNumPresets; ++k)
         if (instrument.presetHasChain (k))
             instrument.setChainOn (k, s.chainOn[(std::size_t) k]);
+    for (int k = 0; k < kNumPresets; ++k)
+        instrument.setVelocityMap (k, s.velocityMaps[(std::size_t) k]);
     instrument.setPreset (s.preset >= 0 && s.preset < kNumPresets ? s.preset : 0);
 #if CYMBALIS_TUNING
     // Every preset (each part) goes back to its bake's values, or takes the state's tuning if it has one.
@@ -290,6 +294,9 @@ SessionAttributes toAttributes (const SessionState& s)
     for (int k = 0; k < kNumPresets; ++k) // the sizzle chain's switch, per preset that has one: only when on
         if (s.chainOn[(std::size_t) k])
             a.push_back ({ std::string ("chain_") + kPresets[(std::size_t) k].id, "1" });
+    for (int k = 0; k < kNumPresets; ++k) // the VELOCITY MAP, per preset: only when it isn't standard
+        if (! s.velocityMaps[(std::size_t) k].isStandard())
+            a.push_back ({ std::string ("velmap_") + kPresets[(std::size_t) k].id, velocitymap::toText (s.velocityMaps[(std::size_t) k]) });
     return a;
 }
 
@@ -321,6 +328,8 @@ SessionState fromAttributes (const SessionAttributes& attributes)
         }
     for (int k = 0; k < kNumPresets; ++k) // none in the session: off
         s.chainOn[(std::size_t) k] = r.number (std::string ("chain_") + kPresets[(std::size_t) k].id, 0) != 0;
+    for (int k = 0; k < kNumPresets; ++k) // none in the session: standard
+        s.velocityMaps[(std::size_t) k] = velocitymap::fromText (r.text (std::string ("velmap_") + kPresets[(std::size_t) k].id, ""));
     // A preset id the plugin does not know (DARK CRASH 18", id konstan, removed on 2026-12-05) and no
     // former preset maps: the first preset. Its sticks, chain switch and tuning in the session belong to
     // no preset here and are passed over; the shared notes are kept.

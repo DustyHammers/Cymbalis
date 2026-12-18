@@ -17,6 +17,7 @@
 //
 // Part of the cymbal instrument layer (shared/cymbal): plain C++, no JUCE.
 
+#include "CymbalVelocityMap.h"
 #include "FastEngine.h"
 #include "PresetLibrary.h"
 #include "SlotTable.h"
@@ -40,6 +41,10 @@ struct HitEvent
     bool rim;           // a rim strike (the RIM row, kRimSlot): the hit display's rim zone
     float position;     // 0 edge, 0.5 bow, 1 bell, after the blend knobs
     float velocity;     // engine velocity, after Velocity Sensitivity
+    // For the VELOCITY MAP's window (docs/VELOCITY_MAP.md): the incoming velocity (0 .. 1; -1: not given) and
+    // the share a swelling bow hit handed to the edge (0 .. 1, before HIT VARIATION; 0: none).
+    float velocityIn = -1.0f;
+    float share = 0.0f;
 };
 
 // The hit events, from the audio thread (the only writer) to one reader: a preallocated
@@ -170,6 +175,20 @@ public:
     // blocks; parts without noise ignore it.
     void testStackNoise (bool on, std::uint64_t k) noexcept;
 
+    // ---- the VELOCITY MAP (CymbalVelocityMap.h; docs/VELOCITY_MAP.md), off the audio thread
+    // Each preset's map (standard until set). setVelocityMap tidies the map and hands it to the audio thread
+    // through per-velocity tables (lock-free; a strike reads one value per lane); a standard lane is skipped,
+    // so a standard map plays bit for bit as before the map existed.
+    CymbalVelocityMap velocityMap (int preset) const;
+    void setVelocityMap (int preset, const CymbalVelocityMap& map);
+    // The preset's tuned EDGE SWELL on its BOW row (amount in %, from velocity), as the standard EDGE SWELL
+    // lane shows it: the bake's, then the TUNING page's (CYMBALIS_TUNING). Amount 0 where it has none.
+    struct StandardSwell
+    {
+        double amountPct = 0.0, from = 0.4;
+    };
+    StandardSwell standardSwell (int preset) const noexcept;
+
 #if CYMBALIS_TUNING
     // ---- tuning (CYMBALIS_TUNING, docs/TUNING.md), off the audio thread
     // A preset's current tuning values (its bake's until set), per part: tuning (preset) and
@@ -249,6 +268,21 @@ private:
     std::vector<float> fadeLeft, fadeRight; // allocated in prepare(); also the scratch of parts after the first
 
     int pedalValue = 0;                     // audio thread: the pedal's last value (0 closed), for a new cymbal
+    double pedalOpening (int preset) const noexcept; // pedalValue through the preset's PEDAL lane, 0 .. 1
+
+    // The VELOCITY MAP's tables, per preset (setVelocityMap writes, strikeRow and the pedal read): whether each
+    // lane is standard, and its value at each whole velocity (strength 0 .. 1 as struck; the BELL 1 and BELL 2 offsets; the
+    // swell share; the pedal's CC 0 .. 127).
+    struct MapTables
+    {
+        std::atomic<bool> strengthStandard { true }, bell1Flat { true }, bell2Flat { true }, swellEdited { false }, pedalStandard { true };
+        std::array<std::atomic<float>, 128> strength, bell1, bell2, swell, pedal;
+    };
+    std::unique_ptr<std::array<MapTables, kNumPresets>> mapTables;
+    mutable std::mutex mapLock; // the maps below, message thread
+    std::array<CymbalVelocityMap, kNumPresets> maps;
+    std::array<std::atomic<double>, kNumPresets> swellAmount, swellFrom; // standardSwell
+    void noteSwellTuning (int preset, const Tuning& t) noexcept;
     std::atomic<float> pedalShown { 0.0f }; // written by the audio thread (pedalOpenness)
 
     HitFifo hits;

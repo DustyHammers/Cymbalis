@@ -19,6 +19,7 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
 | `CymbalInstrument.h` | One cymbal playing one preset of a library (section 1.2): one engine, or one per part (section 1.5). |
 | `NoteMap.h` | Cymbalis's note map: MIDI channel, notes per row, MIDI learn, pedal CC, sticks (section 1.3). |
 | `SessionState.h` | The settings a session saves, as plain data (section 1.4). |
+| `CymbalVelocityMap.h`, `.cpp` | The cymbal VELOCITY MAP: its lanes, ranges, which presets have which, and its saved text (section 6). |
 | `CymbalSpec.h` | Each preset's spec (alloy, weight, finish) and its rows' text for the spec line (section 1.7). |
 | `test/instrument_test.cpp` | The layer's own test, without JUCE (section 8). |
 
@@ -212,11 +213,9 @@ Cymbalis's processor keeps what is JUCE's or the plugin's own:
 - **The session XML.** The `Session` element's attributes from `toAttributes`, then `editorWidth`, `editorHeight` and `editorPage`, the `Tuning` children (tuning files' JSON, only where a preset differs from its bake), the parameters' state, and the missing-Pan fix for old sessions.
 - **The public methods.** Every method the editor and the TUNING page call stays, as a forward to the instrument, the note map or the library.
 
-## 6. The velocity map's place
+## 6. The velocity map
 
-`CymbalInstrument::strikeRow` (`CymbalInstrument.cpp`) has a marked place, `VELOCITY MAP for cymbals`, just before the Velocity Sensitivity law. The incoming velocity will go through the preset's velocity map there (a later task, `Cymbalis_To_Dos.md`, "VELOCITY MAP for cymbals"). Nothing is there yet: the incoming velocity goes straight to the law.
-
-Step 2 of the velocity map will put the cymbal map in the instrument layer, here, built on the shared map `shared/velmap` (`docs/VELOCITY_MAP.md`).
+`CymbalInstrument::strikeRow` plays each preset's VELOCITY MAP (`CymbalVelocityMap.h`, built on the shared map `shared/velmap`) just before the Velocity Sensitivity law: HIT STRENGTH, the BELL 1 and BELL 2 offsets, an edited EDGE SWELL's share; `setPedal` plays the PEDAL lane. `velocityMap (preset)` and `setVelocityMap (preset, map)` (message thread; lock-free tables for the audio thread), `standardSwell (preset)` (the tuned swell the window draws); the session saves each map that isn't standard as `velmap_<preset id>` (`SessionState::velocityMaps`). A standard map plays bit for bit as before it existed. Details: `docs/VELOCITY_MAP.md` section 8.
 
 ## 7. Building
 

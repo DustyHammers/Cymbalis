@@ -11,6 +11,7 @@ add_library(cymbalis_instrument STATIC
     CymbalInstrument.cpp
     NoteMap.cpp
     SessionState.cpp
+    CymbalVelocityMap.cpp
 )
 target_include_directories(cymbalis_instrument PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_compile_features(cymbalis_instrument PUBLIC cxx_std_17)

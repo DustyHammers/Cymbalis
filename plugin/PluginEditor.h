@@ -2,6 +2,7 @@
 
 #include "CymbalPage.h"
 #include "CymbalisPageModel.h"
+#include "VelocityMapWindow.h"
 #include "PluginProcessor.h"
 #include "ui/UiAssets.h"
 
@@ -95,6 +96,12 @@ private:
     juce::Path logoPath; // the DHammers logo, in design units (paintLabels)
 
     DropdownBox presetBox, channelBox;
+    // The VELOCITY MAP (docs/VELOCITY_MAP.md; UI_SPEC section 12): its button under the CYMBAL box's spec line,
+    // and its window over the cymbal area (the cymbal hidden while it is open), on the CYMBAL page.
+    std::unique_ptr<MapButton> mapButton;
+    std::unique_ptr<VelocityMapWindow> mapWindow;
+    bool mapOpen = false;
+    void setMapOpen (bool open);
 #if CYMBALIS_TUNING
     // The CYMBAL and TUNING tabs (left column), and the TUNING page's panel: made when the page
     // first opens, kept until the editor closes, and drawn at one pixel per pixel in the page

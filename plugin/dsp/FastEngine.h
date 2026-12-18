@@ -165,6 +165,13 @@ public:
     // the share k x amount x smoothstep((v - from) / (1 - from)). The engine finds the EDGE entry and the
     // loudness tables itself; without them, or with k or the share at 0, exactly the strike above.
     void strike(int slot, double velocity, double position, double swell) noexcept;
+    // The same with the share itself (0 .. 1) in place of k x amount x smoothstep: the cymbal VELOCITY MAP's
+    // edited EDGE SWELL lane (docs/VELOCITY_MAP.md). The hand-over's times, level and edge cap are the
+    // articulation's as above; a share of 0, or no EDGE entry or tables, is exactly strike() without it.
+    void strikeShare(int slot, double velocity, double position, double share) noexcept;
+    // The share strike(slot, velocity, position, swell) would hand over at this velocity before HIT VARIATION
+    // (for a display; 0 where the engine has no EDGE entry for the swell). Not on the audio thread's hot path.
+    double swellShareAt(int slot, double swell, double velocity) const noexcept;
 
     // Renders numSamples of stereo output, overwriting left and right. On the hi-hat a FOOT
     // the pedal fires inside the span is struck at its sample.
@@ -858,6 +865,7 @@ private:
     uint64_t swellIds_ = 0;
     int swellEdgeSlot_ = -1;       // the bake's EDGE entry (swellEdgeSlot), -1: no swell
     double swellK_ = 0.0;          // the strike's swell scale (strike(..., swell)), 0 between strikes
+    double swellFixed_ = -1.0;     // the strike's share from strikeShare (-1: none, the share from swellK_)
     struct SwellPlan
     {
         bool on = false;

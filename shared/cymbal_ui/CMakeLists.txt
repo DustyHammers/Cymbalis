@@ -26,4 +26,5 @@ target_sources(cymbalis_cymbal_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/PageLook.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/PageWidgets.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/RowsColumn.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/VelocityMapWindow.cpp
 )

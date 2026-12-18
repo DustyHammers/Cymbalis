@@ -85,6 +85,12 @@ public:
     // of the last block, for the editor's hats and pedal; unchanged while another preset plays.
     float pedalOpenness() const noexcept { return instrument->pedalOpenness(); }
 
+    // The VELOCITY MAP (docs/VELOCITY_MAP.md): each preset's, saved with the session (velmap_<preset id>,
+    // written only when not standard); not parameters. Set from the editor's window; plays from the next strike.
+    cymbalis::CymbalVelocityMap velocityMap (int preset) const { return instrument->velocityMap (preset); }
+    void setVelocityMap (int preset, const cymbalis::CymbalVelocityMap& m) { instrument->setVelocityMap (preset, m); }
+    cymbalis::CymbalInstrument::StandardSwell standardSwell (int preset) const noexcept { return instrument->standardSwell (preset); }
+
     // The sizzle chain (docs/PORT_MAP.md, "Sizzle chain"): on the presets whose bake has one
     // (20" THIN FLAT RIDE, 20" PAPER-THIN RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE and 20"
     // MEDIUM NOVA RIDE), a switch per preset, kept for each and saved with the session

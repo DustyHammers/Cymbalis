@@ -75,6 +75,13 @@ public:
     virtual void showPopup (std::unique_ptr<juce::Component> popup, const juce::Component& from, juce::Rectangle<int> bounds,
                             std::function<void()> onClose) = 0;
     virtual void closePopup() = 0;
+
+    // The VELOCITY MAP (VelocityMapWindow, docs/VELOCITY_MAP.md) of the current preset, and its tuned swell (the
+    // standard EDGE SWELL lane). Not pure: an owner without the map yet (Modalis until it adds it) keeps these,
+    // a standard map that nothing changes.
+    virtual CymbalVelocityMap velocityMap() const { return {}; }
+    virtual void setVelocityMap (const CymbalVelocityMap&) {}
+    virtual CymbalInstrument::StandardSwell standardSwell() const { return {}; }
 };
 
 } // namespace cymbalis::ui

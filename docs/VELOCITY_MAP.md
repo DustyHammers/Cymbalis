@@ -121,10 +121,10 @@ The tidy-up keeps all of Modalis's rules, including these. Step 2 should know th
 The order comes from the design of 2026-12-17.
 
 1. **This step:** the shared header and its test (`claude/velocity-map-shared`).
-2. **Cymbalis, the cymbal map.** Its own prompt, after this step merges.
+2. **Cymbalis, the cymbal map.** Built on branch `claude/velocity-map-cymbals` (2026-12-17; section 8).
    - **The lanes,** in the instrument layer at the marked place in `CymbalInstrument::strikeRow` (`docs/INSTRUMENT.md` section 6):
      - HIT STRENGTH, for every cymbal;
-     - BELL 2 POSITION;
+     - BELL 1 and BELL 2 (the owner, 2026-12-17: two lanes, one per bell row, in place of BELL 2 POSITION);
      - EDGE SWELL, the share handed to the edge;
      - PEDAL, on the hi-hat's pedal CC.
    - **What they carry:** their per-velocity tables, their session state, the swell's share into the engine, and the pedal curve.
@@ -137,3 +137,23 @@ The order comes from the design of 2026-12-17.
    - It replaces `tympanis::VelocityMap`, `VelPoint` and `evalVelCurve` with `velmap::`, and deletes its own copy.
    - Its sessions stay as they are (the `VelocityMaps` format is Modalis's own code), and its host test must play every drum bit for bit as before.
    - Until then, Modalis needs no change at a pin move: it doesn't add `shared/velmap`.
+
+## 8. The cymbal map
+
+Per preset, session state (`velmap_<preset id>`, written only when the map isn't standard), not parameters. `shared/cymbal/CymbalVelocityMap.h` (the lanes, their ranges, which presets have which), `CymbalInstrument` (the tables and the strike), `shared/cymbal_ui/VelocityMapWindow.h` (the window, at the drum window's resolution with tabs for the lower lane; `docs/UI_SPEC.md` section 12).
+
+| Lane | Range (`velmap::Range`) | What it moves | Standard | Presets |
+|---|---|---|---|---|
+| HIT STRENGTH | 1 .. 127 → 1 .. 127 | the velocity the cymbal is struck with, before VELOCITY SENSITIVITY (the drums' lane) | y = x | every one |
+| BELL 1 | 1 .. 127 → −1 .. 1 | an offset to BLEND POSITION 1 for the BELL row (the sum kept 0 .. 1: BELL 1.0 .. BOW 0.5) | flat at 0 | blend knobs and a BELL row (`mapHasBell1`) |
+| BELL 2 | 1 .. 127 → −1 .. 1 | the same for the BELL2 row | flat at 0 | blend knobs and a BELL2 row (`mapHasBell2`) |
+| EDGE SWELL | 1 .. 127 → 0 .. 1 | the share a bow hit hands to the edge, × BLEND POSITION 2 | not edited: the tuned swell | the swell's presets (`mapHasSwell`) |
+| PEDAL | 0 .. 127 → 0 .. 127 | the pedal CC → the opening's CC | y = x | 14" HI HATS |
+
+- **Where it acts** (`CymbalInstrument::strikeRow`): the lanes are read at the incoming velocity's whole value (1 .. 127). HIT STRENGTH first, then VELOCITY SENSITIVITY on its result (vf + s (v − vf)), as the drums'. BELL 1 and BELL 2 move their row's position before the strike. An edited EDGE SWELL gives the engine the share itself (`FastEngine::strikeShare`; the hand-over's times, level and edge cap stay the articulation's), the knob scaling it; at a share of 0 the strike plays without the swell. PEDAL: every pedal value through the curve (`setPedal`, and the pedal a new cymbal takes).
+- **Bit for bit:** a standard lane is skipped, so a standard map plays exactly as before the map; a session with standard maps saves nothing new.
+- **Threads:** the window sets a map on the message thread (`setVelocityMap`: tidied, then per-velocity tables of atomics, per preset); the audio thread reads one value per lane per strike, lock-free.
+- **The standard EDGE SWELL as drawn:** the BOW row's tuned amount and from velocity (`standardSwell`: the bake's, then the TUNING page's), through HIT STRENGTH and VELOCITY SENSITIVITY, before HIT VARIATION. BOW2 plays its own tuned swell while the lane is standard; an edited lane gives BOW and BOW2 the same share.
+- **The hits** carry their incoming velocity and the share they handed over (`HitEvent::velocityIn`, `share`) for the window's light.
+- **For Modalis:** the instrument layer plays the map for each kit cymbal as for Cymbalis's one, and saves it with its session functions (`velmap_` values). The page model's map methods are not pure (`velocityMap`, `setVelocityMap`, `standardSwell`): until Modalis implements them and hosts `VelocityMapWindow` on its CYMBAL tab (its drum window's place, 420, 104, 740 × 636), its kit cymbals keep standard maps. The new `CymbalPage::setCymbalCovered` and the `HitEvent` fields are additions; nothing it uses changes.
+

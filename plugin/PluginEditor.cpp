@@ -22,6 +22,10 @@ constexpr float kPresetRowSize = 14.7f;  // its list (kRowSize elsewhere)
 
 const juce::Rectangle<int> kPresetBox (61, 371, 277, 62);
 // The spec line under it (paintSpecLine), in Modalis's drum page's measures.
+// The VELOCITY MAP's button, at the box's bottom + 91 (as Modalis's TUNING  > under its drum spec rows), and its
+// window over the cymbal area (the place and height of Modalis's drum window; 700 wide, clear of the subtitle).
+const juce::Rectangle<int> kMapButton (61, 524, 277, 38);
+const juce::Rectangle<int> kMapWindow (466, 104, 700, 636);
 constexpr float kSpecTracking = 2.4f, kSpecMinTracking = 0.6f, kSpecPitch = 19.0f, kSpecGap = 91.0f, kSpecInset = 10.0f;
 const juce::Rectangle<int> kChannelBox (1404, 30, 110, 36); // top right, above the column headers (y 98)
 constexpr float kChannelLabelRight = 1384.0f; // MIDI CHANNEL ends here, on the box's line, to its left
@@ -217,6 +221,18 @@ Content::Content (CymbalisProcessor& p)
     channelBox.onClick = [this] { openChannelMenu(); };
     addAndMakeVisible (channelBox);
 
+    // The VELOCITY MAP: the button on both pages (on TUNING it opens the CYMBAL page with the window), the
+    // window over the cymbal; each hit the page takes lights it.
+    mapButton = std::make_unique<MapButton> (assets);
+    mapButton->setBounds (kMapButton);
+    mapButton->onClick = [this] { setMapOpen (! mapOpen); };
+    addAndMakeVisible (*mapButton);
+    mapWindow = std::make_unique<VelocityMapWindow> (pageModel, assets);
+    mapWindow->setBounds (kMapWindow);
+    mapWindow->onClose = [this] { setMapOpen (false); };
+    addChildComponent (*mapWindow);
+    pageModel.onHit = [this] (const cymbalis::HitEvent& e) { mapWindow->showHit (e); };
+
 #if CYMBALIS_TUNING
     // The tabs, 42 units apart; the open page is the processor's (CYMBAL in a new instance).
     const char* tabNames[] = { "CYMBAL", "TUNING" };
@@ -249,10 +265,24 @@ Content::Content (CymbalisProcessor& p)
 
 Content::~Content()
 {
+    pageModel.onHit = nullptr; // the window goes before the model
 #if CYMBALIS_TUNING
     tuningPanel.reset(); // the TUNING page's panel goes with the editor
 #endif
     removeMouseListener (this);
+}
+
+void Content::setMapOpen (bool open)
+{
+#if CYMBALIS_TUNING
+    if (open && ! cymbalPage())
+        showPage (0);
+#endif
+    closePopup();
+    mapOpen = open;
+    cymbal.setCymbalCovered (mapOpen);
+    mapWindow->setVisible (mapOpen);
+    mapButton->setOpen (mapOpen);
 }
 
 void Content::refresh()
@@ -294,6 +324,8 @@ void Content::showPage (int pg)
     closePopup();
     page = juce::jlimit (0, 1, pg);
     processor.setEditorPage (page);
+    if (! cymbalPage() && mapOpen)
+        setMapOpen (false); // the window closes with its page
     if (! cymbalPage() && tuningPanel == nullptr)
     {
         tuningPanel = std::make_unique<tuning::TuningPanel> (processor, assets);
