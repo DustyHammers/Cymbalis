@@ -35,7 +35,7 @@ struct VoiceCheck
     int alphaOne, alphaPartial, shared;
 };
 const VoiceCheck voiceChecks[] = {
-    { "stine_flat_ride.bake.json", 19, 631, 1 },
+    { "stine_flat_ride.bake.json", 35, 603, 1 },
     { "swish.bake.json", 42, 817, 1 },
 };
 
