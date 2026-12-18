@@ -226,13 +226,18 @@ public:
 
     Knob& knob (size_t i) { return *knobs[i]; }
     size_t numKnobs() const noexcept { return knobs.size(); }
+    const Spec& spec (size_t i) const { return specs[i]; }
 
 protected:
     KnobGroup (CymbalPageModel& model, const Fonts& fonts, juce::Point<int> frameOrigin, std::vector<Spec> specs);
 
     // The visible knobs' headers or readouts, in page units (after drawInPageUnits).
     void paintKnobHeaders (juce::Graphics& g) const;
-    const Spec& spec (size_t i) const { return specs[i]; }
+    // The marks under knob i, drawn from its centre in page units (after drawInPageUnits), and only
+    // while it shows (UI_SPEC section 6): a word at each end, each centred 73 units either side of the
+    // knob, 77 below its centre (PAN's L and R; a Blend Position knob's end rows); or, with no words,
+    // - and + (VELOCITY SENSITIVITY, LEVEL).
+    void paintKnobEnds (juce::Graphics& g, size_t i, const char* left = nullptr, const char* right = nullptr) const;
 
     CymbalPageModel& model;
     const Fonts& fonts;

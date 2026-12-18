@@ -49,8 +49,8 @@
 //             CC sent on channel 1 (as a keyboard's mod wheel), sweeping 0 -> 127 -> 0 in steps:
 //             after each, the hats and the pedal drawing must show its opening, and over the
 //             sweep the output must start one sound, FOOT, on the close    -> followed, 1 FOOT
-//   pedalcc   (on 14" HI HATS) click the PEDAL box (below BOW2, y 540), then CC 4 in its grid (y 568 to
-//             968); then CC 1; then the state saved with CC 4 set again through the host
+//   pedalcc   (on 14" HI HATS) click the PEDAL box (below BOW2, y 510), then CC 4 in its grid (y 538 to
+//             938); then CC 1; then the state saved with CC 4 set again through the host
 //                                                                    -> pedalCc 4 saved, 1 picked,
 //             4 restored, and the box shows each (its accessibility description)
 //   hihatrows (on 14" HI HATS) its five rows: the notes and sticks a new instance has (BELL 53, BOW 42,
@@ -64,7 +64,8 @@
 //   hihatsession a 14" HI HATS session saved before the bell (no BELL, BELL2 or BOW2 notes, no hi-hat
 //             sticks; BOW on note 44) reopened in a new processor -> BOW on TIP and note 44, the
 //             new rows at their defaults
-//   blendhidden (on 14" HI HATS) no slider at either Blend Position knob   -> hidden
+//   blendhidden (on 14" HI HATS) no slider at either Blend Position knob (the knob row's 787 and 1087)
+//                                                                    -> hidden
 //   blendshown  (on another preset) both Blend Position knobs give their values -> shown
 //   blendswell  (on a splash, the CYMBAL page) no slider at Blend Position 1; Blend Position 2 (EDGE SWELL,
 //             docs/TUNING.md) gives its value, a drag of 40 design units up moves its parameter and the value it
@@ -606,17 +607,19 @@ public:
     void closeButtonPressed() override { juce::JUCEApplication::quit(); }
 };
 
-// arcs: a knob (UI_SPEC section 3), its host parameter, and what each action did to both.
+// arcs: a knob (UI_SPEC section 3), its host parameter, and what each action did to both. Since
+// 2026-12-17 the Blend Position knobs are in the knob row, Volume (its header LEVEL) and Pan in the
+// rows column.
 struct ArcKnob
 {
     const char* name; // the parameter's name
     juce::Point<float> centre;
 };
 const ArcKnob kArcKnobs[] = { { "Velocity Sensitivity", { 487.0f, 881.0f } },
-                              { "Volume", { 787.0f, 881.0f } },
-                              { "Blend Position 1", { 1349.0f, 642.0f } },
-                              { "Blend Position 2", { 1350.0f, 881.0f } },
-                              { "Pan", { 1087.0f, 881.0f } } };
+                              { "Volume", { 1349.0f, 670.0f } },
+                              { "Blend Position 1", { 787.0f, 881.0f } },
+                              { "Blend Position 2", { 1087.0f, 881.0f } },
+                              { "Pan", { 1350.0f, 881.0f } } };
 
 struct ArcCheck
 {
@@ -984,7 +987,7 @@ private:
         const auto saved = attribute (sessionNow(), "editorPage");
         if (panel == "shown")
             return saved == "1" ? juce::String ("TUNING page") : "panel shown, editorPage " + saved;
-        const auto knob = cymbalis::uitest::sliderText (*editor, at (787.0f, 881.0f)); // Volume
+        const auto knob = cymbalis::uitest::sliderText (*editor, at (kArcKnobs[1].centre.x, kArcKnobs[1].centre.y)); // Volume
         if (panel == "hidden" && ! knob.startsWith ("no ") && saved == "0")
             return "CYMBAL page";
         return "panel " + panel + ", Volume knob " + knob + ", editorPage " + saved;
@@ -1213,7 +1216,7 @@ private:
             s.actions = { [this] {
                              before = snapshot();
                              wheelError = {};
-                             const juce::Point<float> points[] = { { 487.0f, 881.0f }, { 787.0f, 881.0f }, { 1087.0f, 881.0f }, { 1349.0f, 642.0f },
+                             const juce::Point<float> points[] = { { 487.0f, 881.0f }, { 787.0f, 881.0f }, { 1087.0f, 881.0f }, { 1349.0f, 670.0f },
                                                                    { 1350.0f, 881.0f }, { 1457.0f, 232.0f }, { 1314.0f, 152.0f },
                                                                    { 199.0f, 402.0f },  { 1459.0f, 48.0f } };
                              for (auto p : points)
@@ -2191,24 +2194,24 @@ private:
         }
         else if (name == "pedalcc")
         {
-            // The PEDAL box (RowsColumn.cpp kPedalBox: 1265, 540, 99 x 25, below BOW2). Its grid: 8 a
-            // row, items 40 x 24, inset 8, 3 below the box (top 568), its left at x 1196 (clear of the
+            // The PEDAL box (RowsColumn.cpp kPedalBox: 1265, 510, 99 x 25, below BOW2). Its grid: 8 a
+            // row, items 40 x 24, inset 8, 3 below the box (top 538), its left at x 1196 (clear of the
             // cymbal area). CC n is item n - 1.
             const auto item = [this] (int cc) {
                 const int i = cc - 1;
-                return click (1196.0f + 8.0f + 40.0f * (float) (i % 8) + 20.0f, 568.0f + 8.0f + 24.0f * (float) (i / 8) + 12.0f);
+                return click (1196.0f + 8.0f + 40.0f * (float) (i % 8) + 20.0f, 538.0f + 8.0f + 24.0f * (float) (i / 8) + 12.0f);
             };
             auto saved = std::make_shared<juce::MemoryBlock>();
             auto seen = std::make_shared<juce::StringArray>();
             const auto look = [this, seen] {
                 seen->add (attribute (sessionNow(), "pedalCc") + " (" + cymbalis::uitest::elementText (*editor, "PEDAL CC") + ")");
             };
-            s.actions = { click (1314.0f, 552.0f), wait, item (4), wait,
+            s.actions = { click (1314.0f, 522.0f), wait, item (4), wait,
                           [this, saved, look] {
                               look();
                               plugin->getStateInformation (*saved);
                           },
-                          click (1314.0f, 552.0f), wait, item (1), wait,
+                          click (1314.0f, 522.0f), wait, item (1), wait,
                           [this, saved, look] {
                               look();
                               plugin->setStateInformation (saved->getData(), (int) saved->getSize());
@@ -2290,8 +2293,8 @@ private:
             s.key = "Blend Position knobs";
             s.expected = name == "blendhidden" ? "hidden" : "shown";
             s.probe = [this] {
-                const auto one = cymbalis::uitest::sliderText (*editor, at (1349.0f, 642.0f));
-                const auto two = cymbalis::uitest::sliderText (*editor, at (1350.0f, 881.0f));
+                const auto one = cymbalis::uitest::sliderText (*editor, at (kArcKnobs[2].centre.x, kArcKnobs[2].centre.y));
+                const auto two = cymbalis::uitest::sliderText (*editor, at (kArcKnobs[3].centre.x, kArcKnobs[3].centre.y));
                 const auto none = [] (const juce::String& t) { return t == "no slider at the point"; };
                 if (none (one) && none (two))
                     return juce::String ("hidden");

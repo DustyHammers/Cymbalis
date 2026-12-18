@@ -1,0 +1,139 @@
+# The velocity map (`shared/velmap`)
+
+`shared/velmap/VelocityMap.h` holds the VELOCITY MAP's maths: the curves, their tidy-up and their tests. The drums (Modalis) and the cymbals (Cymbalis, step 2 below) share it.
+
+- **Header only.** Plain C++17, no JUCE, `namespace velmap`.
+- **Building.** The CMake target is the INTERFACE library `velmap` (the folder is its include directory, `cxx_std_17`). The root `CMakeLists.txt` adds it beside `shared/dhpool`, so it builds with `CYMBALIS_BUILD_PLUGIN=OFF` and fetches nothing.
+- **Nothing uses it yet** (2026-12-17). Cymbalis doesn't include it, and Modalis keeps its own `plugin/VelocityMap.h` until its switch (section 7). No sound, UI, parameter or session changes.
+
+## 1. Why it lives in Cymbalis
+
+Modalis's drums have had a velocity map since 2026-12-06. The cymbals get one of their own (the design of 2026-12-17), with lanes the drums don't have.
+
+- **One copy of the code.** The two maps use the same curves, the same tidy-up and the same tests, so the code lives once, where the drums' and the cymbals' maps can't drift apart.
+- **Shared the usual way.** It lives in Cymbalis's shared folder, which Modalis already takes from the Cymbalis submodule (as it takes `shared/dhpool` and `shared/cymbal`).
+- **Moved bit for bit.** The maths is Modalis's code (Modalis `main` `8b988e5`), with the same order of operations, so it gives the same bits. Each curve's ranges became settings, because the cymbal lanes need other ranges than the drums' two curves.
+
+## 2. A curve
+
+A curve is a list of `VelPoint`s (x, y) over the incoming value (a velocity, or for the PEDAL lane the pedal CC).
+
+- **Its points.** Tidied, a curve is sorted by x, whole numbers, one point per x, with a point at each end of its x range. The end points move up and down only; the points in between are freely added and removed.
+- **`evalVelCurve (pts, x)`.** The curve at x: a monotone cubic through the points (Fritsch–Carlson), so a curve never overshoots past a point. Each segment is a cubic Hermite.
+  - **The tangents.** At the two ends, the end segment's slope. Between, flat (0) at a turn, that is where the two neighbouring slopes differ in sign or one of them is 0. Otherwise, the harmonic mean of the two slopes.
+  - **Outside the points:** at or below the first point, its y; at or above the last, its y.
+  - **Fewer than two points:** an empty curve gives 0, and a single point gives its y.
+- **`sameValue (a, b)`.** Exactly equal, written without `==` so `-Wfloat-equal` doesn't complain. `VelPoint::operator==` and the tests below use it.
+
+## 3. Ranges, the tidy-up, the tests
+
+- **`Range { xLo, xHi, yLo, yHi }`.** A curve's settings: its x ends and its y limits.
+  - A velocity curve's x runs 1 to 127. The hi-hat's PEDAL lane (step 2) runs over the pedal CC, 0 to 127: `(0, 127, 0, 127)`.
+  - **Named ranges, for the drums' two curves:**
+    - `kStrengthRange`: (1, 127, 1, 127);
+    - `kStrikeRange`: (1, 127, −0.95, 0.95).
+- **`sanitiseCurve (pts, range, endY0, endY1)`.** The tidy-up, Modalis's rules with its fixed 1 and 127 and its y limits taken from the range:
+  - x is rounded to a whole number, then clamped to xLo..xHi;
+  - y is clamped to yLo..yHi, and a y that is not finite becomes 0 (section 6);
+  - the points are sorted by x with a stable sort, and of two points at one x the first is kept;
+  - a missing end is added with its neighbour's y. When the curve is empty, the point at xLo gets `endY0`, and when only one point is left, the point at xHi gets `endY1`.
+- **`isIdentity (pts)`:** y equals x at every point (the strength curve's standard).
+- **`isFlat (pts, value)`:** y equals value at every point (the strike curve's standard, 0).
+- **`sanitiseThreshold (from, lo = 1, hi = 127)`.** Modalis's rule for its rim-shot threshold: 0 or below gives 0 (off); any other value is clamped to lo..hi.
+
+## 4. The drums' map: `VelocityMap`
+
+`velmap::VelocityMap` has the same API and results as Modalis's `tympanis::VelocityMap`, so that Modalis can take it in place of its own and change nothing else.
+
+- **The members and their defaults:**
+  - `strength` {1:1, 127:127}: the velocity the drum is struck with, before Velocity Sensitivity. The standard is y = x.
+  - `strike` {1:0, 127:0}: an offset round the Strike Position knob. The standard is 0 everywhere.
+  - `rimFrom` 0: from this velocity up, a head note plays the rim shot; 0 is off.
+- **`kStrikeMax`:** 0.95.
+- **The tests:** `strengthIsStandard` (`isIdentity`), `strikeIsFlat` (`isFlat` at 0), `isStandard`, `operator==`.
+- **`sanitise`:**
+  - `sanitiseCurve (strength, kStrengthRange, 1, 127)`;
+  - `sanitiseCurve (strike, kStrikeRange, 0, 0)`;
+  - `rimFrom = sanitiseThreshold (rimFrom)`.
+- **The drums' map stays the drums'.** The rim-shot threshold and the strike offset are theirs. The cymbal map doesn't reuse `VelocityMap`: its lanes are built on `evalVelCurve`, `Range` and `sanitiseCurve` with ranges of their own, and it has no threshold.
+- **What stays in Modalis.** Its per-velocity tables, its strike code and its session format (the `VelocityMaps` element) are Modalis's own code. None of it is here.
+
+## 5. The test
+
+`velmap_test` (`shared/velmap/test/velmap_test.cpp`) builds with the option `VELMAP_TESTS` (ON by default), with `-O2 -fno-fast-math -Wall -Wextra` and `-msse4.1` on the x86_64 slice, as `cymbalis_instrument_test`.
+
+- **In CI.** CI builds and runs it on every run, in the "Instrument layer without JUCE" step right after `cymbalis_instrument_test`, and prints its output to the log and the job summary. A failed check fails the job (`docs/BUILDS.md`).
+- **What it compares against.** `test/modalis_VelocityMap_8b988e5.h` is Modalis's `plugin/VelocityMap.h` at Modalis `main` `8b988e5`, `namespace tympanis` kept. One line is added at the top. One word in its first comment differs: the owner's name reads "the owner". The code is byte for byte; the original file's MD5 is `0fb31fba72f64d5bb5966f79cad4e059`. Never edit it.
+- **How it runs.** It uses one fixed seed and its own random numbers (splitmix64), so every compiler and standard library makes the same maps. It runs in memory and takes about a quarter of a second. It prints a line per check and exits 1 on a failure.
+
+The checks against Modalis compare float bits, not values:
+
+1. **Curves.** `evalVelCurve` on 10,000 maps' strength and strike curves (20,000 curves). Each has 2 to 16 points and was tidied by Modalis's `sanitise`.
+   - **The kinds:** random; rising; the drums' standard curves; flat; steep steps between neighbouring velocities; turns; at the range's limits; untidy points tidied.
+   - **Where:** each curve at every x from 0 to 128 in steps of 0.25, and at 100 random x: 12,260,000 values.
+   - **Also:** empty and one-point curves, 40,000 values.
+2. **Sanitise.** 10,000 untidy maps, tidied by both, then compared point by point (x and y bits) and `rimFrom`.
+   - **The curves include:** empty curves; single points, at 1 and at 127 among them; unsorted points and duplicate x; x below 1 and above 127; fractional x that round onto one another (halves included).
+   - **The y values include:** NaN, both infinities, finite and out of range, −0, and one ulp off a limit.
+   - **`rimFrom`:** −5, 0, 1, 64, 127, 300 and others, the int limits among them.
+   - **Coverage:** the test counts each kind among the maps it made, and fails if any is missing.
+3. **The tests.** `strengthIsStandard`, `strikeIsFlat`, `isStandard` and `operator==`:
+   - on every map of check 2, untidy and tidied, 40,000 cases in all;
+   - on a copy of each with one point nudged by one ulp, in x or y;
+   - on the defaults, `kStrikeMax` and the named ranges.
+
+The new behaviours are checked by value, not against Modalis:
+
+4. **The ranges are settings.**
+   - **PEDAL (0, 127, 0, 127):** a point at x 0 is kept, and the ends are added at 0 and 127 with their neighbours' y. Its standard curve (empty, tidied) is 0:0 127:127; `isIdentity` holds for it, and it plays CC 0 to 127 straight, within 0.001.
+   - **The strength range** moves the same point at x 0 to x 1.
+   - **A share range (1, 127, 0, 1)** clamps y to 0..1.
+   - **A threshold** with a range of its own.
+
+**What bit for bit covers.** The same code, in the same order of operations, gives the same bits under the same compiler and flags. The test builds both copies in one program, so a change to the shared header's arithmetic or rules shows. A local mutation run on 2026-12-17 (not kept) confirmed it: each of these made the test fail:
+
+- a plain sort in place of the stable one;
+- a different end value;
+- NaN to the lower limit;
+- `<` for `<=` at a turn;
+- the Hermite terms reordered;
+- a tolerance in `isIdentity`;
+- a threshold of 0 kept;
+- a strike limit one ulp off.
+
+## 6. Known behaviour, kept as Modalis has it (2026-12-17)
+
+The tidy-up keeps all of Modalis's rules, including these. Step 2 should know them.
+
+- **A non-finite y becomes 0 in every curve, even where 0 is outside the curve's range.**
+  - It is the same for NaN, +infinity and −infinity: +infinity gives 0, not the top of the range.
+  - For a strength curve (1..127), the point lands at 0, below its own range. Modalis's tables clamp the strength to 1..127 afterwards, so nothing plays wrong.
+  - A cymbal lane whose range leaves out 0 should clamp what it reads, or treat 0 as meaning something.
+- **`sameValue` counts NaN as equal to anything.** So an untidied curve with a NaN y passes `isIdentity` and `isFlat`. A tidied curve has no NaN y.
+- **A NaN x is not tidied.**
+  - **How it can arrive.** JUCE's `getFloatValue` reads "nan" as NaN, so a damaged session whose curve holds "nan:5" gives a NaN x.
+  - **What the tidy-up does.** The clamp leaves a NaN x as it is, and the sort has no order for NaN. Then `sameValue` lets the NaN point stand for both ends and swallow the points after it.
+  - **The result.** In a scratch run of Modalis's copy, a strength curve "nan:5 64:80" came out as the single point nan:5, so the drum played at velocity 5 for every note.
+  - **Not tested.** The test leaves NaN x out: the sort is undefined for it. Modalis's own sessions never write one unless they read one.
+
+## 7. What comes next
+
+The order comes from the design of 2026-12-17.
+
+1. **This step:** the shared header and its test (`claude/velocity-map-shared`).
+2. **Cymbalis, the cymbal map.** Its own prompt, after this step merges.
+   - **The lanes,** in the instrument layer at the marked place in `CymbalInstrument::strikeRow` (`docs/INSTRUMENT.md` section 6):
+     - HIT STRENGTH, for every cymbal;
+     - BELL 2 POSITION;
+     - EDGE SWELL, the share handed to the edge;
+     - PEDAL, on the hi-hat's pedal CC.
+   - **What they carry:** their per-velocity tables, their session state, the swell's share into the engine, and the pedal curve.
+   - **The window,** in the shared cymbal page.
+   - **Its button,** VELOCITY MAP  >, in Cymbalis's left column under the CYMBAL box and its spec line (2026-12-17): at the box's bottom + 91 (y 524), as Modalis's TUNING  > sits under its drum page's spec rows.
+   - **Bit for bit:** every standard map plays as before.
+   - **Built on** `evalVelCurve`, `Range` and `sanitiseCurve`.
+3. **Modalis, its switch at a pin move.**
+   - It adds `third_party/cymbalis/shared/velmap` and includes `VelocityMap.h` from there.
+   - It replaces `tympanis::VelocityMap`, `VelPoint` and `evalVelCurve` with `velmap::`, and deletes its own copy.
+   - Its sessions stay as they are (the `VelocityMaps` format is Modalis's own code), and its host test must play every drum bit for bit as before.
+   - Until then, Modalis needs no change at a pin move: it doesn't add `shared/velmap`.
