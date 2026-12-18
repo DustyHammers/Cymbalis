@@ -2720,8 +2720,7 @@
   ],
   "attack": {
    "slots": [
-    "BOW",
-    "BOW_SHOULDER"
+    "BOW"
    ],
    "band_edges_hz": [
     89.094,
@@ -2797,7 +2796,7 @@
     -12.0
    ],
    "time_ms": 12.0,
-   "note": "FIT2: below 283 Hz data version 9's values; from 283 Hz each band raised so its peak stays where it was while the band gains lower its ring (attack time 12 ms). BOW_SHOULDER takes the same values (the owner, 2026-12-18: the shoulder plays as the FIT2 bow)."
+   "note": "FIT2: below 283 Hz data version 9's values; from 283 Hz each band raised so its peak stays where it was while the band gains lower its ring (attack time 12 ms). BOW only: BOW_SHOULDER's attack is in the companion tuning file (stine_flat_ride_fit2.tuning.json)."
   }
  },
  "wander": {
