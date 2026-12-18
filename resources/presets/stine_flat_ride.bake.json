@@ -419,7 +419,7 @@
         "gains_db": [4.84,4.84,4.84,4.84,4.84,4.84,11.467,7.634,4.598,12.0,5.527,5.864,12.0,9.027,8.822,12.0,12.0,12.0,12.0,11.404,9.145,-12.0],
         "gains_db_soft": [4.84,4.84,4.84,4.84,4.84,4.84,11.467,7.634,4.598,12.0,5.527,5.864,12.0,9.027,8.822,12.0,12.0,12.0,12.0,11.404,9.145,-12.0],
         "time_ms": 12.0,
-        "set_by": "tools/apply_tuning.py from stine_flat_ride_fit2.tuning.json (2026-12-18T16:06:02Z)"
+        "set_by": "tools/apply_tuning.py from stine_flat_ride_fit2.tuning.json (2026-12-18T16:33:42Z)"
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
@@ -431,7 +431,7 @@
       "excitation_band_gains_db": {
         "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
         "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,-1.574,0.0,-2.149,-8.111,-4.578,-6.6,-7.748,-10.107,-10.346,-14.529,-11.895,-18.248,-13.471,-12.052,-7.837,0.0],
-        "set_by": "tools/apply_tuning.py from stine_flat_ride_fit2.tuning.json (2026-12-18T16:06:02Z)"
+        "set_by": "tools/apply_tuning.py from stine_flat_ride_fit2.tuning.json (2026-12-18T16:33:42Z)"
       }
     },
     {
@@ -808,12 +808,12 @@
         "gains_db": [4.84,4.84,4.84,4.84,4.84,4.84,11.467,7.634,4.598,12.0,5.527,5.864,12.0,9.027,8.822,12.0,12.0,12.0,12.0,11.404,9.145,-12.0],
         "gains_db_soft": [4.84,4.84,4.84,4.84,4.84,4.84,11.467,7.634,4.598,12.0,5.527,5.864,12.0,9.027,8.822,12.0,12.0,12.0,12.0,11.404,9.145,-12.0],
         "time_ms": 12.0,
-        "set_by": "tools/apply_tuning.py from stine_flat_ride_fit2.tuning.json (2026-12-18T16:06:02Z)"
+        "set_by": "tools/apply_tuning.py from stine_flat_ride_fit2.tuning.json (2026-12-18T16:33:42Z)"
       },
       "excitation_band_gains_db": {
         "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
         "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,-1.574,0.0,-2.149,-8.111,-4.578,-6.6,-7.748,-10.107,-10.346,-14.529,-11.895,-18.248,-13.471,-12.052,-7.837,0.0],
-        "set_by": "tools/apply_tuning.py from stine_flat_ride_fit2.tuning.json (2026-12-18T16:06:02Z)"
+        "set_by": "tools/apply_tuning.py from stine_flat_ride_fit2.tuning.json (2026-12-18T16:33:42Z)"
       }
     },
     {
@@ -982,9 +982,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 7.616e-07,
+        "rel": 5.977e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 17.63,
+        "full_hit_peak_db_re_level": 15.53,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -994,10 +994,22 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-71.426,-58.639,-51.157,-45.848,-41.729,-38.364,-35.518,-33.053,-30.878,-28.933],
+        "db": [-75.765,-63.386,-56.156,-51.029,-47.055,-43.808,-41.064,-38.687,-36.59,-34.715],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [4.84,4.84,4.84,4.84,4.84,4.84,11.467,7.634,4.598,12.0,5.527,5.864,12.0,9.027,8.822,12.0,12.0,12.0,12.0,11.404,9.145,-12.0],
+        "gains_db_soft": [4.84,4.84,4.84,4.84,4.84,4.84,11.467,7.634,4.598,12.0,5.527,5.864,12.0,9.027,8.822,12.0,12.0,12.0,12.0,11.404,9.145,-12.0],
+        "time_ms": 12.0,
+        "set_by": "tools/apply_tuning.py from stine_flat_ride_fit2.tuning.json (2026-12-18T16:33:42Z)"
+      },
+      "excitation_band_gains_db": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,-1.574,0.0,-2.149,-8.111,-4.578,-6.6,-7.748,-10.107,-10.346,-14.529,-11.895,-18.248,-13.471,-12.052,-7.837,0.0],
+        "set_by": "tools/apply_tuning.py from stine_flat_ride_fit2.tuning.json (2026-12-18T16:33:42Z)"
       }
     },
     {
@@ -1495,7 +1507,7 @@
       "description": "The gain over time tools/apply_refit.py applied to envelopes (in dB; gain_db is rows x frames x bands, on the velocity rows and bands named), from the data file named; divided out before a later run applies its own.",
       "source": {
         "path": "presets/stine/data/v10/stine_flat_ride_refit.json",
-        "md5": "8c1d2476cb6652e14eea77a3ca80fbd5"
+        "md5": "02f116ca398484298770578704b61adc"
       },
       "rows": [1],
       "bands": [18],
@@ -1515,7 +1527,7 @@
     "format": "cymbalis-tuning",
     "version": 1,
     "applied_by": "tools/apply_tuning.py",
-    "applied_utc": "2026-12-18T16:06:02Z",
+    "applied_utc": "2026-12-18T16:33:42Z",
     "source": "stine_flat_ride_fit2.tuning.json",
     "source_date": "2026-12-18T00:00:00.000-08:00",
     "cymbal": {
@@ -1594,7 +1606,7 @@
     "description": "The edge tail (docs/PORT_MAP.md, live-engine decision 29): per edge velocity row, snapshot and mode, ln of an amplitude gain on the band envelope of a strike that plays edge_npz. A row's value is 0 up to start_s, linear from 0 to its first snapshot and between snapshots, held after the last; a strike mixes its coupling's two velw rows, each row's gain with that row's weight.",
     "source": {
       "path": "presets/stine/data/v10/stine_flat_ride_refit.json",
-      "md5": "8c1d2476cb6652e14eea77a3ca80fbd5"
+      "md5": "02f116ca398484298770578704b61adc"
     },
     "start_s": 0.15,
     "times_s": {

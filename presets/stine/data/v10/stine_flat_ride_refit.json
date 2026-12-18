@@ -4,7 +4,7 @@
  "bake_id": "stine_flat_ride",
  "data_version": 10,
  "date": "2026-12-18",
- "description": "STINE FLAT RIDE (20\" THIN FLAT RIDE) refit, data version 10: data version 9 with the bow bank fitted again from a playing recording of this cymbal (the owner's reference, measurement only; FIT2, chosen by ear 2026-12-18): bow.exc_norm and bow.t60_s (each mode's ring time from how its partial dies away after a free bow-tip hit, its level moved toward the recording's by at most 6 dB inside its band, each band's first 0.3 s kept), and the attack of BOW (bow.attack) and CENTER (centre.attack): each band's ring under its own tick as recorded, with the excitation band gains of the companion tuning file stine_flat_ride_fit2.tuning.json. Everything else as data version 9.",
+ "description": "STINE FLAT RIDE (20\" THIN FLAT RIDE) refit, data version 10: data version 9 with the bow bank fitted again from a playing recording of this cymbal (the owner's reference, measurement only; FIT2, chosen by ear 2026-12-18): bow.exc_norm and bow.t60_s (each mode's ring time from how its partial dies away after a free bow-tip hit, its level moved toward the recording's by at most 6 dB inside its band, each band's first 0.3 s kept), and the attack of BOW and BOW_SHOULDER (bow.attack) and CENTER (centre.attack): each band's ring under its own tick as recorded, with the excitation band gains (BOW, BOW_SHOULDER, CENTER) of the companion tuning file stine_flat_ride_fit2.tuning.json. Everything else as data version 9.",
  "fitted_on": {
   "engine": "main at 3c934e1",
   "bake": "resources/presets/stine_flat_ride.bake.json",
@@ -2720,7 +2720,8 @@
   ],
   "attack": {
    "slots": [
-    "BOW"
+    "BOW",
+    "BOW_SHOULDER"
    ],
    "band_edges_hz": [
     89.094,
@@ -2796,7 +2797,7 @@
     -12.0
    ],
    "time_ms": 12.0,
-   "note": "FIT2: below 283 Hz data version 9's values; from 283 Hz each band raised so its peak stays where it was while the band gains lower its ring (attack time 12 ms)."
+   "note": "FIT2: below 283 Hz data version 9's values; from 283 Hz each band raised so its peak stays where it was while the band gains lower its ring (attack time 12 ms). BOW_SHOULDER takes the same values (the owner, 2026-12-18: the shoulder plays as the FIT2 bow)."
   }
  },
  "wander": {
