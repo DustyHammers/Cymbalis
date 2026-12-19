@@ -11,7 +11,7 @@
 //    every kBlock samples.
 //  - The swing: u(t), the plate's displacement waveform from its kSwingModes largest low modes
 //    (weighted 300 Hz / f), over its own RMS and clipped to +-3; r(t), white noise through a
-//    2nd-order 25 Hz low-pass, mean 1 and standard deviation 0.7, clipped at 0; the envelope
+//    2nd-order 60 Hz low-pass, mean 1 and standard deviation 0.45, clipped at 0; the envelope
 //    env = D g max(0, 1 + SWING u r) / sqrt(E[max(0, 1 + SWING u r)^2]): the swing factor of mean
 //    square 1, so that the bands' power at D g = 1 is their calibration whatever SWING is (the
 //    drawing's envelope, envelope(), takes the factor as it is).
@@ -142,7 +142,7 @@ private:
     std::vector<int> swingIdx_;
     std::array<double, kSwingModes> swRe_ {}, swIm_ {}, swRotRe_ {}, swRotIm_ {}, swDec_ {};
     int nSwing_ = 0;
-    // r(t): its low-pass state and coefficients, and its scale to standard deviation 0.7.
+    // r(t): its low-pass state and coefficients, and its scale to standard deviation kFlutterSd (0.45).
     double lpB0_ = 0.0, lpB1_ = 0.0, lpB2_ = 0.0, lpA1_ = 0.0, lpA2_ = 0.0, lpZ1_ = 0.0, lpZ2_ = 0.0, lpScale_ = 0.0;
     // The resonators: their modes, a fixed Rayleigh weight each, their coefficients and state
     // (padded to 4), and their output gains to left and right.

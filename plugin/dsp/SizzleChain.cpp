@@ -27,10 +27,16 @@ constexpr double kPi = 3.14159265358979323846;
 constexpr double kLn1000 = 6.907755278982137;
 constexpr int roundUp4 (int n) { return (n + 3) & ~3; }
 
-// The sizzle's level per one-third-octave band at env = 1, dB re ref_ms (the owner's 22" ride capture,
-// the approved level included): bands 1000 x 2^(n / 3) Hz for n = 6 .. 12 (4 to 16 kHz). No
-// sizzle below 3.5 kHz; between the centres, linear in dB over the band index.
-constexpr double kBandDb[7] = { -12.1, -7.4, -8.1, -10.1, -12.2, -13.7, -17.3 };
+// The sizzle's level per one-third-octave band at env = 1, dB re ref_ms: bands 1000 x 2^(n / 3) Hz for
+// n = 6 .. 12 (4 to 16 kHz). No sizzle below 3.5 kHz; between the centres, linear in dB over the band
+// index. Since 2026-12-19 the owner's 22" ride capture's levels (the approved level included; -12.1,
+// -7.4, -8.1, -10.1, -12.2, -13.7, -17.3 dB until then) tilted up 1.5 dB per band around 8 kHz: smaller
+// beads, higher in their own pitch (chosen by ear from the project session's renders, "finer flicker,
+// higher"; docs/PORT_MAP.md, "Sizzle chain").
+constexpr double kBandDb[7] = { -16.6, -10.4, -9.6, -10.1, -10.7, -10.7, -12.8 };
+// r(t), the random flutter on the sizzle: its low-pass and its standard deviation (2026-12-19, with the
+// tilt above: a faster, shallower flutter, many small contacts; 25 Hz and 0.7 until then).
+constexpr double kFlutterHz = 60.0, kFlutterSd = 0.45;
 constexpr int kFirstBand = 6, kLastBand = 12;
 constexpr double kLowestHz = 3500.0, kHighestHz = 16000.0;
 
@@ -54,7 +60,7 @@ int bandOf (double f) noexcept
 }
 
 // The swing factor's mean square, E[max(0, 1 + SWING u r)^2], for u of the swing's statistics
-// (unit RMS, clipped to +-3; Gaussian here) and r = max(0, 1 + 0.7 z) (z Gaussian), independent.
+// (unit RMS, clipped to +-3; Gaussian here) and r = max(0, 1 + kFlutterSd z) (z Gaussian), independent.
 // The bands are calibrated at env = D g = 1 (the C_b were measured on real sizzle, its flicker
 // included), so the sound divides the factor by the root of this and the swing changes the
 // flicker but not the level. For u: E[max(0, 1 + a u)^2] in closed form over the Gaussian, with
@@ -73,7 +79,7 @@ double swingMeanSquare (double swing) noexcept
         return (1.0 + a * a) * (cdf3 - cdf (c)) + 2.0 * a * (pc - phi3) + a * a * (c * pc - 3.0 * phi3)
                + tail * (hi * hi + (lo > 0.0 ? lo * lo : 0.0));
     };
-    const double z0 = -1.0 / 0.7, z1 = 8.0; // r = 0 below z0
+    const double z0 = -1.0 / kFlutterSd, z1 = 8.0; // r = 0 below z0
     constexpr int steps = 600;              // even
     const double h = (z1 - z0) / steps;
     double sum = 0.0;
@@ -81,7 +87,7 @@ double swingMeanSquare (double swing) noexcept
     {
         const double z = z0 + h * i;
         const double w = i == 0 || i == steps ? 1.0 : (i % 2 == 1 ? 4.0 : 2.0);
-        sum += w * phi (z) * overU (swing * (1.0 + 0.7 * z));
+        sum += w * phi (z) * overU (swing * (1.0 + kFlutterSd * z));
     }
     return cdf (z0) + sum * h / 3.0;
 }
@@ -223,10 +229,10 @@ void SizzleChain::prepare (double sampleRate, const double* negLambda, const dou
         swRe_[(size_t) j] = swIm_[(size_t) j] = 0.0;
         swDec_[(size_t) j] = 1.0;
     }
-    // r(t)'s low-pass: 2nd-order Butterworth at 25 Hz (bilinear, prewarped), and its output's
+    // r(t)'s low-pass: 2nd-order Butterworth at kFlutterHz (bilinear, prewarped), and its output's
     // standard deviation for unit-variance white noise from its impulse response.
     {
-        const double w0 = 2.0 * kPi * 25.0 / sr_, cw = std::cos (w0), alpha = std::sin (w0) / (2.0 * std::sqrt (0.5));
+        const double w0 = 2.0 * kPi * kFlutterHz / sr_, cw = std::cos (w0), alpha = std::sin (w0) / (2.0 * std::sqrt (0.5));
         const double a0 = 1.0 + alpha;
         lpB0_ = (1.0 - cw) * 0.5 / a0;
         lpB1_ = (1.0 - cw) / a0;
@@ -242,7 +248,7 @@ void SizzleChain::prepare (double sampleRate, const double* negLambda, const dou
             z2 = lpB2_ * x - lpA2_ * y;
             energy += y * y;
         }
-        lpScale_ = 0.7 / std::sqrt (energy);
+        lpScale_ = kFlutterSd / std::sqrt (energy);
         lpZ1_ = lpZ2_ = 0.0;
     }
     recUsed_.fill (false);
@@ -583,7 +589,7 @@ void SizzleChain::process (float* left, float* right, int n) noexcept
                 continue;
             }
             const double u = std::clamp (sum * invRms, -3.0, 3.0);
-            // r(t): the low-passed noise, mean 1, standard deviation 0.7, clipped at 0.
+            // r(t): the low-passed noise, mean 1, standard deviation kFlutterSd, clipped at 0.
             const double noise = nextUniform();
             const double y = lpB0_ * noise + lpZ1_;
             lpZ1_ = lpB1_ * noise - lpA1_ * y + lpZ2_;
