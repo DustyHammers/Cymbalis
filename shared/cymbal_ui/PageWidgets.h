@@ -17,11 +17,11 @@
 namespace cymbalis::ui
 {
 
-// A knob, drawn in design units (UI_SPEC section 6, "The knob"): vertical drag, double-click
-// resets to the default. Around it, its position arc (UI_SPEC section 6): from 7 o'clock for
-// a unipolar knob, from 12 o'clock to either side for a bipolar one (Pan). The component is
-// the knob's 128 x 128 square plus a margin that holds the arc; only the knob's square takes
-// the mouse.
+// A knob, drawn in design units (UI_SPEC section 6, "The knob": knob A since 2026-12-19, faint rings, the
+// arc and a white dot riding it): vertical drag, double-click resets to the default. Its position arc
+// (UI_SPEC section 6): from 7 o'clock for a unipolar knob, from 12 o'clock to either side for a bipolar one
+// (Pan). The component is the knob's 128 x 128 square plus a margin that holds the arc and the dot's glow
+// (14 since 2026-12-19, 4 until then); only the knob's square takes the mouse.
 class Knob final : public juce::Slider
 {
 public:
@@ -29,7 +29,7 @@ public:
     void paint (juce::Graphics& g) override;
     bool hitTest (int x, int y) override;
 
-    static constexpr int margin = 4;              // around the knob's square, for the arc
+    static constexpr int margin = 14;             // around the knob's square, for the arc and the dot's glow (to 77 from the centre)
     static constexpr int size = 128 + 2 * margin; // the component's width and height
 
 private:
