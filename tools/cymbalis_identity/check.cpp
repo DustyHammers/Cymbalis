@@ -1199,7 +1199,7 @@ void chainCalibration(const std::shared_ptr<const cymbalis::BakeData>& base, con
 {
     constexpr double sr = 48000.0, t0 = 0.3, t1 = 0.8;
     constexpr int block = 128;
-    static constexpr double kBandDb[7] = { -12.1, -7.4, -8.1, -10.1, -12.2, -13.7, -17.3 }; // SizzleChain.cpp's
+    static constexpr double kBandDb[7] = { -16.6, -10.4, -9.6, -10.1, -10.7, -10.7, -12.8 }; // SizzleChain.cpp's (since 2026-12-19)
     auto on = std::make_shared<cymbalis::BakeData>(*base), muted = std::make_shared<cymbalis::BakeData>(*mutedIn);
     on->tuning.cymbal.chainSwing = 0.0;
     muted->tuning.cymbal.chainSwing = 0.0;

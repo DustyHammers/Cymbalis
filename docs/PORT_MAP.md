@@ -2581,7 +2581,7 @@ The project session measured the owner's captures of two sizzle cymbals, a 22″
   - `v` is the velocity as the engine gets it.
   - Each strike is kept as a record (up to 32; then the weakest is replaced): its low modes' weighted squared amplitudes over its displacement² at 0.5 s, and their decay per block. The weights are applied when the drive is summed, so new settings act on ringing strikes too.
 - **The total and the gate**, every 32 samples: `D = sqrt(Σ d_s²)`, `g = clamp((20 log10 D − STOPS AT) / 6 dB, 0, 1)`; linear across the 32 samples.
-- **The swing.** `u(t)` is the plate's displacement waveform from its 16 largest low modes (by the bake's coupling × 300 Hz / f), each strike adding its own amplitudes and phases scaled as its drive; over its own RMS, clipped to ±3. `r(t)` is white noise through a 2nd-order Butterworth low-pass at 25 Hz, scaled to mean 1 and standard deviation 0.7 and clipped at 0. The envelope is `env = D · g · max(0, 1 + SWING · u · r) / sqrt(E[max(0, 1 + SWING · u · r)²])`: the swing factor has mean square 1, so SWING changes the flicker but not the level (#81's level fix). The chain's drawing takes the factor as it is (`envelope()`).
+- **The swing.** `u(t)` is the plate's displacement waveform from its 16 largest low modes (by the bake's coupling × 300 Hz / f), each strike adding its own amplitudes and phases scaled as its drive; over its own RMS, clipped to ±3. `r(t)` is white noise through a 2nd-order Butterworth low-pass at 60 Hz, scaled to mean 1 and standard deviation 0.45 and clipped at 0 (25 Hz and 0.7 until 2026-12-19; "Finer, higher sizzle" below). The envelope is `env = D · g · max(0, 1 + SWING · u · r) / sqrt(E[max(0, 1 + SWING · u · r)²])`: the swing factor has mean square 1, so SWING changes the flicker but not the level (#81's level fix). The chain's drawing takes the factor as it is (`envelope()`).
 - **The sizzle** rings on the preset's own modes from 3.5 to 16 kHz, a resonator each, 4 at a time in float SIMD. Re-measured on today's bakes:
 
   | Preset | Resonators | Of its modes |
@@ -2597,7 +2597,7 @@ The project session measured the owner's captures of two sizzle cymbals, a 22″
   - Each resonator has `t60 = min(its t60 under the damping's first term, 0.6 s)`, a fixed Rayleigh (σ = 1) weight and the engine's own left and right gains for the mode (with the stereo values), so the sizzle sits where the cymbal does.
   - One white noise × `env`, the same for both channels, excites them all, from the chain's own seeded generator (xorshift128+, the bake's `chain.seed`), so nothing else's draws move.
   - DOUBLETS' twins (decision 27) are left out of the resonators and the swing, so the sizzle and its random weights are the same whatever DOUBLETS is. They are in the drive: a parent and its twin share the parent's energy, so the drive is the same with or without them.
-- **Level and colour.** At `env = 1` (on average: at `D · g = 1`) each third-octave band's power (mono mean of L and R, before the output gain, which the sizzle then passes through as the cymbal does) is `C_b · ref_ms · SIZZLE LEVEL`. The per-mode gains are set analytically from each resonator's response to white noise; within a band the modes follow `C(f)` interpolated in dB and their weights. `C_b`, from the 22″ capture (approved level included): 4 kHz −12.1, 5 kHz −7.4, 6.3 kHz −8.1, 8 kHz −10.1, 10 kHz −12.2, 12.5 kHz −13.7, 16 kHz −17.3 dB; none below 3.5 kHz.
+- **Level and colour.** At `env = 1` (on average: at `D · g = 1`) each third-octave band's power (mono mean of L and R, before the output gain, which the sizzle then passes through as the cymbal does) is `C_b · ref_ms · SIZZLE LEVEL`. The per-mode gains are set analytically from each resonator's response to white noise; within a band the modes follow `C(f)` interpolated in dB and their weights. `C_b`: 4 kHz −16.6, 5 kHz −10.4, 6.3 kHz −9.6, 8 kHz −10.1, 10 kHz −10.7, 12.5 kHz −10.7, 16 kHz −12.8 dB; none below 3.5 kHz. That is the 22″ capture's levels (approved level included: −12.1, −7.4, −8.1, −10.1, −12.2, −13.7, −17.3 dB, the table until 2026-12-19) tilted up 1.5 dB per band around 8 kHz ("Finer, higher sizzle" below).
 - **`ref_ms`** is the preset's mean square of the output's 40–1000 Hz band (4th-order Butterworth, mono mean of L and R) over 0.3–1.0 s after a lone BOW strike at velocity 0.9 with the chain's damping on and HIT VARIATION off, before the output gain. `tools/cymbalis_trims --chain-ref` measures it in memory with the plugin's engine, and `tools/set_chain_ref.py` stores it in the bake's `chain` block, with the seed from `--init` (`docs/BUILDS.md`, "Sizzle chain"). Re-measured on today's bakes:
 
   | Preset | `ref_ms` |
@@ -2743,6 +2743,32 @@ The full band is mostly the sizzle, which this doesn't change (on 20" THIN FLAT 
 - **`CymbalisChainOff`:** the reduced set 66 of 66, the full set 1,914 of 1,914 with case D's controls at the full share; case D's residual is lower than on #105's head on every preset ("Criteria changed in the port", "Results").
 
 **Cost:** below, under "Cost".
+
+### Finer, higher sizzle (2026-12-19)
+
+The owner, on 20" THIN FLAT RIDE: the sizzle "sounds mostly correct", but like larger, lighter beads than the small metal beads it imitates, "like not enough is making contact"; it should be denser while still random, and a little higher in pitch, with the chain's behaviour and tuning values kept. From the project session's renders (now; SWING 0.6; a finer flutter; the finer flutter, higher; two versions made of separate impacts), the owner chose **"finer flicker, higher"** as the change for the chain on every preset that has one.
+
+- **The flutter** `r(t)` (above, "The swing"): low-pass 60 Hz (was 25), standard deviation 0.45 (was 0.7). Faster and shallower: many small contacts instead of fewer large ones. `swingMeanSquare` uses the same 0.45, so SWING still changes the flicker and not the level. `kFlutterHz` and `kFlutterSd` in `plugin/dsp/SizzleChain.cpp`.
+- **The colour** `C_b` (above, "Level and colour"): the 22″ capture's levels tilted up 1.5 dB per third octave around 8 kHz. 4 kHz −4.5, 5 kHz −3.0, 6.3 kHz −1.5, 8 kHz 0, 10 kHz +1.5, 12.5 kHz +3.0, 16 kHz +4.5 dB. `tools/cymbalis_identity/check.cpp` holds the same table for its calibration check.
+- **Unchanged:**
+  - the drive and its weights by position and velocity, and the gate (STOPS AT);
+  - the swing's waveform `u(t)`, the resonators (the same modes, Rayleigh weights and t60 cap), and the seed;
+  - the bounce damping and the damping by strike position;
+  - `ref_ms`, the switch and its 50 ms fade, and off is off;
+  - the eight tuning values: the same keys, ranges and defaults.
+- **What it does** (20" THIN FLAT RIDE, BOW at 0.9, 1-3 s after the hit, 5-16 kHz):
+  - level −54.6 dB against −54.2 before;
+  - 10 ms frames more than 6 dB under their median: 1.0 % against 5.5 % (chain off: 29 %);
+  - bands 4-5.6 kHz −3.6 dB, 5.6-8 kHz −1.7, 8-11 kHz +1.2, 11-16 kHz +3.3.
+
+  The scratch build that made the chosen render plays the same as this change, bit for bit.
+- **Checks:**
+  - `tools/cymbalis_identity/run.sh --chain` passes on all six presets; each band's calibration is within 1.4 dB of the new table.
+  - `CymbalisChainOff` passes, 66 of 66 cases.
+  - `cymbalis_bench --chain --doublets 100` on 20" THIN FLAT RIDE: 11.2 % of one core at 48 kHz and 17.6 % at 96 kHz (before: 10.9 % and 17.6 %).
+- **What differs in processor identity:** only cases with the chain on (`chain`, `session/ref_chain`).
+- **The chain's drawing:** the beads' lift follows the chain's envelope (`docs/UI_SPEC.md`, "Sizzle chain beads"), so they flutter a little faster and less deeply. No UI code changes.
+- **Merge impact for Modalis:** the kit's cymbals play this engine, so a kit cymbal with its chain on sizzles the same way once Modalis takes `plugin/dsp/SizzleChain.cpp`. Nothing else changes.
 
 ### Levels at the defaults (in memory, 2026-12-04)
 
