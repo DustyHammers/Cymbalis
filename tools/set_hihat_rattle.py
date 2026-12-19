@@ -39,6 +39,7 @@ RATE_PER_S = [250.0, 700.0, 1000.0, 300.0, 0.0]
 DECAY_S = [0.030, 0.080, 0.080, 0.080, 0.080]
 TARGET_DB = [-8.0, -4.0, -1.0, -8.0, -8.0]        # at 1.0 there are no micro-hits; the gain repeats 0.787's
 MICRO_VELOCITY = 0.12
+BAND_VELOCITY = 0.8                              # each band at the TIP strike's level at this velocity (choice C)
 START_S = 0.002
 STRENGTH_MIN = 0.3
 PHASE_SETS = 4
@@ -86,8 +87,9 @@ def block(modes, gains, gain):
     return {
         'format': FORMAT,
         'description': "The rattle (decision 45): after each stick hit, micro-hits at rate_per_s x e^2 (e the hit's level "
-                       'against its peak), each sqrt(e) x uniform(strength_min, 1) x gain x the hit\'s scale, the soft '
-                       "EDGE strike's response at micro_velocity on the voice's modes, decaying with exp(-t / decay_s). "
+                       'against its peak), each sqrt(e) x uniform(strength_min, 1) x gain x the hit\'s scale, ringing '
+                       "the voice's modes as the soft EDGE strike at micro_velocity weights them, each band at the TIP "
+                       "strike's level at band_velocity, decaying with exp(-t / decay_s). "
                        'Values linear in openness between the points. Written by tools/set_hihat_rattle.py.',
         'openness': enc(np.array(OPENNESS)),
         'rate_per_s': enc(np.array(RATE_PER_S)),
@@ -97,6 +99,7 @@ def block(modes, gains, gain):
         'modes': enc(np.array(modes, dtype=float)),
         'mode_gain': enc(np.array(gains)),
         'micro_velocity': MICRO_VELOCITY,
+        'band_velocity': BAND_VELOCITY,
         'start_s': START_S,
         'strength_min': STRENGTH_MIN,
         'phase_sets': PHASE_SETS,

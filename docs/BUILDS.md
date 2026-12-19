@@ -313,7 +313,7 @@ python tools/set_geometry.py resources/presets/hihat.bake.json --diameter-in 14
 python tools/set_hihat_rattle.py resources/presets/hihat.bake.json --trims build/tools/cymbalis_trims/cymbalis_trims
 ```
 
-- **Checked** (2026-12-19): from the bake at `6db675f` (`03887c761b6d8b774c822c91c810a896`, 2,190,976 bytes), the step and then the loudness tables give `b859a03e783fb2ff58b8385bbaa445f6` (2,196,382 bytes; the tables within 0.03 dB of before). Packed, 912,500 bytes; the unpack check passes.
+- **Checked** (2026-12-19): from the bake at `6db675f` (`03887c761b6d8b774c822c91c810a896`, 2,190,976 bytes), the step and then the loudness tables give `fbd73cff9a7437849382a9fc8e927cb3` (2,196,474 bytes; the tables within 0.02 dB of before). Packed, 912,534 bytes; the unpack check passes.
 
 **EDGE SWELL** (2026-12-17; `docs/TUNING.md`, "EDGE SWELL"; `docs/PORT_MAP.md`, live-engine decision 43 and "EDGE SWELL"). Every entry of every bake in `resources/presets/`, full bake or part delta, carries its loudness table, `loudness_db_by_velocity`: the level of one strike of the entry at velocity 0.1, 0.2 … 1.0, measured with the plugin's engine (what it holds and how it is measured: `docs/TUNING.md`, "EDGE SWELL", "The loudness tables"). And the bow articulations that the BOW and BOW2 rows play carry EDGE SWELL's six values at D in the tuning block.
 

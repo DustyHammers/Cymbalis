@@ -358,6 +358,9 @@ void readHiHat(const json::Value& h, const BakeData& b, HiHatData& out, std::vec
             q.modes.push_back(static_cast<int>(m));
         }
         q.microVelocity = ra->at("micro_velocity").number();
+        q.bandVelocity = ra->at("band_velocity").number();
+        if (!(q.bandVelocity > 0.0 && q.bandVelocity <= 1.0))
+            throw BakeError("hihat.rattle.band_velocity must be in (0, 1]");
         q.startS = ra->at("start_s").number();
         q.strengthMin = ra->at("strength_min").number();
         const double sets = ra->at("phase_sets").number(), seed = ra->at("seed").number();

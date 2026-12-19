@@ -142,7 +142,8 @@ struct HiHatRattleData
     std::vector<double> targetDb;  // the rattle's level under the hit (TIP at 0.8, 20-300 ms), as measured into gain
     std::vector<int> modes;        // the voice's modes (base mode indices, ascending)
     std::vector<double> modeGain;  // each voice mode's gain (its band's energy kept)
-    double microVelocity = 0.12;   // a micro-hit is the soft EDGE strike's response at this velocity
+    double microVelocity = 0.12;   // a micro-hit rings its modes as the soft EDGE strike at this velocity weights them,
+    double bandVelocity = 0.8;     // each band at the TIP strike's level at this velocity (the owner's choice C, 2026-12-19)
     double startS = 0.002;         // micro-hits from this long after the hit
     double strengthMin = 0.3;      // each micro-hit's strength: sqrt(e) x uniform(strengthMin, 1) x gain
     int phaseSets = 4;             // fixed strike-phase sets, one drawn per micro-hit

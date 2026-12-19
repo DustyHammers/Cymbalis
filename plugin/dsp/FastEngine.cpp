@@ -7425,9 +7425,9 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
     return peak;
 }
 
-// The rattle's template (decision 45): a soft EDGE strike's coupling per base mode at openness o, as hiHatEnvelope
-// builds it (its mode weights times its band's envelope peak), scaled to a root sum of squares of 1 over every mode (a
-// hit's micro-hits are scaled by its own, hhNorm), into rattleCoupling_.
+// The rattle's template (decision 45): per base mode at openness o, the soft EDGE strike's mode weight (as hiHatEnvelope
+// builds it) times the TIP strike's envelope peak in the mode's band, scaled to a root sum of squares of 1 over every
+// mode (a hit's micro-hits are scaled by its own, hhNorm), into rattleCoupling_.
 // The engine's per-strike state that hiHatEnvelope leaves behind is put back, so no strike hears it.
 void FastEngine::rattleTemplate(double o) noexcept
 {
@@ -7435,10 +7435,17 @@ void FastEngine::rattleTemplate(double o) noexcept
     const double wShare = hhWeightShare_, mix = hhEdgeMix_;
     std::copy(envPeakS_.begin(), envPeakS_.begin() + long(rattlePeakSave_.size()), rattlePeakSave_.begin());
     hhEdgeMix_ = 0.0;
-    hiHatEnvelope(rattleComp_, 1, o, bake_->hihat.rattle.microVelocity);
+    // Each band at the TIP strike's band level (its envelope's peak in the band, at band_velocity), so the rattle has
+    // the struck hat's spectrum; the modes within a band as the soft EDGE contact weights them.
+    const HiHatRattleData& r = bake_->hihat.rattle;
+    double tipPeak[kExcitationBands] {};
+    hiHatEnvelope(rattleComp_, 0, o, r.bandVelocity);
+    for (int band = 0; band < kExcitationBands; ++band)
+        tipPeak[band] = rattleComp_.hhPeak[size_t(band)];
+    hiHatEnvelope(rattleComp_, 1, o, r.microVelocity);
     for (int band = 0; band < kExcitationBands; ++band)
         for (int i = bandStart_[size_t(band)]; i < bandEnd_[size_t(band)]; ++i)
-            rattleCoupling_[size_t(i)] = scratchVel_[size_t(i)] * static_cast<double>(rattleComp_.hhPeak[size_t(band)]);
+            rattleCoupling_[size_t(i)] = scratchVel_[size_t(i)] * tipPeak[band];
     double s2 = 0.0;
     for (const double x : rattleCoupling_)
         s2 += x * x;

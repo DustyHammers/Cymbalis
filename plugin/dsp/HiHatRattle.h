@@ -13,9 +13,9 @@ namespace cymbalis
 // After each stick hit, sparse random micro-hits of the two cymbals chattering drive a small voice of the hat's own
 // modes (the cheap voice: each band's strongest modes, its energy kept). The engine feeds it, per control block,
 // each ringing stick hit's level against its peak (e) and scale: micro-hits arrive at random (Poisson) at
-// rate(o) x e^2, each of strength sqrt(e) x uniform(strengthMin, 1) x gain(o) x the hit's scale, a soft EDGE strike's
-// response at the current openness o (the template) with one of a few fixed strike-phase sets, decaying with
-// exp(-t / decay(o)). The voice is linear, so one voice for every hit is the same as one per hit. Its own random
+// rate(o) x e^2, each of strength sqrt(e) x uniform(strengthMin, 1) x gain(o) x the hit's scale, at the current
+// openness o ringing the modes as a soft EDGE contact weights them, each band at the TIP strike's level (the
+// template), with one of a few fixed strike-phase sets, decaying with exp(-t / decay(o)). The voice is linear, so one voice for every hit is the same as one per hit. Its own random
 // stream; it touches no other state of the engine. Nothing allocated after prepare().
 class HiHatRattle
 {
@@ -35,7 +35,7 @@ public:
     double rate() const noexcept { return rate_; }
     // Whether the template was made at another openness (within half a CC step it is kept).
     bool templateStale(double o) const noexcept;
-    // The template: the soft EDGE strike's coupling per base mode (mode order), divided by its peak, at openness o.
+    // The template per base mode (mode order) at openness o: the soft EDGE weights, each band at the TIP's level.
     void setTemplate(const double* coupling, double o) noexcept;
     // The hat's output gains per base mode (real, and imaginary or null), copied for the voice's modes.
     void setOutputGains(const double* gL, const double* gLi, const double* gR, const double* gRi) noexcept;
