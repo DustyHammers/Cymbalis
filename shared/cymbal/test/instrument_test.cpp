@@ -1706,7 +1706,7 @@ void swellChecks (const std::shared_ptr<const PresetLibrary>& library)
             return 10.0 * std::log10 (e2 + 1e-30);
         };
         double late = 0.0;
-        for (const auto [b0, b1] : { std::pair { 4, 20 }, std::pair { 20, 50 }, std::pair { 50, 100 } })
+        for (const auto& [b0, b1] : { std::pair { 4, 20 }, std::pair { 20, 50 }, std::pair { 50, 100 } })
             late = std::max (late, std::abs (level (mixed, b0, b1) - level (edge, b0, b1)));
         const double early = level (mixed, 0, 4) - level (edge, 0, 4);
         check (late < 0.05 && std::abs (early) < 1.5 && ! same (render (hihat, 1, v, 0.5), bow) && ! same (render (hihat, 1, v, 0.5), edge),

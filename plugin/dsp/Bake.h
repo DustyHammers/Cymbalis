@@ -129,9 +129,30 @@ struct HiHatKnot
     std::vector<double> stickFree, weightsFree;
 };
 
+// The hi-hat's rattle (hihat.rattle, written by tools/set_hihat_rattle.py; docs/PORT_MAP.md, live-engine decision 45):
+// after each stick hit, sparse random micro-hits of the two cymbals chattering drive a small voice of the hat's own
+// modes. Values per pedal openness, linear between the points. Absent: no rattle.
+struct HiHatRattleData
+{
+    bool present = false;
+    std::vector<double> openness;  // ascending from 0
+    std::vector<double> ratePerS;  // micro-hits per second at the hit's peak (rate x e^2, e the hit's level against its peak)
+    std::vector<double> decayS;    // each micro-hit's decay, exp(-t / decay)
+    std::vector<double> gain;      // the micro-hits' strength, calibrated to targetDb
+    std::vector<double> targetDb;  // the rattle's level under the hit (TIP at 0.8, 20-300 ms), as measured into gain
+    std::vector<int> modes;        // the voice's modes (base mode indices, ascending)
+    std::vector<double> modeGain;  // each voice mode's gain (its band's energy kept)
+    double microVelocity = 0.12;   // a micro-hit is the soft EDGE strike's response at this velocity
+    double startS = 0.002;         // micro-hits from this long after the hit
+    double strengthMin = 0.3;      // each micro-hit's strength: sqrt(e) x uniform(strengthMin, 1) x gain
+    int phaseSets = 4;             // fixed strike-phase sets, one drawn per micro-hit
+    std::uint64_t seed = 0;        // its own random stream
+};
+
 struct HiHatData
 {
     bool present = false;
+    HiHatRattleData rattle;
     double frameS = 0.01;
     std::vector<HiHatKnot> knots;
     // Knot index of the closed TIP [0] and EDGE [1] knots at closedVelocity[0..2].

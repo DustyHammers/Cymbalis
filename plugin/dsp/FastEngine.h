@@ -84,6 +84,7 @@
 #include "Bake.h"
 #include "Pcg64.h"
 #include "SizzleChain.h"
+#include "HiHatRattle.h"
 #include "StackNoise.h"
 
 #include <algorithm>
@@ -252,6 +253,9 @@ public:
     // Engine time of the next sample, in seconds since construction.
     double timeSeconds() const noexcept;
     uint64_t strikesApplied() const noexcept { return strikesApplied_; }
+    // The hi-hat's rattle (decision 45), for the checks: micro-hits fired and dropped since prepare().
+    int64_t rattleFired() const noexcept { return rattle_.fired(); }
+    int64_t rattleDropped() const noexcept { return rattle_.dropped(); }
     int activeModes() const noexcept { return activeContacts_ > 0 ? n_ : nAct_; }
     int activeComponents() const noexcept;
     int contactLength() const noexcept { return contactLen_; }
@@ -376,6 +380,7 @@ private:
         std::array<double, kExcitationBands> hhGain {}, hhGain1 {}, hhExtra {}, hhRate0 {}, hhLogRate {}, hhPeak {};
         std::array<double, kExcitationBands> hhRateRef {};
         double hhScale = 0.0, hhLevel = 0.0; // its peak level (with its calibration), its loudest band now
+        double hhNorm = 0.0; // the rattle (decision 45): its modes' amplitudes at their band peaks, root sum of squares
         // SPLASH (the foot splash): struck as fully open (hhOpen 1, its rates at 1), it rings on as
         // a TIP or EDGE strike does, but its own choke replaces their choke and opening rule
         // (hiHatPedalStep): hhOMax is the highest smoothed openness since it was struck. Its
@@ -647,6 +652,12 @@ private:
     // PRIMAL STACK's noise layer (decision 39), built only on a part with noise: NOISE LEVEL (a factor, from the
     // next strike), 1 / the output gain the noise data is on (the bake's noise_output_gain_db) and the tests' switch.
     StackNoise noise_;
+    // The hi-hat's rattle (decision 45): its voice, the soft EDGE strike it takes its template from (built into
+    // rattleComp_, the engine's per-strike state saved around it), and the coupling per base mode.
+    HiHatRattle rattle_;
+    Component rattleComp_;
+    std::vector<double> rattleCoupling_, rattlePeakSave_;
+    void rattleTemplate(double openness) noexcept;
     Pcg64 noiseStream(uint64_t k) const noexcept; // its stream: sequence k (0: the one it is built with)
     double noiseLevel_ = 1.0, noiseOutInv_ = 1.0;
     bool noiseOn_ = true;

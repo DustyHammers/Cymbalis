@@ -32,6 +32,7 @@ endif()
 add_library(cymbalis_fast STATIC
     FastEngine.cpp
     SizzleChain.cpp
+    HiHatRattle.cpp
     StackNoise.cpp
 )
 target_link_libraries(cymbalis_fast PUBLIC cymbalis_engine)
@@ -51,6 +52,7 @@ endif()
 add_library(cymbalis_fast_profile STATIC
     FastEngine.cpp
     SizzleChain.cpp
+    HiHatRattle.cpp
     StackNoise.cpp
     EngineProfile.cpp
 )

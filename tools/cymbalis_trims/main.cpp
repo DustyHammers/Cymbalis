@@ -58,6 +58,14 @@
 //
 //   cymbalis_trims --bake BAKE.json --loudness [--json LOUDNESS.json]
 //
+//   cymbalis_trims --bake HIHAT_BAKE.json --rattle [--slot TIP] [--velocity 0.8] [--json RATTLE.json]
+//
+// The hi-hat's rattle level (docs/PORT_MAP.md, live-engine decision 45; tools/set_hihat_rattle.py): at each of the
+// rattle's openness points with micro-hits, 16 hits of the slot at the velocity 2 s apart, the pedal held there,
+// the bake as played (trims, tuning, HIT VARIATION as baked); the rattle alone is the output less the same playing
+// without the rattle (it touches nothing else, so the difference is exact). Printed: the rattle's level under the
+// hits', each the power over 20-300 ms after every hit, summed.
+//
 // EDGE SWELL's loudness tables instead (docs/TUNING.md, "EDGE SWELL"; docs/PORT_MAP.md, live-engine decision 43): per
 // slot, at each engine velocity 0.1, 0.2 ... 1.0, the level of one strike at the slot's base position: the rms over
 // 0.2-1.5 s after it (the mean of the two channels' power), in dB re full scale. Each strike is the first on a fresh
@@ -234,6 +242,93 @@ int chainRef(const std::shared_ptr<const cymbalis::BakeData>& bake, const std::s
     return 0;
 }
 
+// --rattle: the hi-hat's rattle level under its hits at each openness point (see the top of this file).
+int rattle(const std::shared_ptr<const cymbalis::BakeData>& bake, const std::string& slotName, double velocity,
+           const std::string& jsonPath)
+{
+    const auto& r = bake->hihat.rattle;
+    if (!bake->hihat.present || !r.present)
+        throw std::runtime_error("--rattle: the bake has no hihat.rattle block");
+    auto without = std::make_shared<cymbalis::BakeData>(*bake);
+    without->hihat.rattle.present = false;
+    const double sr = 48000.0;
+    constexpr int hits = 16, block = 512;
+    constexpr double spacing = 2.0, from = 0.020, to = 0.300;
+    std::printf("Rattle under the hit: %s at %.2f, %d hits %.0f s apart, power over %.0f-%.0f ms after each, %.0f Hz\n\n"
+                "| Openness | Rate /s | Gain | Target dB | Rattle under the hit dB | Micro-hits |\n|---|---|---|---|---|---|\n",
+                slotName.c_str(), velocity, hits, spacing, from * 1e3, to * 1e3, sr);
+    std::vector<double> measured;
+    for (size_t p = 0; p < r.openness.size(); ++p)
+    {
+        if (!(r.ratePerS[p] > 0.0))
+        {
+            measured.push_back(std::nan(""));
+            std::printf("| %.3f | 0 | %.6g | | no micro-hits | |\n", r.openness[p], r.gain[p]);
+            continue;
+        }
+        double pr = 0.0, ph = 0.0;
+        long long fired = 0;
+        {
+            cymbalis::FastEngine a(bake), b(without);
+            for (auto* e : {&a, &b})
+            {
+                e->prepare(sr);
+                e->setPedal(r.openness[p], true);
+            }
+            const int slot = a.slotIndex(slotName);
+            if (slot < 0)
+                throw std::runtime_error("--rattle: no slot " + slotName);
+            const double pos = bake->slots[size_t(slot)].position;
+            std::vector<float> aL(block), aR(block), bL(block), bR(block);
+            const long total = std::lround(hits * spacing * sr), per = std::lround(spacing * sr);
+            const long w0 = std::lround(from * sr), w1 = std::lround(to * sr);
+            for (long start = 0, n = 0; start < total; start += n)
+            {
+                if (start % per == 0)
+                {
+                    a.strike(slot, velocity, pos);
+                    b.strike(slot, velocity, pos);
+                }
+                n = std::min<long>({block, total - start, per - start % per}); // a block never runs past the next hit
+                a.process(aL.data(), aR.data(), static_cast<int>(n));
+                b.process(bL.data(), bR.data(), static_cast<int>(n));
+                for (int j = 0; j < n; ++j)
+                {
+                    const long t = (start + j) % per;
+                    if (t < w0 || t >= w1)
+                        continue;
+                    const double dl = double(aL[size_t(j)]) - bL[size_t(j)], dr = double(aR[size_t(j)]) - bR[size_t(j)];
+                    pr += dl * dl + dr * dr;
+                    ph += double(bL[size_t(j)]) * bL[size_t(j)] + double(bR[size_t(j)]) * bR[size_t(j)];
+                }
+            }
+            fired = a.rattleFired();
+        }
+        const double db = 10.0 * std::log10(pr / ph);
+        measured.push_back(db);
+        std::printf("| %.3f | %.0f | %.6g | %.1f | %.2f | %lld |\n", r.openness[p], r.ratePerS[p], r.gain[p], r.targetDb[p], db, fired);
+    }
+    if (!jsonPath.empty())
+    {
+        std::FILE* f = std::fopen(jsonPath.c_str(), "w");
+        if (f == nullptr)
+            throw std::runtime_error("cannot write " + jsonPath);
+        std::fprintf(f, "{\n  \"measured_by\": \"tools/cymbalis_trims --rattle (FastEngine)\",\n  \"slot\": \"%s\",\n"
+                        "  \"velocity\": %.17g,\n  \"window_s\": [%.17g, %.17g],\n  \"rattle_db\": [",
+                     slotName.c_str(), velocity, from, to);
+        for (size_t p = 0; p < measured.size(); ++p)
+        {
+            if (std::isnan(measured[p]))
+                std::fprintf(f, "null");
+            else
+                std::fprintf(f, "%.17g", measured[p]);
+            std::fprintf(f, "%s", p + 1 < measured.size() ? ", " : "]\n}\n");
+        }
+        std::fclose(f);
+    }
+    return 0;
+}
+
 // --loudness: per slot, EDGE SWELL's loudness table (see the top of this file). The bake comes without trims, velocity
 // curves and HIT VARIATION.
 constexpr double kLoudnessFromS = 0.2, kLoudnessToS = 1.5, kLoudnessFloorDb = -200.0;
@@ -352,7 +447,9 @@ int main(int argc, char** argv)
     std::string bakePath, jsonPath, referencePath;
     double velocity = 0.9, windowSeconds = 1.0, peakLimit = 0.0;
     int peakHits = 1024;
-    bool skipMode = false, chainMode = false, loudnessMode = false, peakHitsGiven = false, noLevelTable = false;
+    bool skipMode = false, chainMode = false, loudnessMode = false, peakHitsGiven = false, noLevelTable = false, rattleMode = false;
+    std::string rattleSlot = "TIP";
+    bool velocityGiven = false;
     std::map<std::string, double> targets;
     std::map<std::string, std::string> sameAs;
     bool usage = false;
@@ -362,7 +459,7 @@ int main(int argc, char** argv)
         if (a == "--bake" && i + 1 < argc) bakePath = argv[++i];
         else if (a == "--json" && i + 1 < argc) jsonPath = argv[++i];
         else if (a == "--reference" && i + 1 < argc) referencePath = argv[++i];
-        else if (a == "--velocity" && i + 1 < argc) velocity = std::stod(argv[++i]);
+        else if (a == "--velocity" && i + 1 < argc) { velocity = std::stod(argv[++i]); velocityGiven = true; }
         else if (a == "--window" && i + 1 < argc) windowSeconds = std::stod(argv[++i]);
         else if (a == "--peak-limit" && i + 1 < argc) peakLimit = std::stod(argv[++i]);
         else if (a == "--peak-hits" && i + 1 < argc)
@@ -374,6 +471,8 @@ int main(int argc, char** argv)
         else if (a == "--no-level-table") noLevelTable = true;
         else if (a == "--chain-ref") chainMode = true;
         else if (a == "--loudness") loudnessMode = true;
+        else if (a == "--rattle") rattleMode = true;
+        else if (a == "--slot" && i + 1 < argc) rattleSlot = argv[++i];
         else if (a == "--spear-target" && i + 1 < argc)
         {
             const std::string t = argv[++i];
@@ -397,7 +496,8 @@ int main(int argc, char** argv)
                              "[--same-as SLOT=SOURCE ...] [--no-level-table] [--json TRIMS.json]\n"
                              "       cymbalis_trims --bake BAKE.json --skip-thresholds [--peak-hits N] [--json SKIP.json]\n"
                              "       cymbalis_trims --bake BAKE.json --chain-ref [--json CHAIN.json]\n"
-                             "       cymbalis_trims --bake BAKE.json --loudness [--json LOUDNESS.json]\n");
+                             "       cymbalis_trims --bake BAKE.json --loudness [--json LOUDNESS.json]\n"
+                             "       cymbalis_trims --bake HIHAT_BAKE.json --rattle [--slot TIP] [--velocity 0.8] [--json RATTLE.json]\n");
         return 2;
     }
     try
@@ -417,6 +517,8 @@ int main(int argc, char** argv)
             b->tuning.cymbal.hitVariation = false;
             return b;
         };
+        if (rattleMode)
+            return rattle(cymbalis::loadBake(bakePath), rattleSlot, velocityGiven ? velocity : 0.8, jsonPath);
         if (chainMode)
         {
             // As played: the bake's trims and tuning, HIT VARIATION off.

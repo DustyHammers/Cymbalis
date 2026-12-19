@@ -305,6 +305,16 @@ python tools/set_geometry.py resources/presets/crash18.bake.json --diameter-in 1
 python tools/set_geometry.py resources/presets/hihat.bake.json --diameter-in 14
 ```
 
+**The hi-hat's rattle** (2026-12-19; `docs/PORT_MAP.md`, live-engine decision 45 and "Hi-hat", "The rattle"). 14" HI HATS's bake carries an optional `hihat.rattle` block: the rattle's values per pedal openness, its voice's modes and gains, and its strength per point, calibrated with the plugin's engine.
+- **The step:** `tools/set_hihat_rattle.py`. It picks the voice's modes (each band's strongest in a soft EDGE strike, holding 60 % of the band's energy, at least 2 a band: 148 of 683), writes the block, measures the rattle under a TIP hit at 0.8 at each openness point with `cymbalis_trims --rattle`, sets each point's gain to its target (−8, −4, −1 and −8 dB at openness 0, 0.25, 0.5 and 0.787; none at 1.0), and measures again (each within 0.5 dB, or it stops).
+- **The rebuild rule:** after the hi-hat's trims, skip thresholds and geometry block (the rattle plays through the hat's output gains, which SPACED STEREO spaces by the geometry), before its loudness tables (they are measured with it). `tools/bake_hihat.py` writes a new bake without it; every tool that rewrites a bake in place keeps it.
+
+```
+python tools/set_hihat_rattle.py resources/presets/hihat.bake.json --trims build/tools/cymbalis_trims/cymbalis_trims
+```
+
+- **Checked** (2026-12-19): from the bake at `6db675f` (`03887c761b6d8b774c822c91c810a896`, 2,190,976 bytes), the step and then the loudness tables give `b859a03e783fb2ff58b8385bbaa445f6` (2,196,382 bytes; the tables within 0.03 dB of before). Packed, 912,500 bytes; the unpack check passes.
+
 **EDGE SWELL** (2026-12-17; `docs/TUNING.md`, "EDGE SWELL"; `docs/PORT_MAP.md`, live-engine decision 43 and "EDGE SWELL"). Every entry of every bake in `resources/presets/`, full bake or part delta, carries its loudness table, `loudness_db_by_velocity`: the level of one strike of the entry at velocity 0.1, 0.2 … 1.0, measured with the plugin's engine (what it holds and how it is measured: `docs/TUNING.md`, "EDGE SWELL", "The loudness tables"). And the bow articulations that the BOW and BOW2 rows play carry EDGE SWELL's six values at D in the tuning block.
 
 - **The step:** `cymbalis_trims --bake B --loudness --json L.json`, then `python tools/set_loudness_tables.py B L.json`, which stores each entry's table in B in place. A part delta is measured as it resolves and gets its own tables, in its entries, written back through `tools/make_part_delta.py` against the same base (a delta of format version 1, a chime's, becomes version 2).

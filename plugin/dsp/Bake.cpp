@@ -323,6 +323,53 @@ void readHiHat(const json::Value& h, const BakeData& b, HiHatData& out, std::vec
                 throw BakeError("hihat.bell: every open EDGE knot needs a row");
         rep.push_back("hi-hat bell  " + std::to_string(rows) + " rows of mode gains (BELL and BELL_SHOULDER)");
     }
+    // The rattle (optional; decision 45).
+    if (const json::Value* ra = h.find("rattle"); ra != nullptr && !ra->isNull())
+    {
+        HiHatRattleData& q = out.rattle;
+        if (ra->at("format").string() != "cymbalis-hihat-rattle-1")
+            throw BakeError("hihat.rattle: unknown format '" + ra->at("format").string() + "'");
+        q.openness = readArray(ra->at("openness"), "hihat.rattle.openness", {0}, rep);
+        const size_t np = q.openness.size();
+        q.ratePerS = readArray(ra->at("rate_per_s"), "hihat.rattle.rate_per_s", {np}, rep);
+        q.decayS = readArray(ra->at("decay_s"), "hihat.rattle.decay_s", {np}, rep);
+        q.gain = readArray(ra->at("gain"), "hihat.rattle.gain", {np}, rep);
+        q.targetDb = readArray(ra->at("target_db"), "hihat.rattle.target_db", {np}, rep);
+        if (np < 2 || q.openness.front() != 0.0)
+            throw BakeError("hihat.rattle.openness: at least two points, from 0");
+        for (size_t i = 0; i < np; ++i)
+        {
+            if (i > 0 && !(q.openness[i] > q.openness[i - 1]))
+                throw BakeError("hihat.rattle.openness must rise");
+            if (!(q.ratePerS[i] >= 0.0) || !(q.decayS[i] > 0.0) || !(q.gain[i] >= 0.0) || !std::isfinite(q.ratePerS[i] + q.decayS[i] + q.gain[i]))
+                throw BakeError("hihat.rattle: rates and gains must be >= 0 and decays > 0");
+        }
+        const auto modes = readArray(ra->at("modes"), "hihat.rattle.modes", {0}, rep);
+        q.modeGain = readArray(ra->at("mode_gain"), "hihat.rattle.mode_gain", {modes.size()}, rep);
+        if (modes.empty())
+            throw BakeError("hihat.rattle.modes: none");
+        for (size_t i = 0; i < modes.size(); ++i)
+        {
+            const double m = modes[i];
+            if (m != std::floor(m) || m < 0.0 || m >= static_cast<double>(n) || (i > 0 && !(m > modes[i - 1])))
+                throw BakeError("hihat.rattle.modes: base mode indices, rising");
+            if (!(q.modeGain[i] >= 0.0) || !std::isfinite(q.modeGain[i]))
+                throw BakeError("hihat.rattle.mode_gain must be finite and >= 0");
+            q.modes.push_back(static_cast<int>(m));
+        }
+        q.microVelocity = ra->at("micro_velocity").number();
+        q.startS = ra->at("start_s").number();
+        q.strengthMin = ra->at("strength_min").number();
+        const double sets = ra->at("phase_sets").number(), seed = ra->at("seed").number();
+        if (!(q.microVelocity > 0.0 && q.microVelocity <= 1.0) || !(q.startS >= 0.0 && q.startS < 1.0) ||
+            !(q.strengthMin >= 0.0 && q.strengthMin <= 1.0) || sets != std::floor(sets) || sets < 1.0 || sets > 16.0 ||
+            !(seed >= 0.0 && seed < 9007199254740992.0) || seed != std::floor(seed))
+            throw BakeError("hihat.rattle: micro_velocity in (0, 1], start_s in [0, 1), strength_min in [0, 1], phase_sets 1-16, seed whole");
+        q.phaseSets = static_cast<int>(sets);
+        q.seed = static_cast<std::uint64_t>(seed);
+        q.present = true;
+        rep.push_back("hi-hat rattle " + std::to_string(q.modes.size()) + " voice modes, " + std::to_string(np) + " openness points");
+    }
     const auto& r = h.at("rate_knots");
     out.rateOpenness = readArray(r.at("openness"), "hihat.rate_knots.openness", {0}, rep);
     const size_t nr = out.rateOpenness.size();

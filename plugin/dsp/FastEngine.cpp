@@ -367,6 +367,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         stackRng_ = Pcg64(Pcg64::make128(hi, lo), Pcg64::make128(0x165667B19E3779F9ULL, 0xD6E8FEB86659FD93ULL | 1u));
         stackLast_.assign(b.slots.size(), -1);
     }
+    rattle_.build(b); // the hi-hat's rattle (decision 45): nothing without its data
     if (b.stack.present && b.stack.noise)
     {
         noise_.build(b, noiseStream(0));
@@ -559,6 +560,12 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     components_.resize(hihat_ ? kMaxPool : kMaxComponents + kFadeSpares);
     for (auto& c : components_)
         initComponent(c, np);
+    if (rattle_.built())
+    {
+        initComponent(rattleComp_, np);
+        rattleCoupling_.assign(np, 0.0);
+        rattlePeakSave_.assign(size_t(kExcitationBands), 0.0);
+    }
     // EDGE SWELL (decision 43): held slots for its edge strikes, on a bake with an EDGE entry that has a loudness
     // table and an articulation the swell can hand over from that has one too.
     if (const int edge = swellEdgeSlot(b); edge >= 0 && ! b.slots[size_t(edge)].loudnessDb.empty())
@@ -935,6 +942,8 @@ void FastEngine::prepare(double sampleRate)
     tailStep_ = static_cast<double>(K_) / sr_; // the edge tail's runs advance by one control block
     if (noise_.built())
         noise_.prepare(sr_); // its frames at this rate; no voice sounds
+    if (rattle_.built())
+        rattle_.prepare(sr_); // the rattle's steps at this rate; nothing sounds
 
     // A per-band ring length set live (Tuning window) and not yet taken over: its decay rates,
     // the rest is computed here for this rate.
@@ -1123,6 +1132,7 @@ void FastEngine::processSpan(float* left, float* right, int numSamples) noexcept
         return;
     }
     sampleNow_ = static_cast<int64_t>(clock_);
+    const int64_t spanStart = sampleNow_; // the rattle's micro-hits are placed on this clock
     if (aheadDone_ < n_ || !(rng_ == aheadFrom_) || (! drawIdx_.empty() && !(addRng_ == aheadAddFrom_)))
         drawPhasesAhead((n_ + 3) / 4);
     // The span the chain and the stick clicks go into; with the chain on, its control points catch
@@ -1169,6 +1179,9 @@ void FastEngine::processSpan(float* left, float* right, int numSamples) noexcept
         noise_.process(left, right, numSamples);
         CYM_PROF_END(stackNoise);
     }
+    // The hi-hat's rattle (decision 45), over the whole span, before the output gain.
+    if (! rattle_.isSilent())
+        rattle_.process(left, right, numSamples, spanStart);
     spanDone_ = numSamples;
     CYM_PROF_BEGIN(outputGain);
 
@@ -2192,6 +2205,18 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
     // envelope at both ends of the block, per mode.
     double openNow = -1.0;  // hi-hat: the pedal's openness at t0, once a strike needs it
     bool rateDone = false;  //   and the band rates there
+    // The rattle (decision 45): its values at the openness now; each ringing stick hit feeds it below.
+    bool rattleOn = false, rattleGains = false;
+    double rattleOpen = 0.0;
+    int64_t rattleS0 = 0, rattleS1 = 0;
+    if (hihat_ && rattle_.built() && nE > 0)
+    {
+        rattleOpen = pedalAt(t0);
+        rattle_.setOpenness(rattleOpen);
+        rattleOn = rattle_.rate() > 0.0;
+        rattleS0 = std::llround((t0 - timeBase_) * sr_);
+        rattleS1 = std::llround((t1 - timeBase_) * sr_);
+    }
     for (int q = 0; q < nE; ++q)
     {
         Component& c = *envList_[size_t(q)];
@@ -2281,6 +2306,19 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
                 std::fill(c.em1.begin() + bandStart_[bs], c.em1.begin() + bandEnd_[bs], static_cast<float>(v1));
             }
             c.hhLevel = level * c.hhScale;
+            // The rattle: a stick hit (not FOOT, not SPLASH) from start_s after it, at its level against its peak.
+            if (rattleOn && c.hhOpens && !c.hhSplash && t0 - c.tStrike >= bake_->hihat.rattle.startS && level > 0.0)
+            {
+                if (rattle_.templateStale(rattleOpen))
+                    rattleTemplate(rattleOpen);
+                if (!rattleGains)
+                {
+                    rattle_.setOutputGains(gainL_.data(), gainImag_ ? gainLi_.data() : nullptr, gainR_.data(),
+                                           gainImag_ ? gainRi_.data() : nullptr);
+                    rattleGains = true;
+                }
+                rattle_.addStream(rattleS0, rattleS1, std::min(level, 1.0), c.hhNorm);
+            }
             // It ends at the next control point once every band is 120 dB under the strike's peak
             // (FOOT: once the choke has taken 120 dB off every band).
             if (c.hhOpens ? level < 1e-6 : (c.hhChoke && gain < 1e-6))
@@ -4942,7 +4980,7 @@ bool FastEngine::isSilent() const noexcept
     for (const auto& c : components_)
         if (c.used)
             return false;
-    return chain_.isSilent() && noise_.isSilent();
+    return chain_.isSilent() && noise_.isSilent() && rattle_.isSilent();
 }
 
 
@@ -7387,6 +7425,34 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
     return peak;
 }
 
+// The rattle's template (decision 45): a soft EDGE strike's coupling per base mode at openness o, as hiHatEnvelope
+// builds it (its mode weights times its band's envelope peak), scaled to a root sum of squares of 1 over every mode (a
+// hit's micro-hits are scaled by its own, hhNorm), into rattleCoupling_.
+// The engine's per-strike state that hiHatEnvelope leaves behind is put back, so no strike hears it.
+void FastEngine::rattleTemplate(double o) noexcept
+{
+    const int wLo = hhWeightLo_, wHi = hhWeightHi_;
+    const double wShare = hhWeightShare_, mix = hhEdgeMix_;
+    std::copy(envPeakS_.begin(), envPeakS_.begin() + long(rattlePeakSave_.size()), rattlePeakSave_.begin());
+    hhEdgeMix_ = 0.0;
+    hiHatEnvelope(rattleComp_, 1, o, bake_->hihat.rattle.microVelocity);
+    for (int band = 0; band < kExcitationBands; ++band)
+        for (int i = bandStart_[size_t(band)]; i < bandEnd_[size_t(band)]; ++i)
+            rattleCoupling_[size_t(i)] = scratchVel_[size_t(i)] * static_cast<double>(rattleComp_.hhPeak[size_t(band)]);
+    double s2 = 0.0;
+    for (const double x : rattleCoupling_)
+        s2 += x * x;
+    if (s2 > 0.0)
+        for (double& x : rattleCoupling_)
+            x /= std::sqrt(s2);
+    rattle_.setTemplate(rattleCoupling_.data(), o);
+    std::copy(rattlePeakSave_.begin(), rattlePeakSave_.end(), envPeakS_.begin());
+    hhWeightLo_ = wLo;
+    hhWeightHi_ = wHi;
+    hhWeightShare_ = wShare;
+    hhEdgeMix_ = mix;
+}
+
 // A hi-hat strike's band envelope at te seconds after it: its frames interpolated linearly,
 // the first before 0, 0 from the end fade's zero on. A TIP or EDGE strike (hhOpens) instead
 // rings on from its last frame at its openness's band rate (HiHat.level_step: past its captured
@@ -7783,6 +7849,18 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
         comp.Bi[i] = comp.Ei[i] = static_cast<float>(ci);
         zr_[i] += cr;
         zi_[i] += ci;
+    }
+    // The rattle's scale for this hit: its modes' amplitudes at their band peaks (emax), root sum of squares.
+    comp.hhNorm = 0.0;
+    if (rattle_.built())
+    {
+        double s2 = 0.0;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double e = static_cast<double>(comp.emax[i]);
+            s2 += (double(comp.Br[i]) * comp.Br[i] + double(comp.Bi[i]) * comp.Bi[i]) * e * e;
+        }
+        comp.hhNorm = std::sqrt(s2);
     }
     comp.hhScale = peak * calib;
     comp.hhLevel = comp.hhScale;
