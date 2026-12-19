@@ -266,12 +266,12 @@ int run (const juce::File& fontFile)
         std::printf ("%s: ink pixels: cymbal %d, rows %d, knobs %d, pedal %d\n", kPresets[(size_t) p].name, cymbalInk, rowsInk,
                      knobsInk, pedalInk);
         // the knob row draws where the preset has a Blend Position knob (since 2026-12-19 it holds only those)
-        const bool anyBlend = kPresets[(size_t) p].blendKnobs || swellKnob (p);
+        const bool anyBlend = kPresets[(size_t) p].blendKnobs || blend2Shown (p);
         check (cymbalInk > 5000 && rowsInk > 2000 && (! anyBlend || knobsInk > 2000) && (! hasPedal || pedalInk > 500), "every group draws");
         check (view.isVisible() && rows.isVisible() && knobs.isVisible() && pedal.isVisible() == hasPedal,
                hasPedal ? "the pedal shows" : "the pedal is hidden");
         // The knob row's Blend Position knobs show with the preset; the rows column's LEVEL and PAN on every one.
-        const bool blend1Shown = kPresets[(size_t) p].blendKnobs, blend2Shown = swellKnob (p);
+        const bool blend1Shown = kPresets[(size_t) p].blendKnobs, blend2Shown = cymbalis::blend2Shown (p);
         check (knobs.blend (0).isVisible() == blend1Shown,
                blend1Shown ? "BLEND POSITION 1 shows in the knob row" : "BLEND POSITION 1 is hidden in the knob row");
         check (knobs.blend (1).isVisible() == blend2Shown,

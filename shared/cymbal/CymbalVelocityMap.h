@@ -71,7 +71,7 @@ inline constexpr int kBell1MapSlot = 0, kBell2MapSlot = 3;
 inline bool bellLaneMoves (int preset, int slot) noexcept
 {
     const auto& p = kPresets[(size_t) preset];
-    return (slot == kBell1MapSlot || slot == kBell2MapSlot) && p.blendKnobs && kSlots[(size_t) slot].blend == Blend::bellToBow
+    return (slot == kBell1MapSlot || slot == kBell2MapSlot) && p.blendKnobs && ! p.pedal && kSlots[(size_t) slot].blend == Blend::bellToBow
            && p.slots[(size_t) slot].position < 0.0 && rowPlays (preset, slot);
 }
 inline bool mapHasBell1 (int preset) noexcept { return bellLaneMoves (preset, kBell1MapSlot); }

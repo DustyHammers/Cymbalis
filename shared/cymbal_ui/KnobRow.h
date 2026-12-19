@@ -34,7 +34,7 @@ public:
     static constexpr float kHeightScale = 1.8f;
 
     // The preset's Blend Position controls: BLEND POSITION 1 where it moves the rows (blendKnobs), BLEND
-    // POSITION 2 where it swells them (swellKnob). Hidden, their parameters keep their values.
+    // POSITION 2 where it swells them or mixes the hi-hat's (blend2Shown). Hidden, their parameters keep their values.
     void showPreset (int preset);
 
     // BLEND POSITION 1 (0) and 2 (1): sliders attached to their parameters (a drag along the travel, a

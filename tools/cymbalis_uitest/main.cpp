@@ -64,9 +64,11 @@
 //   hihatsession a 14" HI HATS session saved before the bell (no BELL, BELL2 or BOW2 notes, no hi-hat
 //             sticks; BOW on note 44) reopened in a new processor -> BOW on TIP and note 44, the
 //             new rows at their defaults
-//   blendhidden (on 14" HI HATS) no slider at either Blend Position control (the middle of its travel on the
-//             knob row's cross-section, blendPoint; the knobs at 787 and 1087 until 2026-12-19) -> hidden
-//   blendshown  (on another preset) both Blend Position controls give their values -> shown
+//   blendhidden (on a preset with neither, as the stacks; 14" HI HATS until 2026-12-19, and the run no longer selects
+//             one) no slider at either Blend Position control (the middle of its travel on the knob row's
+//             cross-section, blendPoint; the knobs at 787 and 1087 until 2026-12-19) -> hidden
+//   blendshown  (on a preset with both: 14" HI HATS since 2026-12-19, and the rides) both Blend Position controls give
+//             their values -> shown
 //   blendswell  (on a splash, the CYMBAL page) no slider at Blend Position 1; Blend Position 2 (EDGE SWELL,
 //             docs/TUNING.md) gives its value, a drag of 40 design units out along its travel moves its parameter
 //             and the value it shows, and a double-click puts it back at 0 -> 1 hidden, 2 shown and moved
@@ -2348,8 +2350,8 @@ private:
         }
         else if (name == "blendhidden" || name == "blendshown")
         {
-            // The Blend Position knobs (UI_SPEC section 3): hidden on 14" HI HATS, so no slider at
-            // their points; on the other presets each gives its value.
+            // The Blend Position controls (UI_SPEC section 3): hidden where a preset has neither (the stacks), so no
+            // slider at their points; where it has both (the rides, 14" HI HATS since 2026-12-19) each gives its value.
             s.actions = { wait };
             s.key = "Blend Position knobs";
             s.expected = name == "blendhidden" ? "hidden" : "shown";

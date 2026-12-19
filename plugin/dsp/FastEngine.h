@@ -1035,6 +1035,11 @@ private:
     std::vector<double> hhBellRow_;
     int hhWeightLo_ = 0, hhWeightHi_ = 0;
     double hhWeightShare_ = 0.0;
+    // The hi-hat's blends (live-engine decision 44): each bell row's tip-path partner, whose level trim BLEND
+    // POSITION 1 moves it towards (BELL: TIP, BELL_SHOULDER: BOW_SHOULDER; -1 none), and the EDGE's share in
+    // the strike being built (BLEND POSITION 2 on the bow rows, the strike's swell; 0 elsewhere).
+    std::vector<int> hhTrimPartner_;
+    double hhEdgeMix_ = 0.0;
     int hhFootSlot_ = -1, hhSplashSlot_ = -1;
     std::vector<std::vector<double>> hhLnStick_, hhLnRaw_, hhLnStickFree_; // FREE RING's: the knots that have it
     std::vector<double> hhWTip_, hhWEdge_, hhWMod_; // TIP MODES' scratch: closed TIP and EDGE weights at v, the result

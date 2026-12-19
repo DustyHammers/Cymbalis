@@ -255,7 +255,9 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // BOW2 on SHOULDER; the EDGE row plays EDGE, SHOULDER only. Notes of its own: BOW and EDGE on
     // General MIDI's closed and open hi-hat notes, BELL on 53, BELL2 and BOW2 unassigned. FOOT and
     // SPLASH have no row: the pedal (a MIDI CC) plays them. Its wireframe is the pair of hats (the top
-    // cymbal's shape names the bottom one); the Blend Position knobs do nothing on it.
+    // cymbal's shape names the bottom one). Its Blend Position controls (since 2026-12-19, hatBlend): BLEND
+    // POSITION 1 fades the bell rows' bell gains to the plain tip, BLEND POSITION 2 mixes the bow rows from
+    // TIP to EDGE.
     { "hihat", "14\" HI HATS", "hihat.bake.json", &ui::kHiHatTopShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
@@ -263,7 +265,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
         kNoRow,
-    }}, "BELL", true, false, true },
+    }}, "BELL", true, true, true },
     // 20" 13" 9" PRIMAL STACK (docs/PORT_MAP.md, "PRIMAL STACK"; live-engine decisions 38-41): a stack of
     // three pieces, CHINA, HATS and CHIME, each one part (live-engine decision 42, 2026-12-14; five parts
     // before it). Each china and hats row plays an NPZ envelope strike at 0.0 with round robins (its
@@ -544,12 +546,20 @@ inline bool swellKnob (int preset) noexcept
     return p.numParts == 0 && ! p.pedal && rowPlays (preset, 1) && rowPlays (preset, 2); // BOW, EDGE
 }
 
-// The swell scale a row's strike carries (FastEngine::strike's swell): BLEND POSITION 2 on a row it
-// swells, else 0. The engine plays it where the struck entry takes the swell (swellApplies) and its
-// tuning values have it on.
+// The hi-hat's blends (since 2026-12-19; docs/PORT_MAP.md, live-engine decision 44): on the preset with a pedal,
+// BLEND POSITION 1 moves its bell rows as on every preset with blend knobs (the engine fades their bell gains to
+// the plain tip), and BLEND POSITION 2 mixes its bow rows from the TIP capture to the EDGE capture, no swell.
+inline bool hatBlend (int preset) noexcept { return kPresets[(size_t) preset].pedal; }
+
+// Where the editor shows BLEND POSITION 2: where it swells the bow rows, or mixes the hi-hat's.
+inline bool blend2Shown (int preset) noexcept { return swellKnob (preset) || hatBlend (preset); }
+
+// The scale a row's strike carries (FastEngine::strike's swell): BLEND POSITION 2 on a row it swells, or on the
+// hi-hat's bow rows its TIP-to-EDGE mix, else 0. The engine plays a swell where the struck entry takes it
+// (swellApplies) and its tuning values have it on; the hi-hat's strike takes it as the mix.
 inline double rowSwell (int preset, int slot, double blend2) noexcept
 {
-    return kSlots[(size_t) slot].blend == Blend::bowToEdge && swellKnob (preset) ? blend2 : 0.0;
+    return kSlots[(size_t) slot].blend == Blend::bowToEdge && blend2Shown (preset) ? blend2 : 0.0;
 }
 
 } // namespace cymbalis
