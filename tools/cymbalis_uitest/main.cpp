@@ -222,14 +222,14 @@
 //   nova      click the CYMBAL box, then 20" MEDIUM NOVA RIDE (the first) -> preset nova_ride
 //   stine     click the CYMBAL box, then 20" THIN FLAT RIDE (the second) -> preset stine_flat_ride
 //   stinerows Cymbalis's processor, compiled into this tool, on 20" THIN FLAT RIDE: every row's
-//             default note (its six rows, RIM on 65) with the rows that have a choice on TIP, then on
+//             default note (its five rows, RIM on 65) with the rows that have a choice on TIP, then on
 //             SHOULDER, each from silence (the processor prepared at another rate first); each hit
 //             must sound                                             -> played
-//   stinerim  (on 20" THIN FLAT RIDE's CYMBAL page) its six rows, 64 apart (RowsColumn.cpp
-//             kSixRowTop): RIM's note (a new instance's: 65, note_RIM); RIM's note box (y 332) to
+//   stinerim  (on 20" THIN FLAT RIDE's CYMBAL page) its five rows (RowsColumn.cpp kRimRowTop):
+//             RIM's note (a new instance's: 65, note_RIM); RIM's note box (y 380) to
 //             NONE and RESET DEFAULT; a click on RIM's stick box (SHOULDER, fixed) must open nothing and save
 //             no stick (the session's attributes unchanged; a change to its tunings meanwhile is
-//             printed, where it differs); CENTER2's stick box in its six-row place (y 396) to TIP and back to SHOULDER;
+//             printed, where it differs); BOW2's stick box in its place (y 300) to TIP and back to SHOULDER;
 //             then note 65 through the host must sound (the rim strike)
 //                                                                    -> as expected
 //   smokesession a session saved with SMOKE FLAT RIDE (preset smoke_flat_ride, a SHOULDER choice
@@ -1986,9 +1986,9 @@ private:
         }
         else if (name == "stinerim")
         {
-            // 20" THIN FLAT RIDE's six rows (RowsColumn.cpp kSixRowTop: CENTER 140, BOW 204, EDGE 268,
-            // RIM 332, CENTER2 396, BOW2 460): stick boxes at x 1314, note boxes at x 1457, each 12 below
-            // its row's top; popups as in hihatrows.
+            // 20" THIN FLAT RIDE's five rows (RowsColumn.cpp kRimRowTop: CENTER 140, BOW 220, BOW2 300,
+            // RIM 380, EDGE 460; six rows 64 apart, RIM at 332 and CENTER2 at 396, until 2026-12-19): stick
+            // boxes at x 1314, note boxes at x 1457, each 12 below its row's top; popups as in hihatrows.
             auto seen = std::make_shared<juce::StringArray>();
             const auto look = [this, seen] (const char* key) {
                 return [this, seen, key] { seen->add (juce::String (key) + " " + attribute (sessionNow(), key)); };
@@ -1996,12 +1996,12 @@ private:
             const auto stickItem = [this] (float rowTop, int item) { return click (1314.0f, rowTop + 25.0f + 3.0f + 8.0f + 32.0f * (float) item + 16.0f); };
             auto stateBefore = std::make_shared<juce::String>();
             s.actions = { look ("note_RIM"),
-                          click (1457.0f, 344.0f), wait, click (1420.0f, menuItemY (357.0f, 2)), wait, look ("note_RIM"),
-                          click (1457.0f, 344.0f), wait, click (1420.0f, menuItemY (357.0f, 1)), wait, look ("note_RIM"),
+                          click (1457.0f, 392.0f), wait, click (1420.0f, menuItemY (405.0f, 2)), wait, look ("note_RIM"),
+                          click (1457.0f, 392.0f), wait, click (1420.0f, menuItemY (405.0f, 1)), wait, look ("note_RIM"),
                           [this, stateBefore] { *stateBefore = sessionNow(); },
-                          // A popup opened here would take the next click (on CENTER2's stick box) to close it,
-                          // and CENTER2 would not change.
-                          click (1314.0f, 344.0f), wait,
+                          // A popup opened here would take the next click (on BOW2's stick box) to close it,
+                          // and BOW2 would not change.
+                          click (1314.0f, 392.0f), wait,
                           [this, seen, stateBefore] {
                               // The stick box can only change the session's own attributes (its sticks
                               // and notes); a change to its Tuning children meanwhile is printed, with
@@ -2014,8 +2014,8 @@ private:
                                                firstDifference (*stateBefore, now).toRawUTF8());
                               seen->add (same && ! now.contains ("stick_stine_flat_ride_RIM") ? "RIM stick nothing" : "RIM stick changed the state");
                           },
-                          click (1314.0f, 408.0f), wait, stickItem (396.0f, 0), wait, look ("stick_stine_flat_ride_BELL2"),
-                          click (1314.0f, 408.0f), wait, stickItem (396.0f, 1), wait, look ("stick_stine_flat_ride_BELL2"),
+                          click (1314.0f, 312.0f), wait, stickItem (300.0f, 0), wait, look ("stick_stine_flat_ride_BOW2"),
+                          click (1314.0f, 312.0f), wait, stickItem (300.0f, 1), wait, look ("stick_stine_flat_ride_BOW2"),
                           [this, seen] {
                               const double ms = playNote (65, 0.5);
                               seen->add (ms > 1e-8 ? "RIM sounds" : "RIM silent");
@@ -2026,8 +2026,8 @@ private:
             s.probe = [seen] {
                 const auto got = seen->joinIntoString (", ");
                 std::printf ("      %s\n", got.toRawUTF8());
-                return got == "note_RIM 65, note_RIM -1, note_RIM 65, RIM stick nothing, stick_stine_flat_ride_BELL2 TIP, "
-                              "stick_stine_flat_ride_BELL2 SHOULDER, RIM sounds"
+                return got == "note_RIM 65, note_RIM -1, note_RIM 65, RIM stick nothing, stick_stine_flat_ride_BOW2 TIP, "
+                              "stick_stine_flat_ride_BOW2 SHOULDER, RIM sounds"
                            ? juce::String ("as expected")
                            : got;
             };

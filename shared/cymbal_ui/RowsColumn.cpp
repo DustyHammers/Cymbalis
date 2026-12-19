@@ -10,9 +10,10 @@ namespace
 // Row box tops (BELL, BOW, EDGE, BELL2, BOW2; the sixth, RIM, not on a five-row preset), UI_SPEC
 // section 3.
 constexpr std::array<int, kNumSlots> kRowTop { 140, 220, 300, 380, 460, 0 };
-// A preset with the sixth row (20" THIN FLAT RIDE, since 2026-12-05): its six rows 64 apart in the
-// five's space, RIM fourth: CENTER 140, BOW 204, EDGE 268, RIM 332, CENTER2 396, BOW2 460.
-constexpr std::array<int, kNumSlots> kSixRowTop { 140, 204, 268, 396, 460, 332 };
+// A preset with the sixth row (20" THIN FLAT RIDE, which has no BELL2 row, since 2026-12-19): its five
+// rows in the five's places, EDGE last: CENTER 140, BOW 220, BOW2 300, RIM 380, EDGE 460 (six rows 64
+// apart, CENTER 140, BOW 204, EDGE 268, RIM 332, CENTER2 396, BOW2 460, from 2026-12-05).
+constexpr std::array<int, kNumSlots> kRimRowTop { 140, 220, 460, 0, 300, 380 };
 // A preset whose rows go in slot order (PresetInfo::rowsInSlotOrder): 64 apart from the first, however
 // many it has (20" 13" 9" PRIMAL STACK's six, 2026-12-13; each CHIME STACK's four, 2026-12-14).
 constexpr std::array<int, kNumSlots> kSlotOrderRowTop { 140, 204, 268, 332, 396, 460 };
@@ -25,12 +26,12 @@ constexpr std::array<float, kNumSlots> kRowLabelSpacing { 3.33f, 2.88f, 2.83f, 3
 const juce::Rectangle<int> kStickBox (1265, 0, 99, 25);
 const juce::Rectangle<int> kNoteBox (1424, 0, 66, 25);
 // A row's box top in a preset: in slot order 64 apart where the preset says so (rowsInSlotOrder),
-// whatever its row count; else six rows where it has the sixth (rowPlays), five otherwise.
+// whatever its row count; else with RIM where it has the sixth row (rowPlays), five otherwise.
 int rowTop (int preset, int slot) noexcept
 {
     if (kPresets[(size_t) preset].rowsInSlotOrder)
         return kSlotOrderRowTop[(size_t) slot];
-    return (rowPlays (preset, kRimSlot) ? kSixRowTop : kRowTop)[(size_t) slot];
+    return (rowPlays (preset, kRimSlot) ? kRimRowTop : kRowTop)[(size_t) slot];
 }
 // The hi-hat's PEDAL row (UI_SPEC section 3), below its five rows (BOW2 at y 460, since 2026-11-29):
 // its label and its box, drawn like a row's label and stick box. At y 510 since 2026-12-17, 25 below
