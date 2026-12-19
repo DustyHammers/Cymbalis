@@ -19,7 +19,7 @@ Below, **the hosting plugin** is the plugin that places the page (the code's com
 | `CymbalModel.*`, `CymbalShapes.h`, `CymbalHardware.*`, `ChainDrawing.*` | The wireframe's geometry, colour and motion; the shapes per preset; the bell hardware; the sizzle chain's beads (plain C++). |
 | `HiHatPedal.*` | The hi-hat's pedal drawing. |
 | `RowsColumn.*` | The rows column: headers, rows, the PEDAL row, LEVEL (the Volume knob) and Pan, and the menus they open. |
-| `KnobRow.*` | The knob row: Velocity Sensitivity and the two Blend Position knobs, each Blend Position knob shown with the preset (`KnobRow::showPreset`). |
+| `KnobRow.*` | The knob row: the two Blend Position knobs, each shown with the preset (`KnobRow::showPreset`); Velocity Sensitivity too until 2026-12-19, now `VelocityMapWindow`'s slider. |
 | `PageWidgets.*` | The controls: `Knob`, `NoteBox`, `StickBox`, `PedalBox`, `NoteMenu`, `PopupPanel`; `PageGroup` and `KnobGroup`, which the groups are made of. |
 | `PageLook.*` | The palette, the font sizes, `Fonts` (the typeface the hosting plugin gives) and the drawing helpers for labels, values and boxes. |
 | `CMakeLists.txt` | `cymbalis_cymbal_ui`, an `INTERFACE` library: its sources compile inside each target that links it, with that target's JUCE modules and flags. |
@@ -35,7 +35,7 @@ What the page reads and changes, and nothing else. The hosting plugin implements
 | The hi-hat | `pedalCc`, `setPedalCc`, `pedalOpenness` | The pedal's MIDI CC (1–127) and its smoothed openness, 0 closed to 1 open. |
 | The sizzle chain | `presetHasChain`, `chainOn`, `chainEnvelope` | Whether a preset has a chain, whether it is on, and its envelope (0 at rest, 1 a full hit's drive) for the beads. |
 | Hits | `popHit`, `clearHits` | The oldest hit (false when none is left); drop them all. |
-| The knobs | `knobParameter (KnobId)` | The five knobs' `juce::RangedAudioParameter`: Velocity Sensitivity, Volume, Pan, Blend Position 1 and 2. |
+| The knobs | `knobParameter (KnobId)` | The five controls' `juce::RangedAudioParameter`: Velocity Sensitivity (the VELOCITY MAP window's slider since 2026-12-19), Volume, Pan, Blend Position 1 and 2. |
 | Popups | `showPopup`, `closePopup` | Open a popup (the note menu, the TIP / SHOULDER popup, the PEDAL grid) in the hosting plugin's popup layer; close the open one (section 4). |
 | The VELOCITY MAP | `velocityMap`, `setVelocityMap`, `standardSwell` | The current preset's map and its tuned swell (`docs/VELOCITY_MAP.md` section 8). Not pure: an owner without the map keeps a standard one. |
 
@@ -48,7 +48,7 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
 | The cymbal area | `CymbalView` (`cymbal()`) | 780 × 710 | (400, 40) | The wireframe and its hit display. |
 | The hi-hat's pedal | `HiHatPedal` (`pedal()`) | 228 × 146 | (48, 594) | The pedal drawing; shown only on a preset with a pedal. |
 | The rows column | `RowsColumn` (`rows()`) | 344 × 896 | (1192, 88) | STICK ARTICULATION and MIDI NOTE headers, row labels, stick and note boxes, the PEDAL row, and below them LEVEL (the Volume knob; its host parameter keeps its name) and Pan, their headers, LEVEL's − and + marks and Pan's L and R, on every preset (since 2026-12-17; until then the Blend Position knobs were here). |
-| The knob row | `KnobRow` (`knobs()`) | 840 × 224 | (344, 760) | Velocity Sensitivity and the two Blend Position knobs (since 2026-12-17; Volume and Pan until then), their headers, Velocity Sensitivity's − and + marks and each Blend Position knob's end labels. Each Blend Position knob shows on its own, with its header and end labels, and a hidden one leaves its place empty: Blend Position 1 where the preset's blend knobs move its bell rows (`PresetInfo::blendKnobs`), Blend Position 2 where it swells the bow rows (`swellKnob` in `shared/cymbal/SlotTable.h`, EDGE SWELL: the rides, the crashes, 22" SWISH, 18" CHINA LOW and the splashes; not 14" HI HATS, the stacks or the chimes). Both followed `blendKnobs` until the swell (2026-12-17). |
+| The knob row | `KnobRow` (`knobs()`) | 840 × 224 | (344, 760) | The two Blend Position knobs (with Velocity Sensitivity, at its left, from 2026-12-17 to 2026-12-18; Volume and Pan until then), their headers and each Blend Position knob's end labels; Velocity Sensitivity's place at the left is empty since it moved to the VELOCITY MAP window (2026-12-19). Each Blend Position knob shows on its own, with its header and end labels, and a hidden one leaves its place empty: Blend Position 1 where the preset's blend knobs move its bell rows (`PresetInfo::blendKnobs`), Blend Position 2 where it swells the bow rows (`swellKnob` in `shared/cymbal/SlotTable.h`, EDGE SWELL: the rides, the crashes, 22" SWISH, 18" CHINA LOW and the splashes; not 14" HI HATS, the stacks or the chimes). Both followed `blendKnobs` until the swell (2026-12-17). |
 
 - **Drawing.** A group draws in reference-page units, through its frame origin (`PageGroup`). Its drawing code is the same as when it was part of Cymbalis's editor; placed at its frame origin, it draws exactly as it did there.
 - **Placing.** The hosting plugin may put a group anywhere: `setBounds (x, y, designWidth, designHeight)` in its own page's design units. It scales its whole page with a transform, as Cymbalis does.
@@ -131,8 +131,9 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
   - Again for the hidden page and the cache (2026-12-10), at 1536 × 1024, 1104 × 736, 1000 × 666 and 960 × 640: also the TUNING page, a preset changed while the TUNING page shows and then the CYMBAL page shown again, and an editor opened on the TUNING page. Every pixel was equal.
 - **Independent of Cymbalis's shell (CI, every build).** A step fails if anything under `shared/cymbal_ui/` includes or names Cymbalis's processor, editor, page model, assets or binary data.
 - **With another owner (CI, every build).** `CymbalPageTest` (`tools/cymbal_page_test/main.cpp`) builds the groups against a fake model with fixed values, places them in a layout of its own and draws them off screen, on every preset. It checks:
-  - every group draws, and the pedal and each Blend Position knob show or hide with the preset (Blend Position 1 with `blendKnobs`, Blend Position 2 with `swellKnob`, checked one by one since 2026-12-17; in the knob row since the knob swap, the same day), and LEVEL and Pan show on every preset;
-  - each group holds its knobs: the knob row's 0, 1 and 2 are Velocity Sensitivity, Blend Position 1 and 2, the rows column's 0 and 1 Volume, its header LEVEL, and Pan (since 2026-12-17);
+  - every group draws (the knob row where the preset has a Blend Position knob, since 2026-12-19), and the pedal and each Blend Position knob show or hide with the preset (Blend Position 1 with `blendKnobs`, Blend Position 2 with `swellKnob`, checked one by one since 2026-12-17; in the knob row since the knob swap, the same day), and LEVEL and Pan show on every preset;
+  - each group holds its knobs: the knob row's 0 and 1 are Blend Position 1 and 2 (since 2026-12-19; Velocity Sensitivity was its 0 from 2026-12-17), the rows column's 0 and 1 Volume, its header LEVEL, and Pan (since 2026-12-17);
+  - `VelocityMapWindow` has the VELOCITY SENSITIVITY slider, which follows its parameter and moves it (since 2026-12-19);
   - the model's values reach the drawing: a note, a stick, the pedal's CC and opening, the sizzle chain, each knob's parameter;
   - a hit is read through `popHit`, handed to the cymbal and lights its row;
   - each menu opens in the layer, inside the page, and draws;
@@ -154,5 +155,5 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
 
 ## 9. The VELOCITY MAP's window
 
-`VelocityMapWindow` (with its button, `MapButton`) is a component of its own, not one of the four groups: the owner places it over the cymbal area, opens it with the button, hides the cymbal with `CymbalPage::setCymbalCovered (true)` while it is open, and passes it each hit (`showHit`; Cymbalis's model forwards each hit `popHit` hands out). Its look and handling: `docs/UI_SPEC.md` section 12.
+`VelocityMapWindow` (with its button, `MapButton`) is a component of its own, not one of the four groups: the owner places it over the cymbal area, opens it with the button, hides the cymbal with `CymbalPage::setCymbalCovered (true)` while it is open, and passes it each hit (`showHit`; Cymbalis's model forwards each hit `popHit` hands out). Its look and handling: `docs/UI_SPEC.md` section 12. Since 2026-12-19 it holds the VELOCITY SENSITIVITY slider, bound to `knobParameter (KnobId::velocitySensitivity)`: an owner that places the window gives its users Velocity Sensitivity there, and the knob row no longer has it.
 

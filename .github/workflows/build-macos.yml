@@ -529,9 +529,9 @@ jobs:
       # following the pedal CC, also on channel 1 with MIDI CHANNEL 16 (a keyboard's mod wheel), with
       # one FOOT on the close, a pedal CC picked in the PEDAL box saved and restored; then 16" THIN CRASH
       # again, its Blend Position knobs shown; the scroll wheel over the knobs and boxes
-      # must change nothing; dragging, double-clicking and automating each of the five knobs
-      # must move its parameter and the value the knob shows, which its position arc is drawn
-      # from (docs/UI_SPEC.md section 6). Then click the TUNING tab: the TUNING page must show its
+      # must change nothing; dragging, double-clicking and automating each of the four knobs, and
+      # the VELOCITY MAP window's VELOCITY SENSITIVITY slider, must move its parameter and the
+      # value the control shows, which it is drawn from (docs/UI_SPEC.md sections 6 and 12). Then click the TUNING tab: the TUNING page must show its
       # panel in the page area, with the knobs hidden, and the session save the page;
       # the wheel over its sliders and numeric boxes must change nothing; EDGE VOICE FROM BOW
       # must move on 16" THIN CRASH (twice), 22" RAVEN MEDIUM-THIN RIDE, 22" SWISH, EXTRA PAPER THIN, HAMMERED and STINE (20" THIN FLAT RIDE: every row played

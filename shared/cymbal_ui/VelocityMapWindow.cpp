@@ -65,9 +65,100 @@ void MapButton::mouseUp (const juce::MouseEvent& e)
 
 // ---- VelocityMapWindow
 
-VelocityMapWindow::VelocityMapWindow (CymbalPageModel& m, const Fonts& f) : model (m), fonts (f) {}
+// VELOCITY SENSITIVITY's slider as Modalis's TUNING rows draw theirs (Modalis plugin/PluginEditor.cpp, TuneRow::Look):
+// a 4-unit track, the bronze fill from its left to the thumb, the round thumb (7 units), lit while held.
+struct VelocityMapWindow::SensLook final : public juce::LookAndFeel_V4
+{
+    static constexpr float kThumbRadius = 7.0f;
+    int getSliderThumbRadius (juce::Slider&) override { return (int) kThumbRadius; }
+    void drawLinearSlider (juce::Graphics& g, int x, int, int width, int, float pos, float, float, const juce::Slider::SliderStyle,
+                           juce::Slider& s) override
+    {
+        const float cy = 8.0f;
+        g.setColour (palette::rowOutline);
+        g.fillRoundedRectangle (juce::Rectangle<float> ((float) x, cy - 2.0f, (float) width, 4.0f), 2.0f);
+        g.setColour (palette::bronze);
+        g.fillRoundedRectangle (juce::Rectangle<float>::leftTopRightBottom ((float) x, cy - 2.0f, std::max ((float) x, pos), cy + 2.0f), 2.0f);
+        g.setColour (s.isMouseButtonDown() ? palette::label : palette::openOutline);
+        g.fillEllipse (pos - kThumbRadius, cy - kThumbRadius, 2.0f * kThumbRadius, 2.0f * kThumbRadius);
+    }
+};
 
-VelocityMapWindow::~VelocityMapWindow() = default;
+VelocityMapWindow::VelocityMapWindow (CymbalPageModel& m, const Fonts& f) : model (m), fonts (f), sensLook (std::make_unique<SensLook>())
+{
+    sensSlider.setSliderStyle (juce::Slider::LinearHorizontal);
+    sensSlider.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+    sensSlider.setScrollWheelEnabled (false);
+    sensSlider.setLookAndFeel (sensLook.get());
+    sensSlider.setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+    sensSlider.setTitle ("VELOCITY SENSITIVITY");
+    auto& param = model.knobParameter (CymbalPageModel::KnobId::velocitySensitivity);
+    sensAttachment = std::make_unique<juce::SliderParameterAttachment> (param, sensSlider, nullptr);
+    sensSlider.setDoubleClickReturnValue (true, param.convertFrom0to1 (param.getDefaultValue()));
+    const float r = SensLook::kThumbRadius, x0 = sensTrackLeft();
+    sensSlider.setBounds (juce::roundToInt (x0 - r), (int) kSensTop + 1, juce::roundToInt (kSensTrackRight - x0 + 2.0f * r), 16);
+    addAndMakeVisible (sensSlider);
+}
+
+VelocityMapWindow::~VelocityMapWindow()
+{
+    sensAttachment.reset();
+    sensSlider.setLookAndFeel (nullptr);
+}
+
+// The slider starts 26 right of its label's ink.
+float VelocityMapWindow::sensTrackLeft() const
+{
+    return kSensX0 + inkBounds (fonts.font (kRowSize, 2.6f), "VELOCITY SENSITIVITY").getWidth() + 26.0f;
+}
+
+bool VelocityMapWindow::sensChanged() const
+{
+    const auto& p = model.knobParameter (CymbalPageModel::KnobId::velocitySensitivity);
+    return std::abs (p.getValue() - p.getDefaultValue()) > 1.0e-4f;
+}
+
+void VelocityMapWindow::resetSens()
+{
+    auto& p = model.knobParameter (CymbalPageModel::KnobId::velocitySensitivity);
+    p.beginChangeGesture();
+    p.setValueNotifyingHost (p.getDefaultValue());
+    p.endChangeGesture();
+}
+
+// Modalis's TUNING row: a bronze mark at the left while the value isn't its default, the label, - and + under the
+// slider's ends, the value in its box, and the reset arrow (bronze while the value isn't its default).
+void VelocityMapWindow::paintSens (juce::Graphics& g)
+{
+    const float y = kSensTop;
+    const bool changed = sensChanged();
+    if (changed)
+    {
+        g.setColour (palette::bronze);
+        g.fillRect (juce::Rectangle<float> (18.0f, y - 4.0f, 4.0f, 27.0f));
+    }
+    drawInkText (g, fonts.font (kRowSize, 2.6f), "VELOCITY SENSITIVITY", { kSensX0, y + 4.0f }, palette::label);
+    g.setColour (palette::secondary);
+    const float x0 = sensTrackLeft(), x1 = kSensTrackRight;
+    g.fillRect (juce::Rectangle<float> (x0 - 5.5f, y + 27.0f, 11.0f, 1.0f)); // -
+    g.fillRect (juce::Rectangle<float> (x1 - 5.0f, y + 26.5f, 10.0f, 1.0f)); // +
+    g.fillRect (juce::Rectangle<float> (x1 - 0.5f, y + 22.5f, 1.0f, 9.0f));
+    const auto box = sensBox();
+    g.setColour (palette::popup);
+    g.fillRect (box);
+    drawBoxOutline (g, box, palette::rowOutline);
+    const auto text = model.knobParameter (CymbalPageModel::KnobId::velocitySensitivity).getCurrentValueAsText();
+    drawAt (g, fonts.font (kRowSize, 1.2f), text, (float) box.getRight() - 10.0f, y + 4.0f, palette::label, Anchor::right);
+    const juce::Point<float> c (kSensResetX, y + 9.0f);
+    const auto colour = changed ? palette::bronze : (sensResetOver ? palette::label : palette::secondary);
+    juce::Path arc;
+    arc.addCentredArc (c.x, c.y, 8.0f, 8.0f, 0.0f, juce::degreesToRadians (-70.0f), juce::degreesToRadians (200.0f), true);
+    g.setColour (colour);
+    g.strokePath (arc, juce::PathStrokeType (2.0f));
+    juce::Path tri;
+    tri.addTriangle (c.x + 3.0f, c.y - 12.0f, c.x + 9.0f, c.y - 8.0f, c.x + 3.0f, c.y - 3.0f);
+    g.fillPath (tri);
+}
 
 void VelocityMapWindow::visibilityChanged()
 {
@@ -359,6 +450,12 @@ void VelocityMapWindow::timerCallback()
 void VelocityMapWindow::mouseMove (const juce::MouseEvent& e)
 {
     const bool c = closeArea().contains (e.getPosition()), r = resetArea().contains (e.getPosition());
+    const bool sr = sensResetArea().contains (e.position);
+    if (sr != sensResetOver)
+    {
+        sensResetOver = sr;
+        repaint();
+    }
     int t = -1;
     for (int k = 0; k < (int) tabAreas.size(); ++k)
         if (tabAreas[(size_t) k].contains (e.getPosition()))
@@ -370,14 +467,15 @@ void VelocityMapWindow::mouseMove (const juce::MouseEvent& e)
         tabOver = t;
         repaint();
     }
-    setMouseCursor (c || r || t >= 0 || pointAt (e.position).lane >= 0 ? juce::MouseCursor::PointingHandCursor : juce::MouseCursor::NormalCursor);
+    setMouseCursor (c || r || sr || t >= 0 || pointAt (e.position).lane >= 0 ? juce::MouseCursor::PointingHandCursor
+                                                                               : juce::MouseCursor::NormalCursor);
 }
 
 void VelocityMapWindow::mouseExit (const juce::MouseEvent&)
 {
-    if (closeOver || resetOver || tabOver >= 0)
+    if (closeOver || resetOver || sensResetOver || tabOver >= 0)
     {
-        closeOver = resetOver = false;
+        closeOver = resetOver = sensResetOver = false;
         tabOver = -1;
         repaint();
     }
@@ -403,6 +501,11 @@ void VelocityMapWindow::mouseDown (const juce::MouseEvent& e)
         drag = Drag::reset;
         resetDown = true;
         repaint();
+        return;
+    }
+    if (sensResetArea().contains (e.position))
+    {
+        drag = Drag::sensReset;
         return;
     }
     sel = pointAt (e.position);
@@ -441,6 +544,8 @@ void VelocityMapWindow::mouseUp (const juce::MouseEvent& e)
         }
         repaint();
     }
+    else if (drag == Drag::sensReset && sensResetArea().contains (e.position) && e.mouseWasClicked())
+        resetSens();
     drag = Drag::none;
 }
 
@@ -535,13 +640,10 @@ void VelocityMapWindow::paint (juce::Graphics& g)
         else
             for (int v : { 1, 16, 32, 48, 64, 80, 96, 112, 127 })
                 drawAt (g, endFont, juce::String (v), xOf (lane, (float) v), a.getBottom() + 14.0f, palette::secondary, Anchor::centre);
-        if (lane + 1 == (int) lanes.size()) // the axis's name under the last lane only
-            drawAt (g, endFont, ccAxis (lane) ? "PEDAL CC IN" : "VELOCITY IN", a.getCentreX(), a.getBottom() + 42.0f, palette::secondary,
-                    Anchor::centre);
     }
 
-    // the selected point's readout, or how to add one; RESET
-    const float ry = (float) getHeight() - 32.0f;
+    // the selected point's readout, on its lane's title row at the right (left of RESET on HIT STRENGTH's); RESET,
+    // small, at HIT STRENGTH's title; VELOCITY SENSITIVITY under the lanes
     juce::String readout;
     if (sel.lane >= 0 && sel.lane < (int) lanes.size() && sel.index >= 0 && sel.index < (int) points (lanes[(size_t) sel.lane]).size())
     {
@@ -558,10 +660,15 @@ void VelocityMapWindow::paint (juce::Graphics& g)
         else
             readout = at + juce::String (juce::roundToInt (f * 100.0f)) + "% OPEN";
     }
-    drawAt (g, endFont, readout.isEmpty() ? juce::String ("DOUBLE-CLICK TO ADD A POINT") : readout, kPlotX, ry,
-            readout.isEmpty() ? palette::secondary : palette::openOutline);
+    if (readout.isNotEmpty())
+    {
+        const auto a = area (sel.lane);
+        const float right = sel.lane == 0 ? (float) resetArea().getX() - 14.0f : a.getRight();
+        drawAt (g, endFont, readout, right, a.getY() - 26.0f, palette::openOutline, Anchor::right);
+    }
     drawBoxOutline (g, resetArea(), resetDown ? palette::openOutline : (resetOver ? palette::bronze : palette::boxOutline));
-    drawValue (g, fonts.font (kRowSize, 2.6f), "RESET", resetArea().toFloat(), palette::label);
+    drawValue (g, fonts.font (12.5f, 1.6f), "RESET", resetArea().toFloat(), palette::label);
+    paintSens (g);
 }
 
 void VelocityMapWindow::paintLane (juce::Graphics& g, int lane)

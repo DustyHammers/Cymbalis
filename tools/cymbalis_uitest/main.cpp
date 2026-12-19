@@ -70,12 +70,14 @@
 //   blendswell  (on a splash, the CYMBAL page) no slider at Blend Position 1; Blend Position 2 (EDGE SWELL,
 //             docs/TUNING.md) gives its value, a drag of 40 design units up moves its parameter and the value it
 //             shows, and a double-click puts it back at 0          -> 1 hidden, 2 shown and moved
-//   wheel     the scroll wheel over the five knobs, a note box, a stick box, the CYMBAL and
+//   wheel     the scroll wheel over the four knobs, a note box, a stick box, the CYMBAL and
 //             MIDI CHANNEL boxes                                     -> state and parameters unchanged
-//   arcs      (on the CYMBAL page) for each of the five knobs: drag it 40 design units, double-
-//             click it, automate its parameter through the host, and back to its default
-//                                                                    -> each moves the parameter and
-//             the value the knob shows (its accessibility value), which its arc is drawn from
+//   arcs      (on the CYMBAL page) for each of the four knobs: drag it 40 design units, double-
+//             click it, automate its parameter through the host, and back to its default; and
+//             the same for the VELOCITY MAP window's VELOCITY SENSITIVITY slider (the window
+//             opened with its button, the slider dragged 100 design units, then closed; a knob
+//             under the cymbal until 2026-12-19)                     -> each moves the parameter and
+//             the value the control shows (its accessibility value), which it is drawn from
 //
 // The TUNING page (docs/UI_SPEC.md section 6, docs/TUNING.md); these read the editor's window
 // (its accessibility elements) and the page the session saves (editorPage):
@@ -610,12 +612,17 @@ public:
 // arcs: a knob (UI_SPEC section 3), its host parameter, and what each action did to both. Since
 // 2026-12-17 the Blend Position knobs are in the knob row, Volume (its header LEVEL) and Pan in the
 // rows column.
+// Since 2026-12-19 Velocity Sensitivity is a slider in the VELOCITY MAP window (inMap): the window opens over the
+// cymbal (466,104, docs/UI_SPEC.md section 12) with the VELOCITY MAP  > button (199,543); its slider's track runs from
+// about x 715 to x 990 at y 689 (VelocityMapWindow::kSensTop, kSensTrackRight), and it is dragged sideways.
 struct ArcKnob
 {
     const char* name; // the parameter's name
     juce::Point<float> centre;
+    bool inMap = false;
 };
-const ArcKnob kArcKnobs[] = { { "Velocity Sensitivity", { 487.0f, 881.0f } },
+constexpr float kSensX0 = 715.0f, kSensX1 = 990.0f, kSensY = 689.0f;
+const ArcKnob kArcKnobs[] = { { "Velocity Sensitivity", { 0.5f * (kSensX0 + kSensX1), kSensY }, true },
                               { "Volume", { 1349.0f, 670.0f } },
                               { "Blend Position 1", { 787.0f, 881.0f } },
                               { "Blend Position 2", { 1087.0f, 881.0f } },
@@ -1211,12 +1218,12 @@ private:
         }
         else if (name == "wheel")
         {
-            // The five knobs (UI_SPEC section 3), the BOW note box, the BELL stick box, the
+            // The four knobs (UI_SPEC section 3), the BOW note box, the BELL stick box, the
             // CYMBAL and MIDI CHANNEL boxes.
             s.actions = { [this] {
                              before = snapshot();
                              wheelError = {};
-                             const juce::Point<float> points[] = { { 487.0f, 881.0f }, { 787.0f, 881.0f }, { 1087.0f, 881.0f }, { 1349.0f, 670.0f },
+                             const juce::Point<float> points[] = { { 787.0f, 881.0f }, { 1087.0f, 881.0f }, { 1349.0f, 670.0f },
                                                                    { 1350.0f, 881.0f }, { 1457.0f, 232.0f }, { 1314.0f, 152.0f },
                                                                    { 199.0f, 402.0f },  { 1459.0f, 48.0f } };
                              for (auto p : points)
@@ -1238,6 +1245,11 @@ private:
             for (size_t k = 0; k < std::size (kArcKnobs); ++k)
             {
                 const auto c = kArcKnobs[k];
+                if (c.inMap) // open the VELOCITY MAP
+                {
+                    s.actions.push_back (click (199.0f, 543.0f));
+                    s.actions.push_back (wait);
+                }
                 s.actions.push_back ([this, checks, k, c] {
                     auto& a = (*checks)[k];
                     for (auto* p : plugin->getParameters())
@@ -1249,6 +1261,12 @@ private:
                     a.start = a.param->getValue();
                     a.textStart = cymbalis::uitest::sliderText (*editor, at (c.centre.x, c.centre.y));
                     a.down = a.start > 0.5f;
+                    if (c.inMap) // the slider: from its thumb, 100 design units towards the middle
+                    {
+                        const float x = kSensX0 + (kSensX1 - kSensX0) * a.start, dx = a.down ? -100.0f : 100.0f;
+                        cymbalis::uitest::drag (*editor, at (x, c.centre.y), at (x + dx, c.centre.y));
+                        return;
+                    }
                     const float dy = a.down ? 40.0f : -40.0f; // design units: 40 / 300 of the knob's range
                     cymbalis::uitest::drag (*editor, at (c.centre.x, c.centre.y), at (c.centre.x, c.centre.y + dy));
                 });
@@ -1284,8 +1302,13 @@ private:
                     a.restored = a.param->getValue();
                     a.textRestored = cymbalis::uitest::sliderText (*editor, at (c.centre.x, c.centre.y));
                 });
+                if (c.inMap) // close it again
+                {
+                    s.actions.push_back (click (199.0f, 543.0f));
+                    s.actions.push_back (wait);
+                }
             }
-            s.key = "the five knobs";
+            s.key = "the four knobs and the slider";
             s.expected = "followed";
             s.probe = [checks] {
                 juce::String wrong;
