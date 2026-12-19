@@ -30,8 +30,8 @@ constexpr float kSpecTracking = 2.4f, kSpecMinTracking = 0.6f, kSpecPitch = 19.0
 const juce::Rectangle<int> kChannelBox (1404, 30, 110, 36); // top right, above the column headers (y 98)
 constexpr float kChannelLabelRight = 1384.0f; // MIDI CHANNEL ends here, on the box's line, to its left
 // Where the cymbal page's groups sit (UI_SPEC section 3; docs/CYMBAL_PAGE.md): the cymbal area,
-// inside the right column's divider (x 1188) and above the bottom row's (y 757); the hi-hat's pedal
-// in the left column; the rows column right of the divider; the knob row below the bottom row's.
+// left of x 1188 and above y 757, where the dividers were until 2026-12-19; the hi-hat's pedal in the
+// left column; the rows column right of x 1188; the knob row below y 757.
 // Each at its frame origin, the place on the reference page it is drawn for.
 const juce::Rectangle<int> kCymbalArea (400, 40, CymbalView::designWidth, CymbalView::designHeight);
 const juce::Rectangle<int> kPedalArea (48, 594, HiHatPedal::designWidth, HiHatPedal::designHeight);
@@ -479,17 +479,9 @@ void Content::paint (juce::Graphics& g)
     g.setImageResamplingQuality (juce::Graphics::highResamplingQuality);
     if (assets.background.isValid())
         g.drawImage (assets.background, getLocalBounds().toFloat());
-    if (cymbalPage())
-        paintLines (g);
+    // No dividers between the cymbal page's groups since 2026-12-19 (the owner, with the blend cross-section):
+    // until then one above the bottom row (39,757 to 1161) and one left of the rows column (x 1188, 110 to 850).
     paintLabels (g);
-}
-
-// The dividers between the cymbal page's groups (the knob row draws its own - and + marks).
-void Content::paintLines (juce::Graphics& g)
-{
-    g.setColour (palette::divider);
-    g.fillRect (39, 757, 1161 - 39, 1); // above the bottom row
-    g.fillRect (1188, 110, 1, 850 - 110);
 }
 
 // The spec line (UI_SPEC section 4; approved by the owner on 2026-12-17, option A): the preset's spec rows

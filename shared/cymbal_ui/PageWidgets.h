@@ -68,7 +68,7 @@ private:
     bool dragged = false;
 };
 
-// A stick box (STICK ARTICULATION column). Rows with a choice open a TIP / SHOULDER popup;
+// A stick box (the ARTICULATION column; STICK ARTICULATION until 2026-12-19). Rows with a choice open a TIP / SHOULDER popup;
 // the others show their fixed stick, or a dash, and do nothing.
 class StickBox final : public juce::Component
 {

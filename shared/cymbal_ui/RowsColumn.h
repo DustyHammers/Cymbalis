@@ -1,6 +1,6 @@
 #pragma once
 
-// The rows column (docs/UI_SPEC.md section 3; docs/CYMBAL_PAGE.md): the STICK ARTICULATION and MIDI NOTE
+// The rows column (docs/UI_SPEC.md section 3; docs/CYMBAL_PAGE.md): the ARTICULATION (STICK ARTICULATION until 2026-12-19) and MIDI NOTE
 // headers, the selected cymbal's rows (label, stick box, note box; lit while their hit flashes), the
 // hi-hat's PEDAL row, and the LEVEL (Volume) and PAN knobs below them with their headers, LEVEL's - and
 // + and PAN's L and R (on every preset). Its menus (the note menu, the stick popup, the pedal's CC grid)

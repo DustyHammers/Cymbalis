@@ -64,16 +64,17 @@
 //   hihatsession a 14" HI HATS session saved before the bell (no BELL, BELL2 or BOW2 notes, no hi-hat
 //             sticks; BOW on note 44) reopened in a new processor -> BOW on TIP and note 44, the
 //             new rows at their defaults
-//   blendhidden (on 14" HI HATS) no slider at either Blend Position knob (the knob row's 787 and 1087)
-//                                                                    -> hidden
-//   blendshown  (on another preset) both Blend Position knobs give their values -> shown
+//   blendhidden (on 14" HI HATS) no slider at either Blend Position control (the middle of its travel on the
+//             knob row's cross-section, blendPoint; the knobs at 787 and 1087 until 2026-12-19) -> hidden
+//   blendshown  (on another preset) both Blend Position controls give their values -> shown
 //   blendswell  (on a splash, the CYMBAL page) no slider at Blend Position 1; Blend Position 2 (EDGE SWELL,
-//             docs/TUNING.md) gives its value, a drag of 40 design units up moves its parameter and the value it
-//             shows, and a double-click puts it back at 0          -> 1 hidden, 2 shown and moved
-//   wheel     the scroll wheel over the four knobs, a note box, a stick box, the CYMBAL and
+//             docs/TUNING.md) gives its value, a drag of 40 design units out along its travel moves its parameter
+//             and the value it shows, and a double-click puts it back at 0 -> 1 hidden, 2 shown and moved
+//   wheel     the scroll wheel over the two knobs, the two Blend Position controls, a note box, a stick box, the CYMBAL and
 //             MIDI CHANNEL boxes                                     -> state and parameters unchanged
-//   arcs      (on the CYMBAL page) for each of the four knobs: drag it 40 design units, double-
-//             click it, automate its parameter through the host, and back to its default; and
+//   arcs      (on the CYMBAL page) for each of the two knobs and the two Blend Position controls: drag it 40
+//             design units (a control along its travel), double-click it, automate its parameter through the
+//             host, and back to its default; and
 //             the same for the VELOCITY MAP window's VELOCITY SENSITIVITY slider (the window
 //             opened with its button, the slider dragged 100 design units, then closed; a knob
 //             under the cymbal until 2026-12-19)                     -> each moves the parameter and
@@ -615,18 +616,39 @@ public:
 // Since 2026-12-19 Velocity Sensitivity is a slider in the VELOCITY MAP window (inMap): the window opens over the
 // cymbal (466,104, docs/UI_SPEC.md section 12) with the VELOCITY MAP  > button (199,543); its slider's track runs from
 // about x 715 to x 990 at y 689 (VelocityMapWindow::kSensTop, kSensTrackRight), and it is dragged sideways.
+// Since 2026-12-19 Blend Position 1 and 2 are the knob row's cross-section of the cymbal (blend 0 and 1; KnobRow.cpp):
+// each a slider over its travel, whose place follows the preset's shape (blendPoint), dragged sideways; BLEND
+// POSITION 1 rises to the left (out from the bell to the bow), 2 to the right (out from the bow to the edge).
 struct ArcKnob
 {
     const char* name; // the parameter's name
     juce::Point<float> centre;
     bool inMap = false;
+    int blend = -1;
 };
 constexpr float kSensX0 = 715.0f, kSensX1 = 990.0f, kSensY = 689.0f;
 const ArcKnob kArcKnobs[] = { { "Velocity Sensitivity", { 0.5f * (kSensX0 + kSensX1), kSensY }, true },
                               { "Volume", { 1349.0f, 670.0f } },
-                              { "Blend Position 1", { 787.0f, 881.0f } },
-                              { "Blend Position 2", { 1087.0f, 881.0f } },
+                              { "Blend Position 1", {}, false, 0 },
+                              { "Blend Position 2", {}, false, 1 },
                               { "Pan", { 1350.0f, 881.0f } } };
+
+// The middle of Blend Position control i's travel on the cross-section (KnobRow::travel), for preset `id`: the
+// section's centre at x 768, the cymbal's radius 385 wide either side, the strike's radius as the hit display places
+// it (radiusFraction: 0.6 bell at 1.0, (bell + 0.95) / 2 at 0.5, 0.97 at 0.0); BLEND POSITION 1 on the left half
+// (from 1.0 to 0.5), 2 on the right (from 0.5 to 0.0); y 880, inside the controls' band (818 .. 942).
+juce::Point<float> blendPoint (const juce::String& id, int i)
+{
+    int k = 0;
+    for (int p = 0; p < cymbalis::kNumPresets; ++p)
+        if (id == cymbalis::kPresets[(size_t) p].id)
+            k = p;
+    const auto* s = cymbalis::kPresets[(size_t) k].shape;
+    const double bell = s != nullptr ? s->bell : 0.2;
+    const double atBell = 0.6 * bell, atBow = 0.5 * (bell + 0.95), atEdge = 0.97;
+    const double rf = i == 0 ? 0.5 * (atBell + atBow) : 0.5 * (atBow + atEdge);
+    return { (float) (768.0 + (i == 0 ? -1.0 : 1.0) * rf * 385.0), 880.0f };
+}
 
 struct ArcCheck
 {
@@ -1218,12 +1240,13 @@ private:
         }
         else if (name == "wheel")
         {
-            // The four knobs (UI_SPEC section 3), the BOW note box, the BELL stick box, the
+            // The two knobs and the two Blend Position controls (UI_SPEC section 3), the BOW note box, the BELL stick box, the
             // CYMBAL and MIDI CHANNEL boxes.
             s.actions = { [this] {
                              before = snapshot();
                              wheelError = {};
-                             const juce::Point<float> points[] = { { 787.0f, 881.0f }, { 1087.0f, 881.0f }, { 1349.0f, 670.0f },
+                             const auto preset = attribute (sessionNow(), "preset");
+                             const juce::Point<float> points[] = { blendPoint (preset, 0), blendPoint (preset, 1), { 1349.0f, 670.0f },
                                                                    { 1350.0f, 881.0f }, { 1457.0f, 232.0f }, { 1314.0f, 152.0f },
                                                                    { 199.0f, 402.0f },  { 1459.0f, 48.0f } };
                              for (auto p : points)
@@ -1257,14 +1280,21 @@ private:
                             a.param = p;
                     if (a.param == nullptr)
                         return;
+                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre;
                     a.def = a.param->getDefaultValue();
                     a.start = a.param->getValue();
-                    a.textStart = cymbalis::uitest::sliderText (*editor, at (c.centre.x, c.centre.y));
+                    a.textStart = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
                     a.down = a.start > 0.5f;
                     if (c.inMap) // the slider: from its thumb, 100 design units towards the middle
                     {
                         const float x = kSensX0 + (kSensX1 - kSensX0) * a.start, dx = a.down ? -100.0f : 100.0f;
-                        cymbalis::uitest::drag (*editor, at (x, c.centre.y), at (x + dx, c.centre.y));
+                        cymbalis::uitest::drag (*editor, at (x, pt.y), at (x + dx, pt.y));
+                        return;
+                    }
+                    if (c.blend >= 0) // a Blend Position control: from the middle of its travel, 40 design units along it
+                    {
+                        const float up = c.blend == 0 ? -40.0f : 40.0f;
+                        cymbalis::uitest::drag (*editor, at (pt.x, pt.y), at (pt.x + (a.down ? -up : up), pt.y));
                         return;
                     }
                     const float dy = a.down ? 40.0f : -40.0f; // design units: 40 / 300 of the knob's range
@@ -1274,16 +1304,18 @@ private:
                     auto& a = (*checks)[k];
                     if (a.param == nullptr)
                         return;
+                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre;
                     a.dragged = a.param->getValue();
-                    a.textDragged = cymbalis::uitest::sliderText (*editor, at (c.centre.x, c.centre.y));
-                    cymbalis::uitest::doubleClick (*editor, at (c.centre.x, c.centre.y));
+                    a.textDragged = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
+                    cymbalis::uitest::doubleClick (*editor, at (pt.x, pt.y));
                 });
                 s.actions.push_back ([this, checks, k, c] {
                     auto& a = (*checks)[k];
                     if (a.param == nullptr)
                         return;
+                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre;
                     a.reset = a.param->getValue();
-                    a.textReset = cymbalis::uitest::sliderText (*editor, at (c.centre.x, c.centre.y));
+                    a.textReset = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
                     a.target = a.def > 0.5f ? 0.25f : 0.75f;
                     a.param->setValueNotifyingHost (a.target);
                 });
@@ -1291,16 +1323,18 @@ private:
                     auto& a = (*checks)[k];
                     if (a.param == nullptr)
                         return;
+                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre;
                     a.automated = a.param->getValue();
-                    a.textAutomated = cymbalis::uitest::sliderText (*editor, at (c.centre.x, c.centre.y));
+                    a.textAutomated = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
                     a.param->setValueNotifyingHost (a.def);
                 });
                 s.actions.push_back ([this, checks, k, c] {
                     auto& a = (*checks)[k];
                     if (a.param == nullptr)
                         return;
+                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre;
                     a.restored = a.param->getValue();
-                    a.textRestored = cymbalis::uitest::sliderText (*editor, at (c.centre.x, c.centre.y));
+                    a.textRestored = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
                 });
                 if (c.inMap) // close it again
                 {
@@ -1308,7 +1342,7 @@ private:
                     s.actions.push_back (wait);
                 }
             }
-            s.key = "the four knobs and the slider";
+            s.key = "the knobs, the blend controls and the slider";
             s.expected = "followed";
             s.probe = [checks] {
                 juce::String wrong;
@@ -1573,34 +1607,38 @@ private:
             // double-click must each move the parameter and the value the knob shows, as the arcs step does.
             auto st = std::make_shared<ArcCheck>();
             const auto two = kArcKnobs[3];
-            s.actions = { [this, st, two] {
+            const auto point = [this] (int i) { return blendPoint (attribute (sessionNow(), "preset"), i); };
+            s.actions = { [this, st, two, point] {
                              for (auto* p : plugin->getParameters())
                                  if (p->getName (64) == two.name)
                                      st->param = p;
                              if (st->param == nullptr)
                                  return;
+                             const auto pt = point (1);
                              st->def = st->param->getDefaultValue();
                              st->start = st->param->getValue();
-                             st->textStart = cymbalis::uitest::sliderText (*editor, at (two.centre.x, two.centre.y));
-                             cymbalis::uitest::drag (*editor, at (two.centre.x, two.centre.y), at (two.centre.x, two.centre.y - 40.0f));
+                             st->textStart = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
+                             cymbalis::uitest::drag (*editor, at (pt.x, pt.y), at (pt.x + 40.0f, pt.y)); // out towards the edge
                          },
-                          [this, st, two] {
+                          [this, st, point] {
                               if (st->param == nullptr)
                                   return;
+                              const auto pt = point (1);
                               st->dragged = st->param->getValue();
-                              st->textDragged = cymbalis::uitest::sliderText (*editor, at (two.centre.x, two.centre.y));
-                              cymbalis::uitest::doubleClick (*editor, at (two.centre.x, two.centre.y));
+                              st->textDragged = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
+                              cymbalis::uitest::doubleClick (*editor, at (pt.x, pt.y));
                           },
-                          [this, st, two] {
+                          [this, st, point] {
                               if (st->param == nullptr)
                                   return;
                               st->reset = st->param->getValue();
-                              st->textReset = cymbalis::uitest::sliderText (*editor, at (two.centre.x, two.centre.y));
+                              st->textReset = cymbalis::uitest::sliderText (*editor, at (point (1).x, point (1).y));
                           } };
             s.key = "Blend Position knobs on a splash";
             s.expected = "1 hidden, 2 shown and moved";
             s.probe = [this, st] {
-                const auto one = cymbalis::uitest::sliderText (*editor, at (kArcKnobs[2].centre.x, kArcKnobs[2].centre.y));
+                const auto p1 = blendPoint (attribute (sessionNow(), "preset"), 0);
+                const auto one = cymbalis::uitest::sliderText (*editor, at (p1.x, p1.y));
                 std::printf ("      %s: Blend Position 1 \"%s\"; 2 %.3f \"%s\", dragged %.3f \"%s\", double-click %.3f \"%s\"\n",
                              attribute (sessionNow(), "preset").toRawUTF8(), one.toRawUTF8(), st->start, st->textStart.toRawUTF8(),
                              st->dragged, st->textDragged.toRawUTF8(), st->reset, st->textReset.toRawUTF8());
@@ -2316,8 +2354,10 @@ private:
             s.key = "Blend Position knobs";
             s.expected = name == "blendhidden" ? "hidden" : "shown";
             s.probe = [this] {
-                const auto one = cymbalis::uitest::sliderText (*editor, at (kArcKnobs[2].centre.x, kArcKnobs[2].centre.y));
-                const auto two = cymbalis::uitest::sliderText (*editor, at (kArcKnobs[3].centre.x, kArcKnobs[3].centre.y));
+                const auto preset = attribute (sessionNow(), "preset");
+                const auto p1 = blendPoint (preset, 0), p2 = blendPoint (preset, 1);
+                const auto one = cymbalis::uitest::sliderText (*editor, at (p1.x, p1.y));
+                const auto two = cymbalis::uitest::sliderText (*editor, at (p2.x, p2.y));
                 const auto none = [] (const juce::String& t) { return t == "no slider at the point"; };
                 if (none (one) && none (two))
                     return juce::String ("hidden");
