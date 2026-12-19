@@ -65,7 +65,7 @@ void MapButton::mouseUp (const juce::MouseEvent& e)
 
 // ---- VelocityMapWindow
 
-// VELOCITY SENSITIVITY's slider as Modalis's TUNING rows draw theirs (Modalis plugin/PluginEditor.cpp, TuneRow::Look):
+// VELOCITY SENSITIVITY's slider as Modalis's TUNING rows draw theirs (Modalis's editor, TuneRow::Look):
 // a 4-unit track, the bronze fill from its left to the thumb, the round thumb (7 units), lit while held.
 struct VelocityMapWindow::SensLook final : public juce::LookAndFeel_V4
 {
