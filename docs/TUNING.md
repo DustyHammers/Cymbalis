@@ -61,9 +61,9 @@ One set per bake entry: 20" MEDIUM NOVA RIDE `bell_shoulder`, `bow_tip`, `edge`,
 
 | Preset | Articulation | Copy of | Played by |
 |---|---|---|---|
-| 20" THIN FLAT RIDE | `center` | `bow` (at the bell position) | CENTER and CENTER2, TIP |
+| 20" THIN FLAT RIDE | `center` | `bow` (at the bell position) | CENTER, TIP (and CENTER2 until 2026-12-19) |
 | 20" THIN FLAT RIDE | `bow_shoulder` | `bow` | BOW and BOW2, SHOULDER |
-| 20" THIN FLAT RIDE | `center_shoulder` | `center` | CENTER and CENTER2, SHOULDER |
+| 20" THIN FLAT RIDE | `center_shoulder` | `center` | CENTER, SHOULDER (and CENTER2 until 2026-12-19) |
 | 20" PAPER-THIN RIDE | `bell_shoulder` | `bell` | BELL and BELL2, SHOULDER |
 | 20" PAPER-THIN RIDE | `bow_shoulder` | `bow` | BOW and BOW2, SHOULDER |
 | 22" SWISH | `bell_shoulder` | `bell` | BELL and BELL2, SHOULDER |

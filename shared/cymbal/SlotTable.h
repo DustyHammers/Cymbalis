@@ -147,7 +147,8 @@ struct PresetInfo
     std::array<PresetPiece, kMaxPieces> pieces {};
     // Its rows drawn top to bottom in slot order, 64 apart from the first row's top, however many it has
     // (20" 13" 9" PRIMAL STACK, 2026-12-13, and the two CHIME STACKS, 2026-12-14); otherwise a preset with
-    // the sixth row draws it fourth, in RIM's place (20" THIN FLAT RIDE; UI_SPEC section 3).
+    // the sixth row (20" THIN FLAT RIDE, which has no BELL2 row) draws its five rows in the five's places
+    // as CENTER, BOW, BOW2, RIM, EDGE (UI_SPEC section 3).
     bool rowsInSlotOrder = false;
     // Each row label drawn on two lines, broken at its first space: the piece above the stroke (20" 13" 9"
     // PRIMAL STACK and the two CHIME STACKS; UI_SPEC section 4).
@@ -171,18 +172,20 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     }} },
     // 20" THIN FLAT RIDE (STINE FLAT RIDE until 2026-12-04; since 2026-11-23 in SMOKE FLAT RIDE's
     // place, with its rows; drawn with SMOKE's shape until 2026-12-04, then its own, kStineShape,
-    // with a rod and sleeve on the bell): no bell. The bell rows play center (a
-    // copy of the bow, tuned on its own) and are labelled CENTER and CENTER2, tighter than the
-    // other labels so that they end clear of the stick box. The shoulder entries are copies of the
+    // with a rod and sleeve on the bell): no bell. The bell row plays center (a
+    // copy of the bow, tuned on its own) and is labelled CENTER, tighter than the other labels
+    // (as was CENTER2, the BELL2 row, until 2026-12-19) so that it ends clear of the stick box. The shoulder entries are copies of the
     // tip ones, tuned on their own. Since 2026-12-05 a sixth row, RIM (kRimName), plays the rim strike:
     // its stick box SHOULDER, fixed, as EDGE's (a dash until 2026-12-07; the rim strike has no stick
-    // choice, and both its entries are RIM), its label spaced 3.0 as the PEDAL label; the editor draws
-    // this preset's six rows 64 apart (UI_SPEC section 3).
+    // choice, and both its entries are RIM), its label spaced 3.0 as the PEDAL label. Since 2026-12-19
+    // no CENTER2 row (the owner: five rows, as the other rides; CENTER_SHOULDER stays CENTER's
+    // SHOULDER), and the editor draws the five rows 80 apart as CENTER, BOW, BOW2, RIM, EDGE (UI_SPEC
+    // section 3); six rows 64 apart, CENTER2 fifth, until then.
     { "stine_flat_ride", "20\" THIN FLAT RIDE", "stine_flat_ride.bake.json", &ui::kStineShape, {{
         { "CENTER", "CENTER_SHOULDER", StickDisplay::choice, Stick::tip, "CENTER", 1.5f },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
-        { "CENTER", "CENTER_SHOULDER", StickDisplay::choice, Stick::shoulder, "CENTER2", 0.0f },
+        kNoRow,
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
         { kRimName, kRimName, StickDisplay::shoulder, Stick::none, kRimName, 3.0f, kRowNote, true },
     }}, "CENTER" },
