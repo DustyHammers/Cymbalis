@@ -1640,13 +1640,14 @@ void swellChecks (const std::shared_ptr<const PresetLibrary>& library)
 
     // The instrument: a row struck with BLEND POSITION 2 at `blend2`, 0.5 s at 48 kHz (blocks of 240, L then R).
     constexpr int kBlock = 240, kBlocks = 100;
-    const auto render = [&] (int k, int row, double v, double blend2) {
+    const auto render = [&] (int k, int row, double v, double blend2, double blend1 = 0.0) {
         CymbalInstrument c (library);
         c.setPreset (k);
         c.prepare (48000.0);
         std::vector<float> l ((std::size_t) kBlock), r ((std::size_t) kBlock), out;
         CymbalInstrument::BlockInputs in;
         in.blend2 = blend2;
+        in.blend1 = blend1;
         for (int b = 0; b < kBlocks; ++b)
         {
             c.beginBlock (l.data(), r.data(), kBlock, in);
@@ -1688,8 +1689,34 @@ void swellChecks (const std::shared_ptr<const PresetLibrary>& library)
            "18\" THIN DARK CRASH BOW at 0.4 (= from): BLEND POSITION 2 at 1 changes nothing, bit for bit");
     check (firstBlock (render (tdc, 0, 1.0, 0.0), render (tdc, 0, 1.0, 1.0)) < 0 && firstBlock (render (tdc, 2, 1.0, 0.0), render (tdc, 2, 1.0, 1.0)) < 0,
            "18\" THIN DARK CRASH BELL and EDGE: BLEND POSITION 2 at 1 changes nothing, bit for bit");
-    check (firstBlock (render (hihat, 1, 1.0, 0.0), render (hihat, 1, 1.0, 1.0)) < 0,
-           "14\" HI HATS BOW (no knob): BLEND POSITION 2 at 1 changes nothing, bit for bit");
+    // The hi-hat's blends (decision 44): BLEND POSITION 2 mixes the bow rows from TIP to EDGE, BLEND POSITION 1 fades
+    // the bell rows to the plain tip; at the far end each row plays its neighbour's strike, and at 0 as before.
+    const auto same = [&] (const std::vector<float>& a, const std::vector<float>& b) { return firstBlock (a, b) < 0; };
+    for (const double v : { 0.3, 0.8 })
+    {
+        const auto vs = fmt (" at %.1f", v);
+        const auto bow = render (hihat, 1, v, 0.0), edge = render (hihat, 2, v, 0.0), bell = render (hihat, 0, v, 0.0);
+        // At 1 the bow row plays the EDGE capture as the EDGE row does; it keeps its own stick click, attack and
+        // build-up weights, so it matches the EDGE row's level from 20 ms on, not its samples.
+        const auto mixed = render (hihat, 1, v, 1.0);
+        const auto level = [&] (const std::vector<float>& x, int b0, int b1) {
+            double e2 = 0.0;
+            for (std::size_t j = (std::size_t) (b0 * 2 * kBlock); j < (std::size_t) (b1 * 2 * kBlock); ++j)
+                e2 += (double) x[j] * x[j];
+            return 10.0 * std::log10 (e2 + 1e-30);
+        };
+        double late = 0.0;
+        for (const auto [b0, b1] : { std::pair { 4, 20 }, std::pair { 20, 50 }, std::pair { 50, 100 } })
+            late = std::max (late, std::abs (level (mixed, b0, b1) - level (edge, b0, b1)));
+        const double early = level (mixed, 0, 4) - level (edge, 0, 4);
+        check (late < 0.05 && std::abs (early) < 1.5 && ! same (render (hihat, 1, v, 0.5), bow) && ! same (render (hihat, 1, v, 0.5), edge),
+               "14\" HI HATS BOW" + vs + ": BLEND POSITION 2 at 1 at the EDGE row's level from 20 ms on" + fmt (" (within %.3f dB; ", late)
+                   + fmt ("first 20 ms %+.2f dB), at 0.5 neither row", early));
+        check (same (render (hihat, 0, v, 0.0, 1.0), bow) && ! same (render (hihat, 0, v, 0.0, 0.5), bell),
+               "14\" HI HATS BELL" + vs + ": BLEND POSITION 1 at 1 plays the BOW row (TIP) bit for bit, at 0.5 not the bell");
+        check (same (render (hihat, 0, v, 1.0), bell) && same (render (hihat, 2, v, 1.0, 1.0), edge),
+               "14\" HI HATS" + vs + ": BLEND POSITION 2 leaves BELL, and both leave EDGE, bit for bit");
+    }
 }
 
 // The cymbal VELOCITY MAP (CymbalVelocityMap.h): each lane against the strike it stands for, the saved text, and

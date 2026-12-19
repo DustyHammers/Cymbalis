@@ -7000,6 +7000,8 @@ void FastEngine::setupHiHat()
 
     hhArt_.assign(b.slots.size(), -1);
     hhBell_.assign(b.slots.size(), 0);
+    hhTrimPartner_.assign(b.slots.size(), -1);
+    hhEdgeMix_ = 0.0;
     hhBellRow_.assign(h.bellGains.empty() ? 0 : size_t(n_), 0.0);
     for (size_t s = 0; s < b.slots.size(); ++s)
     {
@@ -7007,6 +7009,10 @@ void FastEngine::setupHiHat()
         // TIP and the entries that strike as it does (BELL, BELL_SHOULDER, BOW_SHOULDER) take the TIP path.
         hhArt_[s] = hiHatTipPath(id) ? 0 : id == "edge" ? 1 : id == "foot" ? 2 : id == "splash" ? 3 : -1;
         hhBell_[s] = hiHatBellGains(id) && ! h.bellGains.empty() ? 1 : 0;
+        if (hiHatBellGains(id))
+            for (size_t q = 0; q < b.slots.size(); ++q)
+                if (b.slots[q].id == (id == "bell" ? "tip" : "bow_shoulder"))
+                    hhTrimPartner_[s] = static_cast<int>(q);
         if (id == "foot")
             hhFootSlot_ = static_cast<int>(s);
         if (id == "splash" && ! h.splash.empty())
@@ -7076,8 +7082,14 @@ void FastEngine::hiHatClosedLevel(int articulation, double v, double* out) const
 // sqrt((1 - a) w_lo^2 + a w_hi^2): each band's weight energy goes linearly from one knot's to the
 // other's (the nearer knot's weights alone changed the spectrum in one step halfway, heard as a
 // jump in pitch). Returns the peak. Does not allocate.
+//
+// BLEND POSITION 2 (decision 44): a TIP strike with an EDGE share k (hhEdgeMix_) mixes the two captures in the
+// same way: closed, the closed TIP and EDGE knots at v with shares 1 - k and k, their weights blended in energy;
+// open (there is no open tip capture), the tip's offset from the EDGE knot scaled by 1 - k. At k = 1 it is the
+// EDGE strike exactly; at k = 0 it is the TIP strike, bit for bit.
 double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noexcept
 {
+    const double kMix = art == 0 ? std::min(std::max(hhEdgeMix_, 0.0), 1.0) : 0.0;
     const HiHatData& h = bake_->hihat;
     const size_t n = size_t(n_), nb = size_t(kExcitationBands);
     struct Term
@@ -7086,7 +7098,7 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
         int frames = 0;
         double coef = 0.0;
     };
-    std::array<Term, 4> terms {};
+    std::array<Term, 6> terms {}; // at most five: the closed TIP and EDGE knots at v (two each) and an open knot (BLEND POSITION 2)
     int nTerms = 0, frames = 1;
     std::array<double, kExcitationBands> constant {}; // per band, added to the log envelope
     double* w = scratchVel_.data();
@@ -7178,7 +7190,19 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
     else if (art == 2)
         closed(1, 1.0, 1.0, true); // FOOT: the closed EDGE's own rise
     else if (o <= 0.0)
-        closed(art, 1.0, 1.0, false);
+    {
+        if (kMix > 0.0)
+        {
+            closed(0, 1.0 - kMix, 0.0, false);
+            closed(1, kMix, 0.0, false);
+            closedWeights(0, hhWLo_.data());
+            closedWeights(1, hhWHi_.data());
+            for (size_t m = 0; m < n; ++m)
+                w[m] = std::sqrt((1.0 - kMix) * hhWLo_[m] * hhWLo_[m] + kMix * hhWHi_[m] * hhWHi_[m]);
+        }
+        else
+            closed(art, 1.0, 1.0, false);
+    }
     else
     {
         // The knots: closed (openness 0), then the open EDGE knots; the two around o.
@@ -7238,7 +7262,7 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                 const double slope = sxy / sxx;
                 const double keep = 1.0 - hhTipOpenLevel_ * knot.openness;
                 for (size_t b = 0; b < nb; ++b)
-                    constant[b] += share * keep * (md + slope * (static_cast<double>(b) - mb)) * (kLn10 / 20.0);
+                    constant[b] += share * keep * (1.0 - kMix) * (md + slope * (static_cast<double>(b) - mb)) * (kLn10 / 20.0);
                 // TIP MODES: the knot's weights lean towards the modes a tip strike favours, per mode
                 // r = (w_tip + 0.001) / (w_edge + 0.001) of the closed TIP's and EDGE's weights at v,
                 // clamped to +-value dB; each band back to the knot's own norm in it.
@@ -7264,6 +7288,9 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                                 hhWMod_[size_t(m)] *= g;
                         }
                     }
+                    if (kMix > 0.0) // BLEND POSITION 2: towards the knot's own (the EDGE's) weights, in energy
+                        for (size_t m = 0; m < n; ++m)
+                            hhWMod_[m] = std::sqrt((1.0 - kMix) * hhWMod_[m] * hhWMod_[m] + kMix * knotWeights[m] * knotWeights[m]);
                     std::copy(hhWMod_.begin(), hhWMod_.end(), dst);
                     return;
                 }
@@ -7278,7 +7305,11 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
         if (aw >= 1.0)
         {
             if (j == 0)
-                closed(art, 1.0 - a, 0.0, false);
+            {
+                closed(art, (1.0 - a) * (1.0 - kMix), 0.0, false);
+                if (kMix > 0.0)
+                    closed(1, (1.0 - a) * kMix, 0.0, false);
+            }
             else
                 openKnot(j, 1.0 - a, nullptr);
             openKnot(j + 1, a, w);
@@ -7289,8 +7320,15 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
             double* hi = hhWHi_.data();
             if (j == 0)
             {
-                closed(art, 1.0 - a, 0.0, false);
+                closed(art, (1.0 - a) * (1.0 - kMix), 0.0, false);
                 closedWeights(art, lo);
+                if (kMix > 0.0) // the closed side as the closed TIP and EDGE mixed, its weights in energy
+                {
+                    closed(1, (1.0 - a) * kMix, 0.0, false);
+                    closedWeights(1, hhWMod_.data());
+                    for (size_t m = 0; m < n; ++m)
+                        lo[m] = std::sqrt((1.0 - kMix) * lo[m] * lo[m] + kMix * hhWMod_[m] * hhWMod_[m]);
+                }
             }
             else
                 openKnot(j, 1.0 - a, lo);
@@ -7651,9 +7689,18 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     const int art = std::max<int>(hhArt_[size_t(slotIndex)], 0);
     const double v = clamp01(velocity);
     const double open = pedalAt(strikeTime);
+    // The blends (decision 44). BLEND POSITION 1 on a bell row, through its position (1.0 bell .. 0.5 bow): the
+    // bell gains' share, 1 at the bell (as before), 0 at the bow (the plain tip, at its partner's level trim).
+    // BLEND POSITION 2 on a bow row, through the strike's swell: the EDGE capture's share in the TIP strike.
+    const bool bellRow = hhBell_[size_t(slotIndex)] != 0;
+    const double bellShare = bellRow ? clamp01((position - 0.5) / 0.5) : 1.0;
+    hhEdgeMix_ = art == 0 && !bellRow ? swellK_ : 0.0;
+    double trimMove = 1.0;
+    if (bellShare < 1.0 && hhTrimPartner_[size_t(slotIndex)] >= 0)
+        trimMove = std::pow(slotTrim_[size_t(hhTrimPartner_[size_t(slotIndex)])] / slotTrim_[size_t(slotIndex)], 1.0 - bellShare);
     const double curveDb = velocityCurveDb(slotCurve_[size_t(slotIndex)], velocity);
     const double calib =
-        s.calibScalar * slotTrim_[size_t(slotIndex)] * (curveDb != 0.0 ? std::pow(10.0, curveDb / 20.0) : 1.0);
+        s.calibScalar * slotTrim_[size_t(slotIndex)] * trimMove * (curveDb != 0.0 ? std::pow(10.0, curveDb / 20.0) : 1.0);
     Component& comp = allocateComponent();
     comp.used = true;
     comp.cascade = false;
@@ -7716,7 +7763,7 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     else if (zeroStart_)
         zeroStartPhases(); // ZERO START (a test): the hi-hat's strikes, FOOT and SPLASH included
     if (hitVar_ && (hitScatterM_ > 0.0 || hitBrightSpread_ > 0.0))
-        hitScatter(art == 0 ? 1.0 : 0.8); // decision 37: the TIP path x 1; EDGE, FOOT and SPLASH x 0.8
+        hitScatter(art == 0 ? 1.0 - 0.2 * hhEdgeMix_ : 0.8); // decision 37: the TIP path x 1; EDGE, FOOT and SPLASH x 0.8 (a mix between)
     const float* excGain = excGainOn_[size_t(slotIndex)] != 0 ? excGain_.data() + size_t(slotIndex) * n : nullptr;
     const bool tilt = brightnessGainLn(slotCurve_[size_t(slotIndex)], velocity, logF1k_.data(), n_, vmArg_.data());
     if (tilt)
@@ -7729,7 +7776,7 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
         if (tilt)
             m *= vmExp_[i];
         if (bellGain != nullptr)
-            m *= bellGain[i];
+            m *= bellShare >= 1.0 ? bellGain[i] : 1.0 + (bellGain[i] - 1.0) * bellShare; // BLEND POSITION 1: linear to 1
         const double cr = (m * phaseCos_[i]) * calib;
         const double ci = (m * phaseSin_[i]) * calib;
         comp.Br[i] = comp.Er[i] = static_cast<float>(cr); // Br: its level for the skip threshold (no decay)

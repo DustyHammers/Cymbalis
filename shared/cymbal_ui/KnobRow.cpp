@@ -254,7 +254,7 @@ void KnobRow::showPreset (int p)
     preset = p;
     const bool hasShape = shapeOf (p) != nullptr;
     blends[0]->setVisible (hasShape && kPresets[(size_t) p].blendKnobs); // BLEND POSITION 1
-    blends[1]->setVisible (hasShape && swellKnob (p));                   // BLEND POSITION 2 (EDGE SWELL)
+    blends[1]->setVisible (hasShape && blend2Shown (p));                 // BLEND POSITION 2 (EDGE SWELL, the hats' mix)
     for (size_t i = 0; i < numBlends; ++i)
         blends[i]->place (p, frameOrigin());
     repaint();
