@@ -120,6 +120,11 @@ if [ -f "$ROOT/plugin/dsp/StackNoise.cpp" ]; then
   "$CXX" "${FLAGS[@]}" -c "$ROOT/plugin/dsp/StackNoise.cpp" -o "$TMP/stacknoise.o" &
   OBJS+=("$TMP/stacknoise.o")
 fi
+# The hi-hat's rattle (plugin/dsp/HiHatRattle.cpp, decision 45), the working tree's engine only.
+if [ -f "$ROOT/plugin/dsp/HiHatRattle.cpp" ]; then
+  "$CXX" "${FLAGS[@]}" -c "$ROOT/plugin/dsp/HiHatRattle.cpp" -o "$TMP/rattle.o" &
+  OBJS+=("$TMP/rattle.o")
+fi
 if [ "$REF_CHAIN" = 1 ]; then
   "$CXX" "${FLAGS[@]}" -DSizzleChain=SizzleChainRef -c "$TMP/ref/SizzleChain.cpp" -o "$TMP/refchain.o" &
   OBJS+=("$TMP/refchain.o")
