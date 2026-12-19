@@ -594,7 +594,7 @@ The build checks these values at 100 % (`tools/pack_bake`), from the shipped bak
 
 | Preset | Modes with α = 1 | Modes with 0 < α < 1 | Of the 20 longest-ringing edge modes, shared with the bow |
 |---|---|---|---|
-| 20" THIN FLAT RIDE | 19 | 631 | 1 (0 at 0 %; 24, 625 and 1 with its refit data version 8, 2026-12-06; 0 with its refit data version 7, 2026-12-06; 1 with its refit data versions 3 to 6, until 2026-12-06; 32, 617 and 3 with its refit data version 2, until 2026-12-05; 52, 590 and 8 before its refit, 2026-12-02) |
+| 20" THIN FLAT RIDE | 34 | 613 | 1 (35, 603 and 1 with FIT2 before its late tail was shortened, 2026-12-18; 19, 631 and 1 with its refit data version 9, until 2026-12-18; 24, 625 and 1 with its refit data version 8, 2026-12-06; 0 with its refit data version 7, 2026-12-06; 1 with its refit data versions 3 to 6, until 2026-12-06; 32, 617 and 3 with its refit data version 2, until 2026-12-05; 52, 590 and 8 before its refit, 2026-12-02) |
 | 22" SWISH | 42 | 817 | 1 (1 at 0 %; 226, 378, 7 and 2 with its refit data version 2, 2026-12-03; 6 and 0 before its refit, 2026-12-02) |
 
 No band has α = 1 for most of its modes: the most is 33 % (22" SWISH's 398–501 Hz envelope band, 7 of 21 modes; with its refit data version 2, 42 %: its 1000–1259 Hz envelope band, 17 of 40 modes).
