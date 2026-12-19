@@ -54,21 +54,14 @@ void paintArc (juce::Graphics& g, juce::Point<float> c, float from, float to, Co
     }
 }
 
-// The knob (UI_SPEC section 6, "The knob"), in design units around the component's centre c,
-// lit from the top left. The light stays put as the knob turns: the body, the rim and the
-// pointer's shadow offset do not rotate; only the pointer does. Drawn at the screen's
-// resolution under the editor's transform, so it is sharp at every size; nothing is cached.
-constexpr float kKnobRadius = 50.0f;
-constexpr float kKnobRimRadius = 49.9f;
-constexpr float kKnobRimWidth = 1.8f;
-constexpr float kKnobLight = 35.36f; // the gradients run from c + (-35.36, -35.36) to c + (35.36, 35.36)
-constexpr float kKnobRimStops[] = { 0.0f, 0.06f, 0.14f, 0.5f, 0.8f, 1.0f }; // palette::knobRim
-constexpr float kPointerFrom = 28.0f; // the pointer runs from c + 28 u to c + 45 u
-constexpr float kPointerTo = 45.0f;
-constexpr float kPointerWidth = 2.0f;
-constexpr float kPointerShadowOffset = 1.3f; // right and down, in screen directions
-constexpr float kPointerShadowWidth = 1.6f;
-static_assert (std::size (kKnobRimStops) == std::size (palette::knobRim));
+// The knob (UI_SPEC section 6, "The knob"; knob A, the owner's choice from the project session's mockups,
+// 2026-12-19): no body and no pointer; four faint lathe rings, the position arc around them is the knob, and a
+// white dot with a warm glow rides the arc at the knob's position. Drawn at the screen's resolution under the
+// editor's transform; nothing is cached. Until 2026-12-19 a shaded body, a rim and a pointer line.
+constexpr float kRingFirst = 20.0f, kRingStep = 9.0f, kRingWidth = 0.7f; // radii 20, 29, 38, 47
+constexpr float kDotRadius = 5.0f;
+const juce::Colour kDotGlow { 0xfff6e8c8 };
+const juce::Colour kDot { 0xfff7f4ee };
 
 void strokeSegment (juce::Graphics& g, juce::Point<float> from, juce::Point<float> to, float width, juce::Colour colour)
 {
@@ -79,26 +72,28 @@ void strokeSegment (juce::Graphics& g, juce::Point<float> from, juce::Point<floa
     g.strokePath (segment, juce::PathStrokeType (width, juce::PathStrokeType::mitered, juce::PathStrokeType::butt));
 }
 
-// The body, the rim, the pointer's shadow and the pointer, at position p (0-1): the pointer at
-// a = -150 + 300 p degrees clockwise from 12 o'clock.
-void paintKnob (juce::Graphics& g, juce::Point<float> c, float p)
+// The rings, dim bronze, a little brighter outwards.
+void paintKnob (juce::Graphics& g, juce::Point<float> c)
 {
-    const juce::Point<float> light (c.x - kKnobLight, c.y - kKnobLight), dark (c.x + kKnobLight, c.y + kKnobLight);
-    g.setGradientFill (juce::ColourGradient (palette::knobBodyLight, light, palette::knobBodyDark, dark, false));
-    g.fillEllipse (c.x - kKnobRadius, c.y - kKnobRadius, 2.0f * kKnobRadius, 2.0f * kKnobRadius);
+    for (int i = 0; i < 4; ++i)
+    {
+        const float r = kRingFirst + kRingStep * (float) i;
+        g.setColour (palette::bronze.withAlpha (0.18f + 0.04f * (float) i));
+        g.drawEllipse (c.x - r, c.y - r, 2.0f * r, 2.0f * r, kRingWidth);
+    }
+}
 
-    constexpr size_t last = std::size (kKnobRimStops) - 1;
-    juce::ColourGradient rim (palette::knobRim[0], light, palette::knobRim[last], dark, false);
-    for (size_t i = 1; i < last; ++i)
-        rim.addColour (kKnobRimStops[i], palette::knobRim[i]);
-    g.setGradientFill (rim);
-    g.drawEllipse (c.x - kKnobRimRadius, c.y - kKnobRimRadius, 2.0f * kKnobRimRadius, 2.0f * kKnobRimRadius, kKnobRimWidth);
-
-    const float a = -kArcSweep + 2.0f * kArcSweep * p;
-    const auto from = onCircle (c, kPointerFrom, a), to = onCircle (c, kPointerTo, a);
-    const juce::Point<float> shadow (kPointerShadowOffset, kPointerShadowOffset);
-    strokeSegment (g, from + shadow, to + shadow, kPointerShadowWidth, palette::knobPointerShadow);
-    strokeSegment (g, from, to, kPointerWidth, palette::knobPointer);
+// The white dot on the arc at angle a (degrees clockwise from 12 o'clock), over two glow discs.
+void paintDot (juce::Graphics& g, juce::Point<float> c, float a)
+{
+    const auto q = onCircle (c, kArcRadius, a);
+    for (const auto& [r, alpha] : { std::pair { kDotRadius * 2.8f, 0.08f }, std::pair { kDotRadius * 1.8f, 0.22f } })
+    {
+        g.setColour (kDotGlow.withAlpha (alpha));
+        g.fillEllipse (juce::Rectangle<float> (2.0f * r, 2.0f * r).withCentre (q));
+    }
+    g.setColour (kDot);
+    g.fillEllipse (juce::Rectangle<float> (2.0f * kDotRadius, 2.0f * kDotRadius).withCentre (q));
 }
 } // namespace
 
@@ -120,7 +115,7 @@ void Knob::paint (juce::Graphics& g)
     // p: the knob's position 0-1, which turns the pointer and lights the arc.
     const float p = (float) juce::jlimit (0.0, 1.0, valueToProportionOfLength (getValue()));
     const auto c = getLocalBounds().toFloat().getCentre();
-    paintKnob (g, c, p);
+    paintKnob (g, c);
 
     // The arc: the track over the whole sweep, then the lit part. Unipolar: from 7 o'clock
     // by p, dark bronze at 7 o'clock to bright gold at 5 o'clock. Bipolar: from 12 o'clock to
@@ -132,6 +127,8 @@ void Knob::paint (juce::Graphics& g)
     else
         paintArc (g, c, -kArcSweep, -kArcSweep + 2.0f * kArcSweep * p,
                   [&gold] (float a) { return gold ((a + kArcSweep) / (2.0f * kArcSweep)); });
+    // the dot at the knob's position, on the arc (12 o'clock at Pan's centre)
+    paintDot (g, c, -kArcSweep + 2.0f * kArcSweep * p);
 }
 
 // =====================================================================================

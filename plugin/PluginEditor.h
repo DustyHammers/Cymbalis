@@ -77,7 +77,6 @@ private:
     void openChannelMenu();
 
     void paintLabels (juce::Graphics& g);
-    void paintLines (juce::Graphics& g);
     void paintSpecLine (juce::Graphics& g); // the spec rows under the CYMBAL box
 
     // The pages (UI_SPEC section 6): with the tuning code, CYMBAL (0) and TUNING (1), chosen by

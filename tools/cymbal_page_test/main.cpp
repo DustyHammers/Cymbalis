@@ -14,6 +14,7 @@
 // no images are written.
 
 #include "CymbalPage.h"
+#include "VelocityMapWindow.h"
 
 #include <cmath>
 #include <cstdio>
@@ -264,17 +265,18 @@ int run (const juce::File& fontFile)
         const int pedalInk = hasPedal ? inkPixels (draw (pedal)) : 0;
         std::printf ("%s: ink pixels: cymbal %d, rows %d, knobs %d, pedal %d\n", kPresets[(size_t) p].name, cymbalInk, rowsInk,
                      knobsInk, pedalInk);
-        check (cymbalInk > 5000 && rowsInk > 2000 && knobsInk > 2000 && (! hasPedal || pedalInk > 500), "every group draws");
+        // the knob row draws where the preset has a Blend Position knob (since 2026-12-19 it holds only those)
+        const bool anyBlend = kPresets[(size_t) p].blendKnobs || swellKnob (p);
+        check (cymbalInk > 5000 && rowsInk > 2000 && (! anyBlend || knobsInk > 2000) && (! hasPedal || pedalInk > 500), "every group draws");
         check (view.isVisible() && rows.isVisible() && knobs.isVisible() && pedal.isVisible() == hasPedal,
                hasPedal ? "the pedal shows" : "the pedal is hidden");
         // The knob row's Blend Position knobs show with the preset; the rows column's LEVEL and PAN on every one.
         const bool blend1Shown = kPresets[(size_t) p].blendKnobs, blend2Shown = swellKnob (p);
-        check (knobs.knob (1).isVisible() == blend1Shown,
+        check (knobs.blend (0).isVisible() == blend1Shown,
                blend1Shown ? "BLEND POSITION 1 shows in the knob row" : "BLEND POSITION 1 is hidden in the knob row");
-        check (knobs.knob (2).isVisible() == blend2Shown,
+        check (knobs.blend (1).isVisible() == blend2Shown,
                blend2Shown ? "BLEND POSITION 2 shows in the knob row (EDGE SWELL)" : "BLEND POSITION 2 is hidden in the knob row");
-        check (knobs.knob (0).isVisible() && rows.knob (0).isVisible() && rows.knob (1).isVisible(),
-               "VELOCITY SENSITIVITY, LEVEL and PAN show");
+        check (rows.knob (0).isVisible() && rows.knob (1).isVisible(), "LEVEL and PAN show");
     }
 
     // The model's values reach the drawing.
@@ -308,28 +310,46 @@ int run (const juce::File& fontFile)
         cymbalPage.refresh();
     }
     {
-        // The knobs follow their parameters: the knob row's Velocity Sensitivity, Blend Position 1 and 2,
-        // the rows column's Volume (its header LEVEL) and Pan (KnobRow.cpp, RowsColumn.cpp).
+        // The controls follow their parameters: the knob row's Blend Position 1 and 2 (the cross-section's two
+        // controls since 2026-12-19), the rows column's Volume (its header LEVEL) and Pan (KnobRow.cpp,
+        // RowsColumn.cpp); Velocity Sensitivity is the VELOCITY MAP window's slider since 2026-12-19 (below).
         using K = CymbalPageModel::KnobId;
-        const std::pair<KnobGroup*, size_t> knobAt[] { { &knobs, 0 }, { &knobs, 1 }, { &knobs, 2 }, { &rows, 0 }, { &rows, 1 } };
-        const K ids[] { K::velocitySensitivity, K::blendPosition1, K::blendPosition2, K::volume, K::pan };
-        check (knobs.numKnobs() == 3 && rows.numKnobs() == 2, "the knob row has three knobs, the rows column two");
-        for (size_t k = 0; k < std::size (ids); ++k)
-            check (knobAt[k].first->spec (knobAt[k].second).id == ids[k],
-                   juce::String (knobAt[k].first == &knobs ? "the knob row's" : "the rows column's") + " knob "
-                       + juce::String ((int) knobAt[k].second) + " is " + model.knobParameter (ids[k]).getName (32));
+        check (KnobRow::blendId (0) == K::blendPosition1 && KnobRow::blendId (1) == K::blendPosition2,
+               "the knob row's controls are Blend Position 1 and 2");
+        check (rows.numKnobs() == 2 && rows.spec (0).id == K::volume && rows.spec (1).id == K::pan, "the rows column's knobs are Volume and Pan");
         check (juce::String (rows.spec (0).label) == "LEVEL" && juce::String (rows.spec (1).label) == "PAN",
                "the Volume knob's header reads LEVEL, Pan's PAN");
-        const std::pair<Knob*, K> attached[] { { &knobs.knob (0), K::velocitySensitivity }, { &knobs.knob (1), K::blendPosition1 },
-                                               { &knobs.knob (2), K::blendPosition2 }, { &rows.knob (0), K::volume },
-                                               { &rows.knob (1), K::pan } };
+        model.preset = 0; // a preset with both Blend Position controls
+        cymbalPage.refresh();
+        const std::pair<juce::Slider*, K> attached[] { { &knobs.blend (0), K::blendPosition1 }, { &knobs.blend (1), K::blendPosition2 },
+                                                       { &rows.knob (0), K::volume }, { &rows.knob (1), K::pan } };
         for (const auto& [knob, id] : attached)
         {
             auto& param = model.knobParameter (id);
             const auto before = draw (*knob);
             param.setValueNotifyingHost (0.75f);
             check (std::abs (knob->getValue() - (double) param.convertFrom0to1 (0.75f)) < 1.0e-9 && ! same (before, draw (*knob)),
-                   "the " + param.getName (32) + " knob follows its parameter");
+                   "the " + param.getName (32) + " control follows its parameter");
+        }
+    }
+    {
+        // The VELOCITY MAP window's VELOCITY SENSITIVITY slider follows its parameter, and moves it.
+        using K = CymbalPageModel::KnobId;
+        VelocityMapWindow window (model, fonts);
+        window.setBounds (0, 0, 700, 636);
+        juce::Slider* slider = nullptr;
+        for (auto* c : window.getChildren())
+            if (auto* s = dynamic_cast<juce::Slider*> (c))
+                slider = s;
+        check (slider != nullptr && slider->getTitle() == "VELOCITY SENSITIVITY", "the VELOCITY MAP window has the VELOCITY SENSITIVITY slider");
+        if (slider != nullptr)
+        {
+            auto& param = model.knobParameter (K::velocitySensitivity);
+            param.setValueNotifyingHost (0.25f);
+            check (std::abs (slider->getValue() - (double) param.convertFrom0to1 (0.25f)) < 1.0e-9, "the slider follows Velocity Sensitivity");
+            slider->setValue (param.convertFrom0to1 (0.6f), juce::sendNotificationSync);
+            check (std::abs (param.getValue() - 0.6f) < 1.0e-6f, "the slider moves Velocity Sensitivity");
+            param.setValueNotifyingHost (param.getDefaultValue());
         }
     }
     {

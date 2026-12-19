@@ -12,8 +12,12 @@
 //                    swell, drawn through HIT STRENGTH and VELOCITY SENSITIVITY, without points.
 //   PEDAL            the pedal CC in -> the opening (14" HI HATS), on its own axis.
 //
-// Drag a point; double-click to add one or to remove one (the ends stay at their x, up and down only); RESET:
-// the standard map. The owner places it (Cymbalis: 466,104, 700 x 636 over the cymbal; Modalis's CYMBAL tab: its
+// Drag a point; double-click to add one or to remove one (the ends stay at their x, up and down only); RESET (small,
+// at HIT STRENGTH's title): the standard map. The selected point's readout stands on its lane's title row, at the
+// right. Under the lanes, VELOCITY SENSITIVITY (the host parameter, CymbalPageModel::KnobId::velocitySensitivity) as a
+// slider in Modalis's TUNING row style: its label, the slider, its value in a box and the reset arrow (owner,
+// 2026-12-19; on the page as a knob until then). The plots are centred in the window (since 2026-12-19; 65 to the
+// right until then). The owner places it (Cymbalis: 466,104, 700 x 636 over the cymbal; Modalis's CYMBAL tab: its
 // drum window's 420,104, 740 x 636), opens it with its VELOCITY MAP  > button (MapButton) and passes it the hits.
 #include "CymbalPageModel.h"
 #include "PageLook.h"
@@ -66,7 +70,10 @@ public:
     void visibilityChanged() override;
     void resized() override { layout(); }
 
-    static constexpr float kPlotX = 150.0f, kPlotW = 530.0f;
+    static constexpr float kPlotX = 85.0f, kPlotW = 530.0f;
+    // VELOCITY SENSITIVITY's row (window units): its top (the label's ink 4 below it), the slider's right end, the
+    // value box and the reset arrow's centre, as Modalis's TUNING rows place theirs.
+    static constexpr float kSensTop = 576.0f, kSensX0 = 34.0f, kSensTrackRight = 524.0f, kSensResetX = 646.0f;
 
 private:
     enum class Lane
@@ -87,7 +94,8 @@ private:
         point,
         close,
         reset,
-        tab
+        tab,
+        sensReset
     };
     struct LitHit
     {
@@ -120,7 +128,13 @@ private:
     void editSwell(); // the standard EDGE SWELL lane becomes points that follow it
     void push();
     juce::Rectangle<int> closeArea() const { return { getWidth() - 56, 21, 32, 32 }; }
-    juce::Rectangle<int> resetArea() const { return { (int) (kPlotX + kPlotW) - 132, getHeight() - 50, 132, 34 }; }
+    juce::Rectangle<int> resetArea() const { return { (int) (kPlotX + kPlotW) - 58, 74, 58, 20 }; }
+    juce::Rectangle<int> sensBox() const { return { 540, (int) kSensTop - 3, 72, 24 }; }
+    juce::Rectangle<float> sensResetArea() const { return { kSensResetX - 13.0f, kSensTop - 5.0f, 26.0f, 28.0f }; }
+    float sensTrackLeft() const;
+    bool sensChanged() const;
+    void resetSens();
+    void paintSens (juce::Graphics& g);
     void paintLane (juce::Graphics& g, int lane);
 
     CymbalPageModel& model;
@@ -139,6 +153,12 @@ private:
     std::vector<LitHit> lit;
     bool closeOver = false, resetOver = false, resetDown = false;
     float shownSens = -1.0f, shownBlend1 = -1.0f, shownBlend2 = -1.0f;
+    // VELOCITY SENSITIVITY's slider (Modalis's TuneRow look) and its parameter attachment
+    struct SensLook;
+    std::unique_ptr<SensLook> sensLook;
+    juce::Slider sensSlider;
+    std::unique_ptr<juce::SliderParameterAttachment> sensAttachment;
+    bool sensResetOver = false;
     CymbalInstrument::StandardSwell shownSwell;
 };
 

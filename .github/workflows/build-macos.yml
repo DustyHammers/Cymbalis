@@ -524,14 +524,15 @@ jobs:
       # default sticks of every preset (BELL and BOW TIP, BELL2 and BOW2 SHOULDER), then change
       # the MIDI channel, the slot notes (drag, menu, RESET DEFAULT, note list), a stick, the
       # preset and a stick of that preset, then 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE, 16" THIN CRASH and 18" MEDIUM-THIN CRASH, in the
-      # editor, and check the plugin's saved state; 14" HI HATS: its Blend Position knobs hidden, its two
+      # editor, and check the plugin's saved state; 14" HI HATS: its Blend Position controls hidden, its two
       # rows and the pedal played through the host (MIDI notes and CC), the hats and the pedal drawing
       # following the pedal CC, also on channel 1 with MIDI CHANNEL 16 (a keyboard's mod wheel), with
       # one FOOT on the close, a pedal CC picked in the PEDAL box saved and restored; then 16" THIN CRASH
-      # again, its Blend Position knobs shown; the scroll wheel over the knobs and boxes
-      # must change nothing; dragging, double-clicking and automating each of the five knobs
-      # must move its parameter and the value the knob shows, which its position arc is drawn
-      # from (docs/UI_SPEC.md section 6). Then click the TUNING tab: the TUNING page must show its
+      # again, its Blend Position controls shown; the scroll wheel over the knobs and boxes
+      # must change nothing; dragging, double-clicking and automating LEVEL and PAN, the two Blend
+      # Position controls on the cross-section, and the VELOCITY MAP window's VELOCITY SENSITIVITY
+      # slider, must move its parameter and the
+      # value the control shows, which it is drawn from (docs/UI_SPEC.md sections 6 and 12). Then click the TUNING tab: the TUNING page must show its
       # panel in the page area, with the knobs hidden, and the session save the page;
       # the wheel over its sliders and numeric boxes must change nothing; EDGE VOICE FROM BOW
       # must move on 16" THIN CRASH (twice), 22" RAVEN MEDIUM-THIN RIDE, 22" SWISH, EXTRA PAPER THIN, HAMMERED and STINE (20" THIN FLAT RIDE: every row played

@@ -122,7 +122,7 @@ void RowsColumn::paint (juce::Graphics& g)
         drawInkText (g, fonts.font (kHeaderSize, spacing), text, { x, y }, c);
     };
 
-    header ("STICK ARTICULATION", 1201.0f, 98.0f, 3.29f, palette::label);
+    header ("ARTICULATION", 1201.0f, 98.0f, 3.29f, palette::label); // STICK ARTICULATION until 2026-12-19 (the owner)
     header ("MIDI NOTE", 1424.0f, 98.0f, 3.00f, palette::label);
 
     // LEVEL's and PAN's headers, and their marks: - and + under LEVEL, L and R under PAN (on every preset).
