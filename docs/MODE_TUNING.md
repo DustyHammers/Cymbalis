@@ -14,7 +14,7 @@ That came up on 15" RAVEN HIHATS (`docs/PORT_MAP.md`, "15" RAVEN HIHATS"): fully
 
 A new group on the TUNING page, in the whole-cymbal values (WHOLE CYMBAL; WHOLE CHINA, HATS and so on on a preset made of parts, per piece), right after RING LENGTH PER BAND. It is drawn with the panel's existing rows: two value rows (`ValueRow`) and three 22-band groups (`BandRow`, each with its FLAT button, value boxes, band labels and per-band resets), and a row of numbers under CLOSE PAIRS drawn like the onset PEAK row (`PeakRow`). The project session's mockup `Option1_band_rules_mockup.png` (15" RAVEN HIHATS; the slider positions there are examples, not proposed values).
 
-Header: **MODES (one-third octave): CLOSE PAIRS, FOCUS AND RING SPREAD**, with "the modes inside each band, every articulation" after it in the panel's secondary colour.
+Header: **MODES (one-third octave): CLOSE PAIRS, FOCUS AND RING SPREAD** (as built, the group's header alone, as the page's other groups; the pairs row's title says which articulation it counts).
 
 | Row | Key (tuning file, `cymbal`) | Range | Default | What it does |
 |---|---|---|---|---|
@@ -41,7 +41,7 @@ All three work on each mode's **reference level**: the magnitude of the coupling
 
 - The factors are computed on the message thread when one of the five values changes (a few thousand multiplications per articulation), and travel to the audio thread with the tuning, as `applyTuning`'s precomputed mode gains do now: no locks or allocation on the audio thread. A strike costs what it does now (`excGain_` is already multiplied in when an articulation has band gains; it is then on whenever an articulation has a band gain or a rule above 0).
 - Real time: no per-sample work is added; `cymbalis_bench` checks it stays above 3×.
-- Tuning files: the five keys in `cymbal`, written only when they differ from the bake (the three per-band ones as all 22 bands, lowest first, as `ring_length_bands`). A file or session without them loads as now. `tools/apply_tuning.py` writes them into the bake's tuning block as it does the other cymbal values (on a part delta, into the delta's).
+- Tuning files: the five keys in `cymbal`, written only when they differ from the bake (the three per-band ones as all 22 bands, lowest first, as `ring_length_bands`); as built, left out of both blocks while all five are at their defaults, so files and sessions read as before. A file or session without them loads as now. `tools/apply_tuning.py` writes them into the bake's tuning block as it does the other cymbal values (on a part delta, into the delta's).
 - Presets made of parts: per piece, as every whole-cymbal value.
 - A lean build (no tuning code) has none of it.
 
