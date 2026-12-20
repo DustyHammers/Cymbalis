@@ -41,7 +41,7 @@ public:
     float chainEnvelope() const override { return processor.chainEnvelope(); }
 
     bool presetHasJingles (int preset) const override { return processor.presetHasJingles (preset); }
-    bool jinglesOn (int preset) const override { return processor.jinglesOn (preset); }
+    bool jinglesOn (int preset, int ring) const override { return processor.jinglesOn (preset, ring); }
     float jingleShake (int ring, int pair) const override { return processor.jingleShake (ring, pair); }
 
     // Each hit also goes to onHit (the VELOCITY MAP's window), as the page takes it.

@@ -1,5 +1,7 @@
 #include "SessionState.h"
 
+#include "Jingles.h"
+
 #include <cstdint>
 #include <cwctype>
 
@@ -8,6 +10,19 @@ namespace cymbalis::session
 
 namespace
 {
+// A jingle ring's session key: jingles_<preset id> on a preset of one bake, jingles_<preset id>_<part id> on a preset
+// made of parts (PRIMAL STACK: jingles_primal_stack_china, jingles_primal_stack_hats).
+std::string jingleKey (int preset, int ring)
+{
+    const auto& info = kPresets[(std::size_t) preset];
+    std::string key = std::string ("jingles_") + info.id;
+    if (info.numParts > 0)
+        for (int p = 0; p < info.numParts; ++p)
+            if (jingleRing (preset, p) == ring)
+                key += std::string ("_") + info.parts[(std::size_t) p].id;
+    return key;
+}
+
 // A preset a saved session may name that the plugin no longer has, and the one in its place
 // (docs/PORT_MAP.md, "Stine Flat Ride"): such a session opens on the new preset with the old one's
 // sticks and notes of its own, but not its tuning, which belonged to another cymbal (its Tuning element
@@ -231,7 +246,8 @@ SessionState capture (const CymbalInstrument& instrument, const NoteMap& noteMap
     for (int k = 0; k < kNumPresets; ++k)
         s.chainOn[(std::size_t) k] = instrument.presetHasChain (k) && instrument.chainOn (k);
     for (int k = 0; k < kNumPresets; ++k)
-        s.jinglesOn[(std::size_t) k] = instrument.presetHasJingles (k) && instrument.jinglesOn (k);
+        for (int r = 0; r < CymbalInstrument::kMaxJingleRings; ++r)
+            s.jinglesOn[(std::size_t) k][(std::size_t) r] = r < jingleRingCount (k) && instrument.presetHasJingles (k) && instrument.jinglesOn (k, r);
     for (int k = 0; k < kNumPresets; ++k)
         s.velocityMaps[(std::size_t) k] = instrument.velocityMap (k);
 #if CYMBALIS_TUNING
@@ -263,7 +279,8 @@ void apply (const SessionState& s, CymbalInstrument& instrument, NoteMap& noteMa
             instrument.setChainOn (k, s.chainOn[(std::size_t) k]);
     for (int k = 0; k < kNumPresets; ++k)
         if (instrument.presetHasJingles (k))
-            instrument.setJinglesOn (k, s.jinglesOn[(std::size_t) k]);
+            for (int r = 0; r < jingleRingCount (k) && r < CymbalInstrument::kMaxJingleRings; ++r)
+                instrument.setJinglesOn (k, r, s.jinglesOn[(std::size_t) k][(std::size_t) r]);
     for (int k = 0; k < kNumPresets; ++k)
         instrument.setVelocityMap (k, s.velocityMaps[(std::size_t) k]);
     instrument.setPreset (s.preset >= 0 && s.preset < kNumPresets ? s.preset : 0);
@@ -299,9 +316,10 @@ SessionAttributes toAttributes (const SessionState& s)
     for (int k = 0; k < kNumPresets; ++k) // the sizzle chain's switch, per preset that has one: only when on
         if (s.chainOn[(std::size_t) k])
             a.push_back ({ std::string ("chain_") + kPresets[(std::size_t) k].id, "1" });
-    for (int k = 0; k < kNumPresets; ++k) // the jingle ring's switch, per preset that has one: only when on
-        if (s.jinglesOn[(std::size_t) k])
-            a.push_back ({ std::string ("jingles_") + kPresets[(std::size_t) k].id, "1" });
+    for (int k = 0; k < kNumPresets; ++k) // each jingle ring's switch, per preset that has one: only when on
+        for (int r = 0; r < CymbalInstrument::kMaxJingleRings; ++r)
+            if (s.jinglesOn[(std::size_t) k][(std::size_t) r])
+                a.push_back ({ jingleKey (k, r), "1" });
     for (int k = 0; k < kNumPresets; ++k) // the VELOCITY MAP, per preset: only when it isn't standard
         if (! s.velocityMaps[(std::size_t) k].isStandard())
             a.push_back ({ std::string ("velmap_") + kPresets[(std::size_t) k].id, velocitymap::toText (s.velocityMaps[(std::size_t) k]) });
@@ -337,7 +355,8 @@ SessionState fromAttributes (const SessionAttributes& attributes)
     for (int k = 0; k < kNumPresets; ++k) // none in the session: off
         s.chainOn[(std::size_t) k] = r.number (std::string ("chain_") + kPresets[(std::size_t) k].id, 0) != 0;
     for (int k = 0; k < kNumPresets; ++k) // none in the session: off
-        s.jinglesOn[(std::size_t) k] = r.number (std::string ("jingles_") + kPresets[(std::size_t) k].id, 0) != 0;
+        for (int ring = 0; ring < CymbalInstrument::kMaxJingleRings; ++ring)
+            s.jinglesOn[(std::size_t) k][(std::size_t) ring] = ring < jingleRingCount (k) && r.number (jingleKey (k, ring), 0) != 0;
     for (int k = 0; k < kNumPresets; ++k) // none in the session: standard
         s.velocityMaps[(std::size_t) k] = velocitymap::fromText (r.text (std::string ("velmap_") + kPresets[(std::size_t) k].id, ""));
     // A preset id the plugin does not know (DARK CRASH 18", id konstan, removed on 2026-12-05) and no

@@ -2101,7 +2101,7 @@ int presetIndexOf (const char* id)
 void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
 {
     std::printf ("jingles\n");
-    const int hats = presetIndexOf ("hihat"), raven = presetIndexOf ("raven_hihats_15");
+    const int hats = presetIndexOf ("hihat"), raven = presetIndexOf ("raven_hihats_15"), nova = presetIndexOf ("nova_ride");
     {
         bool ok = hats >= 0 && raven >= 0;
         std::string with;
@@ -2115,8 +2115,10 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
         }
         const auto& stack = library->preset (kStack);
         ok = ok && stack.parts[0].bake->jingle.present && stack.parts[1].bake->jingle.present && ! stack.parts[2].bake->jingle.present;
-        check (ok && with == "hihat primal_stack ", "rings on 14\" HI HATS and PRIMAL STACK's china and hats only, none on its chime or 15\" "
-                                                    "RAVEN HIHATS (" + with + ")");
+        ok = ok && jingleRing (kStack, 0) == 0 && jingleRing (kStack, 1) == 1 && jingleRing (kStack, 2) == -1 && jingleRingCount (kStack) == 2
+             && jingleRing (hats, 0) == 0 && jingleRingCount (raven) == 1;
+        check (ok && with == "hihat raven_hihats_15 primal_stack ",
+               "rings on 14\" HI HATS, 15\" RAVEN HIHATS and PRIMAL STACK's china and hats only, none on its chime (" + with + ")");
     }
     // A playing: the hats fully open (or the stack), EDGE hard, TIP soft, a roll; `on` the switch's state per block
     // (by block index), `values` new jingle values at block 12 while it is off.
@@ -2138,7 +2140,8 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
         for (int b = 0; b < blocks; ++b)
         {
             c.loaderTick();
-            c.setJinglesOn (preset, on (b));
+            for (int ring = 0; ring < jingleRingCount (preset); ++ring)
+                c.setJinglesOn (preset, ring, on (b));
 #if CYMBALIS_TUNING
             if (values && b == 12)
                 for (int p = 0; p < partCount (preset); ++p)
@@ -2171,7 +2174,7 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
         }
         return o;
     };
-    for (const int preset : { hats, kStack })
+    for (const int preset : { hats, raven, kStack })
     {
         const std::string name = kPresets[(std::size_t) preset].name;
         const auto never = play (preset, [] (int) { return false; }, false);
@@ -2200,12 +2203,38 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
                name + ": a hard hit shakes the ring's jingles (" + std::to_string (on.shakeOn) + "), none while off, none once "
                    "switched off");
     }
-    // The session: a jingles_ value only for a preset with a ring, and only while on.
+    // The stack's two rings are independent: the china's on alone rings on CHINA EDGE and leaves HATS EDGE as never on.
+    {
+        const auto alone = [&] (int row, bool chinaOn) {
+            CymbalInstrument c (library);
+            c.setPreset (kStack);
+            c.prepare (48000.0);
+            constexpr int n = 256, blocks = 200;
+            std::vector<float> l ((std::size_t) (n * blocks)), r ((std::size_t) (n * blocks));
+            for (int b = 0; b < blocks; ++b)
+            {
+                c.loaderTick();
+                c.setJinglesOn (kStack, 0, chinaOn);
+                c.setJinglesOn (kStack, 1, false);
+                c.beginBlock (l.data() + b * n, r.data() + b * n, n, {});
+                if (b == 20)
+                    c.strikeRow (row, Stick::tip, 0.95, 9);
+                c.endBlock();
+                HitEvent e;
+                while (c.popHit (e)) {}
+            }
+            return l;
+        };
+        check (alone (1, true) != alone (1, false) && alone (3, true) == alone (3, false),
+               "20\" 13\" 9\" PRIMAL STACK: the china's ring on alone rings with CHINA EDGE, HATS EDGE as with both off");
+    }
+    // The session: a jingles_ value only for a ring of a preset with rings, and only while on.
     {
         CymbalInstrument a (library);
         NoteMap m (a);
-        a.setJinglesOn (hats, true);
-        a.setJinglesOn (raven, true); // no ring: not saved
+        a.setJinglesOn (hats, 0, true);
+        a.setJinglesOn (kStack, 1, true); // the stack's hats ring
+        a.setJinglesOn (nova, 0, true);   // no ring: not saved
         const auto attributes = session::toAttributes (session::capture (a, m));
         std::string keys;
         for (const auto& x : attributes)
@@ -2215,8 +2244,9 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
         CymbalInstrument b (library);
         NoteMap mb (b);
         session::apply (back, b, mb);
-        check (keys == "jingles_hihat " && b.jinglesOn (hats) && ! b.jinglesOn (kStack),
-               "the session saves the ring's switch per preset with one, only while on (" + keys + "), and restores it");
+        check (keys == "jingles_hihat jingles_primal_stack_hats " && b.jinglesOn (hats, 0) && b.jinglesOn (kStack, 1) && ! b.jinglesOn (kStack, 0)
+                   && ! b.jinglesOn (raven, 0),
+               "the session saves each ring's switch, only while on (" + keys + "), and restores it");
     }
 }
 

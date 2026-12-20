@@ -1,5 +1,7 @@
 #include "TuningWindow.h"
 
+#include "Jingles.h"
+
 #include <cmath>
 
 namespace cymbalis::tuning
@@ -805,14 +807,14 @@ void TuningPanel::rebuild()
                     addCymbalRow (f, f.label);
             y += 4;
         }
-        // The jingle ring (decision 45), at the top too (its parts only: 14" HI HATS, the stack's china and hats
-        // pieces): the switch in the group's header, then its five values (the piece's, on the stack).
+        // The jingle ring (decision 45), at the top too (its parts only: 14" HI HATS, 15" RAVEN HIHATS, the stack's
+        // china and hats pieces): the switch of the piece's own ring in the group's header, then its five values.
         if (applies (Needs::jingles, *bake))
         {
             jingleHeader = std::make_unique<ChainHeader> (lookAndFeel, "JINGLES", "JINGLES",
-                                                          "14\" HI HATS and the PRIMAL STACK's china and hats only");
+                                                          "14\" HI HATS, 15\" RAVEN HIHATS and the PRIMAL STACK's china and hats only");
             jingleHeader->onSwitch = [this] (bool on) {
-                processor.setJinglesOn (preset, on);
+                processor.setJinglesOn (preset, shownRing(), on);
                 jingleHeader->setOn (on);
             };
             jingleHeader->setBounds (0, y, 10, ChainHeader::height);
@@ -1105,13 +1107,19 @@ void TuningPanel::showValues()
     if (chainHeader != nullptr)
         chainHeader->setOn (processor.chainOn (preset));
     if (jingleHeader != nullptr)
-        jingleHeader->setOn (processor.jinglesOn (preset));
+        jingleHeader->setOn (processor.jinglesOn (preset, shownRing()));
     // MODIFIED: any value of the preset (every part of a preset made of parts).
     modified = false;
     if (bake != nullptr)
         for (int k = 0; k < partCount (preset) && ! modified; ++k)
             modified = bakes[(size_t) k] != nullptr && isModified (*bakes[(size_t) k], processor.tuning (preset, k));
     repaint (0, 0, getWidth(), kTopHeight);
+}
+
+// The jingle ring of the piece shown (decision 45; Jingles.h): its part's ring, each with its own switch.
+int TuningPanel::shownRing() const
+{
+    return jingleRing (preset, parts.empty() ? 0 : parts.front());
 }
 
 void TuningPanel::resized()
@@ -1257,8 +1265,8 @@ void TuningPanel::timerCallback()
         rebuild();
     if (chainHeader != nullptr && chainHeader->isOn() != processor.chainOn (preset)) // a session restored
         chainHeader->setOn (processor.chainOn (preset));
-    if (jingleHeader != nullptr && jingleHeader->isOn() != processor.jinglesOn (preset))
-        jingleHeader->setOn (processor.jinglesOn (preset));
+    if (jingleHeader != nullptr && jingleHeader->isOn() != processor.jinglesOn (preset, shownRing()))
+        jingleHeader->setOn (processor.jinglesOn (preset, shownRing()));
     meters = processor.readMeters();
     const double now = juce::Time::getMillisecondCounterHiRes();
     if (meters.outPeak >= heldPeak || now - heldAt > 1500.0)

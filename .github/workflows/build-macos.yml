@@ -240,8 +240,8 @@ jobs:
 
       # CPU cost of the real-time engine on this runner (Apple Silicon), every slot playing (on
       # 14" HI HATS with the pedal moving: cymbalis_bench), then the six presets with a sizzle chain
-      # with it on (--chain), then the three parts with a jingle ring with it on (--jingles: 14" HI HATS, PRIMAL STACK's
-      # china and hats, at 44.1, 48 and 96 kHz / 256), with FIXED PHASES and SPACED STEREO as the bakes have them (on by default), then
+      # with it on (--chain), then the four parts with a jingle ring with it on (--jingles: 14" HI HATS, 15" RAVEN HIHATS,
+      # PRIMAL STACK's china and hats, at 44.1, 48 and 96 kHz / 256), with FIXED PHASES and SPACED STEREO as the bakes have them (on by default), then
       # every preset with both off (the old behaviour, --switches-off) and the six with them off and the chain on,
       # at 44.1 and 96 kHz / 256, then every preset with HIT VARIATION on at STICK SCATTER 1.00 in and BRIGHTNESS
       # SPREAD 1 dB/oct (--hit-scatter, --brightness-spread) and the six with it and the chain on, at 44.1 and
@@ -277,7 +277,7 @@ jobs:
               echo
               "$BENCH" --bake "$BAKE" --seconds 60 --block 64 --sample-rate 48000 --chain
             done
-            for PART in hihat primal_stack_china primal_stack_hats; do
+            for PART in hihat raven_hihats_15 primal_stack_china primal_stack_hats; do
               BAKE="resources/presets/${PART}.bake.json"
               echo
               echo "#### ${PART}, jingle ring on"

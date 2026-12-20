@@ -45,7 +45,7 @@ struct SessionState
     std::array<std::array<int, kNumSlots>, kNumNoteSets> notes {};  // per note set (noteSet) and row
     std::array<std::array<Stick, kNumSlots>, kNumPresets> sticks {}; // per preset and row (rows with a choice)
     std::array<bool, kNumPresets> chainOn {};                        // per preset with a sizzle chain
-    std::array<bool, kNumPresets> jinglesOn {};                      // per preset with a jingle ring (jingles_...)
+    std::array<std::array<bool, 2>, kNumPresets> jinglesOn {};       // per preset and ring (CymbalInstrument::kMaxJingleRings; jingles_...)
     std::array<CymbalVelocityMap, kNumPresets> velocityMaps {};       // per preset (standard: none saved)
 #if CYMBALIS_TUNING
     // Per preset with a bake, and per part (partCount; part 0 for a preset with one bake): its tuning.

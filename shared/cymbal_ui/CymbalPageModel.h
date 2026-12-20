@@ -53,11 +53,11 @@ public:
     virtual bool chainOn (int preset) const = 0;
     virtual float chainEnvelope() const = 0;
 
-    // The jingle ring (docs/PORT_MAP.md, live-engine decision 45): whether a preset carries one and whether it is on,
-    // and each ring's pairs' shakes (ring 0 .. 1 in part order, pair 0 .. 4; 0 at rest, about 1 on a full hit). Not
+    // The jingle rings (docs/PORT_MAP.md, live-engine decision 45): whether a preset carries one, whether each ring is on
+    // (ring 0 .. 1 in part order), and each ring's pairs' shakes (pair 0 .. 4; 0 at rest, about 1 on a full hit). Not
     // pure, so that an owner without rings (Modalis, until it takes them) builds as before and draws none.
     virtual bool presetHasJingles (int /*preset*/) const { return false; }
-    virtual bool jinglesOn (int /*preset*/) const { return false; }
+    virtual bool jinglesOn (int /*preset*/, int /*ring*/) const { return false; }
     virtual float jingleShake (int /*ring*/, int /*pair*/) const { return 0.0f; }
 
     // The hits, one per strike: popHit takes the oldest (false when none is left); clearHits drops

@@ -1,10 +1,10 @@
 #pragma once
 
 // The jingle ring's parts (docs/PORT_MAP.md, live-engine decision 45; docs/INSTRUMENT.md section 1.8; approved by the
-// owner on 2026-12-20): a 5" steel ring with five pairs of jingles resting around the bell of 14" HI HATS (its top
-// cymbal), and of 20" 13" 9" PRIMAL STACK's china and hats; not its chime, and no other preset. Each part's ring is
-// given to its bake when the preset library loads it (BakeData::jingle), not written into the bake, so that no bake
-// and no part delta's lock changes (15" RAVEN HIHATS is built on 14" HI HATS' bake and has no ring).
+// owner on 2026-12-20): a 5" steel ring with five pairs of jingles resting around the bell of 14" HI HATS and 15" RAVEN
+// HIHATS (their top cymbals), and of 20" 13" 9" PRIMAL STACK's china and hats; not its chime, and no other preset.
+// Each part's ring is given to its bake when the preset library loads it (BakeData::jingle), not written into the
+// bake, so that no bake and no part delta's lock changes (15" RAVEN HIHATS' delta of 14" HI HATS' bake gets its own).
 //
 // driveRef and levelRef per part (JingleSettings.h, JingleSpec), measured on the part's own engine at 48 kHz at the
 // bake's tuning (the project session, 2026-12-20): a lone EDGE strike at velocity 0.9 (14" HI HATS fully open; the
@@ -29,8 +29,9 @@ struct JinglePart
     JingleSpec spec;
 };
 
-inline constexpr std::array<JinglePart, 3> kJingleParts { {
+inline constexpr std::array<JinglePart, 4> kJingleParts { {
     { "hihat", "", { true, 0.11433, 0.0422224, 0x4a494e474c453134ULL } },
+    { "raven_hihats_15", "", { true, 0.155837, 0.0406315, 0x4a494e474c453135ULL } },
     { "primal_stack", "china", { true, 0.0917141, 0.052854, 0x4a494e474c454348ULL } },
     { "primal_stack", "hats", { true, 0.212654, 0.122086, 0x4a494e474c454854ULL } },
 } };
@@ -59,6 +60,29 @@ inline JingleSpec jingleSpecForBake (const char* bakeFile) noexcept
             if (const char* f = partBakeFile (k, p); f != nullptr && std::strcmp (f, bakeFile) == 0)
                 return jingleSpec (k, p);
     return {};
+}
+
+// The ring of a preset's part: its index among the preset's parts with a ring, in part order (14" HI HATS' 0; PRIMAL
+// STACK's china 0, hats 1), or -1 for a part without one. Each ring has its own switch.
+inline int jingleRing (int preset, int part) noexcept
+{
+    if (! jingleSpec (preset, part).present)
+        return -1;
+    int ring = 0;
+    for (int p = 0; p < part; ++p)
+        if (jingleSpec (preset, p).present)
+            ++ring;
+    return ring;
+}
+
+// How many rings a preset's parts carry.
+inline int jingleRingCount (int preset) noexcept
+{
+    int n = 0;
+    for (int p = 0; p < partCount (preset); ++p)
+        if (jingleSpec (preset, p).present)
+            ++n;
+    return n;
 }
 
 // Whether any part of a preset carries a ring.

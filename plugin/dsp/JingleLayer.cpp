@@ -67,6 +67,12 @@ double swingMean (double swing) noexcept
 }
 } // namespace
 
+double JingleLayer::driveWeight (double hz) noexcept
+{
+    // The modes under 1 kHz, weighted 300/f: the plate's displacement, which throws the jingles.
+    return hz > 0.0 && hz < 1000.0 ? 300.0 / hz : 0.0;
+}
+
 double JingleLayer::nextUnit() noexcept
 {
     std::uint64_t x = s0_;
@@ -90,10 +96,10 @@ void JingleLayer::build (const BakeData& b, const JingleSpec& spec, bool envelop
     loIdx_.clear();
     loW_.clear();
     for (int k = 0; k < n_; ++k)
-        if (freq_[(std::size_t) k] < 1000.0 && freq_[(std::size_t) k] > 0.0)
+        if (const double w = driveWeight (freq_[(std::size_t) k]); w > 0.0)
         {
             loIdx_.push_back (k);
-            loW_.push_back (300.0 / freq_[(std::size_t) k]);
+            loW_.push_back (w);
         }
     nLo_ = (int) loIdx_.size();
     recC_.assign ((std::size_t) (kMaxStrikes * std::max (nLo_, 1)), 0.0f);
@@ -315,7 +321,7 @@ void JingleLayer::strike (const float* re, const float* im, const double* rate, 
         const auto k = (std::size_t) loIdx_[(std::size_t) i];
         const double w = loW_[(std::size_t) i];
         c[i] = (float) (w * w * ((double) re[k] * re[k] + (double) im[k] * im[k]));
-        m[i] = (float) std::exp (-2.0 * rate[k] * blockS);
+        m[i] = (float) std::exp (-2.0 * (rate[k] + 1.0 / kSettleS) * blockS);
     }
     recSum_[(std::size_t) slot] = sum;
     recShare_[(std::size_t) slot] = weight;

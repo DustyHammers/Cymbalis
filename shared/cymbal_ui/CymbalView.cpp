@@ -1188,6 +1188,7 @@ void CymbalView::setPreset (int preset, const juce::String& loadError)
         shownRingPiece = { -1, -1 };
         shownRingsBuilt = false;
         shownJinglesOn = false;
+        shownRingOn = {};
         shownShakes.fill (0.0f);
         // On the hi-hat, its opening and wobble, for screen readers (and tools/cymbalis_uitest):
         // hiHatDescription, made when asked for.
@@ -1290,14 +1291,21 @@ void CymbalView::setChain (bool on, float envelope)
         context.triggerRepaint(); // while hits move, their next frame (30 Hz) draws it
 }
 
-void CymbalView::setJingles (bool on, const float* shakes)
+void CymbalView::setJingles (const bool* ringOn, const float* shakes)
 {
-    on = on && shownGeometry != nullptr && shownPreset >= 0 && kPresets[(size_t) shownPreset].shape != nullptr;
+    const bool drawable = shownGeometry != nullptr && shownPreset >= 0 && kPresets[(size_t) shownPreset].shape != nullptr;
+    std::array<bool, kMaxJingleRings> onNow {};
+    bool on = false;
+    for (size_t r = 0; r < onNow.size(); ++r)
+    {
+        onNow[r] = drawable && ringOn != nullptr && ringOn[r];
+        on = on || onNow[r];
+    }
     std::array<float, kMaxJingleRings * wire::kJinglePairs> next {};
-    if (on && shakes != nullptr)
+    if (shakes != nullptr)
         for (size_t k = 0; k < next.size(); ++k)
-            next[k] = juce::jlimit (0.0f, 1.5f, shakes[k]);
-    const bool switched = on != shownJinglesOn;
+            next[k] = onNow[k / wire::kJinglePairs] ? juce::jlimit (0.0f, 1.5f, shakes[k]) : 0.0f;
+    const bool switched = onNow != shownRingOn;
     const bool rest = std::all_of (next.begin(), next.end(), [] (float v) { return juce::exactlyEqual (v, 0.0f); });
     const bool wasRest = std::all_of (shownShakes.begin(), shownShakes.end(), [] (float v) { return juce::exactlyEqual (v, 0.0f); });
     if (! switched && rest && wasRest)
@@ -1330,11 +1338,13 @@ void CymbalView::setJingles (bool on, const float* shakes)
         shownRingsBuilt = true;
     }
     shownJinglesOn = on;
+    shownRingOn = onNow;
     shownShakes = next;
     bool hitsMoving = false;
     {
         const juce::SpinLock::ScopedLockType sl (lock);
-        pendingRings = on ? shownRings : decltype (shownRings) {};
+        for (size_t r = 0; r < pendingRings.size(); ++r)
+            pendingRings[r] = onNow[r] ? shownRings[r] : nullptr;
         pendingRingPiece = shownRingPiece;
         pendingShakes = next;
         hitsMoving = numPendingHits > 0;
@@ -2210,7 +2220,7 @@ void CymbalView::paint (juce::Graphics& g)
         return;
     const float opening = shownHiHat ? shownOpening : 0.0f;
     const bool chain = shownChainOn && shownChain != nullptr;
-    const bool jingles = shownJinglesOn && shownRingsBuilt;
+    const auto jingles = shownRingsBuilt ? shownRingOn : decltype (shownRingOn) {};
     if (! still.isValid() || std::abs (scale - stillScale) > 1.0e-3f * scale || stillGeometry != shownGeometry.get()
         || ! juce::exactlyEqual (opening, stillOpening) || chain != stillChain || jingles != stillJingles)
     {
@@ -2349,7 +2359,7 @@ juce::Image CymbalView::renderStill (float scale) const
             return;
         for (size_t r = 0; r < shownRings.size(); ++r)
         {
-            if (shownRings[r] == nullptr || shownRingPiece[r] != piece)
+            if (shownRings[r] == nullptr || shownRingPiece[r] != piece || ! shownRingOn[r])
                 continue;
             wire::Frame f;
             f.lift = raise;

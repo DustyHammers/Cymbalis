@@ -223,7 +223,7 @@ HIHAT_KEYS = ('hh_tip_open_level', 'hh_tip_open_tick_db', 'hh_ring_floor', FREE_
 CHAIN_KEYS = tuple(k for k in PLUGIN_KEYS if k.startswith('chain_'))
 # The jingle ring's values: its parts are given in the instrument layer (shared/cymbal/Jingles.h), not in their bakes.
 JINGLE_KEYS = tuple(k for k in PLUGIN_KEYS if k.startswith('jingle_'))
-JINGLE_BAKES = ('hihat.bake.json', 'primal_stack_china.bake.json', 'primal_stack_hats.bake.json')
+JINGLE_BAKES = ('hihat.bake.json', 'raven_hihats_15.bake.json', 'primal_stack_china.bake.json', 'primal_stack_hats.bake.json')
 # A stack part's values (bakes with a stack block only); NOISE LEVEL only where the part has noise.
 NOISE_LEVEL_KEY = 'noise_level_db'
 STACK_KEYS = ('pitch_semitones', NOISE_LEVEL_KEY)

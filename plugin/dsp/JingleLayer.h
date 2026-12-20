@@ -78,6 +78,11 @@ public:
     // A strike: its coupling (re, im) of every mode, each mode's amplitude decay rate (1/s, > 0), and its share of
     // a hit (EDGE SWELL's edge strike: sin^2 of its share).
     void strike (const float* re, const float* im, const double* rate, double weight = 1.0) noexcept;
+    // A mode's weight in the drive (0: not in it), the same for the hi-hat's band envelopes (FastEngine).
+    static double driveWeight (double hz) noexcept;
+    // The ring settles on the plate: each hit's drive also falls with this time constant, so the
+    // rattle lasts about as long on a long-ringing china as on the hats (docs/PORT_MAP.md, decision 45).
+    static constexpr double kSettleS = 0.2;
     // The hi-hat: its plate's displacement now (the same weighting, from its band envelopes), unnormalised.
     void setEnvelopeDrive (double displacement) noexcept { envDrive_ = displacement; }
 

@@ -2320,7 +2320,7 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
                 c.hhLogRate[bs] = g1 != g0 && dt > 0.0 && g0 > 0.0 && g1 > 0.0 ? std::log(g1 / g0) / dt : 0.0;
                 v0 *= g0 * fade0;
                 v1 *= g1 * fade1;
-                jingleD2 += c.hhJingleLow[bs] * v1 * v1;
+                jingleD2 += c.hhJingleLow[bs] * v1 * v1 * std::exp(-2.0 * (t1 - c.tStrike) / JingleLayer::kSettleS);
                 gain = std::max(gain, g1);
                 level = std::max(level, v1);
                 std::fill(c.em0.begin() + bandStart_[bs], c.em0.begin() + bandEnd_[bs], static_cast<float>(v0));
@@ -7989,9 +7989,9 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
         comp.hhJingleLow.fill(0.0);
         for (size_t i = 0; i < n; ++i)
         {
-            const double f = b.freqHz[i];
-            if (f > 0.0 && f < 1000.0)
-                comp.hhJingleLow[modeBand_[i]] += (300.0 / f) * (300.0 / f) * (double(comp.Br[i]) * comp.Br[i] + double(comp.Bi[i]) * comp.Bi[i]);
+            const double w = JingleLayer::driveWeight(b.freqHz[i]);
+            if (w > 0.0)
+                comp.hhJingleLow[modeBand_[i]] += w * w * (double(comp.Br[i]) * comp.Br[i] + double(comp.Bi[i]) * comp.Bi[i]);
             const double r = comp.hhRate0[modeBand_[i]];
             jingleRate_[i] = r > 0.0 ? r : 6.907755278982137;
         }

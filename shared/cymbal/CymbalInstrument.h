@@ -113,14 +113,14 @@ public:
     // it is off; the hi-hat's smoothed pedal openness there (0 closed to 1 open), unchanged while
     // another preset plays.
     float chainEnvelope() const noexcept { return chainShown.load(); }
-    // The jingle ring (Jingles.h; docs/PORT_MAP.md, live-engine decision 45): a switch per preset, which every part of
-    // that preset with a ring takes at every block. presetHasJingles: whether its parts carry one. jingleShake: ring
-    // `ring` (its parts with a ring in part order: 14" HI HATS' one; PRIMAL STACK's china, then hats), pair `pair`'s
-    // shake at the end of the last block (JingleLayer::shake), 0 while off or another preset plays.
+    // The jingle rings (Jingles.h; docs/PORT_MAP.md, live-engine decision 45): a switch per ring (a preset's parts with
+    // a ring, in part order: the hats' one; PRIMAL STACK's china 0 and hats 1), which its part takes at every block.
+    // presetHasJingles: whether its parts carry one. jingleShake: ring `ring`'s pair `pair`'s shake at the end of the
+    // last block (JingleLayer::shake), 0 while off or another preset plays.
     static constexpr int kMaxJingleRings = 2;
     bool presetHasJingles (int preset) const noexcept { return presets->hasJingles (preset); }
-    bool jinglesOn (int preset) const noexcept;
-    void setJinglesOn (int preset, bool on) noexcept;
+    bool jinglesOn (int preset, int ring) const noexcept;
+    void setJinglesOn (int preset, int ring, bool on) noexcept;
     float jingleShake (int ring, int pair) const noexcept;
     float pedalOpenness() const noexcept { return pedalShown.load(); }
     // Hit display: one event per strike (HitFifo). One reader.
@@ -256,7 +256,7 @@ private:
 
     std::array<std::atomic<bool>, kNumPresets> chainSwitch {}; // the sizzle chain, per preset
     std::atomic<float> chainShown { 0.0f };                    // its envelope (audio thread)
-    std::array<std::atomic<bool>, kNumPresets> jingleSwitch {}; // the jingle ring, per preset
+    std::array<std::array<std::atomic<bool>, kMaxJingleRings>, kNumPresets> jingleSwitch {}; // the jingle rings, per preset and ring
     std::array<std::atomic<float>, kMaxJingleRings * JingleLayer::kPairs> jingleShown {}; // its shakes (audio thread)
     std::atomic<int> presetTarget { 0 };                       // the chosen preset
 

@@ -287,6 +287,7 @@ private:
         fixedPhasesRow, spacedStereoRow;
     std::unique_ptr<ChainHeader> chainHeader; // the presets with a sizzle chain only
     std::unique_ptr<ChainHeader> jingleHeader; // the parts with a jingle ring only (decision 45)
+    int shownRing() const;                     // the shown piece's ring (-1: none)
     std::unique_ptr<BandEq> bandEq;
     TuningLookAndFeel bandLook; // the whole-cymbal band rows' numbers and labels
     std::vector<std::unique_ptr<BandRow>> cymbalBandRows;

@@ -79,14 +79,14 @@ public:
     // it falls to 0 or the switch changes; the still drawing shows the chain at rest while on.
     void setChain (bool on, float envelope);
 
-    // The jingle ring (message thread; the editor calls it on its timer, on the presets with one): drawn while `on`,
-    // each ring's pairs' upper jingles moved with `shakes` (kMaxJingleRings x kJinglePairs, ring-major: the sound's
+    // The jingle rings (message thread; the editor calls it on its timer, on the presets with one): ring r drawn while
+    // on[r] (kMaxJingleRings flags), each ring's pairs' upper jingles moved with `shakes` (kMaxJingleRings x kJinglePairs, ring-major: the sound's
     // shakes smoothed by the editor; 0 at rest). The hi-hat's ring on its top cymbal; a stack's ring 0 on its lowest
     // piece and ring 1 on the piece under its top (PRIMAL STACK's china and top hat). With OpenGL a new frame is
     // drawn while a shake is above 0 (unless hits are moving the cymbal: their frames show it), and once when they
     // all fall to 0 or the switch changes; the still drawing shows the rings at rest while on.
     static constexpr int kMaxJingleRings = 2;
-    void setJingles (bool on, const float* shakes);
+    void setJingles (const bool* on, const float* shakes);
 
     // Whether OpenGL draws the cymbal now. Its counts since it was made or reset (for
     // tools/cymbalis_uitest): the frames drawn and the render thread's time for them, the times
@@ -164,7 +164,8 @@ private:
     std::array<std::shared_ptr<const wire::JingleDrawing>, kMaxJingleRings> shownRings;
     std::array<int, kMaxJingleRings> shownRingPiece { -1, -1 };
     bool shownRingsBuilt = false;
-    bool shownJinglesOn = false;
+    std::array<bool, kMaxJingleRings> shownRingOn {}; // each ring on (setJingles)
+    bool shownJinglesOn = false;                      // any of them
     std::array<float, kMaxJingleRings * wire::kJinglePairs> shownShakes {};
     int shownPreset = -1;
     float shownOpening = 0.0f;
@@ -174,7 +175,7 @@ private:
     juce::Image still;
     float stillScale = 0.0f, stillOpening = -1.0f;
     bool stillChain = false;
-    bool stillJingles = false;
+    std::array<bool, kMaxJingleRings> stillJingles {};
     const wire::Geometry* stillGeometry = nullptr;
 
     // OpenGL. The geometry and hits for the render thread, under `lock`.
@@ -188,7 +189,7 @@ private:
     std::shared_ptr<const wire::CymbalHardware> pendingHardware;
     std::shared_ptr<const wire::ChainDrawing> pendingChain; // none while the chain is off
     float pendingEnvelope = 0.0f;
-    std::array<std::shared_ptr<const wire::JingleDrawing>, kMaxJingleRings> pendingRings; // none while the ring is off
+    std::array<std::shared_ptr<const wire::JingleDrawing>, kMaxJingleRings> pendingRings; // none while a ring is off
     std::array<int, kMaxJingleRings> pendingRingPiece { -1, -1 };
     std::array<float, kMaxJingleRings * wire::kJinglePairs> pendingShakes {};
     std::array<wire::Hit, wire::kMaxHits> pendingHits {};
