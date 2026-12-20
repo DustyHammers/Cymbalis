@@ -1151,6 +1151,9 @@ void TuningPanel::resized()
     list.setSize (w, list.getHeight());
     for (auto* c : list.getChildren())
         c->setBounds (c->getX(), c->getY(), w, c->getHeight());
+    // The top bar, the PIECE line and the meters are painted here: a layout change (a preset made of parts whose
+    // PIECE line moves the meters down) must repaint them, or the old meters stay under the PIECE buttons.
+    repaint();
 }
 
 void TuningPanel::paint (juce::Graphics& g)
