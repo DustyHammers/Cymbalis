@@ -224,6 +224,17 @@ struct CymbalTuning : ChainSettings
             x = 1.0;
         return a;
     }();
+    // BAND RULES (docs/MODE_TUNING.md, option 1; docs/TUNING.md, "Band rules"): the modes inside each band.
+    // CLOSE PAIRS: two neighbouring audible modes of a band less than modePairHz apart and within modePairWithinDb
+    // of each other in level are a pair, and the weaker is turned down by the band's modePairsDb (0 .. 24 dB).
+    // FOCUS: per band, each mode's reference amplitude a goes to a^(2^(F / 100)), the band's energy kept
+    // (-100 .. +100 %). RING SPREAD: per band, the weaker modes' T60 shorter, x (1 - 0.75 x R / 100 x
+    // min(1, dB under the band's strongest / 24)) (0 .. 100 %). Every band at 0: every preset as before.
+    double modePairHz = 30.0;
+    double modePairWithinDb = 12.0;
+    std::array<double, kExcitationBands> modePairsDb {};
+    std::array<double, kExcitationBands> modeFocusPct {};
+    std::array<double, kExcitationBands> modeRingSpreadPct {};
     // Stereo (stereoGains): per band the pan of its modes (-100 = L100, 0 = centre,
     // 100 = R100) and their width (%); the overall width (%) multiplies every band's. At
     // centre and 100 % every mode keeps its baked left and right gains. Engine-only: not on
@@ -310,6 +321,14 @@ constexpr const char* kStereoKey = "stereo";
 constexpr const char* kRehitWeightsKey = "rehit_damp_weights"; // {articulation id: weight}
 constexpr double kRehitWeightMax = 2.0;
 constexpr double kRingBandMin = 0.25, kRingBandMax = 4.0;
+// BAND RULES (CymbalTuning::mode*): their keys and ranges.
+constexpr const char* kModePairHzKey = "mode_pair_hz";
+constexpr const char* kModePairWithinKey = "mode_pair_within_db";
+constexpr const char* kModePairsKey = "mode_pairs_db";
+constexpr const char* kModeFocusKey = "mode_focus_pct";
+constexpr const char* kModeRingSpreadKey = "mode_ring_spread_pct";
+constexpr double kModePairHzMin = 1.0, kModePairHzMax = 60.0, kModePairWithinMin = 1.0, kModePairWithinMax = 24.0;
+constexpr double kModePairsMax = 24.0, kModeFocusMax = 100.0, kModeRingSpreadMax = 100.0;
 constexpr const char* kLevelKey = "level_db";
 constexpr const char* kVel06Key = "vel_0.6_db";
 constexpr const char* kVel03Key = "vel_0.3_db";
@@ -411,6 +430,9 @@ void attackFromOnsetGains(const double* gains, int numGains, const double* edges
 // factor of the mode's band (bands as for the band gains). With every factor 1 this is
 // exactly pythonT60 x ringLength.
 void tunedT60(const CymbalTuning& c, const double* pythonT60, const double* freqHz, int numModes, double* out) noexcept;
+// The same, times each mode's RING SPREAD factor (ModeRules.h, ringSpreadFactors) for a bake whose tuning has any:
+// `scratch` holds 2 x numModes values. Without RING SPREAD exactly tunedT60. Does not allocate.
+void tunedT60(const BakeData& b, const CymbalTuning& c, double* out, double* scratch) noexcept;
 // Each mode's excitation gain (linear) from the articulation's band gains: out[k] for the
 // mode at freqHz[k], k < numModes. Does not allocate.
 void excitationModeGains(const ArticulationTuning& a, const double* freqHz, int numModes, float* out) noexcept;

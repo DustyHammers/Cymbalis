@@ -24,6 +24,7 @@ const char* groupName (Group g)
         case Group::cascade: return "ENERGY CASCADE";
         case Group::loudDamping: return "LOUD-BAND DAMPING";
         case Group::rehitDamping: return "RE-HIT DAMPING";
+        case Group::modes: return "MODES (one-third octave): CLOSE PAIRS, FOCUS AND RING SPREAD";
         case Group::chain: return "SIZZLE CHAIN";
         case Group::piece: return "PIECE";
     }
@@ -125,6 +126,10 @@ const std::vector<Field>& cymbalFields()
         { kHhMaxOpenKey, "MAX OPEN (the openness the pedal reaches at CC 127)", "%", Group::cymbal, Needs::hihat, kHhMaxOpenMin, kHhMaxOpenMax, 0, &C::hhMaxOpen, false },
         { kHhSplashWindowKey, "SPLASH WINDOW (after a FOOT, how long the pedal has to reopen for a splash)", "ms", Group::cymbal, Needs::hihat, kHhSplashWindowMin, kHhSplashWindowMax, 0, &C::hhSplashWindowMs, false },
         { kHhSplashReopenKey, "SPLASH REOPEN (the opening that plays the splash)", "%", Group::cymbal, Needs::hihat, kHhSplashReopenMin, kHhSplashReopenMax, 0, &C::hhSplashReopen, false },
+
+        // BAND RULES (docs/MODE_TUNING.md; docs/PORT_MAP.md, live-engine decision 45): CLOSE PAIRS' spacing and level.
+        { kModePairHzKey, "Close pairs: spacing (neighbouring modes closer than this beat)", "Hz", Group::modes, Needs::always, kModePairHzMin, kModePairHzMax, 0, &C::modePairHz, false, Scope::all, 1.0 },
+        { kModePairWithinKey, "Close pairs: level (only pairs within this of each other)", "dB", Group::modes, Needs::always, kModePairWithinMin, kModePairWithinMax, 1, &C::modePairWithinDb, false },
 
         // A stack part's (docs/PORT_MAP.md, live-engine decisions 39 and 40): PITCH rebuilds the part.
         { kPitchKey, "PITCH (every mode, the envelopes with them)", "semitones", Group::piece, Needs::stack, kPitchMin, kPitchMax, 1, &C::pitchSemitones, true, Scope::all, 0.1 },
@@ -258,6 +263,10 @@ const std::vector<CymbalBandField>& cymbalBandFields()
 {
     static const std::vector<CymbalBandField> fields {
         { { kRingBandsKey, "RING LENGTH PER BAND", "x", kRingBandMin, kRingBandMax, 1.0, 2, true }, Group::cymbal, &CymbalTuning::ringBand },
+        // BAND RULES: the three per-band rows, in this order (the pairs found are shown under CLOSE PAIRS).
+        { { kModePairsKey, "CLOSE PAIRS: the weaker mode of each pair turned down", "dB", 0.0, kModePairsMax, 0.0, 1, false }, Group::modes, &CymbalTuning::modePairsDb },
+        { { kModeFocusKey, "FOCUS: + the strongest modes carry the band, - the band evens out", "%", -kModeFocusMax, kModeFocusMax, 0.0, 0, false }, Group::modes, &CymbalTuning::modeFocusPct },
+        { { kModeRingSpreadKey, "RING SPREAD: the weaker modes in each band die sooner", "%", 0.0, kModeRingSpreadMax, 0.0, 0, false }, Group::modes, &CymbalTuning::modeRingSpreadPct },
     };
     return fields;
 }
@@ -305,12 +314,23 @@ bool sameRehitWeights (const BakeData& b, const CymbalTuning& x, const CymbalTun
     return true;
 }
 
+// The BAND RULES at their defaults (every band 0, the spacing and level as a bake without them).
+bool modesNeutral (const CymbalTuning& c)
+{
+    const CymbalTuning d;
+    return juce::exactlyEqual (c.modePairHz, d.modePairHz) && juce::exactlyEqual (c.modePairWithinDb, d.modePairWithinDb)
+           && c.modePairsDb == d.modePairsDb && c.modeFocusPct == d.modeFocusPct && c.modeRingSpreadPct == d.modeRingSpreadPct;
+}
+
 juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
 {
     auto* o = new juce::DynamicObject();
+    // The BAND RULES at their defaults stay out of both blocks (a missing key loads as the bake's), so files and
+    // sessions without them read as before the values existed.
+    const bool skipModes = modesNeutral (t.cymbal) && modesNeutral (b.tuning.cymbal);
     for (const auto& f : cymbalFields())
     {
-        if (! applies (f.needs, b))
+        if (! applies (f.needs, b) || (f.group == Group::modes && skipModes))
             continue;
         const double v = t.cymbal.*(f.member);
         // EDGE VOICE FROM BOW always: a file without it is older, and loads it as 0.
@@ -338,7 +358,7 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
         o->setProperty (kHhFreeRingKey, t.cymbal.hhFreeRing);
     // The per-band values: all 22 when any differs.
     for (const auto& f : cymbalBandFields())
-        if (! onlyChanged || t.cymbal.*(f.member) != b.tuning.cymbal.*(f.member))
+        if ((! onlyChanged || t.cymbal.*(f.member) != b.tuning.cymbal.*(f.member)) && ! (f.group == Group::modes && skipModes))
         {
             juce::Array<juce::var> bands;
             for (double g : t.cymbal.*(f.member))
@@ -667,6 +687,9 @@ juce::String readValues (const juce::var& cymbal, const juce::var& articulations
         return "The tuning file's hh_splash_window_ms must lie in 50 to 400 ms and hh_splash_reopen in 5 to 80 %.";
     if (! (t.cymbal.pitchSemitones >= kPitchMin && t.cymbal.pitchSemitones <= kPitchMax))
         return "The tuning file's pitch_semitones must lie in -12 to 12 semitones.";
+    if (! (t.cymbal.modePairHz >= kModePairHzMin && t.cymbal.modePairHz <= kModePairHzMax)
+        || ! (t.cymbal.modePairWithinDb >= kModePairWithinMin && t.cymbal.modePairWithinDb <= kModePairWithinMax))
+        return "The tuning file's mode_pair_hz must lie in 1 to 60 Hz and mode_pair_within_db in 1 to 24 dB.";
     if (! (t.cymbal.noiseLevelDb >= kNoiseLevelMin && t.cymbal.noiseLevelDb <= kNoiseLevelMax))
         return "The tuning file's noise_level_db must lie in -24 to 6 dB.";
     for (const auto& k : chainKeys())

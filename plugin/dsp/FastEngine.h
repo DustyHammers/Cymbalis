@@ -238,9 +238,13 @@ public:
     // phase difference for t's width values (spacedStereoHalfAngles), computed off the audio thread; nullptr: they
     // are computed here. Switching SPACED STEREO, or a width change with it on, moves the gains as a stereo
     // change does.
+    // modeGains include the BAND RULES' coupling factors (slotRuleFactors) when they act; with nullptr they are
+    // computed here. hatWeights: on the hi-hat with the BAND RULES acting, every knot's weights with them
+    // (hatRuleWeights, hatWeightsSize values), computed off the audio thread; nullptr: computed here. A change of
+    // RING SPREAD applies as one of the per-band ring lengths (`decay` included).
     void setTuning(const Tuning& t, const float* modeGains, const DecaySet* decay = nullptr,
                    const double* gainL = nullptr, const double* gainR = nullptr, const double* velw = nullptr,
-                   const double* spacedHalf = nullptr) noexcept;
+                   const double* spacedHalf = nullptr, const double* hatWeights = nullptr) noexcept;
     // When each one-third-octave band of the slot's last strike peaks, in ms after the strike
     // (-1: the band has no energy in it, or the slot has not been struck): per mode the end of
     // its onset ramp, or with a band envelope when its envelope band peaks (after the onset
@@ -597,6 +601,10 @@ private:
     // whether any of them is not 1.
     std::vector<float> excGain_;
     std::vector<uint8_t> excGainOn_;
+    // BAND RULES (ModeRules.h; docs/TUNING.md, "Band rules"): whether CLOSE PAIRS or FOCUS act (folded into
+    // excGain_, or on the hi-hat into hhRuleW_), and their scratch (3 x n_, sized at construction).
+    bool modeRulesOn_ = false;
+    std::vector<double> ruleScratch_;
     // Each mode's one-third-octave band (excitationBand), and per slot whether its onset
     // shift (slotCurve_[s].delayMs, .speed) is not the identity.
     std::vector<uint8_t> modeBand_;
@@ -678,6 +686,7 @@ private:
     // Per-band ring lengths (docs/TUNING.md): the band factors negLambda_ holds, the ring
     // length the engine was built with, and new coefficients waiting for a control point.
     std::array<double, kExcitationBands> ringBandNow_ = kUnitBands;
+    std::array<double, kExcitationBands> ringSpreadNow_ {}; // RING SPREAD's bands negLambda_ holds
     double ringLengthBuilt_ = 1.0;
     DecaySet pendDecay_;
     bool decayPending_ = false;
@@ -1044,6 +1053,11 @@ private:
     std::vector<std::vector<double>> hhLnStick_, hhLnRaw_, hhLnStickFree_; // FREE RING's: the knots that have it
     std::vector<double> hhWTip_, hhWEdge_, hhWMod_; // TIP MODES' scratch: closed TIP and EDGE weights at v, the result
     std::vector<double> hhWLo_, hhWHi_; // the mode weights of the two knots around the openness
+    // BAND RULES on the hi-hat (decision 45): every knot's weights with the rules, then its FREE RING weights
+    // (hatRuleWeights' layout), played instead of the bake's while modeRulesOn_. knotWeights: the weights a strike
+    // takes for knot k (free: its FREE RING weights).
+    std::vector<double> hhRuleW_;
+    const double* knotWeights(size_t k, bool free) const noexcept;
     std::vector<double> hhLnRate_, hhLog_, hhExp_;
     std::array<double, kExcitationBands> hhRefPeak_ {}, hhRateNowRaw_ {};
     double hhRateMedianNow_ = 0.0;

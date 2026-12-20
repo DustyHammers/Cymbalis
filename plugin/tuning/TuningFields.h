@@ -27,6 +27,7 @@ enum class Group
     cascade,
     loudDamping,
     rehitDamping,
+    modes, // BAND RULES (docs/MODE_TUNING.md, option 1): the modes inside each band, after the cymbal values
     chain, // SIZZLE CHAIN: its own group at the top of the page, above ARTICULATIONS
     piece  // PIECE: a stack part's PITCH and NOISE LEVEL (one set per piece, docs/TUNING.md)
 };

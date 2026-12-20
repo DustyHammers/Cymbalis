@@ -134,6 +134,7 @@ CYMBAL_KEYS = [
     'chain_level_db', 'chain_edge_db', 'chain_bow_db', 'chain_bell_db',
     'chain_velocity', 'chain_stop_db', 'chain_swing', 'chain_damping',
     'pitch_semitones', 'noise_level_db',
+    'mode_pair_hz', 'mode_pair_within_db',
 ]
 # The plugin's own whole-cymbal mechanisms (plugin/dsp/Tuning.h): their neutral values (the
 # bake's own) and allowed ranges; (lo, hi, whole) with whole = a whole number.
@@ -177,6 +178,9 @@ PLUGIN_KEYS = {
     # and 40): its piece's PITCH and, on a piece with noise, NOISE LEVEL.
     'pitch_semitones': (0.0, (-12.0, 12.0, False)),
     'noise_level_db': (0.0, (-24.0, 6.0, False)),
+    # BAND RULES (docs/MODE_TUNING.md; plugin/dsp/ModeRules.h): CLOSE PAIRS' spacing (Hz) and level (dB).
+    'mode_pair_hz': (30.0, (1.0, 60.0, False)),
+    'mode_pair_within_db': (12.0, (1.0, 24.0, False)),
 }
 # Re-hit damping weight of each articulation, {id: weight}; neutral 1.
 WEIGHTS_KEY = 'rehit_damp_weights'
@@ -216,6 +220,10 @@ STACK_KEYS = ('pitch_semitones', NOISE_LEVEL_KEY)
 # Per-band cymbal values (22 values, lowest band first): name -> (range, unit, neutral value).
 CYMBAL_BAND_KEYS = {
     'ring_length_bands': ((0.25, 4.0), 'x', 1.0),
+    # BAND RULES: CLOSE PAIRS (dB), FOCUS (%), RING SPREAD (%); every band at 0 changes nothing.
+    'mode_pairs_db': ((0.0, 24.0), 'dB', 0.0),
+    'mode_focus_pct': ((-100.0, 100.0), '%', 0.0),
+    'mode_ring_spread_pct': ((0.0, 100.0), '%', 0.0),
 }
 STEREO_KEY = 'stereo'                 # the bake's per-mode stereo gains (gain_l, gain_r), kept as they are
 LEVEL_KEY, VEL06_KEY, VEL03_KEY = 'level_db', 'vel_0.6_db', 'vel_0.3_db'

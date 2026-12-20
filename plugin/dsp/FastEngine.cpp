@@ -1,5 +1,6 @@
 #include "FastEngine.h"
 #include "EngineProfile.h"
+#include "ModeRules.h"
 #include "VecMath.h"
 
 #include <algorithm>
@@ -277,15 +278,28 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         slotTrim_.push_back(slot.levelTrim);
         slotCurve_.push_back(slot.articulation);
     }
-    // Each slot's excitation band gains, per mode.
+    // Each slot's excitation band gains, per mode, with the BAND RULES' coupling factors (off the hi-hat: on it they
+    // act on the knots' weights, setupHiHat).
     excGain_.assign(b.slots.size() * n, 1.0f);
     excGainOn_.assign(b.slots.size(), 0);
+    ruleScratch_.assign(3 * n, 0.0);
+    modeRulesOn_ = hasModeRules(b.tuning.cymbal);
+    const bool slotRules = modeRulesOn_ && ! b.hihat.present;
     for (size_t s = 0; s < b.slots.size(); ++s)
+    {
         if (hasBandGains(b.slots[s].articulation))
         {
             excitationModeGains(b.slots[s].articulation, b.freqHz.data(), n_, excGain_.data() + s * n);
             excGainOn_[s] = 1;
         }
+        if (slotRules)
+        {
+            slotRuleFactors(b, b.tuning.cymbal, s, ruleScratch_.data(), ruleScratch_.data() + n);
+            for (size_t i = 0; i < n; ++i)
+                excGain_[s * n + i] *= static_cast<float>(ruleScratch_[i]);
+            excGainOn_[s] = 1;
+        }
+    }
     // Each mode's band and each slot's onset shift (delay, speed per band).
     modeBand_.resize(n);
     for (size_t i = 0; i < n; ++i)
@@ -317,6 +331,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     for (size_t i = 0; i < n; ++i)
         logF1k_[i] = std::log(b.freqHz[i] / 1000.0);
     ringBandNow_ = b.tuning.cymbal.ringBand;
+    ringSpreadNow_ = b.tuning.cymbal.modeRingSpreadPct;
     ringLengthBuilt_ = b.tuning.cymbal.ringLength;
     hitVar_ = b.tuning.cymbal.hitVariation;
     zeroStart_ = b.tuning.cymbal.zeroStart;
@@ -4223,13 +4238,13 @@ void FastEngine::computeBandRef() noexcept
         // The hi-hat's reference: a closed TIP strike at velocity 1 at its peak, each band's
         // level x its modes' weights (unit norm per band), with the slot's calibration, level
         // and band gains as they are now.
-        const HiHatKnot& k = b.hihat.knots[size_t(b.hihat.closed[0][2])];
+        const double* kw = knotWeights(size_t(b.hihat.closed[0][2]), false);
         const double calib = s.calibScalar * slotTrim_[slot];
         const float* exc = excGainOn_[slot] != 0 ? excGain_.data() + slot * n : nullptr;
         bandRef_.fill(0.0);
         for (size_t i = 0; i < n; ++i)
         {
-            double m = k.weights[i] * hhRefPeak_[modeBand_[i]] * calib;
+            double m = kw[i] * hhRefPeak_[modeBand_[i]] * calib;
             if (exc != nullptr)
                 m *= static_cast<double>(exc[i]);
             bandRef_[modeBand_[i]] += m * m;
@@ -4687,11 +4702,15 @@ void FastEngine::clearBlockGains() noexcept
 
 #if CYMBALIS_TUNING
 void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecaySet* decay, const double* gainL,
-                           const double* gainR, const double* velw, const double* spacedHalf) noexcept
+                           const double* gainR, const double* velw, const double* spacedHalf,
+                           const double* hatWeights) noexcept
 {
     const CymbalTuning& c = t.cymbal;
     const size_t n = size_t(n_);
-    // Per strike.
+    // Per strike. The BAND RULES (ModeRules.h): off the hi-hat in the slots' gains (modeGains has them), on it in
+    // the knots' weights.
+    modeRulesOn_ = hasModeRules(c);
+    const bool slotRules = modeRulesOn_ && ! hihat_;
     for (size_t s = 0; s < slotTrim_.size() && s < size_t(t.numArticulations); ++s)
     {
         slotTrim_[s] = std::pow(10.0, t.articulations[s].levelDb / 20.0);
@@ -4700,24 +4719,41 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
         if (modeGains != nullptr)
             std::copy(modeGains + s * n, modeGains + (s + 1) * n, row);
         else
+        {
             excitationModeGains(t.articulations[s], bake_->freqHz.data(), n_, row);
-        excGainOn_[s] = hasBandGains(t.articulations[s]) ? 1 : 0;
+            if (slotRules)
+            {
+                slotRuleFactors(*bake_, c, s, ruleScratch_.data(), ruleScratch_.data() + n);
+                for (size_t i = 0; i < n; ++i)
+                    row[i] *= static_cast<float>(ruleScratch_[i]);
+            }
+        }
+        excGainOn_[s] = hasBandGains(t.articulations[s]) || slotRules ? 1 : 0;
         onsetShiftOn_[s] = hasOnsetShift(t.articulations[s]) ? 1 : 0;
         shiftLayers_[s] = hasShiftLayers(t.articulations[s]) ? 1 : 0;
         attackLayers_[s] = hasAttackLayers(t.articulations[s]) ? 1 : 0;
         computeAttack(s);
     }
-    // Per-band ring lengths: the new coefficients wait for the next control point
+    if (hihat_ && modeRulesOn_)
+    {
+        if (hatWeights != nullptr)
+            std::copy(hatWeights, hatWeights + hhRuleW_.size(), hhRuleW_.begin());
+        else
+            hatRuleWeights(*bake_, c, hhRuleW_.data(), ruleScratch_.data());
+    }
+    // Per-band ring lengths and RING SPREAD: the new coefficients wait for the next control point
     // (applyDecay). A change of the ring length itself rebuilds the engine (applyTuning), and
     // the new engine has both.
-    if (c.ringBand != ringBandNow_ && c.ringLength == ringLengthBuilt_)
+    if ((c.ringBand != ringBandNow_ || c.modeRingSpreadPct != ringSpreadNow_) && c.ringLength == ringLengthBuilt_)
     {
+        const bool bandsChanged = c.ringBand != ringBandNow_;
         ringBandNow_ = c.ringBand;
-        if (envBake_)
+        ringSpreadNow_ = c.modeRingSpreadPct;
+        if (envBake_ && bandsChanged)
             computeEnvRing(); // envelope strikes: from the next strike
         // Each mode's decay rate -ln(1000) / T60 with the new factors.
         auto rates = [&](double* out) {
-            tunedT60(c, bake_->pythonT60S.data(), bake_->freqHz.data(), n_, out);
+            tunedT60(*bake_, c, out, ruleScratch_.data() + n);
             for (size_t i = 0; i < n; ++i)
                 out[i] = -bake_->log1000 / out[i];
         };
@@ -7033,6 +7069,10 @@ void FastEngine::setupHiHat()
         hhLnRaw_.push_back(k.raw.empty() ? std::vector<double>() : lnOf(k.raw));
         hhLnStickFree_.push_back(k.stickFree.empty() ? std::vector<double>() : lnOf(k.stickFree));
     }
+    // BAND RULES (decision 45): the knots' weights with them, sized for setTuning.
+    hhRuleW_.assign(hatWeightsSize(b), 0.0);
+    if (modeRulesOn_)
+        hatRuleWeights(b, b.tuning.cymbal, hhRuleW_.data(), ruleScratch_.data());
     hhWTip_.assign(size_t(n_), 0.0);
     hhWEdge_.assign(size_t(n_), 0.0);
     hhWMod_.assign(size_t(n_), 0.0);
@@ -7087,6 +7127,14 @@ void FastEngine::hiHatClosedLevel(int articulation, double v, double* out) const
 // same way: closed, the closed TIP and EDGE knots at v with shares 1 - k and k, their weights blended in energy;
 // open (there is no open tip capture), the tip's offset from the EDGE knot scaled by 1 - k. At k = 1 it is the
 // EDGE strike exactly; at k = 0 it is the TIP strike, bit for bit.
+const double* FastEngine::knotWeights(size_t k, bool free) const noexcept
+{
+    const auto& knots = bake_->hihat.knots;
+    if (modeRulesOn_)
+        return hhRuleW_.data() + ((free ? knots.size() : 0) + k) * size_t(n_);
+    return free ? knots[k].weightsFree.data() : knots[k].weights.data();
+}
+
 double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noexcept
 {
     const double kMix = art == 0 ? std::min(std::max(hhEdgeMix_, 0.0), 1.0) : 0.0;
@@ -7109,7 +7157,7 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
         terms[size_t(nTerms++)] = Term { ln.data(), knotFrames, coef };
         frames = std::max(frames, knotFrames);
     };
-    auto addWeights = [&](const std::vector<double>& x, double coef) {
+    auto addWeights = [&](const double* x, double coef) {
         if (coef != 0.0)
             for (size_t i = 0; i < n; ++i)
                 w[i] += coef * x[i];
@@ -7131,8 +7179,8 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
             i1 = i0 + 1;
             t = (v - vs[i0]) / (vs[i1] - vs[i0]);
         }
-        const auto& w0 = h.knots[size_t(h.closed[a][i0])].weights;
-        const auto& w1 = h.knots[size_t(h.closed[a][i1])].weights;
+        const double* w0 = knotWeights(size_t(h.closed[a][i0]), false);
+        const double* w1 = knotWeights(size_t(h.closed[a][i1]), false);
         for (size_t m = 0; m < n; ++m)
             out[m] = (1.0 - t) * w0[m] + t * w1[m];
     };
@@ -7154,8 +7202,8 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
             t = (v - vs[i0]) / (vs[i1] - vs[i0]);
         }
         const int k0 = h.closed[a][i0], k1 = h.closed[a][i1];
-        addWeights(h.knots[size_t(k0)].weights, wshare * (1.0 - t));
-        addWeights(h.knots[size_t(k1)].weights, wshare * t);
+        addWeights(knotWeights(size_t(k0), false), wshare * (1.0 - t));
+        addWeights(knotWeights(size_t(k1), false), wshare * t);
         const auto& ln0 = raw ? hhLnRaw_[size_t(k0)] : hhLnStick_[size_t(k0)];
         const auto& ln1 = raw ? hhLnRaw_[size_t(k1)] : hhLnStick_[size_t(k1)];
         addTerm(ln0, h.knots[size_t(k0)].frames, share * (1.0 - t));
@@ -7181,7 +7229,7 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                 best = k;
         const HiHatKnot& knot = h.knots[size_t(best)];
         addTerm(hhLnRaw_[size_t(best)], knot.frames, 1.0);
-        addWeights(knot.weights, 1.0);
+        addWeights(knotWeights(size_t(best), false), 1.0);
         hiHatClosedLevel(1, v, lv);
         hiHatClosedLevel(1, knot.velocity, lk);
         for (size_t b = 0; b < nb; ++b)
@@ -7223,7 +7271,7 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
             const int k = h.open[size_t(i - 1)];
             const HiHatKnot& knot = h.knots[size_t(k)];
             const bool freeRing = hhFreeRing_ && !knot.weightsFree.empty();
-            const std::vector<double>& knotWeights = freeRing ? knot.weightsFree : knot.weights;
+            const double* kw = knotWeights(size_t(k), freeRing); // with the BAND RULES where they act (decision 45)
             addTerm(freeRing ? hhLnStickFree_[size_t(k)] : hhLnStick_[size_t(k)], knot.frames, share);
             // Moved from its own velocity to v by the closed EDGE's level change.
             if (!haveEdgeLevel)
@@ -7272,13 +7320,13 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                     closedWeights(1, hhWEdge_.data());
                     const double hi = std::pow(10.0, hhTipModesDb_ / 20.0), lo = 1.0 / hi;
                     for (size_t m = 0; m < n; ++m)
-                        hhWMod_[m] = knotWeights[m] * std::min(std::max((hhWTip_[m] + 0.001) / (hhWEdge_[m] + 0.001), lo), hi);
+                        hhWMod_[m] = kw[m] * std::min(std::max((hhWTip_[m] + 0.001) / (hhWEdge_[m] + 0.001), lo), hi);
                     for (size_t b = 0; b < nb; ++b)
                     {
                         double n0 = 0.0, n1 = 0.0;
                         for (int m = bandStart_[b]; m < bandEnd_[b]; ++m)
                         {
-                            n0 += knotWeights[size_t(m)] * knotWeights[size_t(m)];
+                            n0 += kw[size_t(m)] * kw[size_t(m)];
                             n1 += hhWMod_[size_t(m)] * hhWMod_[size_t(m)];
                         }
                         if (n1 > 0.0)
@@ -7290,13 +7338,13 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                     }
                     if (kMix > 0.0) // BLEND POSITION 2: towards the knot's own (the EDGE's) weights, in energy
                         for (size_t m = 0; m < n; ++m)
-                            hhWMod_[m] = std::sqrt((1.0 - kMix) * hhWMod_[m] * hhWMod_[m] + kMix * knotWeights[m] * knotWeights[m]);
+                            hhWMod_[m] = std::sqrt((1.0 - kMix) * hhWMod_[m] * hhWMod_[m] + kMix * kw[m] * kw[m]);
                     std::copy(hhWMod_.begin(), hhWMod_.end(), dst);
                     return;
                 }
             }
             if (dst != nullptr)
-                std::copy(knotWeights.begin(), knotWeights.end(), dst);
+                std::copy(kw, kw + n, dst);
         };
         // The envelope between the two knots, and the mode weights blended in energy with the
         // same share. Between closed and the first open knot the closed side's are the closed

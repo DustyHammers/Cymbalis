@@ -1,6 +1,7 @@
 #include "Tuning.h"
 
 #include "Bake.h"
+#include "ModeRules.h"
 
 #include <algorithm>
 #include <cctype>
@@ -69,6 +70,8 @@ const std::vector<CymbalKey>& cymbalKeys()
         { kHhMaxOpenKey, &CymbalTuning::hhMaxOpen },
         { kHhSplashWindowKey, &CymbalTuning::hhSplashWindowMs },
         { kHhSplashReopenKey, &CymbalTuning::hhSplashReopen },
+        { kModePairHzKey, &CymbalTuning::modePairHz },
+        { kModePairWithinKey, &CymbalTuning::modePairWithinDb },
         { "cascade_amount", &CymbalTuning::cascadeAmount },
         { "cascade_threshold_db", &CymbalTuning::cascadeThresholdDb },
         { "cascade_speed_ms", &CymbalTuning::cascadeSpeedMs },
@@ -138,6 +141,17 @@ void tunedT60(const CymbalTuning& c, const double* pythonT60, const double* freq
 {
     for (int i = 0; i < numModes; ++i)
         out[i] = pythonT60[i] * c.ringLength * c.ringBand[size_t(excitationBand(freqHz[i]))];
+}
+
+void tunedT60(const BakeData& b, const CymbalTuning& c, double* out, double* scratch) noexcept
+{
+    const int n = b.numModes;
+    tunedT60(c, b.pythonT60S.data(), b.freqHz.data(), n, out);
+    if (! hasRingSpread(c))
+        return;
+    ringSpreadFactors(b, c, scratch, scratch + n);
+    for (int i = 0; i < n; ++i)
+        out[i] *= scratch[i];
 }
 
 double brightnessTiltDb(const ArticulationTuning& a, double v) noexcept
@@ -520,10 +534,12 @@ void applyTuning(BakeData& b, const Tuning& t)
 
     // Ring length: every mode's T60 times the multiplier and its band's multiplier, and the
     // contact-phase step with it.
-    if (c.ringLength != py.ringLength || c.ringBand != py.ringBand || b.t60S.size() != n)
+    // RING SPREAD (ModeRules.h) with them.
+    if (c.ringLength != py.ringLength || c.ringBand != py.ringBand || ! sameRingSpread(c, py) || b.t60S.size() != n)
     {
         b.t60S.resize(n);
-        tunedT60(c, b.pythonT60S.data(), b.freqHz.data(), static_cast<int>(n), b.t60S.data());
+        std::vector<double> scratch(2 * n);
+        tunedT60(b, c, b.t60S.data(), scratch.data());
         for (size_t i = 0; i < n; ++i)
         {
             const double w = b.twoPi * b.oscFreqHz(i) / b.sampleRate; // a twin's own (doublets)
@@ -660,6 +676,28 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
                 }
                 continue;
             }
+            if (kv.first == kModePairsKey || kv.first == kModeFocusKey || kv.first == kModeRingSpreadKey)
+            {
+                const bool pairs = kv.first == kModePairsKey, focus = kv.first == kModeFocusKey;
+                const double lo = focus ? -kModeFocusMax : 0.0;
+                const double hi = pairs ? kModePairsMax : focus ? kModeFocusMax : kModeRingSpreadMax;
+                const auto& a = kv.second.array();
+                if (a.size() != size_t(kExcitationBands))
+                    throw std::runtime_error("tuning: " + kv.first + " needs 22 values");
+                auto& dst = pairs ? t.cymbal.modePairsDb : focus ? t.cymbal.modeFocusPct : t.cymbal.modeRingSpreadPct;
+                for (size_t j = 0; j < a.size(); ++j)
+                {
+                    const double x = a[j].number();
+                    if (! std::isfinite(x) || x < lo || x > hi)
+                    {
+                        char range[64];
+                        std::snprintf(range, sizeof range, " values must lie in %g to %g", lo, hi);
+                        throw std::runtime_error("tuning: " + kv.first + range);
+                    }
+                    dst[j] = x;
+                }
+                continue;
+            }
             if (kv.first == kRehitWeightsKey)
             {
                 for (const auto& w : kv.second.object())
@@ -785,6 +823,9 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
     if (! (t.cymbal.hhSplashWindowMs >= kHhSplashWindowMin && t.cymbal.hhSplashWindowMs <= kHhSplashWindowMax)
         || ! (t.cymbal.hhSplashReopen >= kHhSplashReopenMin && t.cymbal.hhSplashReopen <= kHhSplashReopenMax))
         throw std::runtime_error("tuning: hh_splash_window_ms must lie in 50 to 400 and hh_splash_reopen in 5 to 80");
+    if (! (t.cymbal.modePairHz >= kModePairHzMin && t.cymbal.modePairHz <= kModePairHzMax)
+        || ! (t.cymbal.modePairWithinDb >= kModePairWithinMin && t.cymbal.modePairWithinDb <= kModePairWithinMax))
+        throw std::runtime_error("tuning: mode_pair_hz must lie in 1 to 60 and mode_pair_within_db in 1 to 24");
     if (! chainSettingsValid (t.cymbal))
         throw std::runtime_error("tuning: a chain_ value lies outside its range (ChainSettings.h)");
     for (int s = 0; s < t.numArticulations && s < kMaxArticulations; ++s)

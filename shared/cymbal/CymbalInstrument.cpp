@@ -1,5 +1,7 @@
 #include "CymbalInstrument.h"
 
+#include "ModeRules.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstring>
@@ -731,6 +733,7 @@ void CymbalInstrument::publishTuning (int preset)
         mp.gainsValid = false;
         mp.velwValid = false;
         mp.spacedValid = false;
+        mp.hatValid = false;
         if (part >= partCount (preset))
             continue;
         const auto& t = tunings[(std::size_t) preset][(std::size_t) part];
@@ -754,6 +757,24 @@ void CymbalInstrument::publishTuning (int preset)
         mp.modeGains.resize (bake->slots.size() * n);
         for (std::size_t s = 0; s < bake->slots.size(); ++s)
             excitationModeGains (t.articulations[s], bake->freqHz.data(), bake->numModes, mp.modeGains.data() + s * n);
+        // The BAND RULES (ModeRules.h), here: off the hi-hat in every slot's gains, on it in every knot's weights.
+        if (hasModeRules (t.cymbal))
+        {
+            std::vector<double> scratch (3 * n);
+            if (bake->hihat.present)
+            {
+                mp.hatWeights.resize (hatWeightsSize (*bake));
+                hatRuleWeights (*bake, t.cymbal, mp.hatWeights.data(), scratch.data());
+                mp.hatValid = true;
+            }
+            else
+                for (std::size_t s = 0; s < bake->slots.size(); ++s)
+                {
+                    slotRuleFactors (*bake, t.cymbal, s, scratch.data(), scratch.data() + n);
+                    for (std::size_t i = 0; i < n; ++i)
+                        mp.modeGains[s * n + i] *= (float) scratch[i];
+                }
+        }
         // Stereo: every mode's output gains, here: the bake's for its own values, else computed.
         // Always sent, since the cymbal may run on a tuned copy of the bake with other gains.
         if (sameStereo (t.cymbal, bake->tuning.cymbal))
@@ -784,10 +805,11 @@ void CymbalInstrument::publishTuning (int preset)
         // message).
         const double r = rate.load();
         auto& w = writerDecay[(std::size_t) preset][(std::size_t) part];
-        if (r > 0.0 && (w.valid || t.cymbal.ringBand != bake->tuning.cymbal.ringBand))
+        if (r > 0.0 && (w.valid || t.cymbal.ringBand != bake->tuning.cymbal.ringBand
+                        || ! sameRingSpread (t.cymbal, bake->tuning.cymbal)))
         {
             if (! w.valid || w.twins != mp.twins || ! same (w.pitch, mp.pitch) || w.ringBand != t.cymbal.ringBand
-                || ! same (w.ringLength, t.cymbal.ringLength) || ! same (w.rate, r))
+                || w.ringSpread != t.cymbal.modeRingSpreadPct || ! same (w.ringLength, t.cymbal.ringLength) || ! same (w.rate, r))
             {
                 if (! same (w.forceRate, r) || w.twins != mp.twins || ! same (w.pitch, mp.pitch))
                 {
@@ -797,8 +819,8 @@ void CymbalInstrument::publishTuning (int preset)
                         FastEngine::contactForce (*bake, bake->params, r, w.force, w.forceLen);
                     w.forceRate = r;
                 }
-                std::vector<double> rates (n);
-                tunedT60 (t.cymbal, bake->pythonT60S.data(), bake->freqHz.data(), bake->numModes, rates.data());
+                std::vector<double> rates (n), scratch (2 * n);
+                tunedT60 (*bake, t.cymbal, rates.data(), scratch.data()); // with RING SPREAD
                 for (auto& x : rates)
                     x = -bake->log1000 / x;
                 FastEngine::computeDecay (*bake, r, FastEngine::controlBlockFor (*bake, r),
@@ -808,6 +830,7 @@ void CymbalInstrument::publishTuning (int preset)
                 w.twins = mp.twins;
                 w.pitch = mp.pitch;
                 w.ringBand = t.cymbal.ringBand;
+                w.ringSpread = t.cymbal.modeRingSpreadPct;
                 w.ringLength = t.cymbal.ringLength;
                 w.rate = r;
             }
@@ -840,7 +863,8 @@ void CymbalInstrument::takeTuning (bool newCymbal) noexcept
         if (mp.valid && part.engine != nullptr && mp.twins == part.twins && same (mp.pitch, part.pitch))
             part.engine->setTuning (mp.tuning, mp.modeGains.data(), mp.decayValid ? &mp.decay : nullptr,
                                     mp.gainsValid ? mp.gainL.data() : nullptr, mp.gainsValid ? mp.gainR.data() : nullptr,
-                                    mp.velwValid ? mp.velw.data() : nullptr, mp.spacedValid ? mp.spacedHalf.data() : nullptr);
+                                    mp.velwValid ? mp.velw.data() : nullptr, mp.spacedValid ? mp.spacedHalf.data() : nullptr,
+                                    mp.hatValid ? mp.hatWeights.data() : nullptr);
     }
 }
 
@@ -863,7 +887,8 @@ void CymbalInstrument::applyTuningToNewPart (Cymbal& c, int part)
     std::shared_ptr<const BakeData> src = cp.twins ? data.twinBake : bake;
     if (bake->stack.present && ! same (cp.pitch, bake->stack.builtPitch))
         src = bakeAtPitch (c.preset, part, cp.pitch);
-    if (! same (t.cymbal.ringLength, bake->tuning.cymbal.ringLength) || t.cymbal.ringBand != bake->tuning.cymbal.ringBand)
+    if (! same (t.cymbal.ringLength, bake->tuning.cymbal.ringLength) || t.cymbal.ringBand != bake->tuning.cymbal.ringBand
+        || ! sameRingSpread (t.cymbal, bake->tuning.cymbal))
     {
         auto copy = std::make_shared<BakeData> (*src);
         applyTuning (*copy, t);

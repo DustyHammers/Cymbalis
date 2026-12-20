@@ -1,5 +1,7 @@
 #include "TuningWindow.h"
 
+#include "ModeRules.h"
+
 #include <cmath>
 
 namespace cymbalis::tuning
@@ -510,9 +512,10 @@ void LayerBar::paint (juce::Graphics& g)
     g.drawHorizontalLine (0, 8.0f, (float) getWidth() - 8.0f);
 }
 
-PeakRow::PeakRow (TuningLookAndFeel& small)
+PeakRow::PeakRow (TuningLookAndFeel& small, const juce::String& titleText)
 {
-    title.setText ("PEAK of each band, last strike of this articulation (ms after the strike)", juce::dontSendNotification);
+    title.setText (titleText.isNotEmpty() ? titleText : "PEAK of each band, last strike of this articulation (ms after the strike)",
+                   juce::dontSendNotification);
     title.setColour (juce::Label::textColourId, ui::palette::secondary);
     addAndMakeVisible (title);
     for (auto& v : values)
@@ -543,6 +546,15 @@ void PeakRow::setPeaks (const std::array<float, kExcitationBands>& ms, bool vali
                            : ms[j] < 10.0f             ? juce::String (ms[j], 1)
                                                        : juce::String (juce::roundToInt (ms[j])),
                            juce::dontSendNotification);
+}
+
+void PeakRow::setCounts (const std::array<int, kExcitationBands>& counts, juce::Colour colour)
+{
+    for (size_t j = 0; j < values.size(); ++j)
+    {
+        values[j].setColour (juce::Label::textColourId, colour);
+        values[j].setText (juce::String (counts[j]), juce::dontSendNotification);
+    }
 }
 
 void PeakRow::resized()
@@ -756,6 +768,8 @@ void TuningPanel::rebuild()
     chainHeader.reset();
     bandEq.reset();
     cymbalBandRows.clear();
+    pairRow.reset();
+    pairsOpenness = -1.0f;
     list.removeAllChildren();
     int y = 0;
     auto addHeader = [&] (const juce::String& text) {
@@ -948,7 +962,7 @@ void TuningPanel::rebuild()
         auto showsField = [this] (const Field& f) {
             return applies (f.needs, *bake) && ! (stack && f.scope != Scope::all && actsOn (f.scope).isEmpty());
         };
-        for (auto group : { Group::piece, Group::cymbal, Group::hitVariation, Group::wander, Group::mf, Group::lf,
+        for (auto group : { Group::piece, Group::cymbal, Group::modes, Group::hitVariation, Group::wander, Group::mf, Group::lf,
                             Group::edgeEnvelope, Group::cascade, Group::loudDamping, Group::rehitDamping })
         {
             bool any = false;
@@ -1030,6 +1044,16 @@ void TuningPanel::rebuild()
                 y += BandRow::height;
                 list.addAndMakeVisible (*row);
                 cymbalBandRows.push_back (std::move (row));
+                // BAND RULES: under CLOSE PAIRS, the pairs it finds in each band.
+                if (f.member == &CymbalTuning::modePairsDb)
+                {
+                    pairRow = std::make_unique<PeakRow> (bandLook, juce::String ("PAIRS found in each band: ")
+                                                                       + (bake->hihat.present ? "the articulation BANDS shows, at the pedal's opening"
+                                                                                              : "the articulation BANDS shows"));
+                    pairRow->setBounds (0, y, 10, PeakRow::height);
+                    y += PeakRow::height;
+                    list.addAndMakeVisible (*pairRow);
+                }
             }
             // Re-hit damping: a weight per articulation shown (each in its part).
             if (group == Group::rehitDamping)
@@ -1087,12 +1111,61 @@ void TuningPanel::showValues()
     }
     if (chainHeader != nullptr)
         chainHeader->setOn (processor.chainOn (preset));
+    showPairs();
     // MODIFIED: any value of the preset (every part of a preset made of parts).
     modified = false;
     if (bake != nullptr)
         for (int k = 0; k < partCount (preset) && ! modified; ++k)
             modified = bakes[(size_t) k] != nullptr && isModified (*bakes[(size_t) k], processor.tuning (preset, k));
     repaint (0, 0, getWidth(), kTopHeight);
+}
+
+// The pairs row: the articulation the BANDS group shows, its part's bake and tuning; on the hi-hat the knot it plays
+// at the pedal's opening (TIP path and EDGE: the closed knot at velocity 1.0 or the open EDGE knot nearest the
+// opening, FREE RING's weights where it plays them; FOOT: the closed EDGE knot at 1.0; SPLASH: its loudest knot).
+void TuningPanel::showPairs()
+{
+    if (pairRow == nullptr || bandEq == nullptr || shown.empty())
+        return;
+    const auto& a = shown[(size_t) juce::jlimit (0, (int) shown.size() - 1, bandEq->selected())];
+    const auto& b = bakes[(size_t) a.part];
+    if (b == nullptr || a.entry >= b->slots.size())
+        return;
+    const auto t = processor.tuning (preset, a.part);
+    std::vector<double> scratch ((size_t) b->numModes);
+    std::array<int, kExcitationBands> counts {};
+    if (b->hihat.present)
+    {
+        const auto& h = b->hihat;
+        const auto& id = b->slots[a.entry].id;
+        const double o = processor.pedalOpenness();
+        int k = -1;
+        if (id == "splash" && ! h.splash.empty())
+            k = h.splash.back();
+        else if (id == "foot")
+            k = h.closed[1][2];
+        else
+        {
+            k = h.closed[hiHatTipPath (id) ? 0 : 1][2];
+            double best = o; // the closed knot's distance
+            for (int i : h.open)
+                if (std::abs (h.knots[(size_t) i].openness - o) < best)
+                {
+                    best = std::abs (h.knots[(size_t) i].openness - o);
+                    k = i;
+                }
+        }
+        if (k < 0)
+            return;
+        const auto& knot = h.knots[(size_t) k];
+        knotPairCounts (*b, t.cymbal, knot, t.cymbal.hhFreeRing && ! knot.weightsFree.empty(), scratch.data(), counts);
+    }
+    else
+    {
+        slotReference (*b, a.entry, scratch.data());
+        modePairCounts (t.cymbal, b->freqHz.data(), scratch.data(), ruleModes (*b), counts);
+    }
+    pairRow->setCounts (counts, juce::Colour (0xffc0714b));
 }
 
 void TuningPanel::resized()
@@ -1265,6 +1338,13 @@ void TuningPanel::timerCallback()
         const bool struck = processor.onsetPeaks (preset, a.part, (int) a.entry, ms);
         bandEq->peaks().setPeaks (ms, struck);
     }
+    // The pairs row on the hi-hat follows the pedal.
+    if (pairRow != nullptr && bake != nullptr && bake->hihat.present)
+        if (const float o = processor.pedalOpenness(); std::abs (o - pairsOpenness) > 0.005f)
+        {
+            pairsOpenness = o;
+            showPairs();
+        }
 }
 
 void TuningPanel::save()

@@ -5,6 +5,7 @@ add_library(cymbalis_engine STATIC
     Bake.cpp
     PartDelta.cpp
     Tuning.cpp
+    ModeRules.cpp
     Engine.cpp
 )
 

@@ -38,7 +38,7 @@ Cymbalis is a physically modelled cymbal instrument (macOS VST3 + AU, JUCE 7.0.1
 | `docs/BUILDS.md` | CI builds, installing a build, plugin identity |
 | `docs/UI_SPEC.md` | Approved UI spec, slots, the four parameters |
 | `docs/TUNING.md` | Tuning window, tuning files, `tools/apply_tuning.py` |
-| `docs/MODE_TUNING.md` | Reaching the modes inside a band: the BAND RULES spec (option 1) and the parked MODES view (option 2) |
+| `docs/MODE_TUNING.md` | Reaching the modes inside a band: the BAND RULES (option 1, built) and the parked MODES view (option 2) |
 | `docs/INSTRUMENT.md` | The cymbal instrument layer: its parts, threads, how an owner drives it, what stays in the plugin's shell |
 | `docs/CYMBAL_PAGE.md` | The cymbal page as shared components: the interface, the groups, what the hosting plugin provides |
 

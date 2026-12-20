@@ -1,6 +1,6 @@
 # Mode tuning: reaching the modes inside a band
 
-**Status (2026-12-20):** option 1, the BAND RULES, is a spec for the owner's approval; nothing is built. Option 2, the MODES view, is **parked**: it is recorded below exactly as the owner saw it, so the work can come back to it, and it is not to be built without the owner's go-ahead.
+**Status (2026-12-20):** option 1, the BAND RULES, approved by the owner ("Let's try and implement option 1. All presets") and built on the same pull request as this spec: `plugin/dsp/ModeRules.*`, live-engine decision 45 (`docs/PORT_MAP.md`), `docs/TUNING.md`, "Band rules". Option 2, the MODES view, is **parked**: it is recorded below exactly as the owner saw it, so the work can come back to it, and it is not to be built without the owner's go-ahead.
 
 ## Why
 
@@ -8,7 +8,7 @@ The TUNING page reaches the modes a band at a time: an articulation's excitation
 
 That came up on 15" RAVEN HIHATS (`docs/PORT_MAP.md`, "15" RAVEN HIHATS"): fully open it sounds wobbly and phasey, and the measured cause is neighbouring modes 4–30 Hz apart beating in the bands from about 0.7 to 2.8 kHz (in the 1.43–1.80 kHz band of the fully open EDGE knot, the 26 modes within 24 dB of the band's strongest form 13 neighbouring pairs 12–19 Hz apart). FREE RING stops it only by playing another cymbal's weights at the fully open knot, and band gains can't reach it. The same applies to every preset: every one is a bank of modes, each with its own frequency, coupling and T60, grouped in the same 22 one-third-octave bands (`excitationBand`), from 683 modes on the hats to 2,304 on 20" MEDIUM NOVA RIDE.
 
-## Option 1: BAND RULES (for approval)
+## Option 1: BAND RULES (approved, built)
 
 ### What the owner sees
 
@@ -35,7 +35,7 @@ All three work on each mode's **reference level**: the magnitude of the coupling
 - **FOCUS.** In band b, each mode's reference amplitude a (linear) goes to a^e with e = 2^(F_b / 100) (so +100 % squares it, −100 % takes its square root), then the band is scaled so that its energy (the sum of a²) is what it was. For comparison, the hats rule's flattening (exponent 0.6) is about −74 %.
 - **The coupling factor.** CLOSE PAIRS and FOCUS give each mode a factor r (FOCUS's ratio a^e / a, times CLOSE PAIRS' 10^(−dB/20) where it applies). Per articulation, from that articulation's reference levels: each articulation's own pairs and strongest modes. r multiplies the articulation's per-mode excitation gains (`excGain_`, which hold its band gains today), so every strike path that takes those gains takes r with them: the bank and own-modes strikes (`strike`), NPZ strikes, the swell edge (`holdSwellEdge`), the twins with their parents, and the hi-hat's strikes. The stick click, the noise layer and the sizzle chain have no modes and are untouched.
 - **The hats.** A strike's mode weights are the knots' weights blended at its opening (`HiHat.envelope`), so the rules are applied knot by knot: each knot's `weights` (and `weights_free`, for FREE RING) get the factors from that knot's own levels, and the strike blends the adjusted knots as now. So the pairs at fully open are the fully open knot's, as the pairs-found row shows.
-- **RING SPREAD.** One T60 per mode serves every articulation, so it uses one level per mode: its reference levels averaged in energy over the preset's articulations (on the hats over the knots). A mode's T60 is multiplied by 1 − 0.75 × (R_b / 100) × min(1, (M_b − L) / 24): at 100 % a mode 24 dB or more under the band's strongest rings a quarter as long, the strongest as long as before. It goes into `tunedT60` with RING LENGTH and RING LENGTH PER BAND (the three multiply), and acts as RING LENGTH PER BAND does: at the next control point for ringing modes. On the hats and on envelope (edge) strikes the band envelope still sets each band's level over time; RING SPREAD changes how the modes inside it decay under it.
+- **RING SPREAD.** One T60 per mode serves every articulation, so it uses one level per mode: its reference levels averaged in energy over the preset's articulations (on the hats over the knots). A mode's T60 is multiplied by 1 − 0.75 × (R_b / 100) × min(1, (M_b − L) / 24): at 100 % a mode 24 dB or more under the band's strongest rings a quarter as long, the strongest as long as before. It goes into `tunedT60` with RING LENGTH and RING LENGTH PER BAND (the three multiply), and acts as RING LENGTH PER BAND does: at the next control point for ringing modes. **As built:** a strike that follows band envelopes (the hats, the round-robin rows of a preset made of parts, an edge strike's envelope window) doesn't take it while it does, since there the band envelope sets the level and its modes don't decay by their T60; an edge strike takes it after its window. Making it act inside the envelopes would be a further engine change.
 
 ### Where the work happens
 
@@ -58,8 +58,9 @@ New tuning keys and rows in the shared engine and the TUNING page code (`Tuning`
 
 ### Open for the owner
 
-- The ranges and defaults above, and the 24 dB "audible" floor (a row of its own, or fixed).
+- Built with the ranges and defaults above and the 24 dB "audible" floor fixed; a row of its own if wanted.
 - Whether CLOSE PAIRS should also offer muting the weaker mode outright (24 dB is close to that already).
+- Whether RING SPREAD should act inside band envelopes (the hats above all), a further engine change.
 
 ## Option 2: the MODES view (parked)
 

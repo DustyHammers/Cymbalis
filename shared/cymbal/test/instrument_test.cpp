@@ -44,12 +44,15 @@
 #include "TestPacker.h"
 
 #include "JobPool.h"
+#include "Json.h"
+#include "ModeRules.h"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <functional>
 #include <iterator>
 #include <map>
 #include <memory>
@@ -2087,6 +2090,236 @@ void velocityMapChecks (const std::shared_ptr<const PresetLibrary>& library)
     }
 }
 
+#if CYMBALIS_TUNING
+// BAND RULES (ModeRules.h; docs/TUNING.md, "Band rules"; docs/PORT_MAP.md, live-engine decision 45).
+void bandRuleChecks (const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("band rules\n");
+    // Every bake the presets play: no rule in its tuning.
+    bool noRules = true;
+    std::vector<std::shared_ptr<const BakeData>> bakes;
+    for (int k = 0; k < kNumPresets; ++k)
+        for (int p = 0; p < partCount (k); ++p)
+            if (const auto& b = library->preset (k).parts[(std::size_t) p].bake)
+            {
+                bakes.push_back (b);
+                noRules = noRules && ! hasModeRules (b->tuning.cymbal) && ! hasRingSpread (b->tuning.cymbal);
+            }
+    check (noRules && ! bakes.empty(), "no bake carries a band rule (every preset plays as before them)");
+
+    // The reference sets: every entry, every hi-hat knot (with its FREE RING weights).
+    struct Ref
+    {
+        const BakeData* bake;
+        std::vector<double> ref;
+    };
+    std::vector<Ref> refs;
+    for (const auto& b : bakes)
+    {
+        const std::size_t n = (std::size_t) b->numModes;
+        if (b->hihat.present)
+            for (const auto& knot : b->hihat.knots)
+                for (int free = 0; free < 2; ++free)
+                    if (! (free != 0 ? knot.weightsFree : knot.weights).empty())
+                    {
+                        refs.push_back ({ b.get(), std::vector<double> (n) });
+                        knotReference (*b, knot, free != 0, refs.back().ref.data());
+                    }
+        for (std::size_t s = 0; s < b->slots.size(); ++s)
+        {
+            refs.push_back ({ b.get(), std::vector<double> (n) });
+            slotReference (*b, s, refs.back().ref.data());
+        }
+    }
+    auto bandEnergy = [] (const BakeData& b, const std::vector<double>& ref, const std::vector<double>* factor) {
+        std::array<double, kExcitationBands> e {};
+        for (int i = 0; i < ruleModes (b); ++i)
+        {
+            const double a = ref[(std::size_t) i] * (factor != nullptr ? (*factor)[(std::size_t) i] : 1.0);
+            e[(std::size_t) excitationBand (b.freqHz[(std::size_t) i])] += a * a;
+        }
+        return e;
+    };
+    bool identity = true, focusKeeps = true, pairsOk = true, anyCut = false;
+    for (const auto& r : refs)
+    {
+        const BakeData& b = *r.bake;
+        const int n = ruleModes (b);
+        std::vector<double> f ((std::size_t) b.numModes);
+        CymbalTuning c;
+        c.modePairHz = 10.0; // the spacing and level alone change nothing
+        modeRuleFactors (c, b.freqHz.data(), r.ref.data(), n, f.data());
+        for (int i = 0; i < n; ++i)
+            identity = identity && f[(std::size_t) i] == 1.0;
+        for (double focus : { 60.0, -60.0, 100.0, -100.0 })
+        {
+            CymbalTuning fc;
+            fc.modeFocusPct.fill (focus);
+            modeRuleFactors (fc, b.freqHz.data(), r.ref.data(), n, f.data());
+            const auto e0 = bandEnergy (b, r.ref, nullptr), e1 = bandEnergy (b, r.ref, &f);
+            for (std::size_t j = 0; j < e0.size(); ++j)
+                focusKeeps = focusKeeps && std::abs (e1[j] - e0[j]) <= 1e-9 * e0[j];
+        }
+        CymbalTuning pc;
+        pc.modePairsDb.fill (12.0);
+        modeRuleFactors (pc, b.freqHz.data(), r.ref.data(), n, f.data());
+        std::array<int, kExcitationBands> pairs {}, cuts {};
+        modePairCounts (pc, b.freqHz.data(), r.ref.data(), n, pairs);
+        const double g = std::pow (10.0, -12.0 / 20.0);
+        for (int i = 0; i < n; ++i)
+        {
+            const double x = f[(std::size_t) i];
+            pairsOk = pairsOk && (x == 1.0 || std::abs (x - g) < 1e-15);
+            if (x != 1.0)
+                ++cuts[(std::size_t) excitationBand (b.freqHz[(std::size_t) i])];
+        }
+        for (std::size_t j = 0; j < pairs.size(); ++j)
+        {
+            pairsOk = pairsOk && cuts[j] <= pairs[j] && 2 * cuts[j] >= pairs[j];
+            anyCut = anyCut || cuts[j] > 0;
+        }
+    }
+    check (identity, "every reference set (each entry, each hi-hat knot): every band at 0 gives every factor exactly 1, whatever the spacing");
+    check (focusKeeps, "FOCUS at +-60 % and +-100 % keeps every band's energy (within 1e-9) in every reference set");
+    check (pairsOk && anyCut, "CLOSE PAIRS at 12 dB: only the weaker modes, each turned down once by 12 dB, at most one per pair "
+                              "and at least one per two pairs");
+
+    // The 15" hats fully open (EDGE knot 1.0): the 1.43-1.80 kHz band's 13 pairs at 30 Hz and 12 dB (docs/MODE_TUNING.md).
+    if (const auto& b = library->preset (presetIndex ("raven_hihats_15")).bake)
+    {
+        int count = -1;
+        for (const auto& knot : b->hihat.knots)
+            if (knot.id == "edge_open_100")
+            {
+                std::vector<double> scratch ((std::size_t) b->numModes);
+                std::array<int, kExcitationBands> pairs {};
+                knotPairCounts (*b, CymbalTuning {}, knot, false, scratch.data(), pairs);
+                count = pairs[12];
+            }
+        check (count == 13, fmt ("15\" RAVEN HIHATS fully open: %.0f pairs in the 1.43-1.80 kHz band at 30 Hz and 12 dB (13)", (double) count));
+    }
+
+    // RING SPREAD at 100 %: each band's strongest as it was, the rest down to a quarter.
+    bool spreadOk = true;
+    for (const auto& b : bakes)
+    {
+        CymbalTuning c;
+        c.modeRingSpreadPct.fill (100.0);
+        std::vector<double> f ((std::size_t) b->numModes), scratch ((std::size_t) b->numModes);
+        ringSpreadFactors (*b, c, f.data(), scratch.data());
+        std::array<double, kExcitationBands> top {};
+        for (int i = 0; i < ruleModes (*b); ++i)
+        {
+            const double x = f[(std::size_t) i];
+            spreadOk = spreadOk && x >= 0.25 && x <= 1.0;
+            auto& t = top[(std::size_t) excitationBand (b->freqHz[(std::size_t) i])];
+            t = std::max (t, x);
+        }
+        for (int i = 0; i < ruleModes (*b); ++i)
+            spreadOk = spreadOk && top[(std::size_t) excitationBand (b->freqHz[(std::size_t) i])] == 1.0;
+    }
+    check (spreadOk, "RING SPREAD at 100 %: every factor within 0.25 to 1, each band's strongest exactly 1");
+
+    // Playing: the spacing alone bit for bit; each rule changes the sound; RING SPREAD shortens the tail.
+    struct Case
+    {
+        const char* id;
+        int row;
+        int pedal;
+        bool envelope; // its strike follows band envelopes: RING SPREAD does not act on it
+        const char* name;
+    };
+    const Case cases[] = { { "nova_ride", 1, 0, false, "20\" MEDIUM NOVA RIDE BOW" },
+                           { "nova_ride", 2, 0, false, "20\" MEDIUM NOVA RIDE EDGE (envelope, then its own ring)" },
+                           { "swish", 2, 0, false, "22\" SWISH EDGE (envelope, then its own ring)" },
+                           { "stine_flat_ride", 5, 0, false, "20\" THIN FLAT RIDE RIM (its own modes)" },
+                           { "china_18_low", 1, 0, false, "18\" CHINA LOW BOW (a bank out of frequency order)" },
+                           { "raven_hihats_15", 1, 127, true, "15\" RAVEN HIHATS TIP, fully open" },
+                           { "primal_stack", 1, 0, true, "20\" 13\" 9\" PRIMAL STACK CHINA EDGE" } };
+    constexpr int kBlock = 240, kBlocks = 200; // 1 s at 48 kHz
+    for (const auto& x : cases)
+    {
+        const int k = presetIndex (x.id);
+        const auto render = [&] (const std::function<void (CymbalTuning&)>& edit) {
+            CymbalInstrument c (library);
+            c.setPreset (k);
+            for (int part = 0; part < partCount (k); ++part)
+            {
+                auto t = c.tuning (k, part);
+                t.cymbal.hitVariation = false;
+                edit (t.cymbal);
+                c.setTuning (k, part, t);
+            }
+            c.prepare (48000.0);
+            c.testStackNoise (false, 0);
+            std::vector<float> l ((std::size_t) kBlock), r ((std::size_t) kBlock), out;
+            for (int b = 0; b < kBlocks; ++b)
+            {
+                c.beginBlock (l.data(), r.data(), kBlock, {});
+                if (b == 0)
+                    c.setPedal (x.pedal, 0);
+                if (b == 20)
+                    c.strikeRow (x.row, Stick::tip, 0.8, 0);
+                c.endBlock();
+                HitEvent e;
+                while (c.popHit (e)) {}
+                out.insert (out.end(), l.begin(), l.end());
+                out.insert (out.end(), r.begin(), r.end());
+            }
+            return out;
+        };
+        const auto rms = [] (const std::vector<float>& y, std::size_t from, std::size_t to) {
+            double sum = 0.0;
+            for (std::size_t i = from; i < to && i < y.size(); ++i)
+                sum += (double) y[i] * y[i];
+            return std::sqrt (sum / (double) std::max<std::size_t> (to - from, 1));
+        };
+        const auto base = render ([] (CymbalTuning&) {});
+        const auto spacing = render ([] (CymbalTuning& c) { c.modePairHz = 10.0; c.modePairWithinDb = 3.0; });
+        const auto pairs = render ([] (CymbalTuning& c) { c.modePairsDb.fill (24.0); });
+        const auto focus = render ([] (CymbalTuning& c) { c.modeFocusPct.fill (80.0); });
+        const auto spread = render ([] (CymbalTuning& c) { c.modeRingSpreadPct.fill (100.0); });
+        bool finite = true;
+        for (const auto* y : { &pairs, &focus, &spread })
+            for (float v : *y)
+                finite = finite && std::isfinite (v) && std::abs (v) < 4.0f;
+        const std::size_t tail0 = 2 * (std::size_t) (kBlock * 120), tail1 = 2 * (std::size_t) (kBlock * kBlocks);
+        const double tailDb = 20.0 * std::log10 (rms (spread, tail0, tail1) / rms (base, tail0, tail1));
+        check (spacing == base && pairs != base && focus != base && finite && (x.envelope ? spread == base : tailDb < 0.0),
+               std::string (x.name) + ": the spacing and level alone bit for bit; CLOSE PAIRS and FOCUS change it; "
+                   + (x.envelope ? std::string ("RING SPREAD bit for bit (the band envelopes set the level)")
+                                 : fmt ("RING SPREAD 100 %% %+.1f dB at 0.5-1 s", tailDb)));
+    }
+
+    // A bake's tuning block: the five keys read, a value outside its range refused.
+    const auto& nova = library->preset (presetIndex ("nova_ride")).bake;
+    auto parse = [&] (const std::string& cymbal) {
+        try
+        {
+            return std::make_pair (true, parseTuningBlock (json::parse ("{\"format\": \"cymbalis-tuning\", \"version\": 1, \"cymbal\": {"
+                                                                        + cymbal + "}}"),
+                                                           *nova, nova->tuning));
+        }
+        catch (const std::exception&)
+        {
+            return std::make_pair (false, Tuning {});
+        }
+    };
+    std::string bands = "[";
+    for (int j = 0; j < kExcitationBands; ++j)
+        bands += (j > 0 ? ", " : "") + std::to_string (j % 3 == 0 ? 6 : 0);
+    bands += "]";
+    const auto good = parse ("\"mode_pair_hz\": 20, \"mode_pair_within_db\": 6, \"mode_pairs_db\": " + bands + ", \"mode_focus_pct\": "
+                             + bands + ", \"mode_ring_spread_pct\": " + bands);
+    const bool read = good.first && good.second.cymbal.modePairHz == 20.0 && good.second.cymbal.modePairWithinDb == 6.0
+                      && good.second.cymbal.modePairsDb[3] == 6.0 && good.second.cymbal.modeFocusPct[1] == 0.0
+                      && good.second.cymbal.modeRingSpreadPct[21] == 6.0;
+    const bool refused = ! parse ("\"mode_pair_hz\": 0").first && ! parse ("\"mode_pairs_db\": [25]").first
+                         && ! parse ("\"mode_focus_pct\": " + std::string (bands).replace (1, 1, "-101")).first;
+    check (read && refused, "a bake's tuning block: the five keys read; a spacing of 0, a short band list and a focus of -101 % refused");
+}
+#endif
+
 int main (int argc, char** argv)
 {
     if (argc != 2)
@@ -2105,6 +2338,7 @@ int main (int argc, char** argv)
     sessionChecks (library);
 #if CYMBALIS_TUNING
     velocityRangeChecks (library);
+    bandRuleChecks (library);
 #endif
     deltaChecks (dir, packs, library);
     deriveChecks (dir, library);

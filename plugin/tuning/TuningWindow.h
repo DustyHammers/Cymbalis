@@ -169,13 +169,16 @@ private:
 
 // When each band of the selected articulation's last strike peaked, in ms after the strike,
 // under the band columns.
+// The same row of numbers under the band columns, with another title: the pairs CLOSE PAIRS finds in each band
+// (setCounts), in their own colour.
 class PeakRow final : public juce::Component
 {
 public:
-    explicit PeakRow (TuningLookAndFeel& small);
+    explicit PeakRow (TuningLookAndFeel& small, const juce::String& titleText = {});
     ~PeakRow() override;
 
     void setPeaks (const std::array<float, kExcitationBands>& ms, bool valid);
+    void setCounts (const std::array<int, kExcitationBands>& counts, juce::Colour colour);
 
     void resized() override;
     static constexpr int height = 44;
@@ -285,6 +288,11 @@ private:
     std::unique_ptr<BandEq> bandEq;
     TuningLookAndFeel bandLook; // the whole-cymbal band rows' numbers and labels
     std::vector<std::unique_ptr<BandRow>> cymbalBandRows;
+    // BAND RULES: the pairs CLOSE PAIRS finds in each band, for the articulation the BANDS group shows (on the
+    // hi-hat at the pedal's opening, which the timer follows).
+    std::unique_ptr<PeakRow> pairRow;
+    float pairsOpenness = -1.0f;
+    void showPairs();
     std::unique_ptr<juce::FileChooser> chooser;
 
     // What the meter strip shows, as drawn: the timer repaints a line only when it changes.

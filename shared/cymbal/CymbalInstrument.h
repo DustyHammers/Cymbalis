@@ -350,6 +350,10 @@ private:
         // (spacedStereoHalfAngles), from the writer (spacedValid).
         std::vector<double> spacedHalf;
         bool spacedValid = false;
+        // The hi-hat with the BAND RULES acting: every knot's weights with them (hatRuleWeights), from the writer
+        // (hatValid).
+        std::vector<double> hatWeights;
+        bool hatValid = false;
     };
     struct TuningMessage
     {
@@ -365,6 +369,7 @@ private:
         bool twins = false; // computed for the twin bake (doublets)
         double pitch = 0.0; // computed for the bake at this PITCH (a stack part)
         std::array<double, kExcitationBands> ringBand {};
+        std::array<double, kExcitationBands> ringSpread {}; // RING SPREAD (BAND RULES)
         double ringLength = 0.0, rate = 0.0;
         FastEngine::DecaySet set;
         std::vector<double> force;

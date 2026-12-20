@@ -54,7 +54,7 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
 - **Hit events.** Each strike pushes a `HitEvent` (row, stick, rim, position, engine velocity) into a 64-event single-producer, single-consumer FIFO (`popHit`, `clearHits`). A full FIFO drops the event.
 - **Strike reports.** A `StrikeObserver` (`setStrikeObserver`) hears each strike's row, entry, engine velocity, sample and part (section 1.5), on the audio thread. Cymbalis's LAST HIT meter uses it.
 - **Tuning** (`CYMBALIS_TUNING`, `docs/TUNING.md`).
-  - `tuning (preset)` and `setTuning (preset, t)` hold a `Tuning` per preset. `setTuning` does its work off the audio thread: the excitation gains, stereo gains, SPACED STEREO's half angles, the EDGE VOICE FROM BOW table and the per-band decay coefficients. It hands them to the audio thread through a triple buffer, which the next block takes.
+  - `tuning (preset)` and `setTuning (preset, t)` hold a `Tuning` per preset. `setTuning` does its work off the audio thread: the excitation gains (with the BAND RULES' factors, or on the hi-hat the knots' ruled weights), stereo gains, SPACED STEREO's half angles, the EDGE VOICE FROM BOW table and the per-band decay coefficients (with RING SPREAD). It hands them to the audio thread through a triple buffer, which the next block takes.
   - `onsetPeaks` gives when each band of an entry's last strike peaked.
   - On a preset made of parts each of these is per part (section 1.5).
   - The tuning file's text (`tuning::toJson` / `fromJson`) stays in Cymbalis's tuning code, which uses JUCE: the layer exchanges `Tuning` structs only.
