@@ -28,6 +28,7 @@ enum class Group
     loudDamping,
     rehitDamping,
     chain, // SIZZLE CHAIN: its own group at the top of the page, above ARTICULATIONS
+    jingles, // JINGLES: the jingle ring's own group at the top of the page (decision 45)
     piece  // PIECE: a stack part's PITCH and NOISE LEVEL (one set per piece, docs/TUNING.md)
 };
 
@@ -44,6 +45,7 @@ enum class Needs
     positions,        // strikes at a position on the cymbal (every preset but the hi-hat)
     hihat,            // the hi-hat only
     chain,            // presets with a sizzle chain (their bake has a chain block)
+    jingles,          // parts with a jingle ring (BakeData::jingle, from shared/cymbal/Jingles.h)
     stack,            // a part of a preset made of parts (its bake has a stack block)
     stackNoise        // such a part whose rows carry band noise
 };

@@ -82,7 +82,10 @@ private:
 class ChainHeader final : public juce::Component
 {
 public:
-    explicit ChainHeader (const TuningLookAndFeel& laf);
+    // The SIZZLE CHAIN group's header by default; the JINGLES group's (decision 45) with its own name, switch label
+    // and subtitle.
+    explicit ChainHeader (const TuningLookAndFeel& laf, juce::String name = "SIZZLE CHAIN", juce::String label = "CHAIN",
+                          juce::String subtitle = "20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE, 20\" PAPER-THIN RIDE, 22\" SWISH, 22\" RAVEN MEDIUM-THIN RIDE and 24\" EXTRA PAPER-THIN RIDE only");
 
     void setOn (bool on);
     bool isOn() const { return onBox->getToggleState(); }
@@ -94,6 +97,7 @@ public:
 
 private:
     const TuningLookAndFeel& laf;
+    juce::String name, label, subtitle;
     std::unique_ptr<juce::Button> offBox, onBox;
 };
 
@@ -282,6 +286,7 @@ private:
     std::unique_ptr<ToggleRow> restartRow, envelopeRow, hitVariationRow, freeRingRow, zeroStartRow, mergeFadeRow,
         fixedPhasesRow, spacedStereoRow;
     std::unique_ptr<ChainHeader> chainHeader; // the presets with a sizzle chain only
+    std::unique_ptr<ChainHeader> jingleHeader; // the parts with a jingle ring only (decision 45)
     std::unique_ptr<BandEq> bandEq;
     TuningLookAndFeel bandLook; // the whole-cymbal band rows' numbers and labels
     std::vector<std::unique_ptr<BandRow>> cymbalBandRows;

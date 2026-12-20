@@ -79,6 +79,8 @@ private:
     // 60 ms release, at most 1.5), and when it was last read.
     float chainEnvelope = 0.0f;
     double chainReadMs = 0.0;
+    std::array<float, CymbalView::kMaxJingleRings * wire::kJinglePairs> jingleShakes {}; // the jingle rings' shakes, smoothed
+    double jingleReadMs = 0.0;
     int shownLearn = -1;
     double learnStartMs = 0.0;
 };

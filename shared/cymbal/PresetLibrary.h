@@ -73,6 +73,8 @@ public:
     const PresetData& preset (int index) const noexcept { return presets[(std::size_t) index]; }
     // Whether the preset's bake has a sizzle chain (docs/PORT_MAP.md, "Sizzle chain").
     bool hasChain (int index) const noexcept;
+    // Whether a preset's parts carry a jingle ring (Jingles.h, decision 45), and it loaded.
+    bool hasJingles (int index) const noexcept;
     // A stack part's bake at PITCH `semitones` (docs/PORT_MAP.md, live-engine decision 40): built from its
     // packed bake (loadBakeFromJson), a part delta resolved against its base's first. Allocates and takes a while: never on an audio thread. Throws
     // BakeError for a part without a stack block, or one that failed to load.

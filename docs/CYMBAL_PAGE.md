@@ -34,6 +34,7 @@ What the page reads and changes, and nothing else. The hosting plugin implements
 | The rows | `slotNote`, `setSlotNote`, `startMidiLearn`, `cancelMidiLearn`, `midiLearnSlot`, `shownStick`, `stickSelectable`, `slotStick`, `setSlotStick` | Each row's MIDI note (−1: none), MIDI learn (−1: none learning), the stick its box shows, whether the box offers a choice, the choice. |
 | The hi-hat | `pedalCc`, `setPedalCc`, `pedalOpenness` | The pedal's MIDI CC (1–127) and its smoothed openness, 0 closed to 1 open. |
 | The sizzle chain | `presetHasChain`, `chainOn`, `chainEnvelope` | Whether a preset has a chain, whether it is on, and its envelope (0 at rest, 1 a full hit's drive) for the beads. |
+| The jingle ring | `presetHasJingles`, `jinglesOn`, `jingleShake` | Whether a preset carries jingle rings, whether they are on, and each ring's pairs' shakes (0 at rest, about 1 on a full hit) for the jingles' motion (`docs/UI_SPEC.md` section 11, "Jingle ring"). Not pure: an owner without rings (Modalis, until it takes them) draws none. |
 | Hits | `popHit`, `clearHits` | The oldest hit (false when none is left); drop them all. |
 | The knobs | `knobParameter (KnobId)` | The five controls' `juce::RangedAudioParameter`: Velocity Sensitivity (the VELOCITY MAP window's slider since 2026-12-19), Volume, Pan, Blend Position 1 and 2. |
 | Popups | `showPopup`, `closePopup` | Open a popup (the note menu, the TIP / SHOULDER popup, the PEDAL grid) in the hosting plugin's popup layer; close the open one (section 4). |

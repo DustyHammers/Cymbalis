@@ -210,6 +210,24 @@ void CymbalInstrument::setChainOn (int preset, bool on) noexcept
         chainSwitch[(std::size_t) preset].store (on);
 }
 
+bool CymbalInstrument::jinglesOn (int preset) const noexcept
+{
+    return preset >= 0 && preset < kNumPresets && jingleSwitch[(std::size_t) preset].load();
+}
+
+void CymbalInstrument::setJinglesOn (int preset, bool on) noexcept
+{
+    if (preset >= 0 && preset < kNumPresets)
+        jingleSwitch[(std::size_t) preset].store (on);
+}
+
+float CymbalInstrument::jingleShake (int ring, int pair) const noexcept
+{
+    if (ring < 0 || ring >= kMaxJingleRings || pair < 0 || pair >= JingleLayer::kPairs)
+        return 0.0f;
+    return jingleShown[(std::size_t) (ring * JingleLayer::kPairs + pair)].load();
+}
+
 // The engines loaded with a preset's bakes (the parts in `parts`), prepared at sampleRate (if known).
 // Allocates: never on the audio thread.
 std::unique_ptr<CymbalInstrument::Cymbal> CymbalInstrument::buildCymbal (int preset, double sampleRate, unsigned parts)
@@ -469,6 +487,11 @@ void CymbalInstrument::beginBlock (float* left, float* right, int numSamples, co
     // The sizzle chain: the current preset's switch, every block (a new cymbal takes it at once).
     if (engine != nullptr && engine->hasChain())
         engine->setChain (chainSwitch[(std::size_t) current->preset].load());
+    // The jingle ring: the same, on every part that carries one.
+    if (current != nullptr)
+        for (int p = 0; p < current->numParts; ++p)
+            if (FastEngine* e = current->parts[(std::size_t) p].engine.get(); e != nullptr && e->hasJingles())
+                e->setJingles (jingleSwitch[(std::size_t) current->preset].load());
 }
 
 // A part after the first: rendered in chunks into the scratch buffers and added into the block.
@@ -592,12 +615,26 @@ void CymbalInstrument::endBlock() noexcept
         if (engine->isHiHat())
             pedalShown.store ((float) engine->pedalOpenness()); // for a hi-hat's drawing
         chainShown.store (engine->hasChain() && engine->chainOn() ? engine->chainEnvelope() : 0.0f); // the chain's drawing
+        // The jingle rings' shakes, for their drawing: ring by ring in part order.
+        int ring = 0;
+        for (int p = 0; p < current->numParts && ring < kMaxJingleRings; ++p)
+            if (const FastEngine* e = current->parts[(std::size_t) p].engine.get(); e != nullptr && e->hasJingles())
+            {
+                for (int q = 0; q < JingleLayer::kPairs; ++q)
+                    jingleShown[(std::size_t) (ring * JingleLayer::kPairs + q)].store (e->jinglesOn() ? e->jingleShake (q) : 0.0f);
+                ++ring;
+            }
+        for (; ring < kMaxJingleRings; ++ring)
+            for (int q = 0; q < JingleLayer::kPairs; ++q)
+                jingleShown[(std::size_t) (ring * JingleLayer::kPairs + q)].store (0.0f);
     }
     else
     {
         std::fill (left, left + n, 0.0f);
         std::fill (right, right + n, 0.0f);
         chainShown.store (0.0f);
+        for (auto& v : jingleShown)
+            v.store (0.0f);
     }
     blockPos = n;
 

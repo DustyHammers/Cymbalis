@@ -83,6 +83,7 @@
 
 #include "Bake.h"
 #include "Pcg64.h"
+#include "JingleLayer.h"
 #include "SizzleChain.h"
 #include "StackNoise.h"
 
@@ -217,6 +218,19 @@ public:
     double chainGate() const noexcept { return chain_.gate(); }
     int chainResonators() const noexcept { return chain_.numResonators(); }
 
+    // The jingle ring (JingleLayer.h; docs/PORT_MAP.md, live-engine decision 45): only on a part the instrument
+    // layer gives one (BakeData::jingle). On, the jingles fade in over 50 ms; off, they fade out over 50 ms and
+    // clash no more. Its damping follows the switch as the sizzle chain's does (the same machinery: a part never
+    // has both); on the hi-hat it acts on the band gains instead, by where each strike was struck. Off, the engine
+    // plays exactly as without a ring. Each pair's shake, for the drawing; the drive, gate and clashes, for checks.
+    bool hasJingles() const noexcept { return jingle_.built(); }
+    void setJingles(bool on) noexcept;
+    bool jinglesOn() const noexcept { return jingle_.on(); }
+    float jingleShake(int pair) const noexcept { return jingle_.shake(pair); }
+    double jingleDrive() const noexcept { return jingle_.drive(); }
+    double jingleGate() const noexcept { return jingle_.gate(); }
+    int jingleClashes() const noexcept { return jingle_.clashes(); }
+
 #if CYMBALIS_TUNING
     // Tuning code only (CYMBALIS_TUNING, docs/TUNING.md): the live tuning values, every one but the ring
     // length (which needs a new bake: applyTuning). Per-strike values apply from the next
@@ -286,6 +300,7 @@ private:
         bool used = false;
         bool pending = false;     // its contact is still running; Br/Bi hold the coupling
         bool chainDamped = false; // its epsK carry the sizzle chain's damping (chainDamp_, scaled by chainS)
+        double jingleScale = 1.0; // the hi-hat with a jingle ring: its damping's scale (chainScale, by where it was struck)
         bool cascade = false;     // it holds the energy cascade's moved energy and nothing else
         uint64_t order = 0;       // creation order, for "oldest"
         int64_t contactStart = 0; // engine sample where its contact began
@@ -374,6 +389,8 @@ private:
         bool hhOpens = false, hhOpened = false;
         double hhChokeT = 0.0, hhT1 = -1.0, hhOpenRef = 0.0, hhRingFloor = 1.0;
         std::array<double, kExcitationBands> hhGain {}, hhGain1 {}, hhExtra {}, hhRate0 {}, hhLogRate {}, hhPeak {};
+        // The hi-hat with a jingle ring: per band, its modes under 1 kHz's (300 Hz / f x |coupling|)^2, the ring's drive.
+        std::array<double, kExcitationBands> hhJingleLow {};
         std::array<double, kExcitationBands> hhRateRef {};
         double hhScale = 0.0, hhLevel = 0.0; // its peak level (with its calibration), its loudest band now
         // SPLASH (the foot splash): struck as fully open (hhOpen 1, its rates at 1), it rings on as
@@ -644,6 +661,17 @@ private:
     std::vector<double> PKr_, PKi_;     // shared oscillator: step over one control block
     std::vector<double> negLambda_;     // -ln(1000) / T60 per mode (undamped decay rate, 1/s)
     SizzleChain chain_;                 // built only with the bake's chain block
+    // The jingle ring (decision 45), built only on a part the instrument layer gives one. Off the hi-hat it damps
+    // through the sizzle chain's machinery (jingleDamper_; the damper*() below give whichever the part has); on the
+    // hi-hat, each band's gain takes 1 + DAMPING (f_band / 4 kHz) ^ 1.5 (jingleBand_) + DAMPING g while it is on.
+    JingleLayer jingle_;
+    bool jingleDamper_ = false;
+    std::vector<double> jingleBand_, jingleRate_;
+    bool damper() const noexcept { return chain_.built() || jingleDamper_; }
+    bool damperOn() const noexcept { return chain_.built() ? chain_.on() : jingle_.on(); }
+    double damperGate() const noexcept { return chain_.built() ? chain_.gate() : jingle_.gate(); }
+    const double* damperFactor() const noexcept { return chain_.built() ? chain_.dampingFactor() : jingle_.dampingFactor(); }
+    double damperAmount() const noexcept { return chain_.built() ? chain_.settings().chainDamping : jingle_.settings().jingleDamping; }
     // PRIMAL STACK's noise layer (decision 39), built only on a part with noise: NOISE LEVEL (a factor, from the
     // next strike), 1 / the output gain the noise data is on (the bake's noise_output_gain_db) and the tests' switch.
     StackNoise noise_;

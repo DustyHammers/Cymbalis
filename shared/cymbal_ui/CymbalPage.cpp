@@ -69,6 +69,23 @@ void CymbalPage::refresh()
         chainReadMs = now;
         cymbalView->setChain (chainOn, chainEnvelope);
     }
+    // The jingle rings (their presets, while on; UI_SPEC section 11, "Jingle ring"): drawn on the cymbal, each pair's
+    // upper jingle moved with the sound's shake of that pair, smoothed the same way.
+    {
+        const bool jinglesOn = model.presetHasJingles (preset) && model.jinglesOn (preset);
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        const float keep = (float) std::exp (-(now - jingleReadMs) / 60.0);
+        for (int r = 0; r < CymbalView::kMaxJingleRings; ++r)
+            for (int q = 0; q < wire::kJinglePairs; ++q)
+            {
+                auto& v = jingleShakes[(size_t) (r * wire::kJinglePairs + q)];
+                const float target = jinglesOn ? juce::jlimit (0.0f, 1.5f, model.jingleShake (r, q)) : 0.0f;
+                const float fall = v * keep;
+                v = std::max (target, fall < 1.0e-3f ? 0.0f : fall);
+            }
+        jingleReadMs = now;
+        cymbalView->setJingles (jinglesOn, jingleShakes.data());
+    }
     const int cc = model.pedalCc();
     if (cc != shownPedalCc)
     {

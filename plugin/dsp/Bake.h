@@ -11,6 +11,7 @@
 
 #include "Json.h"
 #include "Pcg64.h"
+#include "JingleSettings.h"
 #include "Tuning.h"
 
 #include <array>
@@ -404,6 +405,10 @@ struct BakeData
         double refMs = 0.0;
         std::uint64_t seed = 0;
     } chain;
+    // The jingle ring (JingleLayer.h; docs/PORT_MAP.md, live-engine decision 45): not read from the bake but given by
+    // the instrument layer's table when the preset library loads the part (shared/cymbal/Jingles.h), so no bake and
+    // no delta's lock changes; a copy of the bake (a tuned copy, one at another pitch) keeps it.
+    JingleSpec jingle;
     // The cymbal's size (docs/TUNING.md, "Spaced stereo (test)"): the bake's optional top-level geometry
     // block, written by tools/set_geometry.py; SPACED STEREO's spacing follows the diameter. Without the
     // block (an archived bake) 20" is assumed and the report says so.

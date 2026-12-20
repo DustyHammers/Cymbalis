@@ -40,6 +40,10 @@ public:
     bool chainOn (int preset) const override { return processor.chainOn (preset); }
     float chainEnvelope() const override { return processor.chainEnvelope(); }
 
+    bool presetHasJingles (int preset) const override { return processor.presetHasJingles (preset); }
+    bool jinglesOn (int preset) const override { return processor.jinglesOn (preset); }
+    float jingleShake (int ring, int pair) const override { return processor.jingleShake (ring, pair); }
+
     // Each hit also goes to onHit (the VELOCITY MAP's window), as the page takes it.
     bool popHit (cymbalis::HitEvent& e) override
     {

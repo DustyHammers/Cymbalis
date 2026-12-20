@@ -102,6 +102,14 @@ public:
     bool chainOn (int preset) const noexcept { return instrument->chainOn (preset); }
     void setChainOn (int preset, bool on) noexcept { instrument->setChainOn (preset, on); }
     float chainEnvelope() const noexcept { return instrument->chainEnvelope(); }
+    // The jingle ring (docs/PORT_MAP.md, live-engine decision 45): on 14" HI HATS and 20" 13" 9" PRIMAL STACK (its china
+    // and hats), a switch per preset, kept for each and saved with the session (jingles_<preset id> 1, written only
+    // when on; none: off); not a parameter. It acts at once: the jingles fade in or out over 50 ms. Each ring's pairs'
+    // shakes at the end of the last block, for the editor's drawing; 0 while it is off.
+    bool presetHasJingles (int preset) const noexcept { return instrument->presetHasJingles (preset); }
+    bool jinglesOn (int preset) const noexcept { return instrument->jinglesOn (preset); }
+    void setJinglesOn (int preset, bool on) noexcept { instrument->setJinglesOn (preset, on); }
+    float jingleShake (int ring, int pair) const noexcept { return instrument->jingleShake (ring, pair); }
 
     // The stick chosen for a slot (TIP or SHOULDER) in the current preset, where the preset
     // offers a choice on it (StickDisplay::choice). Each preset keeps its own choices. Not a

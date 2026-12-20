@@ -151,11 +151,11 @@ public:
 };
 // One of the SIZZLE CHAIN header's OFF | ON boxes, drawn like a stick box: a 2 px border
 // #463C30 (bronze under the pointer) and dim text; the active one with border #A5A299 and bright
-// text. Its accessible title is "CHAIN OFF" or "CHAIN ON".
+// text. Its accessible title is "CHAIN OFF" or "CHAIN ON" (the JINGLES group's: "JINGLES OFF", "JINGLES ON").
 class ChainBox final : public juce::Button
 {
 public:
-    ChainBox (const juce::String& t, const TuningLookAndFeel& l) : juce::Button (t), laf (l) { setTitle ("CHAIN " + t); }
+    ChainBox (const juce::String& t, const juce::String& what, const TuningLookAndFeel& l) : juce::Button (t), laf (l) { setTitle (what + " " + t); }
     void paintButton (juce::Graphics& g, bool over, bool) override
     {
         using namespace ui::palette;
@@ -172,10 +172,11 @@ private:
 };
 } // namespace
 
-ChainHeader::ChainHeader (const TuningLookAndFeel& l) : laf (l)
+ChainHeader::ChainHeader (const TuningLookAndFeel& l, juce::String n, juce::String lb, juce::String sub)
+    : laf (l), name (std::move (n)), label (std::move (lb)), subtitle (std::move (sub))
 {
-    offBox = std::make_unique<ChainBox> ("OFF", laf);
-    onBox = std::make_unique<ChainBox> ("ON", laf);
+    offBox = std::make_unique<ChainBox> ("OFF", label, laf);
+    onBox = std::make_unique<ChainBox> ("ON", label, laf);
     offBox->setToggleState (true, juce::dontSendNotification);
     for (auto* box : { offBox.get(), onBox.get() })
     {
@@ -201,19 +202,16 @@ void ChainHeader::paint (juce::Graphics& g)
     g.setColour (ui::palette::bronze);
     g.fillRect (r.removeFromTop (2));
     r.reduce (10, 0);
-    const juce::String name ("SIZZLE CHAIN");
     g.setColour (ui::palette::label);
     g.setFont (laf.font (19.0f));
     const int w = (int) laf.font (19.0f).getStringWidthFloat (name) + 16;
     g.drawText (name, r.removeFromLeft (w), juce::Justification::centredLeft);
     r.setRight (offBox->getX() - 10);
-    const juce::String chain ("CHAIN");
     g.setFont (laf.font (kTextSize));
-    const int cw = (int) laf.font (kTextSize).getStringWidthFloat (chain) + 12;
-    g.drawText (chain, r.removeFromRight (cw), juce::Justification::centredRight);
+    const int cw = (int) laf.font (kTextSize).getStringWidthFloat (label) + 12;
+    g.drawText (label, r.removeFromRight (cw), juce::Justification::centredRight);
     g.setColour (ui::palette::bronze);
-    g.drawText ("20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE, 20\" PAPER-THIN RIDE, 22\" SWISH, 22\" RAVEN MEDIUM-THIN RIDE and 24\" EXTRA PAPER-THIN RIDE only", r,
-                juce::Justification::centredLeft, true);
+    g.drawText (subtitle, r, juce::Justification::centredLeft, true);
 }
 
 void ChainHeader::resized()
@@ -754,6 +752,7 @@ void TuningPanel::rebuild()
     fixedPhasesRow.reset();
     spacedStereoRow.reset();
     chainHeader.reset();
+    jingleHeader.reset();
     bandEq.reset();
     cymbalBandRows.clear();
     list.removeAllChildren();
@@ -803,6 +802,24 @@ void TuningPanel::rebuild()
             list.addAndMakeVisible (*chainHeader);
             for (const auto& f : cymbalFields())
                 if (f.group == Group::chain)
+                    addCymbalRow (f, f.label);
+            y += 4;
+        }
+        // The jingle ring (decision 45), at the top too (its parts only: 14" HI HATS, the stack's china and hats
+        // pieces): the switch in the group's header, then its five values (the piece's, on the stack).
+        if (applies (Needs::jingles, *bake))
+        {
+            jingleHeader = std::make_unique<ChainHeader> (lookAndFeel, "JINGLES", "JINGLES",
+                                                          "14\" HI HATS and the PRIMAL STACK's china and hats only");
+            jingleHeader->onSwitch = [this] (bool on) {
+                processor.setJinglesOn (preset, on);
+                jingleHeader->setOn (on);
+            };
+            jingleHeader->setBounds (0, y, 10, ChainHeader::height);
+            y += ChainHeader::height;
+            list.addAndMakeVisible (*jingleHeader);
+            for (const auto& f : cymbalFields())
+                if (f.group == Group::jingles)
                     addCymbalRow (f, f.label);
             y += 4;
         }
@@ -1087,6 +1104,8 @@ void TuningPanel::showValues()
     }
     if (chainHeader != nullptr)
         chainHeader->setOn (processor.chainOn (preset));
+    if (jingleHeader != nullptr)
+        jingleHeader->setOn (processor.jinglesOn (preset));
     // MODIFIED: any value of the preset (every part of a preset made of parts).
     modified = false;
     if (bake != nullptr)
@@ -1235,6 +1254,8 @@ void TuningPanel::timerCallback()
         rebuild();
     if (chainHeader != nullptr && chainHeader->isOn() != processor.chainOn (preset)) // a session restored
         chainHeader->setOn (processor.chainOn (preset));
+    if (jingleHeader != nullptr && jingleHeader->isOn() != processor.jinglesOn (preset))
+        jingleHeader->setOn (processor.jinglesOn (preset));
     meters = processor.readMeters();
     const double now = juce::Time::getMillisecondCounterHiRes();
     if (meters.outPeak >= heldPeak || now - heldAt > 1500.0)

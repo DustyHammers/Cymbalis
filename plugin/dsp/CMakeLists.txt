@@ -31,6 +31,7 @@ endif()
 # (CYMBALIS_TUNING, docs/TUNING.md), and so do the plugin and the tools that link it.
 add_library(cymbalis_fast STATIC
     FastEngine.cpp
+    JingleLayer.cpp
     SizzleChain.cpp
     StackNoise.cpp
 )
@@ -50,6 +51,7 @@ endif()
 # cymbalis_bench_profile only. The plugin never links it.
 add_library(cymbalis_fast_profile STATIC
     FastEngine.cpp
+    JingleLayer.cpp
     SizzleChain.cpp
     StackNoise.cpp
     EngineProfile.cpp

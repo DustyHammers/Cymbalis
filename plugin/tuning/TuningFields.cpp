@@ -25,6 +25,7 @@ const char* groupName (Group g)
         case Group::loudDamping: return "LOUD-BAND DAMPING";
         case Group::rehitDamping: return "RE-HIT DAMPING";
         case Group::chain: return "SIZZLE CHAIN";
+        case Group::jingles: return "JINGLES";
         case Group::piece: return "PIECE";
     }
     return "";
@@ -41,6 +42,7 @@ bool applies (Needs needs, const BakeData& b)
         case Needs::positions: return ! b.hihat.present;
         case Needs::hihat: return b.hihat.present;
         case Needs::chain: return b.chain.present;
+        case Needs::jingles: return b.jingle.present;
         case Needs::stack: return b.stack.present;
         case Needs::stackNoise: return b.stack.present && b.stack.noise;
         case Needs::noVelocityTables:
@@ -107,12 +109,38 @@ std::vector<Field> withChainFields (std::vector<Field> fields)
     }
     return fields;
 }
+
+// The jingle ring's rows after them (decision 45): JingleSettings.h's keys, members and ranges, in its order.
+std::vector<Field> withJingleFields (std::vector<Field> fields)
+{
+    struct Shown
+    {
+        const char* label;
+        const char* unit;
+        int decimals;
+    };
+    static constexpr Shown shown[] {
+        { "JINGLE LEVEL", "dB", 1 },
+        { "STOPS AT (below a full hit)", "dB", 1 },
+        { "DENSITY (clashes a second per pair, full hit)", "/s", 0 },
+        { "SWING (with the cymbal's motion)", "", 2 },
+        { "DAMPING (mostly high frequencies)", "", 2 },
+    };
+    static_assert (std::size (shown) == std::tuple_size_v<std::decay_t<decltype (jingleKeys())>>);
+    for (size_t i = 0; i < jingleKeys().size(); ++i)
+    {
+        const auto& k = jingleKeys()[i];
+        fields.push_back ({ k.key, shown[i].label, shown[i].unit, Group::jingles, Needs::jingles, k.lo, k.hi, shown[i].decimals,
+                            static_cast<double CymbalTuning::*> (k.member), false });
+    }
+    return fields;
+}
 } // namespace
 
 const std::vector<Field>& cymbalFields()
 {
     using C = CymbalTuning;
-    static const std::vector<Field> fields = withChainFields ({
+    static const std::vector<Field> fields = withJingleFields (withChainFields ({
         { "output_gain_db", "Output gain", "dB", Group::cymbal, Needs::always, -24.0, 12.0, 1, &C::outputGainDb, false },
         { "edge_velocity_remap_exponent", "Edge capture curve", "", Group::cymbal, Needs::npzEdge, 0.25, 2.0, 2, &C::edgeRemapExponent, false, Scope::edge },
         { "tau_ref_ms", "Bow brightness vs velocity (tau_ref)", "ms", Group::cymbal, Needs::noVelocityTables, 0.05, 8.0, 2, &C::tauRefMs, false, Scope::hertz },
@@ -178,7 +206,7 @@ const std::vector<Field>& cymbalFields()
 
         { "rehit_damp_amount", "Amount (0 = off)", "", Group::rehitDamping, Needs::always, 0.0, 1.0, 2, &C::rehitDampAmount, false },
         { "rehit_damp_time_ms", "Time", "ms", Group::rehitDamping, Needs::always, 1.0, 50.0, 1, &C::rehitDampTimeMs, false },
-    });
+    }));
     return fields;
 }
 
@@ -313,8 +341,13 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
         if (! applies (f.needs, b))
             continue;
         const double v = t.cymbal.*(f.member);
+        const bool changed = ! juce::exactlyEqual (v, b.tuning.cymbal.*(f.member));
+        // The jingle ring's values (decision 45) only where they differ from the bake's, in both blocks: a missing key
+        // loads as the bake's, so a file or session with them untouched stays as a build without the ring reads it.
+        if (f.needs == Needs::jingles && ! changed)
+            continue;
         // EDGE VOICE FROM BOW always: a file without it is older, and loads it as 0.
-        if (! onlyChanged || ! juce::exactlyEqual (v, b.tuning.cymbal.*(f.member)) || f.member == &CymbalTuning::edgeVoiceFromBow)
+        if (! onlyChanged || changed || f.member == &CymbalTuning::edgeVoiceFromBow)
             o->setProperty (f.key, v);
     }
     if (applies (Needs::envelope, b)
@@ -563,6 +596,8 @@ juce::String readValues (const juce::var& cymbal, const juce::var& articulations
                 {
                     if (f.needs == Needs::chain && ! applies (f.needs, b))
                         return key + ": this preset has no sizzle chain.";
+                    if (f.needs == Needs::jingles && ! applies (f.needs, b))
+                        return key + ": this preset (or piece) has no jingle ring.";
                     if (f.needs == Needs::stack && ! applies (f.needs, b))
                         return key + ": this preset is not made of parts.";
                     if (f.needs == Needs::stackNoise && ! applies (f.needs, b))
@@ -670,6 +705,9 @@ juce::String readValues (const juce::var& cymbal, const juce::var& articulations
     if (! (t.cymbal.noiseLevelDb >= kNoiseLevelMin && t.cymbal.noiseLevelDb <= kNoiseLevelMax))
         return "The tuning file's noise_level_db must lie in -24 to 6 dB.";
     for (const auto& k : chainKeys())
+        if (! (t.cymbal.*(k.member) >= k.lo && t.cymbal.*(k.member) <= k.hi))
+            return "The tuning file's " + juce::String (k.key) + " must lie in " + juce::String (k.lo) + " to " + juce::String (k.hi) + ".";
+    for (const auto& k : jingleKeys())
         if (! (t.cymbal.*(k.member) >= k.lo && t.cymbal.*(k.member) <= k.hi))
             return "The tuning file's " + juce::String (k.key) + " must lie in " + juce::String (k.lo) + " to " + juce::String (k.hi) + ".";
     for (size_t s = 0; s < b.slots.size(); ++s)

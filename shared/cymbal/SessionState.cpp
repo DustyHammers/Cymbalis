@@ -231,6 +231,8 @@ SessionState capture (const CymbalInstrument& instrument, const NoteMap& noteMap
     for (int k = 0; k < kNumPresets; ++k)
         s.chainOn[(std::size_t) k] = instrument.presetHasChain (k) && instrument.chainOn (k);
     for (int k = 0; k < kNumPresets; ++k)
+        s.jinglesOn[(std::size_t) k] = instrument.presetHasJingles (k) && instrument.jinglesOn (k);
+    for (int k = 0; k < kNumPresets; ++k)
         s.velocityMaps[(std::size_t) k] = instrument.velocityMap (k);
 #if CYMBALIS_TUNING
     for (int k = 0; k < kNumPresets; ++k)
@@ -259,6 +261,9 @@ void apply (const SessionState& s, CymbalInstrument& instrument, NoteMap& noteMa
     for (int k = 0; k < kNumPresets; ++k)
         if (instrument.presetHasChain (k))
             instrument.setChainOn (k, s.chainOn[(std::size_t) k]);
+    for (int k = 0; k < kNumPresets; ++k)
+        if (instrument.presetHasJingles (k))
+            instrument.setJinglesOn (k, s.jinglesOn[(std::size_t) k]);
     for (int k = 0; k < kNumPresets; ++k)
         instrument.setVelocityMap (k, s.velocityMaps[(std::size_t) k]);
     instrument.setPreset (s.preset >= 0 && s.preset < kNumPresets ? s.preset : 0);
@@ -294,6 +299,9 @@ SessionAttributes toAttributes (const SessionState& s)
     for (int k = 0; k < kNumPresets; ++k) // the sizzle chain's switch, per preset that has one: only when on
         if (s.chainOn[(std::size_t) k])
             a.push_back ({ std::string ("chain_") + kPresets[(std::size_t) k].id, "1" });
+    for (int k = 0; k < kNumPresets; ++k) // the jingle ring's switch, per preset that has one: only when on
+        if (s.jinglesOn[(std::size_t) k])
+            a.push_back ({ std::string ("jingles_") + kPresets[(std::size_t) k].id, "1" });
     for (int k = 0; k < kNumPresets; ++k) // the VELOCITY MAP, per preset: only when it isn't standard
         if (! s.velocityMaps[(std::size_t) k].isStandard())
             a.push_back ({ std::string ("velmap_") + kPresets[(std::size_t) k].id, velocitymap::toText (s.velocityMaps[(std::size_t) k]) });
@@ -328,6 +336,8 @@ SessionState fromAttributes (const SessionAttributes& attributes)
         }
     for (int k = 0; k < kNumPresets; ++k) // none in the session: off
         s.chainOn[(std::size_t) k] = r.number (std::string ("chain_") + kPresets[(std::size_t) k].id, 0) != 0;
+    for (int k = 0; k < kNumPresets; ++k) // none in the session: off
+        s.jinglesOn[(std::size_t) k] = r.number (std::string ("jingles_") + kPresets[(std::size_t) k].id, 0) != 0;
     for (int k = 0; k < kNumPresets; ++k) // none in the session: standard
         s.velocityMaps[(std::size_t) k] = velocitymap::fromText (r.text (std::string ("velmap_") + kPresets[(std::size_t) k].id, ""));
     // A preset id the plugin does not know (DARK CRASH 18", id konstan, removed on 2026-12-05) and no

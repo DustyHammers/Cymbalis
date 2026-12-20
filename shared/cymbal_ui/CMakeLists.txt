@@ -16,6 +16,7 @@ target_link_libraries(cymbalis_cymbal_ui INTERFACE
 )
 target_sources(cymbalis_cymbal_ui INTERFACE
     ${CMAKE_CURRENT_SOURCE_DIR}/ChainDrawing.cpp
+    ${CMAKE_CURRENT_SOURCE_DIR}/JingleDrawing.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/CymbalHardware.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/CymbalModel.cpp
     ${CMAKE_CURRENT_SOURCE_DIR}/CymbalPage.cpp

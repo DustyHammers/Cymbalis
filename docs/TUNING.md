@@ -20,7 +20,7 @@ The editor has two pages, **CYMBAL** and **TUNING**, chosen by the two tabs in i
 
 Until 2026-11-24 (approved by Kris that day, from the project session's mockups) the panel was a separate **Tuning window**: a click on the CYMBALIS title, at the editor's top left (within 6 units of its letters), opened it and a second click closed it. It was attached to the editor's window (on macOS a child window of it, in front of the editor and the host's windows, on the editor's Space, hidden while the host was in the background; elsewhere kept on top), opened 860 pixels wide below the MIDI CHANNEL box, right-aligned with it, and its close button hid it. Until 2026-11-20 the **TUNING** box under the CYMBAL box opened it (and Cmd-click on the logo opened it too).
 
-The panel has two parts, one below the other, each under a filled title band with a bronze rule (on 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPER-THIN RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE and 24" EXTRA PAPER-THIN RIDE, the SIZZLE CHAIN group comes first, above them: "Sizzle chain" below):
+The panel has two parts, one below the other, each under a filled title band with a bronze rule (on 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPER-THIN RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE and 24" EXTRA PAPER-THIN RIDE, the SIZZLE CHAIN group comes first, above them: "Sizzle chain" below; on 14" HI HATS and on 20" 13" 9" PRIMAL STACK's CHINA and HATS pieces, the JINGLES group: "Jingles" below):
 
 - **ARTICULATIONS** ("affects only this articulation"): each articulation's level and velocity curve, and the band rows (excitation gain, onset delay and speed) of the articulation chosen in its **Articulation** box. A value here changes only the strikes of that articulation.
 - **WHOLE CYMBAL** ("affects every articulation"): the values of the preset as a whole, by group. Some of them act only on strikes of some articulations, such as the edge wander (edge strikes) or the build-up weights (strikes at one place). Their labels name those articulations, for example "Bow brightness vs velocity (tau_ref): BOW, CENTER, BOW_SHOULDER, CENTER_SHOULDER, RIM" on 20" THIN FLAT RIDE.
@@ -686,6 +686,36 @@ Added 2026-12-04 (`docs/PORT_MAP.md`, "Sizzle chain", and live-engine decision 3
   The values live in one small struct with its own keys (`plugin/dsp/ChainSettings.h`), apart from the TUNING page's code, so that they can move as they are to the combined kit plugin.
 
 - **With SPACED STEREO** (a test, on by default; "Spaced stereo (test)" above): a resonator on mode k mixes into the left channel at mode k's left level with the phase +φ_k/2, and into the right at its right level with −φ_k/2, from two taps of its own output: left = |g gain_l| (sin(ω + φ/2) y[n] − ρ sin(φ/2) y[n−1]) / sin ω, right the same with −φ/2 (ω its frequency per sample, ρ its pole radius; a resonator with |sin ω| under 0.05 takes one tap at cos(φ/2)). Its level per band is calibrated as before, from the signed gains. Switching SPACED STEREO, or a width change with it on, moves the mix over 3 ms while the chain rings. Off: exactly as before the switch.
+
+### Jingles
+
+Added 2026-12-20 (`docs/PORT_MAP.md`, "JINGLE RING", and live-engine decision 45; approved by the owner from the project session's renders, "B, clash", and mockups). A thin steel ring, 5" across, resting around the bell with five pairs of jingles riveted on it, on 14" HI HATS and on 20" 13" 9" PRIMAL STACK's china and hats only (not its chime, not 15" RAVEN HIHATS, no other preset). The parts that carry one are listed in the instrument layer (`shared/cymbal/Jingles.h`), not in their bakes. In the panel it is the **JINGLES** group at the top, above ARTICULATIONS: on 14" HI HATS, and on the stack's CHINA and HATS pieces (not CHIME). Its header, drawn like the SIZZLE CHAIN group's, reads "14" HI HATS and the PRIMAL STACK's china and hats only" and has **JINGLES** with an **OFF | ON** pair of boxes at its right.
+
+- **The switch** (JINGLES OFF | ON) is session state, not a tuning value and not a host parameter (no automation). It is off by default.
+  - One switch per preset: on the stack it turns the china's and the hats' rings on together.
+  - It acts at once: the jingles fade in or out over 50 ms; off, they clash no more and their ring is cleared at the fade's end. The damping comes on or off every ringing strike at the next strike or control point (the hats: at the next control block), a change of decay rate only.
+  - Each preset keeps its own, saved with the session as `jingles_<preset id>` only while on (`1`; a session without it: off).
+  - No tuning file holds it, RESET ALL leaves it, and **MODIFIED** does not count it.
+  - Off, the cymbal plays bit for bit as without the ring (the instrument test's "jingles" checks it on both presets, switched on and off while silent, and with the values moved while off).
+- **The five values** are tuning values (the bake's tuning block, tuning files, the session's tuning, `tools/apply_tuning.py`), acting from the next block; the same defaults on every part with a ring. On the stack each piece has its own (the CHINA piece's and the HATS piece's).
+
+| Key | Shown as | Default | Range |
+|---|---|---|---|
+| `jingle_level_db` | JINGLE LEVEL | 0.0 dB | −20 to +12 dB |
+| `jingle_stop_db` | STOPS AT (below a full hit) | −40 dB | −60 to −10 dB |
+| `jingle_density` | DENSITY (clashes a second per pair, full hit) | 60 /s | 10 to 120 /s |
+| `jingle_swing` | SWING (with the cymbal's motion) | 1.00 | 0 to 3 |
+| `jingle_damping` | DAMPING (mostly high frequencies) | 0.35 | 0 to 1 |
+
+  - **JINGLE LEVEL** on every clash. At 0 dB the jingles' RMS over the first second of a lone EDGE hit at 0.9 (14" HI HATS fully open) is about 6 dB under the cymbal's, the level the owner heard in the project session's renders.
+  - **STOPS AT:** the clashes stop as the plate's drive falls to this, in dB below a full hit's (the part's own EDGE at 0.9, its largest drive in the first 0.2 s). The gate g runs linearly in dB from 1 at the full hit's drive to 0 here.
+  - **DENSITY:** each pair's clashes a second with the gate open; the rate is DENSITY × g^1.5, at least 5 ms apart, so a hard hit starts with a burst and the clashes thin out as the cymbal decays. A clash's strength follows g^0.8 with some randomness, so a soft hit clashes fewer and quieter.
+  - **SWING:** how much the clash rate follows the plate's motion (0: clashes at random, at the rate the drive sets), as the sizzle chain's SWING does: the rate × max(0, 1 + SWING × u × r), u the plate's motion from its largest low modes and r a slow random flutter. It is scaled so that the number of clashes stays the same.
+  - **DAMPING:** with the ring on, as the sizzle chain's: every mode's t60 / (1 + s × (this × (f / 4 kHz)^1.5 + this × g)), s a quarter at the edge rising to half at the bow and the bell, g the ring's gate. On 14" HI HATS it acts on each band's level by the band's centre frequency (the hats' strikes follow their band envelopes), from the strike's band rates.
+
+  The values live in one small struct with its own keys (`plugin/dsp/JingleSettings.h`), as the chain's do.
+
+- **Its stereo:** each jingle mode plays at the left and right levels of the cymbal's mode nearest it in frequency (their ratio and sign, at unit level); with SPACED STEREO, turned by that mode's ±φ/2, from the quadrature of its own complex resonator.
 
 ### Meters
 
