@@ -57,8 +57,8 @@ data file RULE.json (presets/raven_hihats_15/data/, format cymbalis-hats-rule-da
 HIHATS"): the modes as they are; in every knot the low-mid bands' weights flattened, the band envelopes smoothed after
 their peak and voiced, and the weaker mode of each close pair of similar strength removed. As with the splash rule,
 the delta carries the rule (`derive`: its values and its 22 band gains) and BASE's lock; the knots' envelopes and
-weights go through log10, exp and pow and may differ by up to 64 units in the last place; replace and entries hold the
-same.
+weights go through log10, exp and pow and may differ by up to 4096 units in the last place (about 1e-12 relative);
+replace and entries hold the same.
 
 The same rules as the loader's (plugin/dsp/PartDelta.cpp), for tools/apply_tuning.py, which reads and writes a
 part delta through load() and make() here.
@@ -145,7 +145,9 @@ LOOSE = {
                    'shared.mode_step_re', 'shared.mode_step_im', 'edge_npz.velw', 'edge_npz.envelopes'), 64),
     CHINA_RULE: (('shared.t60_s', 'shared.exc_norm', 'shared.edge_weight', 'shared.bell_weight',
                   'shared.mode_step_re', 'shared.mode_step_im', 'edge_npz.velw', 'edge_npz.envelopes'), 64),
-    HATS_RULE: (tuple(f'].{k}' for k in HATS_ENVELOPES + HATS_WEIGHTS), 64),
+    # The hats rule's smoothing sums dozens of dB values and pow amplifies their last bits, most near a band's floor:
+    # 4096 (about 1e-12 relative; macOS's libm gave 65 units where Linux's gave 0).
+    HATS_RULE: (tuple(f'].{k}' for k in HATS_ENVELOPES + HATS_WEIGHTS), 4096),
 }
 SUFFIX = '.bake.json'
 

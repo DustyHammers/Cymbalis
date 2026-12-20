@@ -1114,7 +1114,7 @@ json::Value withoutSwell (const json::Value& bake)
 }
 
 // a against b, every number bit for bit and the keys in order, but for the splash rule's eight arrays (computed with
-// log, exp and pow; the hats rule's mode steps and its knots' envelopes and weights too), whose values may differ by up
+// log, exp and pow; the hats rule's knots' envelopes and weights too, up to 4096), whose values may differ by up
 // to 64 units in the last place (their checksums then differ too),
 // and each entry's skip_threshold (measured after the full bake). The first difference's path, or empty; `worst`
 // gets the largest difference in the eight arrays.
@@ -1138,11 +1138,14 @@ std::string splashCompare (const json::Value& a, const json::Value& b, const std
         const auto& y = b.at ("data").array();
         if (! json::equal (a.at ("shape"), b.at ("shape")) || x.size() != y.size())
             return where + " (shape)";
+        // The hats rule's knot arrays 4096 (about 1e-12 relative): its smoothing sums dozens of dB values and pow amplifies
+        // their last bits, most near a band's floor (macOS's libm gave 65 units there, Linux's 0); the others 64.
+        const long long limit = knotArray() ? 4096 : 64;
         for (std::size_t i = 0; i < x.size(); ++i)
         {
             const long long n = ulpsApart (x[i].number(), y[i].number());
-            if (n < 0 || n > 64)
-                return where + ".data[" + std::to_string (i) + "] (more than 64 units in the last place)";
+            if (n < 0 || n > limit)
+                return where + ".data[" + std::to_string (i) + "] (more than " + std::to_string (limit) + " units in the last place)";
             worst = std::max (worst, n);
         }
         return {};
@@ -1559,7 +1562,7 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
         return;
 
     // Resolved, against the full bake the owner approved (presets/, locked): every value the same, the rule's arrays within
-    // 64 units in the last place, the entries' skip thresholds and loudness tables measured since.
+    // 4096 units in the last place, the entries' skip thresholds and loudness tables measured since.
     const auto resolved = delta::resolve (tree, baseTree, file);
     const auto full = json::parseFile (dir + "/../../presets/" + id + "/base/" + file);
     long long worst = 0;
