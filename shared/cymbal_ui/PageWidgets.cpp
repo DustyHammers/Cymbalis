@@ -453,13 +453,62 @@ void NoteMenu::mouseUp (const juce::MouseEvent& e)
 }
 
 // =====================================================================================
-PopupPanel::PopupPanel (const Fonts& f, juce::StringArray i, int sel, int cols, juce::Point<int> size)
+// A scrolling list's items, one column, in the panel's viewport.
+class PopupPanel::Scroller final : public juce::Component
+{
+public:
+    explicit Scroller (PopupPanel& p) : panel (p) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
+    juce::Rectangle<int> rowBounds (int i) const { return { 0, i * panel.itemSize.y, getWidth(), panel.itemSize.y }; }
+    void paint (juce::Graphics& g) override
+    {
+        const auto clip = g.getClipBounds();
+        const int first = juce::jmax (0, clip.getY() / panel.itemSize.y);
+        const int last = juce::jmin (panel.items.size() - 1, clip.getBottom() / panel.itemSize.y);
+        for (int i = first; i <= last; ++i)
+            panel.paintItem (g, i, rowBounds (i));
+    }
+    void mouseMove (const juce::MouseEvent& e) override { panel.setHover (rowAt (e.y)); }
+    void mouseExit (const juce::MouseEvent&) override { panel.setHover (-1); }
+    void mouseUp (const juce::MouseEvent& e) override
+    {
+        const int i = rowAt (e.y);
+        if (e.mouseWasClicked() && i >= 0 && panel.onChoose)
+            panel.onChoose (i);
+    }
+
+private:
+    int rowAt (int y) const { return y >= 0 && y / panel.itemSize.y < panel.items.size() ? y / panel.itemSize.y : -1; }
+    PopupPanel& panel;
+};
+
+PopupPanel::PopupPanel (const Fonts& f, juce::StringArray i, int sel, int cols, juce::Point<int> size, int visibleRows)
     : fonts (f), items (std::move (i)), selected (sel), columns (juce::jmax (1, cols)), itemSize (size)
 {
     const int rows = (items.size() + columns - 1) / columns;
-    setSize (columns * itemSize.x + 2 * (border + padding), rows * itemSize.y + 2 * (border + padding));
+    const int inset = border + padding;
     setMouseCursor (juce::MouseCursor::PointingHandCursor);
+    if (columns == 1 && visibleRows > 0 && rows > visibleRows)
+    {
+        // A scrolling list: visibleRows rows in view, the scroll bar in the right padding (the items keep their width),
+        // a row per wheel step; the chosen item the last row in view where it is below the first rows.
+        setSize (itemSize.x + 2 * inset, visibleRows * itemSize.y + 2 * inset);
+        scroller = std::make_unique<Scroller> (*this);
+        viewport.setScrollBarsShown (true, false);
+        viewport.setScrollBarThickness (scrollBarThickness);
+        viewport.setSingleStepSizes (itemSize.y, itemSize.y);
+        viewport.getVerticalScrollBar().setColour (juce::ScrollBar::thumbColourId, palette::bronze);
+        viewport.getVerticalScrollBar().setColour (juce::ScrollBar::trackColourId, palette::popup);
+        viewport.setViewedComponent (scroller.get(), false);
+        viewport.setBounds (inset, inset, itemSize.x + scrollBarThickness, visibleRows * itemSize.y);
+        scroller->setSize (viewport.getMaximumVisibleWidth(), rows * itemSize.y);
+        addAndMakeVisible (viewport);
+        viewport.setViewPosition (0, juce::jlimit (0, rows - visibleRows, selected - visibleRows + 1) * itemSize.y);
+        return;
+    }
+    setSize (columns * itemSize.x + 2 * inset, rows * itemSize.y + 2 * inset);
 }
+
+PopupPanel::~PopupPanel() = default;
 
 juce::Rectangle<int> PopupPanel::itemBounds (int index) const
 {
@@ -469,44 +518,54 @@ juce::Rectangle<int> PopupPanel::itemBounds (int index) const
 
 int PopupPanel::itemAt (juce::Point<int> p) const
 {
+    if (scroller != nullptr) // the list's own clicks are the scroller's
+        return -1;
     for (int i = 0; i < items.size(); ++i)
         if (itemBounds (i).contains (p))
             return i;
     return -1;
 }
 
+void PopupPanel::paintItem (juce::Graphics& g, int i, juce::Rectangle<int> r) const
+{
+    const auto f = fonts.font (textSize > 0.0f ? textSize : kRowSize, kPopupSpacing);
+    if (i == hover)
+    {
+        g.setColour (palette::bronze);
+        g.drawRect (r.reduced (2), 1);
+    }
+    const bool bright = selected < 0 || i == selected || i == hover;
+    drawValue (g, f, items[i], r.toFloat(), bright ? palette::label : palette::secondary);
+}
+
 void PopupPanel::paint (juce::Graphics& g)
 {
     g.fillAll (palette::popup);
     drawBoxOutline (g, getLocalBounds(), palette::boxOutline);
-    const auto f = fonts.font (textSize > 0.0f ? textSize : kRowSize, kPopupSpacing);
+    if (scroller != nullptr)
+        return;
     for (int i = 0; i < items.size(); ++i)
-    {
-        const auto r = itemBounds (i);
-        if (i == hover)
-        {
-            g.setColour (palette::bronze);
-            g.drawRect (r.reduced (2), 1);
-        }
-        const bool bright = selected < 0 || i == selected || i == hover;
-        drawValue (g, f, items[i], r.toFloat(), bright ? palette::label : palette::secondary);
-    }
+        paintItem (g, i, itemBounds (i));
+}
+
+void PopupPanel::setHover (int h)
+{
+    if (h == hover)
+        return;
+    hover = h;
+    repaint();
+    if (scroller != nullptr)
+        scroller->repaint();
 }
 
 void PopupPanel::mouseMove (const juce::MouseEvent& e)
 {
-    const int h = itemAt (e.getPosition());
-    if (h != hover)
-    {
-        hover = h;
-        repaint();
-    }
+    setHover (itemAt (e.getPosition()));
 }
 
 void PopupPanel::mouseExit (const juce::MouseEvent&)
 {
-    hover = -1;
-    repaint();
+    setHover (-1);
 }
 
 void PopupPanel::mouseUp (const juce::MouseEvent& e)

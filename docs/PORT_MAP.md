@@ -2362,7 +2362,7 @@ The project session's reference covers refit data version 8 and this together; t
 
 ## Hi-hat
 
-Added 2026-11-20 (Kris approved the sound by ear on 2026-11-20, from prototype renders made in the project session). HI-HAT is a pair of 14" GF A60 hats, built from Kris's SPEAR captures (`docs/BASELINE_MANIFEST.md`, HI-HAT). It is not a V19 preset: the Python engine cannot load it. Its strike model is the approved reference, `docs/hihat_reference.py` (documentation only, not run in CI), and the plugin follows its knots, rules and constants. Strikes are not bit-identical to the reference, but the per-strike envelopes and mode weights agree with it to within float rounding (below). This is part 1, the sound and the playing. The editor's hi-hat UI (the wireframe, the pedal drawing and a PEDAL CC selector) is part 2.
+Added 2026-11-20 (Kris approved the sound by ear on 2026-11-20, from prototype renders made in the project session). HI-HAT is a pair of 14" hats, built from Kris's SPEAR captures (`docs/BASELINE_MANIFEST.md`, HI-HAT). It is not a V19 preset: the Python engine cannot load it. Its strike model is the approved reference, `docs/hihat_reference.py` (documentation only, not run in CI), and the plugin follows its knots, rules and constants. Strikes are not bit-identical to the reference, but the per-strike envelopes and mode weights agree with it to within float rounding (below). This is part 1, the sound and the playing. The editor's hi-hat UI (the wireframe, the pedal drawing and a PEDAL CC selector) is part 2.
 
 ### The model
 
@@ -4081,3 +4081,96 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 - **Tuning:** six per-articulation keys (`swell_amount_pct`, `swell_from`, `swell_start_ms`, `swell_end_ms`, `swell_level_db`, `swell_edge_cap`) through the layer's tuning hand-over; a file without them reads amount 0.
 - **Engine:** a swelling hit is two components and two strikes inside the cymbal's own `FastEngine`; no shared state, safe as a parallel job. The kit's CPU per bow hit rises while the knob is up (check 10).
 - **Nothing else:** no host parameters (BLEND POSITION 2 keeps its ID, range and default 0), no dhpool change.
+
+## 15" RAVEN HIHATS
+
+Added 2026-12-19. One preset of one bake, made from 14" HI HATS ("Hi-hat" above): **15" RAVEN HIHATS** (id `raven_hihats_15`), a pair of 15" hats re-voiced from the 14" hats at their own pitch: more low-mid, other modes coming forward, less beating, a lighter stick. Its bake is a **delta of 14" HI HATS' bake** with the derive rule `hats` (`docs/BUILDS.md`, "Part deltas" and "15" RAVEN HIHATS"): the plugin builds the 15" hats from the 14" hats' bake when it loads, as it builds the china from SWISH's ("18" CHINA LOW" above). The owner chose the sound by ear from the project session's renders (voicing round 6, version B), and approved the drawing from its mockups (option A revised: RAVEN's power hammering, at RAVEN's size in inches; `docs/UI_SPEC.md` section 11), the name and the spec line, all on 2026-12-19. Tuning the 15" hats never touches the 14" hats, and tuning the 14" hats never reaches the 15".
+
+**No engine change.** The 15" hats play through the hi-hat strike model as the 14" hats do: one engine copy, the 14" hats' 683 modes at their frequencies, bands and ring times, the same knots, pedal, FOOT and SPLASH rules, choke and Blend Position controls (decision 44); the rule changes only the knots' weights, envelopes and levels. What changed besides: the delta format's `hats` rule (`plugin/dsp/PartDelta.*`, `tools/make_part_delta.py`); the `SlotTable.h` entry, right after 14" HI HATS, so that every preset after it moves one place down (ids, bakes and sessions unchanged); the note sets, one per preset with notes of its own (below); the packed list (`CMakeLists.txt`); the drawing (`CymbalShapes.h`'s `kRavenHiHatTopShape` and `kRavenHiHatBottomShape`); the spec line's second weight (`CymbalSpec.h`, `bottomGrams`); the preset list, eighteen names with seventeen in view and a scroll bar (`PopupPanel`'s `visibleRows`; `docs/UI_SPEC.md` section 6); the CPU benchmark step; and the test tools (the instrument test's "15" raven hihats", "notes", "categories" and "spec line"; the mouse test's `thindark` and `ravenhats`; `HitTiming.cpp`; `wire.cpp`; and the processor identity driver, which hashes the chosen preset by its id since presets moved in the list, below).
+
+### Rows and notes
+
+14" HI HATS' rows exactly, in their slots: the same entries, stick choices, default notes (BELL 53, BOW 42, EDGE 46, BELL2 and BOW2 none), pedal and Blend Position controls (`docs/UI_SPEC.md` section 8, "14" HI HATS"). **Its notes are its own:** until now one preset had notes of its own and one note set held them (`noteSet`, `SlotTable.h`); since 2026-12-19 every preset with notes of its own has a set of its own, in `kPresets`'s order (14" HI HATS set 1, 15" RAVEN HIHATS set 2; `kNumNoteSets` 3). A session saves the 15" hats' notes as `note_raven_hihats_15_BELL`, `_BOW` and `_EDGE`, its stick choices as `stick_raven_hihats_15_*`; a session from before has none and opens with the defaults. Moving a 14" HI HATS note leaves the 15" hats' where it is, and the other way round.
+
+### The data
+
+- **Base data** (locked, `docs/BASELINE_MANIFEST.md`, "15" RAVEN HIHATS"): the full bake, `presets/raven_hihats_15/base/raven_hihats_15.bake.json`, and the rule data, `presets/raven_hihats_15/data/raven_hihats_15_rule.json`, from the project session.
+- **The full bake** is the sound the owner chose: 14" HI HATS' bake at `6dcfde7` (MD5 `03887c761b6d8b774c822c91c810a896`) derived by the hats rule (below), and besides that only its `preset`, `notes`, geometry (15), its tuning block (`output_gain_db` −11.94 dB, `hh_tip_open_tick_db` 5.25 dB) and five entries' ATTACK GAIN ("Level, tick and stick", below). Its entries' skip thresholds and loudness tables are the 14" hats'; the compiled-in preset gets its own when it is built (`docs/BUILDS.md`, "15" RAVEN HIHATS").
+- **The rule data** (format `cymbalis-hats-rule-data`, version 1):
+
+  | Value | | What it does |
+  |---|---|---|
+  | `flatten_exponent` | 0.6 | each mode weight ^ this in the flattened bands: the weaker modes raised toward the strongest |
+  | `flatten_from_hz`, `flatten_to_hz` | 250 Hz, 1,500 Hz | the bands flattened: those whose centre lies between |
+  | `smooth_sigma_frames` | 30 (300 ms) | the band envelopes smoothed in dB after their peak |
+  | `smooth_keep_frames`, `smooth_fade_frames` | 6, 6 | the peak's first 6 frames kept, the smoothing faded in over the next 6 |
+  | `band_gains_db` | 22 values | +3 dB at 300 Hz – 1 kHz, −2 dB at 2–5 kHz, down to −4 dB above 5 kHz, smooth in log frequency (0 dB below about 220 Hz) |
+  | `pair_hz`, `pair_within_db` | 12 Hz, 12 dB | a neighbour pair this close and of this similar a strength loses its weaker mode |
+
+### The hats rule
+
+Both resolvers, `delta::resolve` (`plugin/dsp/PartDelta.cpp`) and `tools/make_part_delta.py`, apply it knot by knot, in this order (the delta's `derive.description` says the same); the bank (`shared`) and `hihat.mode_band` are the base's:
+
+1. **The weights flattened.** The knot's `weights` and `weights_free` (where it has them): |w|; in the bands whose centre (lower edge 11404 × 2^((j − 21) / 3), × 2^(1/6)) lies between `flatten_from_hz` and `flatten_to_hz`, w^`flatten_exponent`; each band (`hihat.mode_band`) back to unit energy.
+2. **The envelopes smoothed and voiced.** The knot's `stick`, `raw` and `stick_free` band envelopes (where it has them), each band after its peak (the first frame of its largest value) in dB, `d = 20 log10(max(e, peak × 1e−6))`, smoothed by a Gaussian of `smooth_sigma_frames` frames (taps `exp(−0.5 x² / σ²)` for |x| up to `int(4σ + 0.5)`, summed to 1, the ends held), frame `peak + k` taking `(1 − u) d + u × smoothed` with `u = clip((k − smooth_keep_frames) / smooth_fade_frames, 0, 1)`, back to amplitude, 0 where the envelope is at or below `peak × 1e−6`; then × 10^(`band_gains_db`[band] / 20). Its `level_db` + `band_gains_db`.
+3. **The close pairs.** In the knot's `weights` and `weights_free`, each mode's amplitude is its weight × the largest value of its band's `stick` envelope (step 2's). From the lowest, the first neighbour pair of the modes still sounding (weight above 0) less than `pair_hz` apart whose weaker amplitude is above the stronger × 10^(−`pair_within_db` / 20) loses its weaker mode (the later one when equal), and the search starts again, until no such pair is left; then each band back to unit energy. About 230–260 modes per knot are removed (of 683).
+
+The rule refuses a base without a hi-hat block (`cymbalis-hihat-1`, 22 bands, knots) or with added modes, doublets, an edge tail or a sizzle chain, band gains for other than 22 bands, a `flatten_exponent`, `flatten_from_hz`, `flatten_to_hz`, `smooth_fade_frames` or `pair_hz` of 0 or less, and a `flatten_to_hz` at or below `flatten_from_hz`.
+
+**Why each step.** The owner first heard the 14" hats pitched down (the session's rounds 1 to 4) and turned it down: the bank moved, and modes crossing a band edge took a neighbouring band's envelope, which made the open hats' pitch rise as they opened. The re-voice keeps every mode where it is. Step 1 brings other modes forward in the low-mids; step 2's gains give the larger cymbal's low-mid weight. The beating had two sources, and only both steps together take it down: the open captures' band envelopes pulse at about 1 and 4 Hz (the bottom cymbal in the recording; step 2's 300 ms smoothing), and close pairs of similar strength beat against each other (step 3; raising the weaker modes in step 1 made more of them). In the session's renders, the fully open TIP's slow envelope modulation (0.5–8 Hz) went down 6 to 16 dB in most bands from 280 Hz to 3.6 kHz; either step alone barely changed it. What remains is faster shimmer (8–40 Hz), as in any cymbal.
+
+**How close.** The bank, `mode_band` and levels are the full bake's bit for bit; the knots' envelopes and weights go through `log10`, `exp` and `pow`, and the tool and the instrument test allow them 4096 units in the last place (about 1e-12 relative; the splash and china rules' arrays 64). The smoothing sums dozens of dB values and `pow` amplifies their last bits, most where a band's envelope sits just above its floor: on the Linux build machine both resolvers give the full bake exactly (0 units), on CI's macOS runner one value of `edge_open_25`'s envelope (band 1, 112 dB under its peak) came out 65 units apart.
+
+### Level, tick and stick
+
+- **The output gain:** 14" HI HATS' −11.0 dB minus 0.94 dB, which level-matched a closed TIP at velocity 0.6 (0.1–0.6 s) to the 14" hats' in the session's renders: −11.94 dB.
+- **TIP OPEN TICK:** 5.25 dB (the 14" hats' 4 dB), the open tip's stick click.
+- **ATTACK GAIN** (`attack_band_gains`, `docs/TUNING.md`) on TIP, EDGE, BELL, BELL_SHOULDER and BOW_SHOULDER: +4.5 dB over 1.8–9 kHz (0.5-octave ramps at the band centres), +2.25 dB on the soft layer, fading over 25 ms. FOOT and SPLASH have none. The owner asked for the stick about 25 % lighter than the session's first 15" voicings (+6 dB and 7 dB); both are TUNING values.
+
+In the session's renders: the fully open TIP's spectral centroid 3,785 → 2,969 Hz, its share below 700 Hz −8.9 → −5.7 dB of the total; the closed TIP's 1,264 → 906 Hz.
+
+### The lock
+
+The delta carries 14" HI HATS' lock, `base.lock_fnv1a64` `0xfe1c1bf94dad1203`. A re-tune of the 14" hats changes nothing it covers and never reaches the 15" (the delta carries its own tuning block and every entry's tunable values); a refit or re-bake of the 14" hats changes the lock, and both resolvers refuse the 15" hats with a message that names them and says to rebuild them on purpose (`docs/BUILDS.md`, "15" RAVEN HIHATS").
+
+### Tried and not taken (the session's rounds, 2026-12-19)
+
+- **The 14" hats pitched down** (× 0.85 to 0.9 below 2.5 kHz, tapering to × 1 at 10 kHz, or evenly), with each mode taking the band of its new frequency or keeping its own: the owner, "I don't know that pitching down is correct. I was hoping to re-voice."
+- **A noise layer** from the 14" hats' own SPEAR captures (what the modes drop: tracks under 150 ms or not within 0.25 % of a mode; 60–90 % of a closed hit's first 300 ms, 20–30 % of an open one), split from each band at the same level: heard in the session's rounds 5 and 6, not taken this time (version B has none). The measurement and the split are in the project session's notes, for a later look.
+
+### Checks (2026-12-19; on the Linux build machine, in memory)
+
+1. **The delta resolves to its full bake** (skip thresholds and loudness tables aside) in both resolvers, every value bit for bit on Linux (0 units in the last place in the loose arrays; within 4096 allowed, "How close" above); the instrument test's "15" raven hihats" section checks it against the locked full bake on every CI run, with the 14" hats' bank as it is, its five rows playing through the note map, its own tuning (OUTPUT GAIN and TIP OPEN TICK) apart from the 14" hats', a re-tune of the 14" hats not reaching it, a re-bake refused, and the rule's refusals.
+2. **The full bake is the sound the owner chose:** against the project session's version B bake, the same modes removed in every knot, the levels bit for bit, the envelopes and weights within 3.1·10⁻¹⁴ relative (the session's numpy against the rule's plain arithmetic).
+3. **The 15" hats loaded from the delta play as the full bake:** the output sample for sample, 0 of 312,000 samples differing (pedal chick and splash, TIP, EDGE and BELL open and half open, 6.5 s at 48 kHz).
+4. **Every other preset as on `6dcfde7`:** the instrument test; the processor identity tool against main (reduced set, lean build: 105 cases bit for bit; the 15" hats are not in main, so the driver compares main's presets, by id); `CymbalisSnapshot` every page; `tools/cymbalis_identity/wire.sh` every shape's colours.
+
+### Cost (`cymbalis_bench --bake`, every slot playing)
+
+30 s, 256-sample blocks, on the x86 Linux build machine (busy; single runs), % of one core:
+
+| Preset | 44.1 kHz | 48 kHz | 96 kHz |
+|---|---|---|---|
+| 14" HI HATS | 3.88 % | 4.14 % | 6.25 % |
+| 15" RAVEN HIHATS | 3.21 % | 4.07 % | 7.81 % |
+
+The same engine work as the 14" hats (fewer modes sound, a third of each knot's removed). The 3× rule is CI's to judge: its CPU benchmark step runs the 15" hats at 44.1, 48 and 96 kHz. The packed delta is 4,476 bytes (the rule's values only; no arrays).
+
+### Anything in the data that looks wrong
+
+Reported, not changed:
+
+- **The benchmark's peak** (before Volume) is higher than the 14" hats': 0.38–0.40 against 0.25–0.27 (+3.5 dB), while a closed TIP at 0.6 is level-matched. The flattened weights and removed modes change how the modes add up at the peak; well under full scale.
+- **The 14" hats' preset file name** (`presets/hihat/HiHat_A60.json`, locked) and the source note in it still carry the maker's model code, which this change took out of the code and docs; the file name is in the 14" bake's `preset` and `sources` and in the 15" bake's `sources`. Renaming it means changing locked data, so it is left for the owner to decide.
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule, Modalis gets:
+
+- **One more one-bake preset,** 15" RAVEN HIHATS, `raven_hihats_15`, a HI HAT (`CymbalCategory::hiHat`), one engine copy, with its pedal, as 14" HI HATS.
+- **Preset indices:** `kNumPresets` 17 → 18, the 15" hats at index 9, right after 14" HI HATS: **every preset after the 14" hats moves one index down** (20" 13" 9" PRIMAL STACK 9 → 10, … 18" THIN DARK CRASH 16 → 17). Ids, bakes and saved sessions are unchanged; Modalis's kit stores preset ids, but any code of Modalis's that holds a preset index as a number must look it up by id.
+- **Note sets:** one per preset with notes of its own (`kNumNoteSets` 2 → 3; `noteSet` constexpr). Where Modalis uses `noteSet`, the 15" hats get set 2.
+- **Bakes:** one delta, 4,476 bytes packed. It needs 14" HI HATS' packed bake in the same bundle (`docs/INSTRUMENT.md` section 1.5), as the china needs SWISH's.
+- **Layer code:** the `hats` rule comes with the instrument layer's delta resolver (`plugin/dsp/PartDelta.*`), with no new interface; the spec line's `PresetSpec` has a new field, `bottomGrams` (0 for a single cymbal).
+- **UI:** the cymbal page draws the 15" hats through the shared shapes (`kRavenHiHatTopShape`, its bottom cymbal under it, `docs/CYMBAL_PAGE.md`); the KIT page renderer needs it too. `PopupPanel` has an optional `visibleRows`: a list longer than that scrolls (Cymbalis's CYMBAL list, seventeen in view); every other popup, Modalis's included, is as it was.
+- **Nothing else:** no parameters, no saved-state format change (the 15" hats' notes and stick choices are keys of their own), no dhpool change; every other cymbal plays bit for bit.

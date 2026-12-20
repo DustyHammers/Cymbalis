@@ -1,6 +1,7 @@
 // PartDelta.h — a part delta: a bake file that names a base bake and carries only what differs from it
-// (docs/BUILDS.md, "Part deltas"; docs/PORT_MAP.md, "CHIME STACKS", "SPLASHES" and "18\" CHINA LOW"). A delta may
-// stand for a stack part (the CHIME STACKS' chimes) or for a whole preset (the SPLASHES, 18" CHINA LOW).
+// (docs/BUILDS.md, "Part deltas"; docs/PORT_MAP.md, "CHIME STACKS", "SPLASHES", "18\" CHINA LOW" and "15\" RAVEN
+// HIHATS"). A delta may stand for a stack part (the CHIME STACKS' chimes) or for a whole preset (the SPLASHES, 18" CHINA
+// LOW, 15" RAVEN HIHATS).
 //
 // A delta is JSON, written by tools/make_part_delta.py:
 //
@@ -27,7 +28,7 @@
 //   * the entries' tunable values and loudness tables (version 1: only stack_row and skip_threshold);
 //   * base.lock_fnv1a64, the lock (lock() below): resolve() computes the base's lock and refuses the delta when it
 //     differs, so a refit or re-bake of the base stops the build instead of silently changing what is built on it;
-//   * the splash and china rules.
+//   * the splash, china and hats rules.
 //
 // `derive` (optional) names a rule that makes the base's bank another cymbal's before the values are put in:
 //   * "chime-size" (docs/PORT_MAP.md, "CHIME STACKS", "The derivation") moves the base chime's modes to another
@@ -55,6 +56,14 @@
 //     order of operations of the project session's china_rule_ref.py, to within the last bits of the maths library's
 //     log, exp, pow and cos. A base with added modes, doublets, a hi-hat block, an entry's own modes or envelopes, or
 //     edge envelopes of other than 20 bands is refused for the rule; it needs the base's recorded edge.
+//   * "hats" (docs/PORT_MAP.md, "15\" RAVEN HIHATS") re-voices a pair of hi-hats from the base's hi-hat block, its modes,
+//     frequencies, bands and ring times as they are: in every knot the weights of the bands between flatten_from_hz and
+//     flatten_to_hz raised to flatten_exponent, the band envelopes smoothed in dB after their peak and voiced by 22 band
+//     gains (its levels too), and the weaker mode of each close pair of similar strength removed; each band's weights
+//     back to unit energy. The delta carries the rule's eight values and band_gains_db; resolve() computes the knots in
+//     the order of operations of tools/make_part_delta.py's derive_hats, to within the last bits of the maths library's
+//     exp, log10 and pow. A base without a hi-hat block, or with added modes, doublets, an edge tail or a sizzle chain,
+//     is refused for the rule.
 #pragma once
 
 #include "Json.h"

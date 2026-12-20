@@ -155,7 +155,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 17;
+constexpr int kNumPresets = 18;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -249,7 +249,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
         kNoRow,
     }} },
-    // 14" HI HATS (GF A60, 14"; docs/PORT_MAP.md, "Hi-hat"; a placeholder name until it is named): the
+    // 14" HI HATS (a pair of 14" hats; docs/PORT_MAP.md, "Hi-hat"; a placeholder name until it is named): the
     // cymbals' five rows (2026-11-29). The BELL rows play BELL (the inferred bell on the TIP path) or
     // its shoulder copy, the BOW rows TIP or its shoulder copy, BELL and BOW starting on TIP, BELL2 and
     // BOW2 on SHOULDER; the EDGE row plays EDGE, SHOULDER only. Notes of its own: BOW and EDGE on
@@ -259,6 +259,17 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // POSITION 1 fades the bell rows' bell gains to the plain tip, BLEND POSITION 2 mixes the bow rows from
     // TIP to EDGE.
     { "hihat", "14\" HI HATS", "hihat.bake.json", &ui::kHiHatTopShape, {{
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
+        kNoRow,
+    }}, "BELL", true, true, true },
+    // 15" RAVEN HIHATS (2026-12-19; docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a pair of 15" hats made from 14" HI HATS'
+    // sound by the hats rule, its bake a delta of 14" HI HATS' (raven_hihats_15.bake.json) with its own tuning. 14" HI
+    // HATS' rows, notes, pedal and Blend Position controls; its own wireframe, the pair of 15" hats.
+    { "raven_hihats_15", "15\" RAVEN HIHATS", "raven_hihats_15.bake.json", &ui::kRavenHiHatTopShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },
@@ -412,6 +423,7 @@ constexpr std::array<PresetCategoryLine, kNumPresets> kPresetCategories { {
     { "azcrash", CymbalCategory::crash },            // 16" THIN CRASH
     { "crash18", CymbalCategory::crash },            // 18" MEDIUM-THIN CRASH
     { "hihat", CymbalCategory::hiHat },              // 14" HI HATS
+    { "raven_hihats_15", CymbalCategory::hiHat },    // 15" RAVEN HIHATS
     { "primal_stack", CymbalCategory::multi },       // 20" 13" 9" PRIMAL STACK
     { "chime_stack_9_6", CymbalCategory::multi },    // 9" 6" CHIME STACK
     { "chime_stack_10_7", CymbalCategory::multi },   // 10" 7" CHIME STACK
@@ -482,20 +494,25 @@ inline int defaultNote (int preset, int slot) noexcept
     return rowPlays (preset, slot) && n != kRowNote ? n : -1;
 }
 
-// The note set a preset plays: 0 the notes the cymbals share, 1 those of the preset with notes
-// of its own (the hi-hat; one preset has them).
-constexpr int kNumNoteSets = 2;
+// The note set a preset plays: 0 the notes the cymbals share; each preset with notes of its own (the
+// hi-hats: 14" HI HATS, and since 2026-12-19 15" RAVEN HIHATS) its own set, 1, 2, ... in kPresets's order.
 constexpr int kOwnNotePresets = [] {
     int count = 0;
     for (const auto& p : kPresets)
         count += p.ownNotes ? 1 : 0;
     return count;
 }();
-static_assert (kOwnNotePresets <= kNumNoteSets - 1, "one note set per preset with notes of its own");
-inline int noteSet (int preset) noexcept
+constexpr int kNumNoteSets = 1 + kOwnNotePresets;
+constexpr int noteSet (int preset) noexcept
 {
-    return kPresets[(size_t) preset].ownNotes ? 1 : 0;
+    if (! kPresets[(size_t) preset].ownNotes)
+        return 0;
+    int set = 1;
+    for (int k = 0; k < preset; ++k)
+        set += kPresets[(size_t) k].ownNotes ? 1 : 0;
+    return set;
 }
+static_assert (kNumNoteSets == 3 && noteSet (8) == 1 && noteSet (9) == 2, "14\" HI HATS plays note set 1, 15\" RAVEN HIHATS set 2");
 
 // Whether a row offers a TIP / SHOULDER choice in a preset; that choice is saved with the
 // session, per preset.

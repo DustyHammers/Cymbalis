@@ -20,7 +20,7 @@
 //       against one from before 2026-12-15, 18" CHINA LOW and 18" THIN DARK CRASH against ones from before
 //       them) is named, its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
-//       (20" MEDIUM NOVA RIDE #452E24 and #8A6D5D, every other shape #704A3A and #DEB096); and its
+//       (20" MEDIUM NOVA RIDE and 15" RAVEN HIHATS' top cymbal #452E24 and #8A6D5D, every other shape #704A3A and #DEB096); and its
 //       copper colour (wire::Geometry::copper) to 8 bits: PRIMAL STACK's pieces and the CHIME STACKS'
 //       chimes colour B #806858, the SPLASHES their grey-brown #9A8066,
 //       every other shape (18" CHINA LOW's and 18" THIN DARK CRASH's included) COPPER #C46E42. Exit status 1
@@ -58,6 +58,8 @@ struct Named
     bool stack = false;
     // One of the SPLASHES (2026-12-15): its copper colour kSplashCopper.
     bool splash = false;
+    // NOVA's darker rose bronze, roseK 0.62 (15" RAVEN HIHATS' top cymbal, 2026-12-19).
+    bool darkRose = false;
 };
 const Named kShapes[] = {
     { &kNovaShape, "20\" MEDIUM NOVA RIDE" },
@@ -98,6 +100,10 @@ const Named kShapes[] = {
 #endif
 #ifndef WIRE_REF_WITHOUT_THIN_DARK_CRASH18 // REF from before 18" THIN DARK CRASH (2026-12-16; wire.sh): new, last
     { &kThinDarkCrash18Shape, "18\" THIN DARK CRASH" },
+#endif
+#ifndef WIRE_REF_WITHOUT_RAVEN_HIHATS15 // REF from before 15" RAVEN HIHATS (2026-12-19; wire.sh): new, last
+    { &kRavenHiHatTopShape, "15\" RAVEN HIHATS top", false, false, false, true },
+    { &kRavenHiHatBottomShape, "15\" RAVEN HIHATS bottom" },
 #endif
 };
 
@@ -301,8 +307,9 @@ int compare (const std::string& refDir, const std::string& dir)
         const auto darkOf = [b0] (float c, float l) { return ((double) c - (double) l * b0) / (1.0 - b0); };
         const int got[6] = { byteOf (darkOf (low.r, bright.r)), byteOf (darkOf (low.g, bright.g)), byteOf (darkOf (low.b, bright.b)),
                              byteOf (bright.r), byteOf (bright.g), byteOf (bright.b) };
-        // 20" MEDIUM NOVA RIDE's darker rose bronze (2026-11-27); every other shape as REF, bit for bit.
-        const bool nova = kShapes[i].shape == &kNovaShape;
+        // 20" MEDIUM NOVA RIDE's darker rose bronze (2026-11-27), and 15" RAVEN HIHATS' top cymbal's, the same (2026-12-19);
+        // every other shape as REF, bit for bit.
+        const bool nova = kShapes[i].shape == &kNovaShape || kShapes[i].darkRose;
         const int want[6] = { nova ? 0x45 : 0x70, nova ? 0x2e : 0x4a, nova ? 0x24 : 0x3a, nova ? 0x8a : 0xde, nova ? 0x6d : 0xb0, nova ? 0x5d : 0x96 };
         // Its copper colour: the stacks' pieces colour B, the splashes their grey-brown, every other shape COPPER.
         const wire::Rgb copper = copperIn (wire::Geometry (shape), 0);
