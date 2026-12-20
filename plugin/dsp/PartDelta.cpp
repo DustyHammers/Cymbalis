@@ -1,7 +1,6 @@
 #include "PartDelta.h"
 
 #include "Bake.h"
-#include "Tuning.h"
 
 #include <algorithm>
 #include <cmath>
@@ -64,12 +63,11 @@ const char* const kNotForChinaRule[] = { "added_modes", "doublets", "hihat" };
 // The edge envelope bands the china rule reads: SWISH's, a tenth of a decade each from 100 Hz.
 constexpr size_t kChinaBands = 20;
 // The hats rule (tools/make_part_delta.py's HATS_*): its values, those above 0, its keys.
-const char* const kHatsValues[] = { "pitch_ratio_low", "pitch_from_hz", "pitch_to_hz", "beat_hz", "pair_within_db", "pair_floor",
-                                    "pair_cut_db", "smooth_sigma_frames", "smooth_keep_frames", "smooth_fade_frames" };
-const char* const kHatsPositive[] = { "pitch_ratio_low", "pitch_from_hz", "pitch_to_hz", "beat_hz", "pair_floor", "smooth_fade_frames" };
-const char* const kHatsKeys[] = { "rule", "description", "pitch_ratio_low", "pitch_from_hz", "pitch_to_hz", "beat_hz", "pair_within_db",
-                                  "pair_floor", "pair_cut_db", "smooth_sigma_frames", "smooth_keep_frames", "smooth_fade_frames",
-                                  "pair_knot", "band_gains_db" };
+const char* const kHatsValues[] = { "flatten_exponent", "flatten_from_hz", "flatten_to_hz", "smooth_sigma_frames", "smooth_keep_frames",
+                                    "smooth_fade_frames", "pair_hz", "pair_within_db" };
+const char* const kHatsPositive[] = { "flatten_exponent", "flatten_from_hz", "flatten_to_hz", "smooth_fade_frames", "pair_hz" };
+const char* const kHatsKeys[] = { "rule", "description", "flatten_exponent", "flatten_from_hz", "flatten_to_hz", "smooth_sigma_frames",
+                                  "smooth_keep_frames", "smooth_fade_frames", "pair_hz", "pair_within_db", "band_gains_db" };
 // A base the hats rule cannot derive from: blocks of more than the one bank and its hi-hat block.
 const char* const kNotForHatsRule[] = { "added_modes", "doublets", "edge_tail", "chain" };
 // The hi-hat block's bands (the engine's one-third-octave bands).
@@ -1189,9 +1187,9 @@ Members deriveChina (const json::Value& base, const json::Value& rule, const std
     return root;
 }
 
-// The hats rule (`derive`, rule "hats"; docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a pair of hi-hats from the base's bank and
-// hi-hat block, in the order of operations of tools/make_part_delta.py's derive_hats (its derive.description says
-// each step). Its exp, cos, sin, log10 and pow make mode_step and the knots' envelopes and weights, to within the last
+// The hats rule (`derive`, rule "hats"; docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a pair of hi-hats re-voiced from the
+// base's hi-hat block, its modes as they are, in the order of operations of tools/make_part_delta.py's derive_hats (its
+// derive.description says each step). Its pow, log10 and exp make the knots' weights and envelopes, to within the last
 // bits of the maths library.
 Members deriveHats (const json::Value& base, const json::Value& rule, const std::string& name, const std::string& file)
 {
@@ -1208,11 +1206,8 @@ Members deriveHats (const json::Value& base, const json::Value& rule, const std:
     };
     for (const char* key : kHatsValues)
         value (key);
-    const double rl = value ("pitch_ratio_low"), lo = value ("pitch_from_hz"), hi = value ("pitch_to_hz");
-    if (! (rl <= 1.0))
-        throw BakeError (name + ": the part delta's derive.pitch_ratio_low must be 1 or below");
-    if (! (hi > lo))
-        throw BakeError (name + ": the part delta's derive.pitch_to_hz must be above its pitch_from_hz");
+    if (! (value ("flatten_to_hz") > value ("flatten_from_hz")))
+        throw BakeError (name + ": the part delta's derive.flatten_to_hz must be above its flatten_from_hz");
     std::vector<double> g;
     const auto* gainsV = member (rule, "band_gains_db");
     if (gainsV != nullptr && gainsV->isArray())
@@ -1220,19 +1215,14 @@ Members deriveHats (const json::Value& base, const json::Value& rule, const std:
             g.push_back (x.isNumber() && std::isfinite (x.number()) ? x.number() : std::nan (""));
     if (g.size() != kHatsBands || std::any_of (g.begin(), g.end(), [] (double x) { return std::isnan (x); }))
         throw BakeError (name + ": the part delta's derive.band_gains_db must be " + std::to_string (kHatsBands) + " numbers");
-    const auto* pairKnot = member (rule, "pair_knot");
-    if (pairKnot == nullptr || ! pairKnot->isString())
-        throw BakeError (name + ": the part delta's derive.pair_knot must be a knot's id");
     for (const char* key : kNotForHatsRule)
         if (const auto* v = member (base, key); v != nullptr && ! v->isNull())
             throw BakeError (name + ": the hats rule derives hi-hats of one bank; its base " + file + " has a " + key + " block");
     const auto* nModes = member (base, "n_modes");
-    const auto* rate = member (base, "sample_rate");
     const auto* sharedV = member (base, "shared");
     const auto* hihatV = member (base, "hihat");
-    if (nModes == nullptr || ! nModes->isNumber() || rate == nullptr || ! rate->isNumber() || sharedV == nullptr || ! sharedV->isObject()
-        || hihatV == nullptr || ! hihatV->isObject())
-        throw BakeError (name + ": the hats rule needs its base " + file + "'s n_modes, sample_rate, shared and hihat block");
+    if (nModes == nullptr || ! nModes->isNumber() || sharedV == nullptr || ! sharedV->isObject() || hihatV == nullptr || ! hihatV->isObject())
+        throw BakeError (name + ": the hats rule needs its base " + file + "'s n_modes, shared and hihat block");
     const auto* hhFormat = member (*hihatV, "format");
     const auto* hhBands = member (*hihatV, "bands");
     const auto* knotsV = member (*hihatV, "knots");
@@ -1240,108 +1230,30 @@ Members deriveHats (const json::Value& base, const json::Value& rule, const std:
         || ! hhBands->isNumber() || hhBands->number() != double (kHatsBands) || knotsV == nullptr || ! knotsV->isArray())
         throw BakeError (name + ": the hats rule needs its base " + file + "'s hi-hat block (cymbalis-hihat-1, 22 bands, knots)");
     const size_t n = static_cast<size_t> (nModes->number());
-    const double sr = rate->number();
     const std::string owner = file + "'s";
-    const auto bank = [&] (const char* key) {
-        Array a = arrayAt (member (*sharedV, key), std::string ("shared.") + key, 1, name, owner, "hats");
-        if (a.data.size() != n)
-            throw BakeError (name + ": " + file + "'s shared." + key + " has not its " + std::to_string (n) + " modes");
-        return a;
-    };
-    const Array f = bank ("freq_hz"), t60 = bank ("t60_s");
-    Array drift = bank ("drift_hz");
-    const Array band0A = arrayAt (member (*hihatV, "mode_band"), "hihat.mode_band", 1, name, owner, "hats");
-    std::vector<size_t> band0 (n);
-    if (band0A.data.size() != n)
+    const Array f = arrayAt (member (*sharedV, "freq_hz"), "shared.freq_hz", 1, name, owner, "hats");
+    const Array bandA = arrayAt (member (*hihatV, "mode_band"), "hihat.mode_band", 1, name, owner, "hats");
+    if (f.data.size() != n || bandA.data.size() != n)
         throw BakeError (name + ": " + file + "'s hihat.mode_band must give each of its " + std::to_string (n) + " modes a band");
+    std::vector<size_t> band (n);
     for (size_t i = 0; i < n; ++i)
     {
-        const double b = band0A.data[i];
+        const double b = bandA.data[i];
         if (! (b >= 0.0 && b < double (kHatsBands)) || b != std::floor (b))
             throw BakeError (name + ": " + file + "'s hihat.mode_band must give each of its modes a band 0 .. 21");
-        band0[i] = static_cast<size_t> (b);
+        band[i] = static_cast<size_t> (b);
     }
-
-    // 1. The pitch.
-    const double span = std::log (hi / lo);
-    std::vector<double> ratio (n);
-    Array f2 { f.shape, std::vector<double> (n) };
+    const double lo = value ("flatten_from_hz"), hi = value ("flatten_to_hz"), p = value ("flatten_exponent");
+    std::vector<bool> flat (n);
     for (size_t i = 0; i < n; ++i)
     {
-        ratio[i] = rl + (1.0 - rl) * smoothstep (std::log (f.data[i] / lo) / span);
-        f2.data[i] = f.data[i] * ratio[i];
-        if (i > 0 && ! (f2.data[i] > f2.data[i - 1]))
-            throw BakeError (name + ": the hats rule changes the order of " + file + "'s modes (mode " + std::to_string (i) + ")");
+        const double centre = 11404.0 * std::pow (2.0, (double (band[i]) - 21.0) / 3.0) * std::pow (2.0, 1.0 / 6.0);
+        flat[i] = lo < centre && centre < hi;
     }
-    constexpr double kLn1000 = 6.907755278982137;
-    constexpr double kPi = 3.141592653589793;
-    Array stepRe { f.shape, std::vector<double> (n) }, stepIm { f.shape, std::vector<double> (n) };
-    for (size_t i = 0; i < n; ++i)
-    {
-        const double mag = std::exp (-kLn1000 / (t60.data[i] * sr));
-        const double ang = 2.0 * kPi * f2.data[i] / sr;
-        stepRe.data[i] = mag * std::cos (ang);
-        stepIm.data[i] = mag * std::sin (ang);
-        drift.data[i] = drift.data[i] * ratio[i];
-    }
-    Members shared = sharedV->object();
-    put (shared, "freq_hz", arrayValue (f2));
-    put (shared, "drift_hz", arrayValue (drift));
-    put (shared, "mode_step_re", arrayValue (stepRe));
-    put (shared, "mode_step_im", arrayValue (stepIm));
-    if (const auto* v = member (*sharedV, "vel_tilt_mode_band"); v != nullptr && ! v->isNull())
-    {
-        Array band = bank ("vel_tilt_mode_band");
-        for (size_t i = 0; i < n; ++i)
-            band.data[i] = double (int (f2.data[i] >= 500.0) + int (f2.data[i] >= 2000.0) + int (f2.data[i] >= 8000.0));
-        put (shared, "vel_tilt_mode_band", arrayValue (band));
-    }
-    Array band2 { f.shape, std::vector<double> (n) };
-    for (size_t i = 0; i < n; ++i)
-        band2.data[i] = double (excitationBand (f2.data[i]));
-
-    // 2. The close pairs, judged in the knot pair_knot.
-    const json::Value* ref = nullptr;
-    int matches = 0;
-    for (const auto& k : knotsV->array())
-        if (const auto* id = member (k, "id"); id != nullptr && id->isString() && id->string() == pairKnot->string())
-        {
-            ref = &k;
-            ++matches;
-        }
-    if (matches != 1)
-        throw BakeError (name + ": the part delta's derive.pair_knot \"" + pairKnot->string() + "\" is not one of " + file + "'s knots");
-    const Array wRef = arrayAt (member (*ref, "weights"), "hihat knot " + pairKnot->string() + " weights", 1, name, owner, "hats");
-    const Array sRef = arrayAt (member (*ref, "stick"), "hihat knot " + pairKnot->string() + " stick", 2, name, owner, "hats");
-    if (sRef.shape[0] != kHatsBands || wRef.data.size() != n)
-        throw BakeError (name + ": " + file + "'s hihat knot " + pairKnot->string() + " has not 22 bands and " + std::to_string (n) + " weights");
-    const size_t nfRef = sRef.shape[1];
-    std::vector<double> peak (kHatsBands, 0.0), amp (n);
-    for (size_t b = 0; b < kHatsBands; ++b)
-        if (nfRef > 0)
-            peak[b] = *std::max_element (sRef.data.begin() + std::ptrdiff_t (b * nfRef), sRef.data.begin() + std::ptrdiff_t ((b + 1) * nfRef));
-    double amax = 0.0;
-    for (size_t i = 0; i < n; ++i)
-    {
-        amp[i] = std::abs (wRef.data[i]) * peak[band0[i]];
-        amax = std::max (amax, amp[i]);
-    }
-    const double within = std::pow (10.0, -value ("pair_within_db") / 20.0);
-    std::vector<bool> weak (n, false);
-    for (size_t i = 0; i + 1 < n; ++i)
-        if (f2.data[i + 1] - f2.data[i] < value ("beat_hz"))
-        {
-            const double a = amp[i], c = amp[i + 1], big = std::max (a, c);
-            if (big > 0.0 && std::min (a, c) / big > within && big > value ("pair_floor") * amax)
-                weak[a < c ? i : i + 1] = true;
-        }
-
-    // 3. The knots: their band envelopes smoothed after the peak and voiced, their levels voiced, their weights' weak
-    // modes lowered and each base band back to unit energy.
     std::vector<double> gl (kHatsBands);
     for (size_t b = 0; b < kHatsBands; ++b)
         gl[b] = std::pow (10.0, g[b] / 20.0);
-    const double cut = std::pow (10.0, -value ("pair_cut_db") / 20.0);
+    const double within = std::pow (10.0, -value ("pair_within_db") / 20.0), pairHz = value ("pair_hz");
     const double sigma = value ("smooth_sigma_frames"), keep = value ("smooth_keep_frames"), fade = value ("smooth_fade_frames");
     std::vector<double> taps;
     if (sigma > 0.0)
@@ -1386,6 +1298,16 @@ Members deriveHats (const json::Value& base, const json::Value& rule, const std:
             }
         }
     };
+    const auto unitBands = [&] (std::vector<double>& w) {
+        std::vector<double> energy (kHatsBands, 0.0), norm (kHatsBands);
+        for (size_t i = 0; i < n; ++i)
+            energy[band[i]] += w[i] * w[i];
+        for (size_t b = 0; b < kHatsBands; ++b)
+            norm[b] = std::sqrt (energy[b]);
+        for (size_t i = 0; i < n; ++i)
+            if (norm[band[i]] > 0.0)
+                w[i] = w[i] / norm[band[i]];
+    };
     std::vector<json::Value> knots;
     for (const auto& kv : knotsV->array())
     {
@@ -1394,6 +1316,27 @@ Members deriveHats (const json::Value& base, const json::Value& rule, const std:
         const auto* idV = member (kv, "id");
         const std::string kid = idV != nullptr && idV->isString() ? idV->string() : std::string ("?");
         Members k = kv.object();
+        // 1. The weights flattened.
+        std::vector<std::pair<const char*, Array>> weights;
+        for (const char* key : { "weights", "weights_free" })
+        {
+            const auto* v = member (kv, key);
+            if (v == nullptr || v->isNull())
+                continue;
+            Array w = arrayAt (v, "hihat knot " + kid + " " + key, 1, name, owner, "hats");
+            if (w.data.size() != n)
+                throw BakeError (name + ": " + file + "'s hihat knot " + kid + " " + key + " has not its " + std::to_string (n) + " modes");
+            for (size_t i = 0; i < n; ++i)
+            {
+                w.data[i] = std::abs (w.data[i]);
+                if (flat[i])
+                    w.data[i] = std::pow (w.data[i], p);
+            }
+            unitBands (w.data);
+            weights.emplace_back (key, std::move (w));
+        }
+        // 2. The envelopes smoothed and voiced, the levels voiced.
+        std::vector<double> peak (kHatsBands, 0.0);
         for (const char* key : { "stick", "raw", "stick_free" })
         {
             const auto* v = member (kv, key);
@@ -1410,6 +1353,8 @@ Members deriveHats (const json::Value& base, const json::Value& rule, const std:
                     smoothRow (row, frames);
                 for (size_t q = 0; q < frames; ++q)
                     row[q] = row[q] * gl[b];
+                if (std::strcmp (key, "stick") == 0 && frames > 0)
+                    peak[b] = *std::max_element (row, row + frames);
             }
             put (k, key, arrayValue (e));
         }
@@ -1419,37 +1364,42 @@ Members deriveHats (const json::Value& base, const json::Value& rule, const std:
         for (size_t b = 0; b < kHatsBands; ++b)
             lv.data[b] = lv.data[b] + g[b];
         put (k, "level_db", arrayValue (lv));
-        for (const char* key : { "weights", "weights_free" })
+        // 3. The close pairs.
+        for (auto& [key, w] : weights)
         {
-            const auto* v = member (kv, key);
-            if (v == nullptr || v->isNull())
-                continue;
-            Array w = arrayAt (v, "hihat knot " + kid + " " + key, 1, name, owner, "hats");
-            if (w.data.size() != n)
-                throw BakeError (name + ": " + file + "'s hihat knot " + kid + " " + key + " has not its " + std::to_string (n) + " modes");
-            for (auto& x : w.data)
-                x = std::abs (x);
+            std::vector<double> amp (n);
             for (size_t i = 0; i < n; ++i)
-                if (weak[i])
-                    w.data[i] *= cut;
-            std::vector<double> energy (kHatsBands, 0.0), norm (kHatsBands);
-            for (size_t i = 0; i < n; ++i)
-                energy[band0[i]] += w.data[i] * w.data[i];
-            for (size_t b = 0; b < kHatsBands; ++b)
-                norm[b] = std::sqrt (energy[b]);
-            for (size_t i = 0; i < n; ++i)
-                if (norm[band0[i]] > 0.0)
-                    w.data[i] = w.data[i] / norm[band0[i]];
+                amp[i] = w.data[i] * peak[band[i]];
+            for (bool removed = true; removed;)
+            {
+                removed = false;
+                size_t a = n;
+                for (size_t c = 0; c < n && ! removed; ++c)
+                {
+                    if (! (w.data[c] > 0.0))
+                        continue;
+                    if (a < n)
+                    {
+                        const double big = std::max (amp[a], amp[c]);
+                        if (f.data[c] - f.data[a] < pairHz && std::min (amp[a], amp[c]) > big * within)
+                        {
+                            const size_t j = amp[a] < amp[c] ? a : c;
+                            w.data[j] = 0.0;
+                            amp[j] = 0.0;
+                            removed = true;
+                        }
+                    }
+                    a = c;
+                }
+            }
+            unitBands (w.data);
             put (k, key, arrayValue (w));
         }
         knots.push_back (json::Value::makeObject (std::move (k)));
     }
     Members hihat = hihatV->object();
-    put (hihat, "mode_band", arrayValue (band2));
     put (hihat, "knots", json::Value::makeArray (std::move (knots)));
-
     Members root = base.object();
-    put (root, "shared", json::Value::makeObject (std::move (shared)));
     put (root, "hihat", json::Value::makeObject (std::move (hihat)));
     return root;
 }

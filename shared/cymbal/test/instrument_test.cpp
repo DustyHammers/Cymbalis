@@ -29,7 +29,7 @@
 //              crash leaves it as it was, a re-bake of the crash is refused (the lock).
 //   china      18" CHINA LOW, a whole preset whose bake is a part delta of 22" SWISH's with the china rule: the same.
 //   raven hats 15" RAVEN HIHATS, a whole preset whose bake is a part delta of 14" HI HATS' with the hats rule: the same,
-//              each mode in the band of its new frequency, its rows and pedal playing.
+//              the 14" hats' modes as they are, its rows playing.
 //
 //   cymbalis_instrument_test PRESETS_DIR     (resources/presets)
 //
@@ -42,7 +42,6 @@
 #include "PresetLibrary.h"
 #include "SessionState.h"
 #include "TestPacker.h"
-#include "Tuning.h"
 
 #include "JobPool.h"
 
@@ -1526,8 +1525,8 @@ void chinaChecks (const std::string& dir, const std::shared_ptr<const PresetLibr
 }
 
 // 15" RAVEN HIHATS (docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a whole preset whose bake is a part delta of 14" HI HATS'
-// with the hats rule, its own tuning block (OUTPUT GAIN, TIP OPEN TICK) and every entry's own values (ATTACK GAIN on the
-// stick rows), and a lock on 14" HI HATS.
+// with the hats rule (a re-voice of its knots, its modes as they are), its own tuning block (OUTPUT GAIN, TIP OPEN TICK)
+// and every entry's own values (ATTACK GAIN on the stick rows), and a lock on 14" HI HATS.
 void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const PresetLibrary>& library)
 {
     std::printf ("15\" raven hihats\n");
@@ -1565,16 +1564,11 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
     const auto full = json::parseFile (dir + "/../../presets/" + id + "/base/" + file);
     long long worst = 0;
     const auto diff = splashCompare (withoutSwell (resolved), withoutSwell (full), "", worst);
-    bool bands = true;
-    {
-        const auto& f = resolved.at ("shared").at ("freq_hz").at ("data").array();
-        const auto& b = resolved.at ("hihat").at ("mode_band").at ("data").array();
-        for (std::size_t i = 0; i < f.size(); ++i)
-            bands = bands && (int) b[i].number() == excitationBand (f[i].number());
-    }
-    check (diff.empty() && bands, file + ": resolves to presets/" + id + "/base/" + file + ", the rule's arrays within "
-                                      + std::to_string (worst) + " units in the last place, every other value bit for bit; each mode "
-                                      + "in the band of its new frequency" + (diff.empty() ? "" : " (differs at " + diff + ")"));
+    const bool bank = json::equal (resolved.at ("shared"), baseTree.at ("shared"))
+                      && json::equal (resolved.at ("hihat").at ("mode_band"), baseTree.at ("hihat").at ("mode_band"));
+    check (diff.empty() && bank, file + ": resolves to presets/" + id + "/base/" + file + ", the rule's arrays within "
+                                     + std::to_string (worst) + " units in the last place, every other value bit for bit; the "
+                                     + "14\" hats' modes, frequencies and bands as they are" + (diff.empty() ? "" : " (differs at " + diff + ")"));
     bool own = tree.at ("entries").object().size() == resolved.at ("slots").array().size();
     for (const auto& [name, entry] : tree.at ("entries").object())
         for (const char* key : { "calib_scalar", "level_trim", "skip_threshold", "excitation_band_gains_db", "onset_shift", "attack_band_gains" })
@@ -1589,10 +1583,10 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
     const auto& theirs = library->preset (hats);
     check (p.bake != nullptr && p.error.empty() && p.bake->freqHz == fromFolder->freqHz && p.bake->t60S == fromFolder->t60S
                && p.bake->numModes == 683 && p.bake->geometry.diameterIn == 15.0 && p.bake->hihat.present && theirs.bake != nullptr
-               && p.bake->freqHz.front() < theirs.bake->freqHz.front() && p.bake->freqHz.back() == theirs.bake->freqHz.back()
-               && p.bake->tuning.cymbal.outputGainDb == -10.5 && theirs.bake->tuning.cymbal.outputGainDb == -11.0,
+               && p.bake->freqHz == theirs.bake->freqHz && p.bake->tuning.cymbal.outputGainDb == -11.94
+               && theirs.bake->tuning.cymbal.outputGainDb == -11.0,
            file + ": the library resolves it from 14\" HI HATS' packed bake as loadBake from the folder, 683 modes, 15\", its "
-               + "hi-hat block, pitched lower below 10 kHz, the same top mode"
+               + "hi-hat block, 14\" HI HATS' frequencies"
                + (p.bake != nullptr ? fmt (", OUTPUT GAIN %+.2f dB", p.bake->tuning.cymbal.outputGainDb) : std::string()));
     if (p.bake == nullptr)
         return;
@@ -1635,7 +1629,7 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
         c.prepare (48000.0);
         const auto hatsBefore = c.tuning (hats);
         auto t = c.tuning (k);
-        const bool fromBake = t.cymbal.outputGainDb == -10.5 && t.cymbal.hhTipOpenTickDb == 7.0 && hatsBefore.cymbal.hhTipOpenTickDb == 4.0;
+        const bool fromBake = t.cymbal.outputGainDb == -11.94 && t.cymbal.hhTipOpenTickDb == 5.25 && hatsBefore.cymbal.hhTipOpenTickDb == 4.0;
         t.cymbal.outputGainDb += 2.0;
         t.cymbal.hhTipOpenTickDb = 2.0;
         c.setTuning (k, t);
@@ -1646,7 +1640,7 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
         const auto mine = c.tuning (k);
         check (fromBake && hatsAfter.cymbal.outputGainDb == hatsBefore.cymbal.outputGainDb && hatsAfter.cymbal.hhTipOpenTickDb == 4.0
                    && mine.cymbal.outputGainDb == t.cymbal.outputGainDb && mine.cymbal.hhTipOpenTickDb == 2.0,
-               file + ": its tuning starts at its own bake's (OUTPUT GAIN -10.5 dB, TIP OPEN TICK 7 dB) and tunes on its own "
+               file + ": its tuning starts at its own bake's (OUTPUT GAIN -11.94 dB, TIP OPEN TICK 5.25 dB) and tunes on its own "
                    + "(14\" HI HATS' never moves with it, nor it with 14\" HI HATS')");
     }
 
@@ -1708,10 +1702,10 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
         { "a base without its hi-hat block", unlocked, json::Value::makeObject (noHats), "hihat block" },
         { "a value the rule does not take", with (unlocked, "derive", with (*rule, "density", json::Value::makeNumber (8600))), baseTree,
           "in derive, not 'density'" },
-        { "a pitch ratio above 1", with (unlocked, "derive", with (*rule, "pitch_ratio_low", json::Value::makeNumber (1.2))), baseTree,
-          "pitch_ratio_low must be 1 or below" },
-        { "a knot it does not have", with (unlocked, "derive", with (*rule, "pair_knot", json::Value::makeString ("edge_open_90"))), baseTree,
-          "is not one of" },
+        { "a flattened range upside down", with (unlocked, "derive", with (*rule, "flatten_to_hz", json::Value::makeNumber (200))), baseTree,
+          "flatten_to_hz must be above its flatten_from_hz" },
+        { "a flatten exponent of 0", with (unlocked, "derive", with (*rule, "flatten_exponent", json::Value::makeNumber (0))), baseTree,
+          "flatten_exponent must be a number above 0" },
         { "band gains for 21 bands", with (unlocked, "derive", with (*rule, "band_gains_db", json::Value::makeArray (std::vector<json::Value> (21, json::Value::makeNumber (0.0))))),
           baseTree, "band_gains_db must be 22 numbers" },
     };

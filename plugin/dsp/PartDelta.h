@@ -56,15 +56,14 @@
 //     order of operations of the project session's china_rule_ref.py, to within the last bits of the maths library's
 //     log, exp, pow and cos. A base with added modes, doublets, a hi-hat block, an entry's own modes or envelopes, or
 //     edge envelopes of other than 20 bands is refused for the rule; it needs the base's recorded edge.
-//   * "hats" (docs/PORT_MAP.md, "15\" RAVEN HIHATS") makes a pair of hi-hats from the base's bank and hi-hat block:
-//     the frequencies below pitch_from_hz lowered (x pitch_ratio_low, rising smoothly to x 1 at pitch_to_hz), each
-//     mode's envelope band (hihat.mode_band) taken from its new frequency, the weaker mode of each close strong pair
-//     (judged in the knot pair_knot) lowered in every knot's weights, each base band back to unit energy, and every
-//     knot's band envelopes smoothed in dB after their peak and voiced by 22 band gains (its levels too). The delta
-//     carries the rule's ten values, pair_knot and band_gains_db; resolve() computes the arrays in the order of
-//     operations of tools/make_part_delta.py's derive_hats, to within the last bits of the maths library's exp, cos,
-//     sin, log10 and pow. A base without a hi-hat block, or with added modes, doublets, an edge tail or a sizzle
-//     chain, is refused for the rule.
+//   * "hats" (docs/PORT_MAP.md, "15\" RAVEN HIHATS") re-voices a pair of hi-hats from the base's hi-hat block, its modes,
+//     frequencies, bands and ring times as they are: in every knot the weights of the bands between flatten_from_hz and
+//     flatten_to_hz raised to flatten_exponent, the band envelopes smoothed in dB after their peak and voiced by 22 band
+//     gains (its levels too), and the weaker mode of each close pair of similar strength removed; each band's weights
+//     back to unit energy. The delta carries the rule's eight values and band_gains_db; resolve() computes the knots in
+//     the order of operations of tools/make_part_delta.py's derive_hats, to within the last bits of the maths library's
+//     exp, log10 and pow. A base without a hi-hat block, or with added modes, doublets, an edge tail or a sizzle chain,
+//     is refused for the rule.
 #pragma once
 
 #include "Json.h"

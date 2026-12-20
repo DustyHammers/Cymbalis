@@ -11,24 +11,21 @@
   },
   "derive": {
     "rule": "hats",
-    "description": "The hats rule (docs/PORT_MAP.md, \"15\\\" RAVEN HIHATS\") with the values of presets/raven_hihats_15/data/raven_hihats_15_rule.json: a pair of hi-hats from the base's bank and hi-hat block, in this order. (1) Each frequency f x r, r = pitch_ratio_low + (1 - pitch_ratio_low) smoothstep(ln(f / pitch_from_hz) / ln(pitch_to_hz / pitch_from_hz)) (smoothstep 0 at or below 0, 1 at or above 1, x^2 (3 - 2x) between): f', which must still rise; drift x r; mode_step from f' and the ring times as they are; the velocity tilt band from f' where there is one; hihat.mode_band each mode's one-third-octave band of f' (the engine's, lower edges 11404 x 2^((j - 21) / 3)). (2) The close pairs, judged in the knot pair_knot with the frequencies f': per mode its amplitude |w| x the largest value of its base band's stick envelope; for each neighbour pair i, i + 1 less than beat_hz apart whose smaller amplitude / larger is above 10^(-pair_within_db / 20) and whose larger is above pair_floor x the largest amplitude, the smaller one (the later one when equal) is weak. (3) In every knot, its stick, raw and stick_free band envelopes (where it has them), each band: after its peak (the first frame of its largest value) in dB, d = 20 log10(max(e, peak x 1e-6)), smoothed by a Gaussian of smooth_sigma_frames frames (taps exp(-0.5 x^2 / sigma^2) for |x| up to int(4 sigma + 0.5), summed to 1, from the lowest; the ends held), the peak frame + k taking (1 - u) d + u smoothed, u = clip((k - smooth_keep_frames) / smooth_fade_frames, 0, 1), as 10^(dB / 20), 0 where e is at or below peak x 1e-6 (no smoothing where smooth_sigma_frames is 0); then x 10^(band_gains_db[band] / 20); its level_db + band_gains_db; its weights and weights_free (where it has them) |w|, each weak mode's x 10^(-pair_cut_db / 20), each base band then back to unit energy (sum of squares from the lowest mode, divided by its square root; a band of zeros left).",
-    "pitch_ratio_low": 0.9,
-    "pitch_from_hz": 2500.0,
-    "pitch_to_hz": 10000.0,
-    "beat_hz": 8.0,
-    "pair_within_db": 10.0,
-    "pair_floor": 0.02,
-    "pair_cut_db": 15.0,
-    "smooth_sigma_frames": 6.0,
-    "smooth_keep_frames": 4.0,
-    "smooth_fade_frames": 4.0,
-    "pair_knot": "edge_open_100",
-    "band_gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.49376158162633543,2.474470549035233,3.0,2.5062384183736643,0.525529450964767,-0.19841365108370534,-2.0848154856774257,-3.0,-3.0,-2.9858506809212146,-1.4275244990023497,-0.9400711786008482,-2.998482555696365,-5.256126456997139,-6.790698249683183,-7.0]
+    "description": "The hats rule (docs/PORT_MAP.md, \"15\\\" RAVEN HIHATS\") with the values of presets/raven_hihats_15/data/raven_hihats_15_rule.json: a pair of hi-hats re-voiced from the base's hi-hat block, its modes and their frequencies, bands and ring times as they are, in this order, knot by knot. (1) Its weights and weights_free (where it has them): |w|; in the bands whose centre (lower edge 11404 x 2^((j - 21) / 3), x 2^(1/6)) is above flatten_from_hz and below flatten_to_hz w^flatten_exponent; each band (hihat.mode_band) back to unit energy (sum of squares from the lowest mode, divided by its square root; a band of zeros left). (2) Its stick, raw and stick_free band envelopes (where it has them), each band after its peak (the first frame of its largest value) in dB, d = 20 log10(max(e, peak x 1e-6)), smoothed by a Gaussian of smooth_sigma_frames frames (taps exp(-0.5 x^2 / sigma^2) for |x| up to int(4 sigma + 0.5), summed to 1, from the lowest; the ends held), frame peak + k taking (1 - u) d + u smoothed, u = clip((k - smooth_keep_frames) / smooth_fade_frames, 0, 1), as 10^(dB / 20), 0 where the envelope is at or below peak x 1e-6 (no smoothing where smooth_sigma_frames is 0); then x 10^(band_gains_db[band] / 20); its level_db + band_gains_db. (3) The close pairs, in its weights and weights_free, each mode's amplitude its weight x the largest value of its band's stick envelope (step 2's): from the lowest, the first neighbour pair of the modes still sounding (weight above 0) less than pair_hz apart whose weaker amplitude is above the stronger x 10^(-pair_within_db / 20) loses its weaker (the later one when equal; weight and amplitude 0), and the search starts again, until no such pair is left; then each band back to unit energy as in (1).",
+    "flatten_exponent": 0.6,
+    "flatten_from_hz": 250.0,
+    "flatten_to_hz": 1500.0,
+    "smooth_sigma_frames": 30.0,
+    "smooth_keep_frames": 6.0,
+    "smooth_fade_frames": 6.0,
+    "pair_hz": 12.0,
+    "pair_within_db": 12.0,
+    "band_gains_db": [0.0,0.0,0.0,0.0,0.16128101441641657,2.016081860465064,3.0,3.0,3.0,2.9858506809212146,1.4263032733978598,0.0004939332315303524,-0.00943287938585685,-1.0491311510680934,-1.9996707111789798,-2.0,-1.981577136693588,-0.9048731872945307,-0.5695774108038336,-1.7586836455129709,-3.0433316964970714,-3.8967725925627117]
   },
   "replace": {
     "preset": "raven_hihats_15",
     "notes": [
-      "15\" RAVEN HIHATS (project session, 2026-12-19; approved by the owner, voicing round 3, version B): this 14\" HI HATS bake (hihat.bake.json, main 6dcfde7) made into a pair of 15\" hats by the hats rule with raven_hihats_15_rule.json: every mode below 2.5 kHz x 0.90 (rising smoothly to x 1 at 10 kHz), each mode playing the envelope band of its new frequency; the weaker mode of each strong pair less than 8 Hz apart 15 dB down; the knots' band envelopes smoothed after their peak (60 ms); voiced +3 dB at 450-900 Hz, -3 dB at 1.5-4 kHz, down to -7 dB above 4 kHz. Its own tuning: output_gain_db -10.5 dB (14\" HI HATS' -11.0 dB plus the +0.5 dB that level-matched a closed TIP at velocity 0.6), TIP OPEN TICK 7 dB, and ATTACK GAIN on TIP, EDGE, BELL, BELL_SHOULDER and BOW_SHOULDER (+6 dB over 1.8-9 kHz, the soft layer +3 dB, 25 ms).",
+      "15\" RAVEN HIHATS (project session, 2026-12-19; chosen by the owner, voicing round 6, version B): this 14\" HI HATS bake (hihat.bake.json, main 6dcfde7) re-voiced at its own pitch by the hats rule with raven_hihats_15_rule.json: in every knot the 250 Hz - 1.5 kHz bands' mode weights ^ 0.6 (the weaker modes raised); the band envelopes smoothed after their peak (300 ms, the strike kept) and voiced +3 dB at 300 Hz - 1 kHz, -2 dB at 2-5 kHz, to -4 dB above 5 kHz; the weaker mode of each pair less than 12 Hz apart and within 12 dB removed. Its own tuning: output_gain_db -11.94 dB (14\" HI HATS' -11.0 dB minus the 0.94 dB that level-matched a closed TIP at velocity 0.6), TIP OPEN TICK 5.25 dB, and ATTACK GAIN on TIP, EDGE, BELL, BELL_SHOULDER and BOW_SHOULDER (+4.5 dB over 1.8-9 kHz, the soft layer +2.25 dB, 25 ms).",
       "Not a V19 preset: the strike model of docs/hihat_reference.py (the owner, 2026-11-20), interpolated per strike by FastEngine.",
       "T60 of each mode: ln(1000) / the fully open knot's decay rate of its band; exc_norm: the fully open knot's mode weights. Position weights 1, no drift."
     ],
@@ -37,10 +34,10 @@
       "version": 1,
       "applied_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)",
       "cymbal": {
-        "output_gain_db": -10.5,
+        "output_gain_db": -11.94,
         "hit_variation": true,
         "hh_tip_open_level": 60.0,
-        "hh_tip_open_tick_db": 7.0,
+        "hh_tip_open_tick_db": 5.25,
         "hh_ring_floor": 100.0,
         "hh_free_ring": false,
         "hh_tip_modes_db": 0.0,
@@ -79,9 +76,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 9.787e-09,
+        "rel": 8.564e-09,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -20.19,
+        "full_hit_peak_db_re_level": -21.35,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -91,15 +88,15 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-93.454,-91.345,-88.836,-86.792,-81.979,-76.349,-76.912,-77.083,-76.899,-76.143],
+        "db": [-85.82,-85.093,-84.012,-85.442,-83.647,-78.9,-79.228,-78.39,-76.527,-73.992],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
       },
       "attack_band_gains": {
         "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
-        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.413,5.523,6.0,6.0,6.0,6.0,6.0,5.47,0.366,0.0],
-        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.206,2.762,3.0,3.0,3.0,3.0,3.0,2.735,0.183,0.0],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.31,4.142,4.5,4.5,4.5,4.5,4.5,4.103,0.274,0.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.155,2.071,2.25,2.25,2.25,2.25,2.25,2.051,0.137,0.0],
         "time_ms": 25.0,
         "set_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)"
       },
@@ -134,9 +131,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 3.484e-08,
+        "rel": 3.234e-08,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -9.16,
+        "full_hit_peak_db_re_level": -9.8,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -146,15 +143,15 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-89.862,-87.673,-85.274,-85.347,-82.503,-77.26,-77.9,-77.45,-75.727,-72.296],
+        "db": [-83.976,-83.103,-81.492,-80.14,-77.874,-74.688,-74.536,-73.83,-72.214,-68.849],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
       },
       "attack_band_gains": {
         "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
-        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.413,5.523,6.0,6.0,6.0,6.0,6.0,5.47,0.366,0.0],
-        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.206,2.762,3.0,3.0,3.0,3.0,3.0,2.735,0.183,0.0],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.31,4.142,4.5,4.5,4.5,4.5,4.5,4.103,0.274,0.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.155,2.071,2.25,2.25,2.25,2.25,2.25,2.051,0.137,0.0],
         "time_ms": 25.0,
         "set_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)"
       },
@@ -185,9 +182,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 8.697e-09,
+        "rel": 8.733e-09,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -21.21,
+        "full_hit_peak_db_re_level": -21.18,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -197,7 +194,7 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-89.866,-87.677,-85.28,-85.358,-82.51,-77.261,-77.908,-77.466,-75.758,-72.31],
+        "db": [-84.856,-83.833,-82.128,-80.664,-78.326,-75.092,-75.084,-74.531,-73.063,-69.76],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
@@ -230,9 +227,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 5.245e-09,
+        "rel": 4.395e-09,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -25.6,
+        "full_hit_peak_db_re_level": -27.14,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -242,7 +239,7 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-94.484,-91.542,-88.508,-85.379,-82.152,-78.829,-76.411,-75.982,-67.894,-65.141],
+        "db": [-95.126,-92.668,-89.743,-86.568,-83.24,-79.799,-77.231,-75.088,-68.597,-65.81],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
@@ -277,9 +274,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 8.854e-09,
+        "rel": 7.569e-09,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -21.06,
+        "full_hit_peak_db_re_level": -22.42,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -289,15 +286,15 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-91.201,-89.43,-87.226,-87.254,-85.536,-80.941,-79.616,-79.448,-80.095,-80.104],
+        "db": [-88.046,-87.02,-85.577,-87.886,-88.746,-90.568,-88.132,-84.891,-81.438,-77.795],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
       },
       "attack_band_gains": {
         "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
-        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.413,5.523,6.0,6.0,6.0,6.0,6.0,5.47,0.366,0.0],
-        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.206,2.762,3.0,3.0,3.0,3.0,3.0,2.735,0.183,0.0],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.31,4.142,4.5,4.5,4.5,4.5,4.5,4.103,0.274,0.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.155,2.071,2.25,2.25,2.25,2.25,2.25,2.051,0.137,0.0],
         "time_ms": 25.0,
         "set_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)"
       },
@@ -329,9 +326,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 8.854e-09,
+        "rel": 7.569e-09,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -21.06,
+        "full_hit_peak_db_re_level": -22.42,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -341,15 +338,15 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-91.201,-89.43,-87.226,-87.254,-85.536,-80.941,-79.616,-79.448,-80.095,-80.104],
+        "db": [-88.046,-87.02,-85.577,-87.886,-88.746,-90.568,-88.132,-84.891,-81.438,-77.795],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
       },
       "attack_band_gains": {
         "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
-        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.413,5.523,6.0,6.0,6.0,6.0,6.0,5.47,0.366,0.0],
-        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.206,2.762,3.0,3.0,3.0,3.0,3.0,2.735,0.183,0.0],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.31,4.142,4.5,4.5,4.5,4.5,4.5,4.103,0.274,0.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.155,2.071,2.25,2.25,2.25,2.25,2.25,2.051,0.137,0.0],
         "time_ms": 25.0,
         "set_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)"
       },
@@ -381,9 +378,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 9.787e-09,
+        "rel": 8.564e-09,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": -20.19,
+        "full_hit_peak_db_re_level": -21.35,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -393,15 +390,15 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-93.454,-91.345,-88.836,-86.792,-81.979,-76.349,-76.912,-77.083,-76.899,-76.143],
+        "db": [-85.82,-85.093,-84.012,-85.442,-83.647,-78.9,-79.228,-78.39,-76.527,-73.992],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
       },
       "attack_band_gains": {
         "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
-        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.413,5.523,6.0,6.0,6.0,6.0,6.0,5.47,0.366,0.0],
-        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.206,2.762,3.0,3.0,3.0,3.0,3.0,2.735,0.183,0.0],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.31,4.142,4.5,4.5,4.5,4.5,4.5,4.103,0.274,0.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.155,2.071,2.25,2.25,2.25,2.25,2.25,2.051,0.137,0.0],
         "time_ms": 25.0,
         "set_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)"
       },
