@@ -21,15 +21,18 @@ struct PresetSpec
 {
     const char* preset;                 // a kPresets id
     const char* alloy;                  // e.g. "B20"
-    int grams;                          // its weight
+    int grams;                          // its weight (a pair of hi-hats: its top cymbal's)
     std::array<const char*, 2> finish;  // up to two rows (nullptr: none), in capitals
+    int bottomGrams = 0;                // a pair of hi-hats: its bottom cymbal's weight (0: a single cymbal)
 };
 
-// The owner's specs (2026-12-17). The other presets have none yet: theirs come when the owner gives them.
-constexpr std::array<PresetSpec, 3> kPresetSpecs { {
+// The owner's specs (2026-12-17; 15" RAVEN HIHATS's 2026-12-19). The other presets have none yet: theirs come when the
+// owner gives them.
+constexpr std::array<PresetSpec, 4> kPresetSpecs { {
     { "nova_ride", "B20", 2169, { { "TURK TOP / LATHED BOTTOM", nullptr } } },                    // 20" MEDIUM NOVA RIDE
     { "stine_flat_ride", "B20", 1844, { { "HAND HAMMERED", "LATHED TOP / BOTTOM" } } },           // 20" THIN FLAT RIDE
     { "hammered_thin_ride", "B20", 1587, { { "HAND HAMMERED", "LATHED TOP / BOTTOM" } } },        // 20" PAPER-THIN RIDE
+    { "raven_hihats_15", "B20", 1198, { { "TURK TOP / LATHED BOTTOM", nullptr } }, 1264 },        // 15" RAVEN HIHATS
 } };
 
 // The separator between two values in one row: two spaces, U+00B7 MIDDLE DOT, two spaces (as Modalis's).
@@ -38,7 +41,8 @@ inline const char* specSeparator() noexcept
     return "  \xc2\xb7  ";
 }
 
-// A preset's spec rows, UTF-8: none, or the alloy and weight ("B20  ·  2169 G") and then its finish rows.
+// A preset's spec rows, UTF-8: none, or the alloy and weight ("B20  ·  2169 G"; a pair of hi-hats both weights, "B20  ·
+// 1198 G TOP / 1264 G BOTTOM") and then its finish rows.
 inline std::vector<std::string> specRows (int preset)
 {
     if (preset < 0 || preset >= kNumPresets)
@@ -48,6 +52,8 @@ inline std::vector<std::string> specRows (int preset)
         if (std::strcmp (s.preset, kPresets[(size_t) preset].id) != 0)
             continue;
         std::vector<std::string> rows { std::string (s.alloy) + specSeparator() + std::to_string (s.grams) + " G" };
+        if (s.bottomGrams > 0)
+            rows[0] += " TOP / " + std::to_string (s.bottomGrams) + " G BOTTOM";
         for (const char* f : s.finish)
             if (f != nullptr)
                 rows.emplace_back (f);

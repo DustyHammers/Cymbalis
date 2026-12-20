@@ -38,6 +38,8 @@ void release (juce::Component& target, juce::Point<float> at);
 // Turns the scroll wheel over `p`, a point in `target`'s coordinates, in the native window
 // that holds `target`: two steps down, then one up. Returns what failed, or nothing.
 juce::String wheel (juce::Component& target, juce::Point<float> p);
+// The same with the given steps, in lines (negative: down), such as { -1, -1 }.
+juce::String wheelSteps (juce::Component& target, juce::Point<float> p, std::initializer_list<int> steps);
 
 // Clicks the middle of the element titled `title` (JUCE: a component's title) in the native
 // window that holds `target`, such as the CYMBAL and TUNING tabs. Returns what failed, or nothing.

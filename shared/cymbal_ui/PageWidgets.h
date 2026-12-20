@@ -155,11 +155,16 @@ private:
 };
 
 // A popup list or grid in the page's palette. Items are laid out in `columns` columns,
-// row by row. It closes on a choice or on a click anywhere else.
+// row by row. It closes on a choice or on a click anywhere else. A list (one column) of more than
+// `visibleRows` rows (0: no limit) shows that many and scrolls, with a scroll bar in the note menu's
+// colours in its right padding (since 2026-12-19, the CYMBAL list: 15" RAVEN HIHATS made it eighteen
+// names); the chosen item is in view when it opens.
 class PopupPanel final : public juce::Component
 {
 public:
-    PopupPanel (const Fonts& fonts, juce::StringArray items, int selected, int columns, juce::Point<int> itemSize);
+    PopupPanel (const Fonts& fonts, juce::StringArray items, int selected, int columns, juce::Point<int> itemSize,
+                int visibleRows = 0);
+    ~PopupPanel() override;
 
     std::function<void (int)> onChoose; // index of the chosen item
     void setTextSize (float size) { textSize = size; } // the items' font size (0: the popups' common size)
@@ -171,10 +176,17 @@ public:
 
     static constexpr int border = 2;
     static constexpr int padding = 6;
+    static constexpr int scrollBarThickness = padding; // in the list's right padding: its items keep their width
+
+    // A scrolling list's view (nullptr: the panel shows every item); for tools/cymbalis_uitest.
+    juce::Viewport* scrollView() noexcept { return scroller != nullptr ? &viewport : nullptr; }
 
 private:
+    class Scroller;
     int itemAt (juce::Point<int> p) const;
     juce::Rectangle<int> itemBounds (int index) const;
+    void paintItem (juce::Graphics& g, int index, juce::Rectangle<int> r) const;
+    void setHover (int h);
 
     const Fonts& fonts;
     juce::StringArray items;
@@ -182,6 +194,8 @@ private:
     juce::Point<int> itemSize;
     float textSize = 0.0f;
     int hover = -1;
+    std::unique_ptr<Scroller> scroller; // a scrolling list's items, in viewport
+    juce::Viewport viewport;
 };
 
 // A group of the page (the rows column, the knob row; docs/CYMBAL_PAGE.md): a transparent component

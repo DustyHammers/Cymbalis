@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
 """Make a part delta: a bake file that names a base bake and carries only what differs from it (docs/BUILDS.md,
 "Part deltas"; plugin/dsp/PartDelta.h). A delta may stand for a stack part (the CHIME STACKS' chimes) or for a whole
-preset (the SPLASHES, 18" CHINA LOW).
+preset (the SPLASHES, 18" CHINA LOW, 15" RAVEN HIHATS).
 
     python3 tools/make_part_delta.py FULL BASE OUT [--derive-chime DIAMETER_IN | --derive-splash RULE.json |
-                                                    --derive-china RULE.json]
+                                                    --derive-china RULE.json | --derive-hats RULE.json]
     python3 tools/make_part_delta.py build/chime_stack_parts/chime_stack_9_6_chime_9.bake.json \\
         resources/presets/primal_stack_chime.bake.json resources/presets/chime_stack_9_6_chime_9.bake.json
 
@@ -52,6 +52,14 @@ chain block is removed. As with the splash rule, the delta carries the rule (`de
 detune, explode and the three scatter arrays) and BASE's lock, the same arrays may differ by up to 64 units in the last
 place, and replace and entries hold the same.
 
+--derive-hats RULE.json: FULL is a pair of hi-hats made from BASE (14" HI HATS) by the hats rule with the rule data
+file RULE.json (presets/raven_hihats_15/data/, format cymbalis-hats-rule-data; docs/PORT_MAP.md, "15\" RAVEN
+HIHATS"): the bank pitched down below pitch_to_hz, each mode's envelope band taken again from its new frequency, the
+weaker mode of each close strong pair lowered, the knots' band envelopes smoothed after their peak and voiced. As with
+the splash rule, the delta carries the rule (`derive`: its values, its reference knot and its 22 band gains) and BASE's
+lock; mode_step_re and _im and the knots' envelopes and weights go through log, exp and pow and may differ by up to 64
+units in the last place; replace and entries hold the same.
+
 The same rules as the loader's (plugin/dsp/PartDelta.cpp), for tools/apply_tuning.py, which reads and writes a
 part delta through load() and make() here.
 """
@@ -60,6 +68,7 @@ import bisect
 import json
 import math
 import os
+import re
 import struct
 import sys
 
@@ -113,10 +122,21 @@ CHINA_KEYS = ('rule', 'description') + CHINA_VALUES + ('voice_gains', 'detune', 
 # The edge envelopes' bands the china rule reads: SWISH's, a tenth of a decade each from 100 Hz.
 CHINA_BANDS = 20
 NOT_FOR_CHINA_RULE = ('added_modes', 'doublets', 'hihat')
+HATS_RULE = 'hats'
+HATS_FORMAT = 'cymbalis-hats-rule-data'
+HATS_POSITIVE = ('pitch_ratio_low', 'pitch_from_hz', 'pitch_to_hz', 'beat_hz', 'pair_floor', 'smooth_fade_frames')
+HATS_VALUES = ('pitch_ratio_low', 'pitch_from_hz', 'pitch_to_hz', 'beat_hz', 'pair_within_db', 'pair_floor', 'pair_cut_db',
+               'smooth_sigma_frames', 'smooth_keep_frames', 'smooth_fade_frames')
+HATS_KEYS = ('rule', 'description') + HATS_VALUES + ('pair_knot', 'band_gains_db')
+HATS_BANDS = 22
+# A base the hats rule cannot derive from: blocks of more than the one bank and its hi-hat block.
+NOT_FOR_HATS_RULE = ('added_modes', 'doublets', 'edge_tail', 'chain')
+HATS_ENVELOPES = ('stick', 'raw', 'stick_free')
+HATS_WEIGHTS = ('weights', 'weights_free')
 # With the splash and china rules (a delta that is a whole preset) the delta's replace always holds these (the tuning
 # block as null where FULL has none).
 SPLASH_REPLACE = ('preset', 'notes', 'geometry', 'tuning')
-WHOLE_PRESET_RULES = (SPLASH_RULE, CHINA_RULE)
+WHOLE_PRESET_RULES = (SPLASH_RULE, CHINA_RULE, HATS_RULE)
 # The arrays each rule computes with the maths library (log, exp, pow, cos, sin), whose last bits depend on it: the
 # check against the full bake allows them up to the rule's units in the last place. Every other value bit for bit.
 LOOSE = {
@@ -125,6 +145,7 @@ LOOSE = {
                    'shared.mode_step_re', 'shared.mode_step_im', 'edge_npz.velw', 'edge_npz.envelopes'), 64),
     CHINA_RULE: (('shared.t60_s', 'shared.exc_norm', 'shared.edge_weight', 'shared.bell_weight',
                   'shared.mode_step_re', 'shared.mode_step_im', 'edge_npz.velw', 'edge_npz.envelopes'), 64),
+    HATS_RULE: (('shared.mode_step_re', 'shared.mode_step_im') + tuple(f'].{k}' for k in HATS_ENVELOPES + HATS_WEIGHTS), 64),
 }
 SUFFIX = '.bake.json'
 
@@ -242,6 +263,8 @@ def needs_version_2(delta):
         return 'the splash rule'
     if isinstance(delta.get('derive'), dict) and delta['derive'].get('rule') == CHINA_RULE:
         return 'the china rule'
+    if isinstance(delta.get('derive'), dict) and delta['derive'].get('rule') == HATS_RULE:
+        return 'the hats rule'
     for key, value in (delta.get('replace') or {}).items():
         if value is None:
             return f'replace.{key} null'
@@ -910,8 +933,235 @@ def derive_china(base, rule, name, file):
     return out
 
 
+def hats_rule(data, source):
+    """The derive block of the hats rule from a rule data file's tree (presets/raven_hihats_15/data/<preset>_rule.json,
+    format cymbalis-hats-rule-data), named `source`: its values, its reference knot and its band gains as given."""
+    if not isinstance(data, dict) or data.get('format') != HATS_FORMAT or data.get('format_version') != 1:
+        raise DeltaError(f'{source}: not hats rule data ({HATS_FORMAT}, version 1)')
+    rule = {
+        'rule': HATS_RULE,
+        'description': (
+            f'The hats rule (docs/PORT_MAP.md, "15\\" RAVEN HIHATS") with the values of {source}: a pair of hi-hats '
+            'from the base\'s bank and hi-hat block, in this order. (1) Each frequency f x r, r = pitch_ratio_low + (1 - '
+            'pitch_ratio_low) smoothstep(ln(f / pitch_from_hz) / ln(pitch_to_hz / pitch_from_hz)) (smoothstep 0 at or '
+            'below 0, 1 at or above 1, x^2 (3 - 2x) between): f\', which must still rise; drift x r; mode_step from f\' '
+            'and the ring times as they are; the velocity tilt band from f\' where there is one; hihat.mode_band each '
+            'mode\'s one-third-octave band of f\' (the engine\'s, lower edges 11404 x 2^((j - 21) / 3)). (2) The close '
+            'pairs, judged in the knot pair_knot with the frequencies f\': per mode its amplitude |w| x the largest '
+            'value of its base band\'s stick envelope; for each neighbour pair i, i + 1 less than beat_hz apart whose '
+            'smaller amplitude / larger is above 10^(-pair_within_db / 20) and whose larger is above pair_floor x the '
+            'largest amplitude, the smaller one (the later one when equal) is weak. (3) In every knot, its stick, raw '
+            'and stick_free band envelopes (where it has them), each band: after its peak (the first frame of its '
+            'largest value) in dB, d = 20 log10(max(e, peak x 1e-6)), smoothed by a Gaussian of smooth_sigma_frames '
+            'frames (taps exp(-0.5 x^2 / sigma^2) for |x| up to int(4 sigma + 0.5), summed to 1, from the lowest; the '
+            'ends held), the peak frame + k taking (1 - u) d + u smoothed, u = clip((k - smooth_keep_frames) / '
+            'smooth_fade_frames, 0, 1), as 10^(dB / 20), 0 where e is at or below peak x 1e-6 (no smoothing where '
+            'smooth_sigma_frames is 0); then x 10^(band_gains_db[band] / 20); its level_db + band_gains_db; its weights '
+            'and weights_free (where it has them) |w|, each weak mode\'s x 10^(-pair_cut_db / 20), each base band then '
+            'back to unit energy (sum of squares from the lowest mode, divided by its square root; a band of zeros '
+            'left).'),
+    }
+    for key in HATS_VALUES:
+        v = data.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise DeltaError(f'{source}: {key} must be a number')
+        rule[key] = float(v)
+    if not isinstance(data.get('pair_knot'), str):
+        raise DeltaError(f'{source}: pair_knot must be a knot\'s id')
+    rule['pair_knot'] = data['pair_knot']
+    g = data.get('band_gains_db')
+    if not isinstance(g, list) or len(g) != HATS_BANDS or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in g):
+        raise DeltaError(f'{source}: band_gains_db must be {HATS_BANDS} numbers')
+    rule['band_gains_db'] = [float(x) for x in g]
+    return rule
+
+
+def excitation_band(f):
+    """A frequency's one-third-octave band, 0 .. 21 (plugin/dsp/Tuning.cpp, excitationBand)."""
+    band = 0
+    while band + 1 < HATS_BANDS and f >= 11404.0 * 2.0 ** ((band + 1 - 21) / 3.0):
+        band += 1
+    return band
+
+
+def gaussian_taps(sigma):
+    """The smoothing's taps: exp(-0.5 x^2 / sigma^2) for x from -r to r, r = int(4 sigma + 0.5), summed to 1."""
+    r = int(4.0 * sigma + 0.5)
+    taps = [math.exp(-0.5 / (sigma * sigma) * float(x * x)) for x in range(-r, r + 1)]
+    total = 0.0
+    for t in taps:
+        total += t
+    return [t / total for t in taps]
+
+
+def smooth_envelope_row(row, taps, keep, fade):
+    """One band envelope smoothed in dB after its peak (the hats rule, step 3)."""
+    top = max(abs(x) for x in row) if row else 0.0
+    if not top > 0.0:
+        return list(row)
+    i = next(k for k, x in enumerate(row) if abs(x) == top)
+    floor = top * 1e-6
+    d = [20.0 * math.log10(max(abs(x), floor)) for x in row[i:]]
+    m, r = len(d), len(taps) // 2
+    out = list(row[:i])
+    for k in range(m):
+        acc = 0.0
+        for j, t in enumerate(taps):
+            acc += t * d[min(max(k + j - r, 0), m - 1)]
+        u = min(max((k - keep) / fade, 0.0), 1.0)
+        x = row[i + k]
+        if abs(x) <= floor:
+            out.append(0.0)
+        else:
+            v = 10.0 ** (((1.0 - u) * d[k] + u * acc) / 20.0)
+            out.append(v if x > 0 else -v)
+    return out
+
+
+def derive_hats(base, rule, name, file):
+    """base with the hats rule applied (plugin/dsp/PartDelta.cpp, deriveHats, in the same order of operations): a new
+    tree; base is not changed."""
+    check_object(rule, 'derive', HATS_KEYS, name)
+    if rule.get('rule') != HATS_RULE:
+        raise DeltaError(f'{name}: the part delta\'s derive.rule is {rule.get("rule")!r}, not the hats rule {HATS_RULE!r}')
+
+    def value(key):
+        v = rule.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or v < 0 or (
+                key in HATS_POSITIVE and not v > 0):
+            raise DeltaError(f'{name}: the part delta\'s derive.{key} must be a number ' + (
+                'above 0' if key in HATS_POSITIVE else '0 or above'))
+        return float(v)
+    vals = {key: value(key) for key in HATS_VALUES}
+    if not vals['pitch_ratio_low'] <= 1.0:
+        raise DeltaError(f'{name}: the part delta\'s derive.pitch_ratio_low must be 1 or below')
+    if not vals['pitch_to_hz'] > vals['pitch_from_hz']:
+        raise DeltaError(f'{name}: the part delta\'s derive.pitch_to_hz must be above its pitch_from_hz')
+    gains = rule.get('band_gains_db')
+    if not isinstance(gains, list) or len(gains) != HATS_BANDS or any(
+            isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) for x in gains):
+        raise DeltaError(f'{name}: the part delta\'s derive.band_gains_db must be {HATS_BANDS} numbers')
+    for key in NOT_FOR_HATS_RULE:
+        if base.get(key) is not None:
+            raise DeltaError(f'{name}: the hats rule derives hi-hats of one bank; its base {file} has a {key} block')
+    n, sr, shared, hihat = base.get('n_modes'), base.get('sample_rate'), base.get('shared'), base.get('hihat')
+    if not isinstance(n, int) or not isinstance(sr, (int, float)) or not isinstance(shared, dict) or not isinstance(hihat, dict):
+        raise DeltaError(f'{name}: the hats rule needs its base {file}\'s n_modes, sample_rate, shared and hihat block')
+    if hihat.get('format') != 'cymbalis-hihat-1' or hihat.get('bands') != HATS_BANDS or not isinstance(hihat.get('knots'), list):
+        raise DeltaError(f'{name}: the hats rule needs its base {file}\'s hi-hat block (cymbalis-hihat-1, {HATS_BANDS} bands, knots)')
+
+    def array(v, where, rank):
+        if not isinstance(v, dict) or not isinstance(v.get('shape'), list) or not isinstance(v.get('data'), list):
+            raise DeltaError(f'{name}: the hats rule needs {file}\'s {where}')
+        if len(v['shape']) != rank or math.prod(v['shape']) != len(v['data']):
+            raise DeltaError(f'{name}: {file}\'s {where} does not match its shape')
+        if v.get('fnv1a64') != fnv([float(x) for x in v['data']]):
+            raise DeltaError(f'{name}: {file}\'s {where} does not match its checksum')
+        return v
+
+    def bank(key):
+        a = array(shared.get(key), f'shared.{key}', 1)
+        if a['shape'] != [n]:
+            raise DeltaError(f'{name}: {file}\'s shared.{key} has not its {n} modes')
+        return a['data']
+    out = json.loads(json.dumps(base))
+    sh, hh = out['shared'], out['hihat']
+    f, t60, drift = bank('freq_hz'), bank('t60_s'), bank('drift_hz')
+    band0 = array(hihat.get('mode_band'), 'hihat.mode_band', 1)['data']
+    if len(band0) != n or any(isinstance(b, bool) or b != int(b) or not 0 <= b < HATS_BANDS for b in band0):
+        raise DeltaError(f'{name}: {file}\'s hihat.mode_band must give each of its {n} modes a band 0 .. {HATS_BANDS - 1}')
+    band0 = [int(b) for b in band0]
+
+    # 1. The pitch.
+    lo, hi, rl = vals['pitch_from_hz'], vals['pitch_to_hz'], vals['pitch_ratio_low']
+    span = math.log(hi / lo)
+    ratio = [rl + (1.0 - rl) * smoothstep(math.log(x / lo) / span) for x in f]
+    f2 = [x * r for x, r in zip(f, ratio)]
+    for i in range(1, n):
+        if not f2[i] > f2[i - 1]:
+            raise DeltaError(f'{name}: the hats rule changes the order of {file}\'s modes (mode {i})')
+    ln1000 = 6.907755278982137
+    step_re, step_im = [], []
+    for i in range(n):
+        mag = math.exp(-ln1000 / (t60[i] * sr))
+        ang = 2.0 * math.pi * f2[i] / sr
+        step_re.append(mag * math.cos(ang))
+        step_im.append(mag * math.sin(ang))
+    sh['freq_hz'] = array_value([n], f2)
+    sh['drift_hz'] = array_value([n], [x * r for x, r in zip(drift, ratio)])
+    sh['mode_step_re'] = array_value([n], step_re)
+    sh['mode_step_im'] = array_value([n], step_im)
+    if shared.get('vel_tilt_mode_band') is not None:
+        tilt = bank('vel_tilt_mode_band')
+        sh['vel_tilt_mode_band'] = array_value([n], [type(tilt[i])(int(x >= 500.0) + int(x >= 2000.0) + int(x >= 8000.0))
+                                                     for i, x in enumerate(f2)])
+    hh['mode_band'] = array_value([n], [excitation_band(x) for x in f2])
+
+    # 2. The close pairs.
+    ref = [k for k in hihat['knots'] if isinstance(k, dict) and k.get('id') == rule.get('pair_knot')]
+    if len(ref) != 1:
+        raise DeltaError(f'{name}: the part delta\'s derive.pair_knot {rule.get("pair_knot")!r} is not one of {file}\'s knots')
+    w_ref = array(ref[0].get('weights'), f'hihat knot {ref[0]["id"]} weights', 1)['data']
+    s_ref = array(ref[0].get('stick'), f'hihat knot {ref[0]["id"]} stick', 2)
+    nb, nf = s_ref['shape']
+    if nb != HATS_BANDS or len(w_ref) != n:
+        raise DeltaError(f'{name}: {file}\'s hihat knot {ref[0]["id"]} has not {HATS_BANDS} bands and {n} weights')
+    peak = [max(s_ref['data'][b * nf:(b + 1) * nf]) if nf else 0.0 for b in range(nb)]
+    amp = [abs(w_ref[i]) * peak[band0[i]] for i in range(n)]
+    amax = max(amp) if amp else 0.0
+    within = 10.0 ** (-vals['pair_within_db'] / 20.0)
+    weak = set()
+    for i in range(n - 1):
+        if f2[i + 1] - f2[i] < vals['beat_hz']:
+            a, c = amp[i], amp[i + 1]
+            big = max(a, c)
+            if big > 0.0 and min(a, c) / big > within and big > vals['pair_floor'] * amax:
+                weak.add(i if a < c else i + 1)
+
+    # 3. The knots.
+    g = [float(x) for x in gains]
+    gl = [10.0 ** (x / 20.0) for x in g]
+    cut = 10.0 ** (-vals['pair_cut_db'] / 20.0)
+    sigma = vals['smooth_sigma_frames']
+    taps = gaussian_taps(sigma) if sigma > 0 else None
+    for k in hh['knots']:
+        kid = k.get('id')
+        for key in HATS_ENVELOPES:
+            if k.get(key) is None:
+                continue
+            e = array(k[key], f'hihat knot {kid} {key}', 2)
+            rows, frames = e['shape']
+            if rows != HATS_BANDS:
+                raise DeltaError(f'{name}: {file}\'s hihat knot {kid} {key} has not {HATS_BANDS} bands')
+            data = []
+            for b in range(rows):
+                row = e['data'][b * frames:(b + 1) * frames]
+                if taps is not None:
+                    row = smooth_envelope_row(row, taps, vals['smooth_keep_frames'], vals['smooth_fade_frames'])
+                data.extend(x * gl[b] for x in row)
+            k[key] = array_value([rows, frames], data)
+        lv = array(k.get('level_db'), f'hihat knot {kid} level_db', 1)['data']
+        if len(lv) != HATS_BANDS:
+            raise DeltaError(f'{name}: {file}\'s hihat knot {kid} level_db has not {HATS_BANDS} bands')
+        k['level_db'] = array_value([HATS_BANDS], [x + y for x, y in zip(lv, g)])
+        for key in HATS_WEIGHTS:
+            if k.get(key) is None:
+                continue
+            w = [abs(float(x)) for x in array(k[key], f'hihat knot {kid} {key}', 1)['data']]
+            if len(w) != n:
+                raise DeltaError(f'{name}: {file}\'s hihat knot {kid} {key} has not its {n} modes')
+            for i in sorted(weak):
+                w[i] *= cut
+            energy = [0.0] * HATS_BANDS
+            for i in range(n):
+                energy[band0[i]] += w[i] * w[i]
+            norm = [math.sqrt(x) for x in energy]
+            k[key] = array_value([n], [w[i] / norm[band0[i]] if norm[band0[i]] > 0.0 else w[i] for i in range(n)])
+    return out
+
+
 def derive(base, rule, name, file):
-    """base derived by the delta's rule (chime-size, splash or china): a new tree."""
+    """base derived by the delta's rule (chime-size, splash, china or hats): a new tree."""
     which = rule.get('rule') if isinstance(rule, dict) else None
     if which == CHIME_RULE:
         return derive_chime(base, rule, name, file)
@@ -919,8 +1169,10 @@ def derive(base, rule, name, file):
         return derive_splash(base, rule, name, file)
     if which == CHINA_RULE:
         return derive_china(base, rule, name, file)
+    if which == HATS_RULE:
+        return derive_hats(base, rule, name, file)
     raise DeltaError(f'{name}: the part delta\'s derive.rule is {which!r}; this tool knows the rules {CHIME_RULE!r}, '
-                     f'{SPLASH_RULE!r} and {CHINA_RULE!r}')
+                     f'{SPLASH_RULE!r}, {CHINA_RULE!r} and {HATS_RULE!r}')
 
 
 def resolve(delta, base, name):
@@ -1004,7 +1256,7 @@ def carries_everything(delta, base):
 
 def make(full, base, file, derive_block=None, carry=None):
     """The part delta that makes `full` from `base`, named `file` (its file name), with the derive block
-    `derive_block` (chime_rule(), splash_rule() or china_rule()) if given: then `full` is compared with the base as the rule derives
+    `derive_block` (chime_rule(), splash_rule(), china_rule() or hats_rule()) if given: then `full` is compared with the base as the rule derives
     it, the rule's loose arrays to within its units in the last place. `carry` ({entry: keys}) names entry values the
     delta carries even where they equal the base's (tools/apply_tuning.py: values once tuned). Raises DeltaError,
     listing the differences, when full differs from base in anything a delta cannot carry."""
@@ -1012,7 +1264,7 @@ def make(full, base, file, derive_block=None, carry=None):
         if not isinstance(bake, dict) or bake.get('format') != BAKE_FORMAT:
             raise DeltaError(f'{what} is not a full cymbalis bake' + (' (it is a part delta)' if is_delta(bake) else ''))
     rule = derive_block.get('rule') if derive_block is not None else None
-    whole = rule in WHOLE_PRESET_RULES  # a whole preset (the splash and china rules)
+    whole = rule in WHOLE_PRESET_RULES  # a whole preset (the splash, china and hats rules)
     base_file_name, base_checksum, base_lock = file, freq_checksum(base), bake_lock.lock(base)
     if derive_block is not None:
         base = derive(base, derive_block, 'the delta', file)
@@ -1117,6 +1369,9 @@ def main():
     rules.add_argument('--derive-china', metavar='RULE.json',
                        help='FULL is a china made from BASE by the china rule with this rule data file: the delta '
                             'carries the rule and a lock on BASE')
+    rules.add_argument('--derive-hats', metavar='RULE.json',
+                       help='FULL is a pair of hi-hats made from BASE by the hats rule with this rule data file: the '
+                            'delta carries the rule and a lock on BASE')
     args = ap.parse_args()
 
     if os.path.dirname(os.path.abspath(args.out)) != os.path.dirname(os.path.abspath(args.base)):
@@ -1129,11 +1384,12 @@ def main():
         derive_block = None
         if args.derive_chime is not None:
             derive_block = chime_rule(args.derive_chime)
-        elif args.derive_splash is not None or args.derive_china is not None:
-            rule_path = args.derive_splash if args.derive_splash is not None else args.derive_china
+        elif args.derive_splash is not None or args.derive_china is not None or args.derive_hats is not None:
+            rule_path = next(p for p in (args.derive_splash, args.derive_china, args.derive_hats) if p is not None)
             path = os.path.abspath(rule_path)
             source = os.path.relpath(path, REPO) if path.startswith(REPO + os.sep) else os.path.basename(path)
-            make_rule = splash_rule if args.derive_splash is not None else china_rule
+            make_rule = (splash_rule if args.derive_splash is not None else china_rule if args.derive_china is not None
+                         else hats_rule)
             derive_block = make_rule(read_json(rule_path), source)
         delta = make(full, base, file, derive_block)
         text = dump_json(delta) + '\n'
@@ -1154,12 +1410,19 @@ def main():
           'value for value' + (f' (the rule\'s arrays to within {loose.max_ulps} units in the last place)' if loose else ''))
     if derive_block is not None and derive_block['rule'] == CHIME_RULE:
         print(f'  derive: the chime rule, {derive_block["diameter_in"]:g}" from {derive_block["reference_diameter_in"]:g}"')
+    elif derive_block is not None and derive_block['rule'] == HATS_RULE:
+        print(f'  derive: the hats rule, f x {derive_block["pitch_ratio_low"]!r} below '
+              f'{derive_block["pitch_from_hz"]:g} Hz; base lock {delta["base"]["lock_fnv1a64"]}')
     elif derive_block is not None:
         print(f'  derive: the {derive_block["rule"]} rule, f x {derive_block["f_ratio"]!r}, time / '
               f'{derive_block["t_ratio"]!r}; base lock {delta["base"]["lock_fnv1a64"]}')
     if loose is not None:
+        worst = {}  # by array, every knot's alike as one (hihat.knots[*].stick)
+        for k, v in loose.worst.items():
+            k = re.sub(r'\[\d+\]', '[*]', k)
+            worst[k] = max(worst.get(k, 0), v)
         print('  ' + ', '.join(f'{k} within {v} unit{"" if v == 1 else "s"} in the last place'
-                               for k, v in sorted(loose.worst.items()))
+                               for k, v in sorted(worst.items()))
               + f'; largest {max(loose.worst.values(), default=0)}; every other value bit for bit')
     print('  replace: ' + (', '.join(f'{k}' + (' (null)' if v is None else '') for k, v in delta.get('replace', {}).items())
                            or 'nothing'))

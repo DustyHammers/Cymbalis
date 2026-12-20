@@ -716,6 +716,70 @@ inline constexpr CymbalShape kHiHatTopShape = [] {
     return s;
 }();
 
+// 15" RAVEN HIHATS (2026-12-19, approved by the owner from the project session's mockups, option A revised): 15" hats,
+// R 7.5", both on one profile (the 14" hats' scaled to 15", its bell edge at 2.5", 0.333 R, its top 1.18"), drawn at
+// centre 787,430 and 345 x 7.5 / 12 design units per radius (its true size against the others). No photo tables.
+// Power-hammered as 22" RAVEN MEDIUM-THIN RIDE: shallow dents along a spiral, the same hammer, so its dents and their
+// spacing are RAVEN's in inches (RAVEN's fractions of R x 11 / 7.5).
+inline constexpr std::array<ProfilePoint, 10> kRavenHiHatProfile { {
+    { 0.0, 1.18 }, { 0.48, 1.15 }, { 1.15, 1.02 }, { 1.83, 0.77 }, { 2.31, 0.56 }, { 2.5, 0.50 }, { 2.93, 0.47 }, { 4.6, 0.32 },
+    { 6.37, 0.13 }, { 7.5, 0.0 },
+} };
+inline constexpr CymbalShape kRavenHiHatShapeBase = [] {
+    CymbalShape s {};
+    s.R = 7.5;
+    s.bell = 0.333;
+    for (std::size_t k = 0; k < kRavenHiHatProfile.size(); ++k)
+        s.profile[k] = kRavenHiHatProfile[k];
+    s.numProfile = (int) kRavenHiHatProfile.size();
+    s.hammer = Hammer::none;
+    s.hammerZone = { 0.0, 0.0 };
+    s.bellLine = false;
+    s.dented = true;
+    s.dents.ringStep = 4;
+    s.cx = 787.0;
+    s.cy = 430.0;
+    s.scale = 345.0 * 7.5 / 12.0;
+    return s;
+}();
+// The bottom cymbal ('raven_hh_bottom'), bell down: lathed all over with the hammering showing through (gold lathing
+// every 0.03 R, no zone edge lines), an unlathed dark ring at the hole (to 0.075 R) and a narrow dark band at the rim
+// (0.975-1.0 R).
+inline constexpr CymbalShape kRavenHiHatBottomShape = [] {
+    CymbalShape s = kRavenHiHatShapeBase;
+    s.key = "raven_hh_bottom";
+    s.gold = { { { 0.075, 0.975, 1.0 } } };
+    s.numGold = 1;
+    s.goldStep = 0.03;
+    s.zoneEdges = false;
+    s.dents.depth = 1.0;
+    s.dents.contrast = 10.0;
+    s.dents.hasSpiral = true;
+    s.dents.spiral = { 0.36, 0.93, 0.6, 1.3, 0.0469, 0.0264, 0.0733, 0.0953, 0.06, 0.04, 0.95, 1.05, 0.05, 0.0, 0.02, 0.05 };
+    s.inverted = true;
+    return s;
+}();
+// The top cymbal ('raven_hh_top'): unlathed (TURK TOP) in a darker rose bronze, as NOVA RIDE's, but for its bell, lathed
+// from the hole to its edge (lathe lines every 0.02 R), and a narrow bright lathed ring near the rim (0.925-0.94 R);
+// the rim itself as dark as the bow. It rises with the pedal and carries the clutch and rod; the bottom cymbal is
+// drawn under it.
+inline constexpr CymbalShape kRavenHiHatTopShape = [] {
+    CymbalShape s = kRavenHiHatShapeBase;
+    s.key = "raven_hh_top";
+    s.gold = { { { 0.03, 0.333, 1.0 }, { 0.925, 0.94, 1.0 } } };
+    s.numGold = 2;
+    s.goldStep = 0.02;
+    s.roseK = 0.62;
+    s.dents.depth = 1.2;
+    s.dents.contrast = 12.0;
+    s.dents.hasSpiral = true;
+    s.dents.spiral = { 0.36, 0.92, 0.6, 1.3, 0.0469, 0.0264, 0.0733, 0.0953, 0.06, 0.04, 0.95, 1.05, 0.05, 0.0, 0.02, 0.05 };
+    s.lower = { { &kRavenHiHatBottomShape } };
+    s.numLower = 1;
+    s.hardware = Hardware::clutch;
+    return s;
+}();
+
 // 20" 13" 9" PRIMAL STACK (2026-12-12, approved by the owner from the project session's mockups
 // STACK_drawing_mockup.png, STACK_20in_B_page.png and STACK_hits_mockup.mp4; the reference's
 // stack_draw): four pieces on one stand, from the bottom up a 20" china, a pair of 13" hats closed on

@@ -289,7 +289,7 @@ Built 2026-11-23 in the project session from Kris's SPEAR captures (Bow V1-V3 wi
 - Not the 602: the captures' strongest ringing partials (bow about 400, 557, 595, 852 Hz and 2 kHz) don't match SMOKE FLAT RIDE's (297-738 Hz). The edge has a low body (117-413 Hz) and brightens with velocity (spectral centroid 0.88, 3.1 and 4.1 kHz from Edge V1 to V3).
 - Build-up (LF and MF) as Bettis and Swish; wander, stick click and NL off. No velocity tables: bow uses the hertz law (v^2).
 
-# HI-HAT (GF A60, 14")
+# HI-HAT (14")
 
 Built 2026-11-20 in the project session from Kris's SPEAR captures of a pair of 14" hats: HH Tip V1-V3 (stick tip on the bow, closed) and HH Shoulder Edge V1-V7 (stick shoulder on the edge; V1-V3 closed at three velocities, V4-V7 opened in steps, Kris 2026-11-20). SPEAR files excluded. Not a V19 preset: its own format (`cymbalis-hihat-1`), read by the hi-hat bake, with the strike model in `docs/hihat_reference.py`. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
 
@@ -563,3 +563,17 @@ The base data of 18" THIN DARK CRASH (`thin_dark_crash_18`): an 18" crash built 
 - **The full bake.** One bank of 900 modes and one engine copy, as 18" MEDIUM-THIN CRASH; five slots, BELL (position 1.0), BOW (0.5), EDGE (0.0) and the shoulder copies BELL_SHOULDER and BOW_SHOULDER; the edge on its envelope data (`edge_npz`). Already in it: the level trims, the skip thresholds measured on this bake, a tuning block (output gain −11 dB, HIT VARIATION, FIXED PHASES and SPACED STEREO on, the velocity curve 4.437 / 10.458 dB on bell, bow and their shoulder copies) and geometry (18 in, `tools/set_geometry.py`). Its `sources` block names the builder's preset and data files (`presets/thin_dark_crash_18/ThinDarkCrash18_Baseline1.json` and `data/`), which are not in this repo, as PRIMAL STACK's base bakes name theirs.
 - **The EDGE trim.** Capped at a peak of 0.9 measured after the −11 dB output gain (`level_trim.peak_limit` 0.9; the other presets' trims use 0.25365, 0.9 before the output gain): +14.97 dB, against +21.33 dB at its SPEAR target. The EDGE sits about 11 dB hotter against the bow than the other presets' cap allows. Approved by the owner by ear; nothing here changes it (`docs/BUILDS.md`, "Headroom").
 - **Approval.** The sound by ear by the owner from the project session's renders, at the point the preset was named, and the drawing from its mockup page (2026-12-15).
+
+# 15" RAVEN HIHATS (2026-12-19)
+
+The base data of 15" RAVEN HIHATS (`raven_hihats_15`): a pair of 15" hats made from 14" HI HATS' bake (`resources/presets/hihat.bake.json` at `main` `6dcfde7`, MD5 `03887c761b6d8b774c822c91c810a896`) by the hats rule (`docs/PORT_MAP.md`, "15" RAVEN HIHATS"). Made in the project session (voicing round 3, version B, 2026-12-19; its scratch scripts are not in this repo): the full bake by `tools/make_part_delta.py`'s hats rule on the 14" hats' bake, then its `preset`, `notes`, geometry, tuning block and five entries' ATTACK GAIN set. The folder holds the full bake (`base/`), the sound the owner chose, and its rule data (`data/`, format `cymbalis-hats-rule-data`, version 1): the rule's values, its reference knot and its 22 band gains. Locked source data, as the preset files above are. The compiled-in preset is a delta of 14" HI HATS' bake that carries the rule and is derived from it at load (`docs/BUILDS.md`, "15" RAVEN HIHATS"). Added only: no existing file changes. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+
+| File | What it is | MD5 |
+|---|---|---|
+| `presets/raven_hihats_15/base/raven_hihats_15.bake.json` | the 15" hats' full bake | `dcba8f5a7c9d82e17d88f84ff32cca47` |
+| `presets/raven_hihats_15/data/raven_hihats_15_rule.json` | its rule data: the pitch below 2.5 kHz × 0.90 (to × 1 at 10 kHz), the weaker of each close pair (under 8 Hz, within 10 dB in `edge_open_100`) −15 dB, the band envelopes smoothed after their peak (60 ms), band gains +3 dB at 450–900 Hz, −3 dB at 1.5–4 kHz, to −7 dB above 4 kHz | `e51f576dc9b1202724adbb36a6659579` |
+
+## Notes
+
+- **The full bake.** 14" HI HATS' bake derived by the hats rule with the rule data, and otherwise differing from it only in its `preset`, `notes` (the 14" hats' notes after its own, the owner's name in them as "the owner"), geometry (15 in), its tuning block (`output_gain_db` −10.5 dB, 14" HI HATS' −11.0 dB plus +0.5 dB that level-matched a closed TIP at 0.6; `hh_tip_open_tick_db` 7 dB) and the `attack_band_gains` of TIP, EDGE, BELL, BELL_SHOULDER and BOW_SHOULDER (+6 dB over 1.8–9 kHz, the soft layer +3 dB, 25 ms). Its entries are otherwise the 14" hats', skip thresholds and loudness tables included: the compiled-in preset gets its own when it is built (`docs/BUILDS.md`, "15" RAVEN HIHATS"). One engine copy and 683 modes, as the 14" hats.
+- **Approval.** The sound by ear by the owner from the project session's renders (round 3, version B), and the drawing from its mockups (option A revised: RAVEN's power hammering at RAVEN's size in inches, the rim as dark as the bow, open bell lathing), the name and the spec line (2026-12-19).

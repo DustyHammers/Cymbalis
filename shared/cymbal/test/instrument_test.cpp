@@ -27,6 +27,9 @@
 //              with the splash rule: each resolves to its full bake in presets/ (the rule's arrays within 64 units
 //              in the last place), loads through the library, plays, and tunes on its own; a re-tune of the
 //              crash leaves it as it was, a re-bake of the crash is refused (the lock).
+//   china      18" CHINA LOW, a whole preset whose bake is a part delta of 22" SWISH's with the china rule: the same.
+//   raven hats 15" RAVEN HIHATS, a whole preset whose bake is a part delta of 14" HI HATS' with the hats rule: the same,
+//              each mode in the band of its new frequency, its rows and pedal playing.
 //
 //   cymbalis_instrument_test PRESETS_DIR     (resources/presets)
 //
@@ -39,6 +42,7 @@
 #include "PresetLibrary.h"
 #include "SessionState.h"
 #include "TestPacker.h"
+#include "Tuning.h"
 
 #include "JobPool.h"
 
@@ -256,7 +260,7 @@ struct Player
 };
 
 constexpr int kBlocks = 240;
-constexpr int kStack = 9; // 20" 13" 9" PRIMAL STACK, a preset made of parts
+constexpr int kStack = 10; // 20" 13" 9" PRIMAL STACK, a preset made of parts (9 until 15" RAVEN HIHATS, 2026-12-19)
 constexpr int kNumScripts = 4;
 const Script kScripts[kNumScripts] = {
     { 0, 3, 60, 61, true },        // 20" MEDIUM NOVA RIDE, 22" SWISH and back during the fade, the chain on
@@ -382,6 +386,14 @@ void noteChecks (const std::shared_ptr<const PresetLibrary>& library)
     c.loaderTick();
     hitsOf ([] {});
     check (c.playingPreset() == 8 && m.slotNote (8, 2) != m.slotNote (0, 2), "14\" HI HATS plays, with notes of its own");
+    {
+        const int before = m.slotNote (9, 2);
+        m.setSlotNote (8, 2, 44);
+        const bool apart = m.slotNote (9, 2) == before && before == 46 && m.slotNote (9, 1) == 42 && m.slotNote (9, 0) == 53;
+        m.setSlotNote (8, 2, 46);
+        check (apart && noteSet (9) == 2 && std::string (kPresets[9].id) == "raven_hihats_15",
+               "15\" RAVEN HIHATS has notes of its own too, 14\" HI HATS' defaults, apart from 14\" HI HATS' (EDGE 46 kept when theirs moves)");
+    }
     for (int i = 0; i < 40; ++i)
         hitsOf ([&] { m.controlChange (1, 127, 0); });
     const float open = c.pedalOpenness();
@@ -731,7 +743,8 @@ void categoryChecks()
         { "hammered_thin_ride", CymbalCategory::ride }, { "swish", CymbalCategory::china },
         { "raven", CymbalCategory::ride },            { "paperthin", CymbalCategory::ride },
         { "azcrash", CymbalCategory::crash },         { "crash18", CymbalCategory::crash },
-        { "hihat", CymbalCategory::hiHat },           { "primal_stack", CymbalCategory::multi },
+        { "hihat", CymbalCategory::hiHat },           { "raven_hihats_15", CymbalCategory::hiHat },
+        { "primal_stack", CymbalCategory::multi },
         { "chime_stack_9_6", CymbalCategory::multi }, { "chime_stack_10_7", CymbalCategory::multi },
         { "splash_10", CymbalCategory::splash },      { "splash_8", CymbalCategory::splash },
         { "splash_6", CymbalCategory::splash },       { "china_18_low", CymbalCategory::china },
@@ -745,7 +758,7 @@ void categoryChecks()
            "an index out of range is a RIDE, as Modalis's");
 }
 
-// The spec line's rows (CymbalSpec.h; the owner's three specs of 2026-12-17, the others none yet).
+// The spec line's rows (CymbalSpec.h; the owner's three specs of 2026-12-17 and 15" RAVEN HIHATS's of 2026-12-19, the others none yet).
 void specChecks()
 {
     std::printf ("spec line\n");
@@ -754,6 +767,7 @@ void specChecks()
         { "nova_ride", { "B20" + dot + "2169 G", "TURK TOP / LATHED BOTTOM" } },
         { "stine_flat_ride", { "B20" + dot + "1844 G", "HAND HAMMERED", "LATHED TOP / BOTTOM" } },
         { "hammered_thin_ride", { "B20" + dot + "1587 G", "HAND HAMMERED", "LATHED TOP / BOTTOM" } },
+        { "raven_hihats_15", { "B20" + dot + "1198 G TOP / 1264 G BOTTOM", "TURK TOP / LATHED BOTTOM" } },
     };
     bool ok = true;
     for (int k = 0; k < kNumPresets; ++k)
@@ -761,7 +775,7 @@ void specChecks()
         const auto it = want.find (kPresets[(std::size_t) k].id);
         ok = ok && specRows (k) == (it != want.end() ? it->second : std::vector<std::string> {});
     }
-    check (ok, "20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE and 20\" PAPER-THIN RIDE give their spec rows, every other preset none");
+    check (ok, "20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE, 20\" PAPER-THIN RIDE and 15\" RAVEN HIHATS (both weights) give their spec rows, every other preset none");
     check (specRows (-1).empty() && specRows (kNumPresets).empty(), "an index out of range gives none");
 }
 
@@ -1101,14 +1115,25 @@ json::Value withoutSwell (const json::Value& bake)
 }
 
 // a against b, every number bit for bit and the keys in order, but for the splash rule's eight arrays (computed with
-// log, exp and pow), whose values may differ by up to 64 units in the last place (their checksums then differ too),
+// log, exp and pow; the hats rule's mode steps and its knots' envelopes and weights too), whose values may differ by up
+// to 64 units in the last place (their checksums then differ too),
 // and each entry's skip_threshold (measured after the full bake). The first difference's path, or empty; `worst`
 // gets the largest difference in the eight arrays.
 std::string splashCompare (const json::Value& a, const json::Value& b, const std::string& where, long long& worst)
 {
     static const char* const loose[] = { "shared.t60_s", "shared.exc_norm", "shared.edge_weight", "shared.bell_weight",
                                          "shared.mode_step_re", "shared.mode_step_im", "edge_npz.velw", "edge_npz.envelopes" };
-    if (std::find (std::begin (loose), std::end (loose), where) != std::end (loose) && a.isObject() && b.isObject())
+    // The hats rule's: each hi-hat knot's envelopes and weights (15" RAVEN HIHATS).
+    static const char* const knotLoose[] = { "].stick", "].raw", "].stick_free", "].weights", "].weights_free" };
+    const auto knotArray = [&] {
+        if (where.rfind ("hihat.knots[", 0) != 0)
+            return false;
+        for (const char* k : knotLoose)
+            if (where.size() >= std::strlen (k) && where.compare (where.size() - std::strlen (k), std::string::npos, k) == 0)
+                return true;
+        return false;
+    };
+    if ((std::find (std::begin (loose), std::end (loose), where) != std::end (loose) || knotArray()) && a.isObject() && b.isObject())
     {
         const auto& x = a.at ("data").array();
         const auto& y = b.at ("data").array();
@@ -1497,6 +1522,203 @@ void chinaChecks (const std::string& dir, const std::shared_ptr<const PresetLibr
     {
         const auto error = refused (c.delta, c.base);
         check (error.find (c.says) != std::string::npos, file + ": the china rule refuses " + c.what + ": \"" + error + "\"");
+    }
+}
+
+// 15" RAVEN HIHATS (docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a whole preset whose bake is a part delta of 14" HI HATS'
+// with the hats rule, its own tuning block (OUTPUT GAIN, TIP OPEN TICK) and every entry's own values (ATTACK GAIN on the
+// stick rows), and a lock on 14" HI HATS.
+void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("15\" raven hihats\n");
+    const std::string baseFile = "hihat.bake.json", id = "raven_hihats_15", file = id + ".bake.json";
+    const auto baseTree = json::parseFile (dir + "/" + baseFile);
+    const int hats = presetIndex ("hihat");
+    const int k = presetIndex (id.c_str());
+    const auto tree = json::parseFile (dir + "/" + file);
+    const auto* rule = tree.find ("derive");
+    const auto* lock = tree.at ("base").find ("lock_fnv1a64");
+    bool rows = k == hats + 1 && hats >= 0;
+    for (int s = 0; rows && s < kNumSlots; ++s)
+    {
+        const auto& mine = kPresets[(std::size_t) k].slots[(std::size_t) s];
+        const auto& theirs = kPresets[(std::size_t) hats].slots[(std::size_t) s];
+        rows = std::string (mine.tipEntry) == theirs.tipEntry && std::string (mine.shoulderEntry) == theirs.shoulderEntry
+               && mine.stick == theirs.stick && mine.defaultStick == theirs.defaultStick && mine.defaultNote == theirs.defaultNote;
+    }
+    const auto& me = kPresets[(std::size_t) std::max (k, 0)];
+    const auto& them = kPresets[(std::size_t) std::max (hats, 0)];
+    rows = rows && me.pedal && me.ownNotes == them.ownNotes && me.blendKnobs == them.blendKnobs && hatBlend (k)
+           && presetCategory (k) == CymbalCategory::hiHat;
+    check (rows && partCount (k) == 1 && me.numParts == 0 && partBakeFile (k, 0) == file && delta::isDelta (tree)
+               && delta::baseFile (tree, file) == baseFile && tree.at ("format_version").number() == 2.0 && rule != nullptr
+               && rule->at ("rule").string() == "hats" && lock != nullptr && lock->string() == delta::lock (baseTree),
+           file + ": a whole preset right after 14\" HI HATS, a HI HAT with its five rows, entries, sticks, notes, pedal and "
+               + "Blend Position controls, a part delta of " + baseFile + " (format_version 2) with the hats rule and 14\" HI HATS' lock "
+               + (lock != nullptr ? lock->string() : std::string ("(none)")));
+    if (k < 0 || hats < 0)
+        return;
+
+    // Resolved, against the full bake the owner approved (presets/, locked): every value the same, the rule's arrays within
+    // 64 units in the last place, the entries' skip thresholds and loudness tables measured since.
+    const auto resolved = delta::resolve (tree, baseTree, file);
+    const auto full = json::parseFile (dir + "/../../presets/" + id + "/base/" + file);
+    long long worst = 0;
+    const auto diff = splashCompare (withoutSwell (resolved), withoutSwell (full), "", worst);
+    bool bands = true;
+    {
+        const auto& f = resolved.at ("shared").at ("freq_hz").at ("data").array();
+        const auto& b = resolved.at ("hihat").at ("mode_band").at ("data").array();
+        for (std::size_t i = 0; i < f.size(); ++i)
+            bands = bands && (int) b[i].number() == excitationBand (f[i].number());
+    }
+    check (diff.empty() && bands, file + ": resolves to presets/" + id + "/base/" + file + ", the rule's arrays within "
+                                      + std::to_string (worst) + " units in the last place, every other value bit for bit; each mode "
+                                      + "in the band of its new frequency" + (diff.empty() ? "" : " (differs at " + diff + ")"));
+    bool own = tree.at ("entries").object().size() == resolved.at ("slots").array().size();
+    for (const auto& [name, entry] : tree.at ("entries").object())
+        for (const char* key : { "calib_scalar", "level_trim", "skip_threshold", "excitation_band_gains_db", "onset_shift", "attack_band_gains" })
+            own = own && entry.find (key) != nullptr;
+    for (const char* key : { "preset", "notes", "tuning", "geometry" })
+        own = own && tree.at ("replace").find (key) != nullptr;
+    check (own, file + ": its replace holds the preset, notes, tuning block and geometry, its entries every tunable value (or null)");
+
+    // The library: the preset from its delta and 14" HI HATS' packed bake, as loadBake makes it from the folder.
+    const auto& p = library->preset (k);
+    const auto fromFolder = loadBake (dir + "/" + file);
+    const auto& theirs = library->preset (hats);
+    check (p.bake != nullptr && p.error.empty() && p.bake->freqHz == fromFolder->freqHz && p.bake->t60S == fromFolder->t60S
+               && p.bake->numModes == 683 && p.bake->geometry.diameterIn == 15.0 && p.bake->hihat.present && theirs.bake != nullptr
+               && p.bake->freqHz.front() < theirs.bake->freqHz.front() && p.bake->freqHz.back() == theirs.bake->freqHz.back()
+               && p.bake->tuning.cymbal.outputGainDb == -10.5 && theirs.bake->tuning.cymbal.outputGainDb == -11.0,
+           file + ": the library resolves it from 14\" HI HATS' packed bake as loadBake from the folder, 683 modes, 15\", its "
+               + "hi-hat block, pitched lower below 10 kHz, the same top mode"
+               + (p.bake != nullptr ? fmt (", OUTPUT GAIN %+.2f dB", p.bake->tuning.cymbal.outputGainDb) : std::string()));
+    if (p.bake == nullptr)
+        return;
+
+    // It plays: its five rows through the note map.
+    {
+        CymbalInstrument c (library);
+        NoteMap notes (c);
+        c.setPreset (k);
+        c.prepare (48000.0);
+        std::vector<float> l (256), r (256);
+        float peak[5] = {};
+        for (int row = 0; row < 5; ++row)
+            for (int b = 0; b < 188; ++b) // a second each
+            {
+                c.beginBlock (l.data(), r.data(), 256, {});
+                notes.beginBlock();
+                if (b == 0)
+                    notes.noteOn (16, notes.slotNote (k, row), 100, 0);
+                c.endBlock();
+                HitEvent e;
+                while (c.popHit (e)) {}
+                for (int i = 0; i < 256; ++i)
+                    peak[row] = std::max ({ peak[row], std::abs (l[(std::size_t) i]), std::abs (r[(std::size_t) i]) });
+            }
+        bool ok = true;
+        std::string text;
+        for (int row = 0; row < 5; ++row)
+        {
+            ok = ok && peak[row] > 0.005f && peak[row] < 1.0f;
+            text += fmt (" %.3f", peak[row]);
+        }
+        check (ok, file + ": BELL, BOW, EDGE, BELL2 and BOW2 play through the note map (peaks" + text + ")");
+    }
+
+    // It tunes on its own: its values never reach 14" HI HATS, nor theirs it.
+    {
+        CymbalInstrument c (library);
+        c.setPreset (k);
+        c.prepare (48000.0);
+        const auto hatsBefore = c.tuning (hats);
+        auto t = c.tuning (k);
+        const bool fromBake = t.cymbal.outputGainDb == -10.5 && t.cymbal.hhTipOpenTickDb == 7.0 && hatsBefore.cymbal.hhTipOpenTickDb == 4.0;
+        t.cymbal.outputGainDb += 2.0;
+        t.cymbal.hhTipOpenTickDb = 2.0;
+        c.setTuning (k, t);
+        const auto hatsAfter = c.tuning (hats);
+        auto th = hatsAfter;
+        th.cymbal.outputGainDb -= 4.0;
+        c.setTuning (hats, th);
+        const auto mine = c.tuning (k);
+        check (fromBake && hatsAfter.cymbal.outputGainDb == hatsBefore.cymbal.outputGainDb && hatsAfter.cymbal.hhTipOpenTickDb == 4.0
+                   && mine.cymbal.outputGainDb == t.cymbal.outputGainDb && mine.cymbal.hhTipOpenTickDb == 2.0,
+               file + ": its tuning starts at its own bake's (OUTPUT GAIN -10.5 dB, TIP OPEN TICK 7 dB) and tunes on its own "
+                   + "(14\" HI HATS' never moves with it, nor it with 14\" HI HATS')");
+    }
+
+    // A re-tune of 14" HI HATS' bake (its tuning block, notes and every entry's tunable values) never reaches it: the same
+    // tree, the lock kept. A refit or re-bake of 14" HI HATS is refused, naming it.
+    const auto& hatsTuning = baseTree.at ("tuning");
+    auto retuned = with (baseTree, "tuning", with (hatsTuning, "cymbal", with (hatsTuning.at ("cymbal"), "output_gain_db",
+                                                                               json::Value::makeNumber (-3.0))));
+    retuned = with (retuned, "notes", json::Value::makeString ("re-tuned"));
+    std::vector<json::Value> slots;
+    for (const auto& slot : baseTree.at ("slots").array())
+        slots.push_back (with (with (slot, "calib_scalar", json::Value::makeNumber (0.5)), "level_trim",
+                               with (slot.at ("level_trim"), "gain_db", json::Value::makeNumber (2.0))));
+    retuned = with (retuned, "slots", json::Value::makeArray (slots));
+    bool same = false;
+    try
+    {
+        same = json::equal (delta::resolve (tree, retuned, file), resolved);
+    }
+    catch (const BakeError&) {}
+    check (same, file + ": a re-tune of 14\" HI HATS (its tuning block, notes, every entry's calibration and level trim) leaves it as it was");
+    const auto refused = [&] (const json::Value& d, const json::Value& b) {
+        std::string error;
+        try
+        {
+            delta::resolve (d, b, file);
+        }
+        catch (const BakeError& e)
+        {
+            error = e.what();
+        }
+        return error;
+    };
+    const auto rebake = refused (tree, with (baseTree, "sample_rate", json::Value::makeNumber (48000.0)));
+    check (rebake.find ("Rebuild " + file + " on purpose") != std::string::npos,
+           file + ": a re-bake of 14\" HI HATS is refused: \"" + rebake.substr (0, 120) + "...\"");
+
+    // The hats rule refuses a base it cannot derive from, and rule data it does not know (the delta without its lock, so that
+    // the rule itself is reached), each with its reason.
+    std::vector<std::pair<std::string, json::Value>> unlockedBase;
+    for (const auto& m : tree.at ("base").object())
+        if (m.first != "lock_fnv1a64")
+            unlockedBase.push_back (m);
+    const auto unlocked = with (tree, "base", json::Value::makeObject (unlockedBase));
+    std::vector<std::pair<std::string, json::Value>> noHats;
+    for (const auto& m : baseTree.object())
+        if (m.first != "hihat")
+            noHats.push_back (m);
+    struct Case
+    {
+        const char* what;
+        json::Value delta;
+        json::Value base;
+        const char* says;
+    };
+    const Case cases[] = {
+        { "a base with doublets", unlocked, with (baseTree, "doublets", json::Value::makeObject ({ { "twins", json::Value::makeArray ({}) } })),
+          "has a doublets block" },
+        { "a base without its hi-hat block", unlocked, json::Value::makeObject (noHats), "hihat block" },
+        { "a value the rule does not take", with (unlocked, "derive", with (*rule, "density", json::Value::makeNumber (8600))), baseTree,
+          "in derive, not 'density'" },
+        { "a pitch ratio above 1", with (unlocked, "derive", with (*rule, "pitch_ratio_low", json::Value::makeNumber (1.2))), baseTree,
+          "pitch_ratio_low must be 1 or below" },
+        { "a knot it does not have", with (unlocked, "derive", with (*rule, "pair_knot", json::Value::makeString ("edge_open_90"))), baseTree,
+          "is not one of" },
+        { "band gains for 21 bands", with (unlocked, "derive", with (*rule, "band_gains_db", json::Value::makeArray (std::vector<json::Value> (21, json::Value::makeNumber (0.0))))),
+          baseTree, "band_gains_db must be 22 numbers" },
+    };
+    for (const auto& c : cases)
+    {
+        const auto error = refused (c.delta, c.base);
+        check (error.find (c.says) != std::string::npos, file + ": the hats rule refuses " + c.what + ": \"" + error + "\"");
     }
 }
 } // namespace
@@ -1891,6 +2113,7 @@ int main (int argc, char** argv)
     deriveChecks (dir, library);
     splashChecks (dir, library);
     chinaChecks (dir, library);
+    ravenHatsChecks (dir, library);
     swellChecks (library);
     categoryChecks();
     specChecks();

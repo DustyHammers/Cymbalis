@@ -27,11 +27,14 @@
 //   azcrash   click the CYMBAL box, then 16" THIN CRASH (the seventh)      -> preset azcrash
 //   crash18   click the CYMBAL box, then 18" MEDIUM-THIN CRASH (the eighth)       -> preset crash18
 //   hihat     click the CYMBAL box, then 14" HI HATS (the ninth)            -> preset hihat
-//   splash10  click the CYMBAL box, then 10" SPLASH (the thirteenth)    -> preset splash_10
-//   splash8   click the CYMBAL box, then 8" SPLASH (the fourteenth)     -> preset splash_8
-//   splash6   click the CYMBAL box, then 6" SPLASH (the fifteenth)      -> preset splash_6
-//   china     click the CYMBAL box, then 18" CHINA LOW (the sixteenth)  -> preset china_18_low
-//   thindark  click the CYMBAL box, then 18" THIN DARK CRASH (the seventeenth) -> preset thin_dark_crash_18
+//   splash10  click the CYMBAL box, then 10" SPLASH (the fourteenth)    -> preset splash_10
+//   splash8   click the CYMBAL box, then 8" SPLASH (the fifteenth)      -> preset splash_8
+//   splash6   click the CYMBAL box, then 6" SPLASH (the sixteenth)      -> preset splash_6
+//   china     click the CYMBAL box, then 18" CHINA LOW (the seventeenth) -> preset china_18_low
+//   thindark  click the CYMBAL box, the wheel down over its list (seventeen rows in view), then 18" THIN DARK CRASH
+//             (the eighteenth, the last, scrolled into view)          -> preset thin_dark_crash_18
+//   ravenhats click the CYMBAL box (its list opening scrolled, 18" THIN DARK CRASH in view), the wheel up over it,
+//             then 15" RAVEN HIHATS (the tenth)                       -> preset raven_hihats_15
 //   hihatplay (on 14" HI HATS) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
 //             the pedal open, 46 must ring on long after a closed one has gone; the pedal
@@ -2764,25 +2767,41 @@ private:
         }
         else if (name == "splash10" || name == "splash8" || name == "splash6")
         {
-            // The same list; 10" SPLASH, 8" SPLASH and 6" SPLASH are its thirteenth, fourteenth and fifteenth rows.
-            const float row = name == "splash10" ? 12.0f : name == "splash8" ? 13.0f : 14.0f;
+            // The same list; 10" SPLASH, 8" SPLASH and 6" SPLASH are its fourteenth, fifteenth and sixteenth rows
+            // (thirteenth to fifteenth until 15" RAVEN HIHATS, 2026-12-19).
+            const float row = name == "splash10" ? 13.0f : name == "splash8" ? 14.0f : 15.0f;
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + row * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = name == "splash10" ? "splash_10" : name == "splash8" ? "splash_8" : "splash_6";
         }
         else if (name == "china")
         {
-            // The same list; 18" CHINA LOW is its sixteenth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 15.0f * 32.0f + 16.0f), wait };
+            // The same list; 18" CHINA LOW is its seventeenth row, the last in view.
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 16.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "china_18_low";
         }
         else if (name == "thindark")
         {
-            // The same list; 18" THIN DARK CRASH is its seventeenth row, the last.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 16.0f * 32.0f + 16.0f), wait };
+            // The same list; 18" THIN DARK CRASH is its eighteenth row, the last: seventeen rows are in view (since
+            // 2026-12-19), so the wheel scrolls the list down (four steps; it stops one row down), and it is the last row in view.
+            s.actions = { click (199.0f, 402.0f), wait,
+                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { -1, -1, -1, -1 }); },
+                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 16.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "thin_dark_crash_18";
+            s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
+        }
+        else if (name == "ravenhats")
+        {
+            // The same list, opening scrolled one row down (18" THIN DARK CRASH, the current preset, in view): the wheel
+            // scrolls it back up (four steps; it stops at the top), and 15" RAVEN HIHATS is its tenth row.
+            s.actions = { click (199.0f, 402.0f), wait,
+                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { 1, 1, 1, 1 }); },
+                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 9.0f * 32.0f + 16.0f), wait };
+            s.key = "preset";
+            s.expected = "raven_hihats_15";
+            s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
         }
         else
         {

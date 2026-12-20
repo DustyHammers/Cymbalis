@@ -19,6 +19,7 @@ namespace
 // its tightest letter spacing) and in its open list, margins as they are (docs/UI_SPEC.md section 4).
 constexpr float kPresetNameSize = 16.1f; // the CYMBAL box (kHeaderSize elsewhere)
 constexpr float kPresetRowSize = 14.7f;  // its list (kRowSize elsewhere)
+constexpr int kPresetMenuRows = 17;      // its list's rows in view (more scroll)
 
 const juce::Rectangle<int> kPresetBox (61, 371, 277, 62);
 // The spec line under it (paintSpecLine), in Modalis's drum page's measures.
@@ -434,9 +435,11 @@ void Content::openPresetMenu()
     juce::StringArray names;
     for (const auto& preset : kPresets)
         names.add (preset.name);
-    // Rows of 32 units (40 until 2026-12-15): seventeen names end at y 997, inside the page (UI_SPEC section 6).
+    // Rows of 32 units (40 until 2026-12-15): seventeen in view, ending at y 997, inside the page; more names scroll
+    // (since 2026-12-19, eighteen with 15" RAVEN HIHATS; UI_SPEC section 6).
     auto panel = std::make_unique<PopupPanel> (assets, names, processor.presetIndex(), 1,
-                                               juce::Point<int> { kPresetBox.getWidth() - 2 * (PopupPanel::border + PopupPanel::padding), 32 });
+                                               juce::Point<int> { kPresetBox.getWidth() - 2 * (PopupPanel::border + PopupPanel::padding), 32 },
+                                               kPresetMenuRows);
     panel->setTextSize (kPresetRowSize);
     panel->onChoose = [this] (int i) {
         processor.setPreset (i);

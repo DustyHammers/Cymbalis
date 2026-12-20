@@ -68,6 +68,8 @@ grep -q kSplash10Shape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITH
 grep -q kChina18LowShape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_CHINA18)
 # A REF from before 18" THIN DARK CRASH (2026-12-16) has no kThinDarkCrash18Shape: wire.cpp leaves it out of REF's list.
 grep -q kThinDarkCrash18Shape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_THIN_DARK_CRASH18)
+# A REF from before 15" RAVEN HIHATS (2026-12-19) has no kRavenHiHatTopShape: wire.cpp leaves its two cymbals out of REF's list.
+grep -q kRavenHiHatTopShape "$TMP/ref/ui/CymbalShapes.h" || REFDEFS+=(-DWIRE_REF_WITHOUT_RAVEN_HIHATS15)
 
 "$CXX" "${FLAGS[@]}" ${REFDEFS[@]+"${REFDEFS[@]}"} -I"$TMP/ref" "$TMP/ref/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/ref/wire" &
 "$CXX" "${FLAGS[@]}" -I"$TMP/new" "$TMP/new/ui/CymbalModel.cpp" "$ROOT/tools/cymbalis_identity/wire.cpp" -o "$TMP/new/wire" &

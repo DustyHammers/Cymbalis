@@ -402,6 +402,13 @@ juce::String wheel (juce::Component& target, juce::Point<float> p)
     return wheelAt (window, loc);
 }
 
+juce::String wheelSteps (juce::Component& target, juce::Point<float> p, std::initializer_list<int> steps)
+{
+    NSWindow* window = nil;
+    const NSPoint loc = windowPoint (target, p, window);
+    return wheelAt (window, loc, steps);
+}
+
 juce::String clickTitled (juce::Component& target, const juce::String& title)
 {
     auto* peer = target.getPeer();

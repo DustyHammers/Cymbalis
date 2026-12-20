@@ -334,7 +334,10 @@ private:
         }
         ui.f (p->pedalOpenness());
         ui.f (p->chainEnvelope());
-        ui.i (p->presetIndex());
+        // The chosen preset by its id, not its place in the list (since 2026-12-19: 15" RAVEN HIHATS, added after
+        // 14" HI HATS, moved every preset after it one place down, so the same preset has another index at REF).
+        const int chosen = p->presetIndex();
+        ui.s (chosen >= 0 && chosen < cymbalis::kNumPresets ? juce::String (cymbalis::kPresets[(std::size_t) chosen].id) : juce::String (chosen));
         ui.i (p->midiLearnSlot());
 #if CYMBALIS_TUNING
         const auto m = p->readMeters();

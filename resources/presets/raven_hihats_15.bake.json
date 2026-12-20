@@ -1,0 +1,412 @@
+{
+  "format": "cymbalis-part-delta",
+  "format_version": 2,
+  "description": "A delta that is a whole preset (plugin/dsp/PartDelta.h; docs/BUILDS.md, \"Part deltas\"): the bake hihat.bake.json derived by the hats rule below, with the values below in place of its own: its preset, notes, geometry and tuning block, and every entry's skip threshold and tunable values (null: the entry has none), so that a re-tune of the base never reaches it. The lock on the base (base.lock_fnv1a64, tools/bake_lock.py) stops a refit or re-bake of the base from changing it. Resolving it gives back the full bake it was made from, value for value but for the last bits of the arrays the rule computes with log, exp and pow.",
+  "generator": "tools/make_part_delta.py",
+  "base": {
+    "file": "hihat.bake.json",
+    "n_modes": 683,
+    "freq_hz_fnv1a64": "0x29ae107e5aff66b5",
+    "lock_fnv1a64": "0xfe1c1bf94dad1203"
+  },
+  "derive": {
+    "rule": "hats",
+    "description": "The hats rule (docs/PORT_MAP.md, \"15\\\" RAVEN HIHATS\") with the values of presets/raven_hihats_15/data/raven_hihats_15_rule.json: a pair of hi-hats from the base's bank and hi-hat block, in this order. (1) Each frequency f x r, r = pitch_ratio_low + (1 - pitch_ratio_low) smoothstep(ln(f / pitch_from_hz) / ln(pitch_to_hz / pitch_from_hz)) (smoothstep 0 at or below 0, 1 at or above 1, x^2 (3 - 2x) between): f', which must still rise; drift x r; mode_step from f' and the ring times as they are; the velocity tilt band from f' where there is one; hihat.mode_band each mode's one-third-octave band of f' (the engine's, lower edges 11404 x 2^((j - 21) / 3)). (2) The close pairs, judged in the knot pair_knot with the frequencies f': per mode its amplitude |w| x the largest value of its base band's stick envelope; for each neighbour pair i, i + 1 less than beat_hz apart whose smaller amplitude / larger is above 10^(-pair_within_db / 20) and whose larger is above pair_floor x the largest amplitude, the smaller one (the later one when equal) is weak. (3) In every knot, its stick, raw and stick_free band envelopes (where it has them), each band: after its peak (the first frame of its largest value) in dB, d = 20 log10(max(e, peak x 1e-6)), smoothed by a Gaussian of smooth_sigma_frames frames (taps exp(-0.5 x^2 / sigma^2) for |x| up to int(4 sigma + 0.5), summed to 1, from the lowest; the ends held), the peak frame + k taking (1 - u) d + u smoothed, u = clip((k - smooth_keep_frames) / smooth_fade_frames, 0, 1), as 10^(dB / 20), 0 where e is at or below peak x 1e-6 (no smoothing where smooth_sigma_frames is 0); then x 10^(band_gains_db[band] / 20); its level_db + band_gains_db; its weights and weights_free (where it has them) |w|, each weak mode's x 10^(-pair_cut_db / 20), each base band then back to unit energy (sum of squares from the lowest mode, divided by its square root; a band of zeros left).",
+    "pitch_ratio_low": 0.9,
+    "pitch_from_hz": 2500.0,
+    "pitch_to_hz": 10000.0,
+    "beat_hz": 8.0,
+    "pair_within_db": 10.0,
+    "pair_floor": 0.02,
+    "pair_cut_db": 15.0,
+    "smooth_sigma_frames": 6.0,
+    "smooth_keep_frames": 4.0,
+    "smooth_fade_frames": 4.0,
+    "pair_knot": "edge_open_100",
+    "band_gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.49376158162633543,2.474470549035233,3.0,2.5062384183736643,0.525529450964767,-0.19841365108370534,-2.0848154856774257,-3.0,-3.0,-2.9858506809212146,-1.4275244990023497,-0.9400711786008482,-2.998482555696365,-5.256126456997139,-6.790698249683183,-7.0]
+  },
+  "replace": {
+    "preset": "raven_hihats_15",
+    "notes": [
+      "15\" RAVEN HIHATS (project session, 2026-12-19; approved by the owner, voicing round 3, version B): this 14\" HI HATS bake (hihat.bake.json, main 6dcfde7) made into a pair of 15\" hats by the hats rule with raven_hihats_15_rule.json: every mode below 2.5 kHz x 0.90 (rising smoothly to x 1 at 10 kHz), each mode playing the envelope band of its new frequency; the weaker mode of each strong pair less than 8 Hz apart 15 dB down; the knots' band envelopes smoothed after their peak (60 ms); voiced +3 dB at 450-900 Hz, -3 dB at 1.5-4 kHz, down to -7 dB above 4 kHz. Its own tuning: output_gain_db -10.5 dB (14\" HI HATS' -11.0 dB plus the +0.5 dB that level-matched a closed TIP at velocity 0.6), TIP OPEN TICK 7 dB, and ATTACK GAIN on TIP, EDGE, BELL, BELL_SHOULDER and BOW_SHOULDER (+6 dB over 1.8-9 kHz, the soft layer +3 dB, 25 ms).",
+      "Not a V19 preset: the strike model of docs/hihat_reference.py (the owner, 2026-11-20), interpolated per strike by FastEngine.",
+      "T60 of each mode: ln(1000) / the fully open knot's decay rate of its band; exc_norm: the fully open knot's mode weights. Position weights 1, no drift."
+    ],
+    "tuning": {
+      "format": "cymbalis-tuning",
+      "version": 1,
+      "applied_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)",
+      "cymbal": {
+        "output_gain_db": -10.5,
+        "hit_variation": true,
+        "hh_tip_open_level": 60.0,
+        "hh_tip_open_tick_db": 7.0,
+        "hh_ring_floor": 100.0,
+        "hh_free_ring": false,
+        "hh_tip_modes_db": 0.0,
+        "hh_max_open": 100.0,
+        "hh_splash_window_ms": 150.0,
+        "hh_splash_reopen": 25.0
+      }
+    },
+    "geometry": {
+      "diameter_in": 15,
+      "set_by": "tools/set_geometry.py"
+    }
+  },
+  "entries": {
+    "TIP": {
+      "calib_scalar": 1.0,
+      "level_trim": {
+        "gain_db": -3.85,
+        "same_as": "EDGE",
+        "measured_gain_db": -3.85,
+        "level_db": -22.327440879635414,
+        "measured_by": "tools/cymbalis_trims (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "strike_time_s": 0.0,
+        "window_s": 0.5,
+        "position": 0.5,
+        "rms": 0.004003262195314229,
+        "reference_slot": "Nova BOW",
+        "reference_rms": 0.03359588448412165,
+        "peak": 0.07615490546516587,
+        "first_hit_peak": 0.06631829578118147,
+        "peak_limit": 0.25365,
+        "peak_hits": 1024,
+        "peak_percentile": 99.0,
+        "peak_window_s": 1.0
+      },
+      "skip_threshold": {
+        "rel": 9.787e-09,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": -20.19,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-93.454,-91.345,-88.836,-86.792,-81.979,-76.349,-76.912,-77.083,-76.899,-76.143],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.413,5.523,6.0,6.0,6.0,6.0,6.0,5.47,0.366,0.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.206,2.762,3.0,3.0,3.0,3.0,3.0,2.735,0.183,0.0],
+        "time_ms": 25.0,
+        "set_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)"
+      },
+      "excitation_band_gains_db": null,
+      "onset_shift": null
+    },
+    "EDGE": {
+      "calib_scalar": 1.0,
+      "level_trim": {
+        "gain_db": -3.85,
+        "spear_target_db": 0,
+        "capped": true,
+        "capped_level_db": -9.878990688515351,
+        "cap_reason": "At its SPEAR target (+0.0 dB vs BOW, trim +6.03 dB) one velocity-1.0 hit would peak at 0.79 (99th percentile of 1024 hits) before the Volume knob, above the 0.25 limit; capped to the largest trim that keeps that peak at 0.25.",
+        "uncapped_gain_db": 6.028990688515351,
+        "measured_gain_db": -3.85,
+        "level_db": -9.878990688515351,
+        "measured_by": "tools/cymbalis_trims (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "strike_time_s": 0.0,
+        "window_s": 0.5,
+        "position": 0.0,
+        "rms": 0.016781722867175133,
+        "reference_slot": "Nova BOW",
+        "reference_rms": 0.03359588448412165,
+        "peak": 0.2536491990167459,
+        "first_hit_peak": 0.2332419404207305,
+        "peak_limit": 0.25365,
+        "peak_hits": 1024,
+        "peak_percentile": 99.0,
+        "peak_window_s": 1.0
+      },
+      "skip_threshold": {
+        "rel": 3.484e-08,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": -9.16,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-89.862,-87.673,-85.274,-85.347,-82.503,-77.26,-77.9,-77.45,-75.727,-72.296],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.413,5.523,6.0,6.0,6.0,6.0,6.0,5.47,0.366,0.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.206,2.762,3.0,3.0,3.0,3.0,3.0,2.735,0.183,0.0],
+        "time_ms": 25.0,
+        "set_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)"
+      },
+      "excitation_band_gains_db": null,
+      "onset_shift": null
+    },
+    "FOOT": {
+      "calib_scalar": 1.0,
+      "level_trim": {
+        "gain_db": -3.85,
+        "same_as": "EDGE",
+        "measured_gain_db": -3.85,
+        "level_db": -14.690996834908514,
+        "measured_by": "tools/cymbalis_trims (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "strike_time_s": 0.0,
+        "window_s": 0.5,
+        "position": 0.0,
+        "rms": 0.009643534478901681,
+        "reference_slot": "Nova BOW",
+        "reference_rms": 0.03359588448412165,
+        "peak": 0.09101602399616474,
+        "first_hit_peak": 0.07654360112290726,
+        "peak_limit": 0.25365,
+        "peak_hits": 1024,
+        "peak_percentile": 99.0,
+        "peak_window_s": 1.0
+      },
+      "skip_threshold": {
+        "rel": 8.697e-09,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": -21.21,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-89.866,-87.677,-85.28,-85.358,-82.51,-77.261,-77.908,-77.466,-75.758,-72.31],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "excitation_band_gains_db": null,
+      "onset_shift": null,
+      "attack_band_gains": null
+    },
+    "SPLASH": {
+      "calib_scalar": 1.0,
+      "level_trim": {
+        "gain_db": -3.85,
+        "same_as": "EDGE",
+        "measured_gain_db": -3.85,
+        "level_db": -20.724360199065412,
+        "measured_by": "tools/cymbalis_trims (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "strike_time_s": 0.0,
+        "window_s": 0.5,
+        "position": 0.0,
+        "rms": 0.004814687118246809,
+        "reference_slot": "Nova BOW",
+        "reference_rms": 0.03359588451899721,
+        "peak": 0.041475163019623944,
+        "first_hit_peak": 0.029071807480958323,
+        "peak_limit": 0.25365,
+        "peak_hits": 1024,
+        "peak_percentile": 99.0,
+        "peak_window_s": 1.0
+      },
+      "skip_threshold": {
+        "rel": 5.245e-09,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": -25.6,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-94.484,-91.542,-88.508,-85.379,-82.152,-78.829,-76.411,-75.982,-67.894,-65.141],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "excitation_band_gains_db": null,
+      "onset_shift": null,
+      "attack_band_gains": null
+    },
+    "BELL": {
+      "calib_scalar": 1.0,
+      "level_trim": {
+        "gain_db": 1.16,
+        "rule": "+4.72 dB against TIP, closed, velocity 1.0, the first 500 ms, HIT VARIATION off: hihat_bell.json's level, the preset builder's level for an inferred bell (its target is TIP's level against Nova BOW + 4.72 dB); under the 0.9 peak cap (not capped)",
+        "spear_target_db": -17.604868,
+        "capped": false,
+        "measured_gain_db": 1.1570946077066857,
+        "level_db": -17.604868,
+        "measured_by": "tools/cymbalis_trims (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "strike_time_s": 0.0,
+        "window_s": 0.5,
+        "position": 1.0,
+        "rms": 0.003873105148616482,
+        "reference_slot": "Nova BOW",
+        "reference_rms": 0.03358593305045361,
+        "peak": 0.12913524758243836,
+        "first_hit_peak": 0.09700099182758136,
+        "peak_limit": 0.25365,
+        "peak_hits": 1024,
+        "peak_percentile": 99.0,
+        "peak_window_s": 1.0
+      },
+      "skip_threshold": {
+        "rel": 8.854e-09,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": -21.06,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-91.201,-89.43,-87.226,-87.254,-85.536,-80.941,-79.616,-79.448,-80.095,-80.104],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.413,5.523,6.0,6.0,6.0,6.0,6.0,5.47,0.366,0.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.206,2.762,3.0,3.0,3.0,3.0,3.0,2.735,0.183,0.0],
+        "time_ms": 25.0,
+        "set_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)"
+      },
+      "excitation_band_gains_db": null,
+      "onset_shift": null
+    },
+    "BELL_SHOULDER": {
+      "calib_scalar": 1.0,
+      "level_trim": {
+        "gain_db": 1.16,
+        "rule": "BELL's trim (a copy of BELL, tuned on its own)",
+        "same_as": "BELL",
+        "measured_gain_db": 1.1570946077066857,
+        "level_db": -17.604868,
+        "measured_by": "tools/cymbalis_trims (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "strike_time_s": 0.0,
+        "window_s": 0.5,
+        "position": 1.0,
+        "rms": 0.003873105148616482,
+        "reference_slot": "Nova BOW",
+        "reference_rms": 0.03358593305045361,
+        "peak": 0.12913524758243836,
+        "first_hit_peak": 0.09700099182758136,
+        "peak_limit": 0.25365,
+        "peak_hits": 1024,
+        "peak_percentile": 99.0,
+        "peak_window_s": 1.0
+      },
+      "skip_threshold": {
+        "rel": 8.854e-09,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": -21.06,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-91.201,-89.43,-87.226,-87.254,-85.536,-80.941,-79.616,-79.448,-80.095,-80.104],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.413,5.523,6.0,6.0,6.0,6.0,6.0,5.47,0.366,0.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.206,2.762,3.0,3.0,3.0,3.0,3.0,2.735,0.183,0.0],
+        "time_ms": 25.0,
+        "set_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)"
+      },
+      "excitation_band_gains_db": null,
+      "onset_shift": null
+    },
+    "BOW_SHOULDER": {
+      "calib_scalar": 1.0,
+      "level_trim": {
+        "gain_db": -3.85,
+        "rule": "TIP's trim (a copy of TIP, tuned on its own); TIP takes EDGE's, so it is measured with --same-as BOW_SHOULDER=EDGE",
+        "same_as": "EDGE",
+        "measured_gain_db": -3.85,
+        "level_db": -22.32486765198587,
+        "measured_by": "tools/cymbalis_trims (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "strike_time_s": 0.0,
+        "window_s": 0.5,
+        "position": 0.5,
+        "rms": 0.004003262195314229,
+        "reference_slot": "Nova BOW",
+        "reference_rms": 0.03358593305045361,
+        "peak": 0.07615490546516587,
+        "first_hit_peak": 0.06631829578118147,
+        "peak_limit": 0.25365,
+        "peak_hits": 1024,
+        "peak_percentile": 99.0,
+        "peak_window_s": 1.0
+      },
+      "skip_threshold": {
+        "rel": 9.787e-09,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": -20.19,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-93.454,-91.345,-88.836,-86.792,-81.979,-76.349,-76.912,-77.083,-76.899,-76.143],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "attack_band_gains": {
+        "band_edges_hz": [89.094,112.251,141.428,178.188,224.502,282.855,356.375,449.004,565.71,712.75,898.009,1131.42,1425.5,1796.017,2262.84,2851.0,3592.035,4525.68,5702.0,7184.07,9051.361,11404.0,14368.14],
+        "gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.413,5.523,6.0,6.0,6.0,6.0,6.0,5.47,0.366,0.0],
+        "gains_db_soft": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.206,2.762,3.0,3.0,3.0,3.0,3.0,2.735,0.183,0.0],
+        "time_ms": 25.0,
+        "set_by": "the project session (15\" RAVEN HIHATS, 2026-12-19)"
+      },
+      "excitation_band_gains_db": null,
+      "onset_shift": null
+    }
+  }
+}
