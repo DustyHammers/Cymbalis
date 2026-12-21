@@ -75,7 +75,7 @@ tuning block it already has). Then:
     into the tuning block where they differ from their defaults (0, +4, 0, -10 dB, 1.25, -28 dB,
     1.2, 0.35); the chain's on/off switch is session state and no tuning file holds it;
   * the jingle ring's values (jingle_level_db, jingle_stop_db, jingle_density, jingle_swing, jingle_damping;
-    the parts with a ring only: hihat.bake.json, primal_stack_china.bake.json, primal_stack_hats.bake.json,
+    the parts with a ring only: primal_stack_china.bake.json, primal_stack_hats.bake.json,
     shared/cymbal/Jingles.h; docs/PORT_MAP.md, live-engine decision 45) go into the tuning block where they
     differ from their defaults (0 dB, -40 dB, 60 /s, 1.0, 0.35); its switch is session state too;
   * every other value that differs from the bake's own value goes into the bake's
@@ -223,7 +223,7 @@ HIHAT_KEYS = ('hh_tip_open_level', 'hh_tip_open_tick_db', 'hh_ring_floor', FREE_
 CHAIN_KEYS = tuple(k for k in PLUGIN_KEYS if k.startswith('chain_'))
 # The jingle ring's values: its parts are given in the instrument layer (shared/cymbal/Jingles.h), not in their bakes.
 JINGLE_KEYS = tuple(k for k in PLUGIN_KEYS if k.startswith('jingle_'))
-JINGLE_BAKES = ('hihat.bake.json', 'raven_hihats_15.bake.json', 'primal_stack_china.bake.json', 'primal_stack_hats.bake.json')
+JINGLE_BAKES = ('primal_stack_china.bake.json', 'primal_stack_hats.bake.json')
 # A stack part's values (bakes with a stack block only); NOISE LEVEL only where the part has noise.
 NOISE_LEVEL_KEY = 'noise_level_db'
 STACK_KEYS = ('pitch_semitones', NOISE_LEVEL_KEY)

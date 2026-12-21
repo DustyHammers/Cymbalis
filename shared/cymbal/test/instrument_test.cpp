@@ -2116,9 +2116,9 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
         const auto& stack = library->preset (kStack);
         ok = ok && stack.parts[0].bake->jingle.present && stack.parts[1].bake->jingle.present && ! stack.parts[2].bake->jingle.present;
         ok = ok && jingleRing (kStack, 0) == 0 && jingleRing (kStack, 1) == 1 && jingleRing (kStack, 2) == -1 && jingleRingCount (kStack) == 2
-             && jingleRing (hats, 0) == 0 && jingleRingCount (raven) == 1;
-        check (ok && with == "hihat raven_hihats_15 primal_stack ",
-               "rings on 14\" HI HATS, 15\" RAVEN HIHATS and PRIMAL STACK's china and hats only, none on its chime (" + with + ")");
+             && jingleRing (hats, 0) == -1 && jingleRingCount (raven) == 0 && jingleSpecForBake ("hihat.bake.json").present;
+        check (ok && with == "primal_stack ",
+               "rings on PRIMAL STACK's china and hats only, none on its chime or the hi-hats (" + with + ")");
     }
     // A playing: the hats fully open (or the stack), EDGE hard, TIP soft, a roll; `on` the switch's state per block
     // (by block index), `values` new jingle values at block 12 while it is off.
@@ -2174,7 +2174,7 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
         }
         return o;
     };
-    for (const int preset : { hats, raven, kStack })
+    for (const int preset : { kStack })
     {
         const std::string name = kPresets[(std::size_t) preset].name;
         const auto never = play (preset, [] (int) { return false; }, false);
@@ -2232,7 +2232,7 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
     {
         CymbalInstrument a (library);
         NoteMap m (a);
-        a.setJinglesOn (hats, 0, true);
+        a.setJinglesOn (hats, 0, true);   // no ring: not saved
         a.setJinglesOn (kStack, 1, true); // the stack's hats ring
         a.setJinglesOn (nova, 0, true);   // no ring: not saved
         const auto attributes = session::toAttributes (session::capture (a, m));
@@ -2244,7 +2244,7 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
         CymbalInstrument b (library);
         NoteMap mb (b);
         session::apply (back, b, mb);
-        check (keys == "jingles_hihat jingles_primal_stack_hats " && b.jinglesOn (hats, 0) && b.jinglesOn (kStack, 1) && ! b.jinglesOn (kStack, 0)
+        check (keys == "jingles_primal_stack_hats " && b.jinglesOn (kStack, 1) && ! b.jinglesOn (kStack, 0) && ! b.jinglesOn (hats, 0)
                    && ! b.jinglesOn (raven, 0),
                "the session saves each ring's switch, only while on (" + keys + "), and restores it");
     }

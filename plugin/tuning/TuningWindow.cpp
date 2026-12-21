@@ -807,12 +807,12 @@ void TuningPanel::rebuild()
                     addCymbalRow (f, f.label);
             y += 4;
         }
-        // The jingle ring (decision 45), at the top too (its parts only: 14" HI HATS, 15" RAVEN HIHATS, the stack's
+        // The jingle ring (decision 45), at the top too (its parts only, Jingles.h: the stack's
         // china and hats pieces): the switch of the piece's own ring in the group's header, then its five values.
         if (applies (Needs::jingles, *bake))
         {
             jingleHeader = std::make_unique<ChainHeader> (lookAndFeel, "JINGLES", "JINGLES",
-                                                          "14\" HI HATS, 15\" RAVEN HIHATS and the PRIMAL STACK's china and hats only");
+                                                          "the PRIMAL STACK's china and hats only");
             jingleHeader->onSwitch = [this] (bool on) {
                 processor.setJinglesOn (preset, shownRing(), on);
                 jingleHeader->setOn (on);
