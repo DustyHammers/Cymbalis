@@ -59,7 +59,7 @@ public:
     // The cymbal the hits strike (the hi-hat's top cymbal; PRIMAL STACK's bell, piece 0), and the
     // pieces under it (CymbalShape::lower, the nearest first: the hi-hat's bottom cymbal; PRIMAL
     // STACK's top hat, bottom hat and china, pieces 1 to 3; else none).
-    using Lower = std::array<std::shared_ptr<const wire::Geometry>, 3>;
+    using Lower = std::array<std::shared_ptr<const wire::Geometry>, 4>;
     std::shared_ptr<const wire::Geometry> geometry() const { return shownGeometry; }
     std::shared_ptr<const wire::Geometry> lowerGeometry (int k = 0) const { return shownLower[(size_t) k]; }
     Lower lowerGeometries() const { return shownLower; }

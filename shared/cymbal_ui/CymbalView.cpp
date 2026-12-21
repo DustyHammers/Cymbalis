@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace cymbalis::ui
 {
@@ -692,7 +693,7 @@ struct CymbalView::Gpu
     };
     // The cymbal (the hi-hat's top, PRIMAL STACK's bell), then the pieces under it (its lower, the
     // nearest first): parts[k] is piece k (wire::Hit::piece).
-    std::array<Part, 4> parts;
+    std::array<Part, 5> parts;
     bool lowerEvaluated = false; // the bottom cymbal never moves: its state is set once
     // The top cymbal's lift, tilt and spin the clutch and rod were last uploaded with.
     std::array<double, 4> shownPose { -1.0, 0.0, 0.0, 0.0 };
@@ -1324,11 +1325,18 @@ void CymbalView::setJingles (const bool* ringOn, const float* shakes)
         }
         else if (shape->numLower > 0)
         {
-            const int lowest = shape->numLower - 1;
-            shownRings[0] = std::make_shared<const wire::JingleDrawing> (
-                wire::jingleDrawing (*shownLower[(size_t) lowest], shape->lower[(size_t) lowest]->R, kBack + kFifth));
-            shownRingPiece[0] = lowest + 1;
-            if (lowest > 0)
+            // PRIMAL STACK: ring 0 on its 20" china (under it the 22" china, which carries none), ring 1 on its top hat.
+            int china = -1;
+            for (int k = 0; k < shape->numLower; ++k)
+                if (std::strcmp (shape->lower[(size_t) k]->key, "st_china") == 0)
+                    china = k;
+            if (china >= 0)
+            {
+                shownRings[0] = std::make_shared<const wire::JingleDrawing> (
+                    wire::jingleDrawing (*shownLower[(size_t) china], shape->lower[(size_t) china]->R, kBack + kFifth));
+                shownRingPiece[0] = china + 1;
+            }
+            if (china > 0)
             {
                 shownRings[1] = std::make_shared<const wire::JingleDrawing> (
                     wire::jingleDrawing (*shownLower[0], shape->lower[0]->R, kBack + kFifth));

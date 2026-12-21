@@ -289,7 +289,7 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // striking its own piece (CymbalShape::stackRows). Its rows are drawn in slot order, each label on two
     // lines (the piece above the stroke, letter spacing 3.0), so that every label ends clear of the stick
     // box (docs/UI_SPEC.md sections 3 and 4; the owner's choice B, 2026-12-13).
-    { "primal_stack", "20\" 13\" 9\" PRIMAL STACK", nullptr, &ui::kStackBellShape, {{
+    { "primal_stack", "22\" 20\" 13\" 9\" PRIMAL STACK", nullptr, &ui::kStackBellShape, {{
         { "TIP", "TIP", StickDisplay::tip, Stick::none, "CHINA TIP", 3.0f, kRowNote, false, 0, 0.0 },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, "CHINA EDGE", 3.0f, kRowNote, false, 0, 0.0 },
         { "TIP", "TIP", StickDisplay::tip, Stick::none, "HATS TIP", 3.0f, kRowNote, false, 1, 0.0 },

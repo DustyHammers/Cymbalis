@@ -455,7 +455,7 @@ void stackChecks (const std::shared_ptr<const PresetLibrary>& library)
                  && hits[(std::size_t) row].position == (float) slot.position
                  && hits[(std::size_t) row].stick == (std::int8_t) (slot.stick == StickDisplay::tip ? Stick::tip : Stick::shoulder);
         }
-        check (ok && peak > 0.01f && peak < 4.0f, "20\" 13\" 9\" PRIMAL STACK: each row strikes its part's entry at its own position, "
+        check (ok && peak > 0.01f && peak < 4.0f, "22\" 20\" 13\" 9\" PRIMAL STACK: each row strikes its part's entry at its own position, "
                                                   "with its fixed stick (peak " + std::to_string (peak) + ")");
     }
     // Three parts, one per piece (live-engine decision 42): CHINA's is part 0, HATS's part 1, CHIME's part 2.
@@ -464,7 +464,7 @@ void stackChecks (const std::shared_ptr<const PresetLibrary>& library)
         if (info.parts[(std::size_t) p].piece == 0)
             chinaParts.push_back (p);
     check (info.numParts == 3 && info.parts[1].piece == 1 && info.parts[2].piece == 2 && chinaParts == std::vector<int> { 0 },
-           "20\" 13\" 9\" PRIMAL STACK: three parts, one per piece; CHINA's parts are {0}");
+           "22\" 20\" 13\" 9\" PRIMAL STACK: three parts, one per piece; CHINA's parts are {0}");
 #if CYMBALIS_TUNING
     // The same playing (HATS and CHIME rows, CHINA silent) with and without CHINA's PITCH moved from -6 to 0 at
     // block 20: the same output, bit for bit (CHINA's part is rebuilt, the others ring on), until CHINA TIP
@@ -1739,7 +1739,7 @@ void velocityRangeChecks (const std::shared_ptr<const PresetLibrary>& library)
                            { "swish", 1, "22\" SWISH BOW" },
                            { "stine_flat_ride", 5, "20\" THIN FLAT RIDE RIM" },
                            { "hihat", 1, "14\" HI HATS TIP" },
-                           { "primal_stack", 1, "20\" 13\" 9\" PRIMAL STACK CHINA EDGE (its noise layer off: it follows the row gain)" } };
+                           { "primal_stack", 1, "22\" 20\" 13\" 9\" PRIMAL STACK CHINA EDGE (its noise layer off: it follows the row gain)" } };
     constexpr int kBlock = 240, kBlocks = 100; // 0.5 s at 48 kHz
     for (const auto& x : cases)
     {
@@ -2226,7 +2226,7 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
             return l;
         };
         check (alone (1, true) != alone (1, false) && alone (3, true) == alone (3, false),
-               "20\" 13\" 9\" PRIMAL STACK: the china's ring on alone rings with CHINA EDGE, HATS EDGE as with both off");
+               "22\" 20\" 13\" 9\" PRIMAL STACK: the china's ring on alone rings with CHINA EDGE, HATS EDGE as with both off");
     }
     // The session: a jingles_ value only for a ring of a preset with rings, and only while on.
     {

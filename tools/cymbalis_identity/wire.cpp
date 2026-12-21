@@ -50,9 +50,9 @@ struct Named
 {
     const CymbalShape* shape;
     const char* name;
-    // Drawn differently since 2026-12-04 on purpose (20" THIN FLAT RIDE's own shape, 20" PAPER-THIN
-    // RIDE's new drawing): its colours are counted against REF, not required bit for bit, as
-    // 20" MEDIUM NOVA RIDE's.
+    // Drawn differently on purpose (since 2026-12-04: 20" THIN FLAT RIDE's own shape, 20" PAPER-THIN RIDE's new
+    // drawing; since 2026-12-21: PRIMAL STACK's 20" china's bell): its colours are counted against REF, not required
+    // bit for bit, as 20" MEDIUM NOVA RIDE's.
     bool redrawn = false;
     // One of PRIMAL STACK's pieces (2026-12-12) or a CHIME STACK's chimes (2026-12-13): its copper colour B.
     bool stack = false;
@@ -60,6 +60,8 @@ struct Named
     bool splash = false;
     // NOVA's darker rose bronze, roseK 0.62 (15" RAVEN HIHATS' top cymbal, 2026-12-19).
     bool darkRose = false;
+    // When a redrawn shape was redrawn (its note in the report).
+    const char* redrawnOn = "2026-12-04";
 };
 const Named kShapes[] = {
     { &kNovaShape, "20\" MEDIUM NOVA RIDE" },
@@ -79,7 +81,7 @@ const Named kShapes[] = {
     { &kCrash18Shape, "18\" MEDIUM-THIN CRASH" },
 #endif
 #ifndef WIRE_REF_WITHOUT_STACK // REF from before 2026-12-12 (wire.sh): PRIMAL STACK's pieces, new, last
-    { &kStackChinaShape, "PRIMAL STACK china", false, true },
+    { &kStackChinaShape, "PRIMAL STACK china", true, true, false, false, "2026-12-21" }, // its smaller, rounded bell
     { &kStackHatBottomShape, "PRIMAL STACK bottom hat", false, true },
     { &kStackHatTopShape, "PRIMAL STACK top hat", false, true },
     { &kStackBellShape, "PRIMAL STACK bell", false, true },
@@ -104,6 +106,9 @@ const Named kShapes[] = {
 #ifndef WIRE_REF_WITHOUT_RAVEN_HIHATS15 // REF from before 15" RAVEN HIHATS (2026-12-19; wire.sh): new, last
     { &kRavenHiHatTopShape, "15\" RAVEN HIHATS top", false, false, false, true },
     { &kRavenHiHatBottomShape, "15\" RAVEN HIHATS bottom" },
+#endif
+#ifndef WIRE_REF_WITHOUT_STACK_CHINA22 // REF from before the PRIMAL STACK's 22" china (2026-12-21; wire.sh): new, last
+    { &kStackChina22Shape, "PRIMAL STACK 22\" china", false, true },
 #endif
 };
 
@@ -328,7 +333,7 @@ int compare (const std::string& refDir, const std::string& dir)
         }
         if (kShapes[i].redrawn && a.size() != b.size() && n != 0)
             // A redrawn shape's mesh and lines can keep a different number of segments.
-            std::printf ("%zu colours against REF's %zu (its 2026-12-04 drawing)\n", n / 3, a.size() / 3);
+            std::printf ("%zu colours against REF's %zu (its %s drawing)\n", n / 3, a.size() / 3, kShapes[i].redrawnOn);
         else if (a.size() != b.size() || n == 0)
         {
             std::printf ("FAILED: %zu colours against REF's %zu\n", n / 3, a.size() / 3);
@@ -342,8 +347,8 @@ int compare (const std::string& refDir, const std::string& dir)
             ok = ok && differ == 0;
         }
         else
-            std::printf ("%zu of %zu channels differ from REF (%s), largest by %.3f\n", differ, n,
-                         nova ? "the darker rose bronze" : "its 2026-12-04 drawing", largest);
+            std::printf ("%zu of %zu channels differ from REF (%s%s%s), largest by %.3f\n", differ, n,
+                         nova ? "the darker rose bronze" : "its ", nova ? "" : kShapes[i].redrawnOn, nova ? "" : " drawing", largest);
         ok = ok && endsOk;
     }
     std::printf ("\n%s\n", ok ? "Wireframe colours checks passed." : "A wireframe colours check FAILED.");

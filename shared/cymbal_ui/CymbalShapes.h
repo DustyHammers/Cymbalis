@@ -267,7 +267,7 @@ struct CymbalShape
     // and hidden where those are in front of it. The hi-hat: its bottom cymbal, under its top cymbal
     // (this shape, which rises with the pedal and carries the clutch and rod). PRIMAL STACK: the top
     // hat, the bottom hat and the china, under its bell (this shape). None for a single cymbal.
-    std::array<const CymbalShape*, 3> lower {};
+    std::array<const CymbalShape*, 4> lower {};
     int numLower = 0;
     // 2026-12-12 (PRIMAL STACK): the piece's height on the stand, fractions of its R (the reference's
     // _hh_make z_off): the whole piece raised by it (wire::Frame::lift). 0 on every other shape (the
@@ -782,7 +782,9 @@ inline constexpr CymbalShape kRavenHiHatTopShape = [] {
 
 // 20" 13" 9" PRIMAL STACK (2026-12-12, approved by the owner from the project session's mockups
 // STACK_drawing_mockup.png, STACK_20in_B_page.png and STACK_hits_mockup.mp4; the reference's
-// stack_draw): four pieces on one stand, from the bottom up a 20" china, a pair of 13" hats closed on
+// stack_draw): four pieces on one stand (five since 2026-12-21: a 22" china upside down under the 20", its
+// flange down, the owner's "2" larger china underneath ... with its lip opposite making a stack", its flange lathed;
+// the name 22" 20" 13" 9" PRIMAL STACK), from the bottom up a 20" china, a pair of 13" hats closed on
 // it (the bottom hat bell down onto the china, the top hat bell up, their rims together) and a 9" bell
 // upside down on the hats, its centre resting on the top hat's bell, with felts of 0.12" between them
 // (kStackGap); the felt, washer and wing nut on the bell hold it all. Raw, unlathed and hand-hammered:
@@ -814,32 +816,57 @@ constexpr CymbalShape stackPiece (CymbalShape s)
     return s;
 }
 
-// The china ('st_china'): 22" SWISH's profile scaled to R 10 (radii and heights x 10 / 11); the bell and
-// bow darkest, the turned-up flange a lighter raw bronze.
-inline constexpr CymbalShape kStackChinaShape = [] {
+// The chinas: 18" CHINA LOW's bow and flange (kChina18LowShape's points, at R 9) scaled to the piece's radius (radii
+// and heights x R / 9), with a smaller bell, rounded over (the owner, 2026-12-21: "more similar to china 18"", then
+// "slightly more rounded over ... smaller overall": 1.45" across and 0.90" high at R 9, 18" CHINA LOW's squared bell
+// 1.9" and 1.06"; 22" SWISH's profile, x 10 / 11, until then); the bell and bow darkest, the 20"'s turned-up flange a
+// lighter raw bronze, the 22"'s lathed bronze, darkened, with light hammering (the owner: "more of a lathed bronze",
+// then "darken the lip a little more and some light hammering").
+// The 20" ('st_china') bell up, its flange up; under it the 22" ('st_china_22', since 2026-12-21: "a 2" larger china
+// underneath ... with its lip opposite making a stack") upside down, its flange down, its bow a felt under the 20"'s.
+inline constexpr std::array<ProfilePoint, 15> kStackChinaProfile18 { { { 0.0, 0.90 }, { 0.45, 0.89 }, { 0.80, 0.85 }, { 1.05, 0.78 },
+                                                                     { 1.25, 0.70 }, { 1.45, 0.63 }, { 1.70, 0.575 }, { 2.80, 0.50 },
+                                                                     { 4.50, 0.43 }, { 6.40, 0.30 }, { 7.30, 0.22 }, { 7.80, 0.20 },
+                                                                     { 8.30, 0.28 }, { 8.70, 0.42 }, { 9.00, 0.58 } } };
+constexpr double kStackChinaLow = 0.20; // the 18" profile's lowest height (its bow over the flange), inches at R 9
+constexpr CymbalShape stackChina (double R, bool under)
+{
     CymbalShape s {};
-    s.key = "st_china";
-    s.R = 10.0;
-    s.bell = 0.19;
-    const double k = s.R / 11.0;
-    s.numProfile = kSwishShape.numProfile;
+    s.key = under ? "st_china_22" : "st_china";
+    s.R = R;
+    s.bell = 0.16;
+    const double k = R / 9.0;
+    s.numProfile = (int) kStackChinaProfile18.size();
     for (int i = 0; i < s.numProfile; ++i)
-        s.profile[(std::size_t) i] = { kSwishShape.profile[(std::size_t) i].r * k, kSwishShape.profile[(std::size_t) i].z * k };
+        s.profile[(std::size_t) i] = { kStackChinaProfile18[(std::size_t) i].r * k, kStackChinaProfile18[(std::size_t) i].z * k };
     s.goldStep = 0.02;
-    s.copper = { { { 0.0, 0.19, 0.30 }, { 0.19, 0.78, 0.33 }, { 0.78, 1.0, 0.55 } } };
-    s.numCopper = 3;
+    s.copper = { { { 0.0, 0.16, 0.30 }, { 0.16, 0.78, 0.33 }, { 0.78, 1.0, 0.55 } } };
+    s.numCopper = under ? 2 : 3;
     s.copperK = 0.35;
-    s.edgeLines = { { 0.19, 0.78, 0.985 } };
+    if (under) // the flange lathed, a darker gold with lathe lines, lightly hammered (its own zone below), no copper
+    {
+        s.gold = { { { 0.78, 1.0, 0.5 } } };
+        s.numGold = 1;
+        s.goldStep = 0.012;
+    }
+    s.edgeLines = { { 0.16, 0.78, 0.985 } };
     s.numEdgeLines = 3;
     s.dents.ringStep = 5;
     s.dents.depth = 1.6;
     s.dents.contrast = 8.0;
-    s.dents.zones = { { { 0.04, 0.18, 50, 0.016, 0.024, 0.6, 0.95, 1.0 },
-                        { 0.21, 0.77, 520, 0.018, 0.028, 0.5, 0.9, 1.0 },
+    s.dents.zones = { { { 0.04, 0.15, 50, 0.016, 0.024, 0.6, 0.95, 1.0 },
+                        { 0.18, 0.77, 520, 0.018, 0.028, 0.5, 0.9, 1.0 },
                         { 0.80, 0.98, 160, 0.020, 0.030, 0.45, 0.8, 0.7 } } };
+    if (under) // the flange's light hammering: fewer, smaller and shallower dents than the 20"'s raw flange
+        s.dents.zones[2] = { 0.80, 0.98, 110, 0.014, 0.022, 0.5, 0.85, 0.45 };
     s.dents.numZones = 3;
+    // The 22" upside down, its highest point (its bow's lowest, flipped) a felt under the 20"'s lowest.
+    s.inverted = under;
+    s.z = under ? (kStackChinaLow * 10.0 / 9.0 - kStackGap + kStackChinaLow * R / 9.0) / R : 0.0;
     return stackPiece (s);
-}();
+}
+inline constexpr CymbalShape kStackChinaShape = stackChina (10.0, false);
+inline constexpr CymbalShape kStackChina22Shape = stackChina (11.0, true);
 
 // The 13" hats: the hi-hat's profile x 6.5 / 7; the bell's copper darker on the top hat than on the
 // bottom one, the bow the same. The bottom hat bell down ('st_hh_bot'), the top hat bell up
@@ -902,8 +929,8 @@ inline constexpr CymbalShape kStackBellShape = [] {
     s.dents.numZones = 1;
     s.inverted = true;
     s.z = kStackZBell / s.R;
-    s.lower = { { &kStackHatTopShape, &kStackHatBottomShape, &kStackChinaShape } };
-    s.numLower = 3;
+    s.lower = { { &kStackHatTopShape, &kStackHatBottomShape, &kStackChinaShape, &kStackChina22Shape } };
+    s.numLower = 4;
     // Each row on its piece (1 the top hat, 3 the china, 0 this bell; the bottom hat is never struck):
     // TIP at the bow left showing, EDGE at the edge (STACK_POS); and its wobble of the whole stack
     // (STACK_MOT), most on CHINA EDGE but less than other presets' edges (kMotion's edge: 0.025, 1.3,
