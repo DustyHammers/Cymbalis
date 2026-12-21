@@ -51,6 +51,8 @@ public:
     // envelope (0 at rest, 1 a full hit's drive).
     virtual bool presetHasChain (int preset) const = 0;
     virtual bool chainOn (int preset) const = 0;
+    // Sets a preset's chain switch (the SIZZLE panel's; the same switch as Cymbalis's TUNING page's).
+    virtual void setChainOn (int /*preset*/, bool /*on*/) {}
     virtual float chainEnvelope() const = 0;
 
     // The jingle rings (docs/PORT_MAP.md, live-engine decision 45): whether a preset carries one, whether each ring is on

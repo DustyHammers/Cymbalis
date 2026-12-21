@@ -10,6 +10,7 @@
 #include "HiHatPedal.h"
 #include "HitDisplay.h"
 #include "JinglePanel.h"
+#include "SizzlePanel.h"
 #include "KnobRow.h"
 #include "RowsColumn.h"
 
@@ -35,6 +36,7 @@ public:
     RowsColumn& rows() noexcept { return rowsColumn; }
     KnobRow& knobs() noexcept { return knobRow; }
     JinglePanel& jingles() noexcept { return jinglePanel; } // on a preset with jingle rings
+    SizzlePanel& sizzle() noexcept { return sizzlePanel; }  // on 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 22" RAVEN
 
     // On the owner's timer (30 Hz in Cymbalis): the selected cymbal's hits, and while the page shows,
     // its preset, notes, the hi-hat's opening and pedal CC, the sizzle chain, the sticks and the MIDI
@@ -69,6 +71,7 @@ private:
     RowsColumn rowsColumn;
     KnobRow knobRow;
     JinglePanel jinglePanel;
+    SizzlePanel sizzlePanel;
 
     bool shown = true;
     bool cymbalCovered = false;

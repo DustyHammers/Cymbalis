@@ -24,40 +24,6 @@ juce::Colour steel (wire::Rgb c, bool lit)
 }
 } // namespace
 
-JinglePanel::Switch::Switch (const Fonts& f) : fonts (f) { setMouseCursor (juce::MouseCursor::PointingHandCursor); }
-
-void JinglePanel::Switch::setOn (bool o)
-{
-    if (o != on)
-    {
-        on = o;
-        repaint();
-    }
-}
-
-void JinglePanel::Switch::paint (juce::Graphics& g)
-{
-    const float x0 = kThumb, x1 = kThumb + kTrack, cy = kThumb + 1.0f;
-    g.setColour (palette::rowOutline);
-    g.fillRoundedRectangle (juce::Rectangle<float> (x0, cy - 2.0f, kTrack, 4.0f), 2.0f);
-    const float pos = on ? x1 : x0;
-    g.setColour (palette::bronze);
-    g.fillRoundedRectangle (juce::Rectangle<float>::leftTopRightBottom (x0, cy - 2.0f, pos, cy + 2.0f), 2.0f);
-    g.setColour (isMouseButtonDown() || isMouseOver() ? palette::label : palette::openOutline);
-    g.fillEllipse (pos - kThumb, cy - kThumb, 2.0f * kThumb, 2.0f * kThumb);
-    const auto ef = fonts.font (12.5f, 1.6f);
-    drawInkText (g, ef, "OFF", { x0, cy + 10.0f }, on ? palette::secondary : palette::label);
-    drawInkText (g, ef, "ON", { x1 - inkBounds (ef, "ON").getWidth(), cy + 10.0f }, on ? palette::label : palette::secondary);
-}
-
-void JinglePanel::Switch::mouseUp (const juce::MouseEvent& e)
-{
-    const bool to = e.mouseWasDraggedSinceMouseDown() ? e.position.x > kThumb + 0.5f * kTrack : ! on;
-    repaint();
-    if (to != on && onChange)
-        onChange (to);
-}
-
 JinglePanel::JinglePanel (CymbalPageModel& m, const Fonts& f) : PageGroup (frameOrigin()), model (m), fonts (f)
 {
     for (int r = 0; r < kMaxRings; ++r)

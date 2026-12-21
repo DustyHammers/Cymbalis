@@ -39,6 +39,7 @@ const juce::Rectangle<int> kPedalArea (48, 594, HiHatPedal::designWidth, HiHatPe
 const juce::Rectangle<int> kRowsArea (1192, 88, RowsColumn::designWidth, RowsColumn::designHeight);
 const juce::Rectangle<int> kKnobRowArea (344, 760, KnobRow::designWidth, KnobRow::designHeight);
 const juce::Rectangle<int> kJingleArea (44, 584, JinglePanel::designWidth, JinglePanel::designHeight);
+const juce::Rectangle<int> kSizzleArea (44, 584, SizzlePanel::designWidth, SizzlePanel::designHeight);
 // The DHammers logo (UI_SPEC section 4): Pinyon Script at em size 48, its ink centred under
 // the CYMBAL box, level with the bottom row's -/+ and L/R marks.
 constexpr float kLogoSize = 48.0f;
@@ -257,6 +258,10 @@ Content::Content (CymbalisProcessor& p)
     jassert (kJingleArea.getPosition() == JinglePanel::frameOrigin());
     cymbal.jingles().setBounds (kJingleArea);
     addChildComponent (cymbal.jingles());
+    // The SIZZLE panel: shown on 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 22" RAVEN (the cymbal page).
+    jassert (kSizzleArea.getPosition() == SizzlePanel::frameOrigin());
+    cymbal.sizzle().setBounds (kSizzleArea);
+    addChildComponent (cymbal.sizzle());
 
     addMouseListener (this, true); // a click anywhere cancels MIDI learn
 #if CYMBALIS_TUNING

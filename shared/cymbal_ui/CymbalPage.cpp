@@ -6,7 +6,7 @@ namespace cymbalis::ui
 {
 
 CymbalPage::CymbalPage (CymbalPageModel& m, const Fonts& fonts, const juce::Image& cymbalBackdrop)
-    : model (m), rowsColumn (m, fonts), knobRow (m, fonts), jinglePanel (m, fonts)
+    : model (m), rowsColumn (m, fonts), knobRow (m, fonts), jinglePanel (m, fonts), sizzlePanel (m, fonts)
 {
     // The wireframe cymbal, and the hits it moves with.
     model.clearHits();
@@ -68,6 +68,8 @@ void CymbalPage::refresh()
         chainEnvelope = std::max (target, fall < 1.0e-3f ? 0.0f : fall);
         chainReadMs = now;
         cymbalView->setChain (chainOn, chainEnvelope);
+        if (sizzlePanel.isVisible())
+            sizzlePanel.update (preset); // its switch, set here or on the TUNING page
     }
     // The jingle rings (their presets, each while on; UI_SPEC section 11, "Jingle ring"): drawn on the cymbal, each
     // pair's upper jingle moved with the sound's shake of that pair, smoothed the same way.
@@ -163,6 +165,10 @@ void CymbalPage::applyVisibility()
     if (model.presetHasJingles (preset))
         jinglePanel.update (preset);
     jinglePanel.setVisible (shown && model.presetHasJingles (preset));
+    const bool sizzle = sizzlePanelFor (preset) && model.presetHasChain (preset);
+    if (sizzle)
+        sizzlePanel.update (preset);
+    sizzlePanel.setVisible (shown && sizzle);
 }
 
 void CymbalPage::setCymbalCovered (bool covered)

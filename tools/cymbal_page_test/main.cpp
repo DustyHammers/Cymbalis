@@ -81,6 +81,12 @@ public:
 
     bool presetHasChain (int p) const override { return ! kPresets[(size_t) p].pedal; }
     bool chainOn (int) const override { return chain; }
+    int chainSets = 0;
+    void setChainOn (int, bool on) override
+    {
+        chain = on;
+        ++chainSets;
+    }
     float chainEnvelope() const override { return envelope; }
 
     std::array<std::array<bool, 2>, kNumPresets> jingles {};
@@ -205,6 +211,7 @@ void place (CymbalPage& cymbalPage, juce::Component& page)
     auto& knobs = cymbalPage.knobs();
     auto& pedal = cymbalPage.pedal();
     auto& jingles = cymbalPage.jingles();
+    auto& sizzle = cymbalPage.sizzle();
     view.setBounds (0, 0, CymbalView::designWidth, CymbalView::designHeight);
     knobs.setBounds (0, view.getBottom(), KnobRow::designWidth, KnobRow::designHeight);
     rows.setBounds (knobs.getRight(), 0, RowsColumn::designWidth, RowsColumn::designHeight);
@@ -215,6 +222,8 @@ void place (CymbalPage& cymbalPage, juce::Component& page)
         page.addAndMakeVisible (c);
     page.addChildComponent (pedal);
     page.addChildComponent (jingles);
+    sizzle.setBounds (jingles.getBounds());
+    page.addChildComponent (sizzle);
 }
 
 // Two pages' groups show alike and draw alike, pixel for pixel.
@@ -294,6 +303,12 @@ int run (const juce::File& fontFile)
         const bool hasRings = cymbalis::presetHasJingles (p);
         check (jingles.isVisible() == hasRings && (! hasRings || (jingles.numRings() == jingleRingCount (p) && inkPixels (draw (jingles)) > 2000)),
                hasRings ? "the JINGLES panel shows, a switch per ring" : "the JINGLES panel is hidden");
+        // The SIZZLE panel: on 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 22" RAVEN only (2026-12-21).
+        const juce::String id = kPresets[(size_t) p].id;
+        const bool sizzleHere = id == "nova_ride" || id == "stine_flat_ride" || id == "raven";
+        auto& sizzle = cymbalPage.sizzle();
+        check (sizzle.isVisible() == sizzleHere && (! sizzleHere || inkPixels (draw (sizzle)) > 1500),
+               sizzleHere ? "the SIZZLE panel shows" : "the SIZZLE panel is hidden");
         // The knob row's Blend Position knobs show with the preset; the rows column's LEVEL and PAN on every one.
         const bool blend1Shown = kPresets[(size_t) p].blendKnobs, blend2Shown = cymbalis::blend2Shown (p);
         check (knobs.blend (0).isVisible() == blend1Shown,
@@ -358,6 +373,24 @@ int run (const juce::File& fontFile)
             cymbalPage.refresh();
             check (! china.isOn() && same (before, draw (jingles)), "both off, the panel is drawn as before");
         }
+    }
+    {
+        // The SIZZLE panel's switch sets the preset's chain, and follows it when it is set elsewhere (the TUNING page).
+        int nova = -1;
+        for (int p = 0; p < kNumPresets; ++p)
+            if (juce::String (kPresets[(size_t) p].id) == "nova_ride")
+                nova = p;
+        model.preset = nova;
+        model.chain = false;
+        cymbalPage.refresh();
+        auto& sizzle = cymbalPage.sizzle();
+        const auto off = draw (sizzle);
+        sizzle.chainSwitch().onChange (true);
+        check (model.chain && model.chainSets == 1 && sizzle.chainSwitch().isOn() && ! same (off, draw (sizzle)),
+               "the SIZZLE switch turns the chain on, and the drawing lights");
+        model.chain = false; // switched off elsewhere
+        cymbalPage.refresh();
+        check (! sizzle.chainSwitch().isOn() && same (off, draw (sizzle)), "the SIZZLE switch follows the chain switched off elsewhere");
     }
     {
         // The controls follow their parameters: the knob row's Blend Position 1 and 2 (the cross-section's two

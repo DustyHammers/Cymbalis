@@ -38,6 +38,7 @@ public:
 
     bool presetHasChain (int preset) const override { return processor.presetHasChain (preset); }
     bool chainOn (int preset) const override { return processor.chainOn (preset); }
+    void setChainOn (int preset, bool on) override { processor.setChainOn (preset, on); }
     float chainEnvelope() const override { return processor.chainEnvelope(); }
 
     bool presetHasJingles (int preset) const override { return processor.presetHasJingles (preset); }

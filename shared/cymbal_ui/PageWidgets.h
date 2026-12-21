@@ -269,4 +269,30 @@ private:
     int draggingKnob = -1;
 };
 
+// A short two-position slide in the style of Modalis's SNARES switch (its TUNING page's TuneRow, Format::onOff;
+// since 2026-12-21, the JINGLES and SIZZLE panels): a rounded track 96 wide, bronze up to the thumb, the thumb at the
+// left (OFF) or the right (ON), OFF and ON under its ends. A click flips it; a drag past the middle sets the side it
+// ends on (onChange with the new side). Its component: the track's left end kThumb in, its centre line kThumb + 1
+// down; 2 x kThumb + 97 wide, 40 high (the end words under it).
+class SlideSwitch final : public juce::Component
+{
+public:
+    static constexpr float kTrack = 96.0f, kThumb = 7.0f; // Modalis's switchWidth and kThumbRadius
+
+    explicit SlideSwitch (const Fonts& f);
+    void setOn (bool o);
+    bool isOn() const noexcept { return on; }
+    std::function<void (bool)> onChange;
+
+    void paint (juce::Graphics& g) override;
+    void mouseEnter (const juce::MouseEvent&) override { repaint(); }
+    void mouseExit (const juce::MouseEvent&) override { repaint(); }
+    void mouseDown (const juce::MouseEvent&) override { repaint(); }
+    void mouseUp (const juce::MouseEvent& e) override;
+
+private:
+    const Fonts& fonts;
+    bool on = false;
+};
+
 } // namespace cymbalis::ui
