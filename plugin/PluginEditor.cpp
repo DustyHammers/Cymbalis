@@ -38,6 +38,7 @@ const juce::Rectangle<int> kCymbalArea (400, 40, CymbalView::designWidth, Cymbal
 const juce::Rectangle<int> kPedalArea (48, 594, HiHatPedal::designWidth, HiHatPedal::designHeight);
 const juce::Rectangle<int> kRowsArea (1192, 88, RowsColumn::designWidth, RowsColumn::designHeight);
 const juce::Rectangle<int> kKnobRowArea (344, 760, KnobRow::designWidth, KnobRow::designHeight);
+const juce::Rectangle<int> kJingleArea (44, 584, JinglePanel::designWidth, JinglePanel::designHeight);
 // The DHammers logo (UI_SPEC section 4): Pinyon Script at em size 48, its ink centred under
 // the CYMBAL box, level with the bottom row's -/+ and L/R marks.
 constexpr float kLogoSize = 48.0f;
@@ -252,6 +253,10 @@ Content::Content (CymbalisProcessor& p)
     // The hi-hat's pedal: shown on a preset with a pedal (the cymbal page).
     cymbal.pedal().setBounds (kPedalArea);
     addChildComponent (cymbal.pedal());
+    // The JINGLES panel: shown on a preset with jingle rings (the cymbal page).
+    jassert (kJingleArea.getPosition() == JinglePanel::frameOrigin());
+    cymbal.jingles().setBounds (kJingleArea);
+    addChildComponent (cymbal.jingles());
 
     addMouseListener (this, true); // a click anywhere cancels MIDI learn
 #if CYMBALIS_TUNING

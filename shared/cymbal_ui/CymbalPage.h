@@ -9,6 +9,7 @@
 #include "CymbalView.h"
 #include "HiHatPedal.h"
 #include "HitDisplay.h"
+#include "JinglePanel.h"
 #include "KnobRow.h"
 #include "RowsColumn.h"
 
@@ -33,6 +34,7 @@ public:
     HiHatPedal& pedal() noexcept { return pedalDrawing; }
     RowsColumn& rows() noexcept { return rowsColumn; }
     KnobRow& knobs() noexcept { return knobRow; }
+    JinglePanel& jingles() noexcept { return jinglePanel; } // on a preset with jingle rings
 
     // On the owner's timer (30 Hz in Cymbalis): the selected cymbal's hits, and while the page shows,
     // its preset, notes, the hi-hat's opening and pedal CC, the sizzle chain, the sticks and the MIDI
@@ -66,6 +68,7 @@ private:
     HiHatPedal pedalDrawing;
     RowsColumn rowsColumn;
     KnobRow knobRow;
+    JinglePanel jinglePanel;
 
     bool shown = true;
     bool cymbalCovered = false;

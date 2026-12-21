@@ -6,7 +6,7 @@ namespace cymbalis::ui
 {
 
 CymbalPage::CymbalPage (CymbalPageModel& m, const Fonts& fonts, const juce::Image& cymbalBackdrop)
-    : model (m), rowsColumn (m, fonts), knobRow (m, fonts)
+    : model (m), rowsColumn (m, fonts), knobRow (m, fonts), jinglePanel (m, fonts)
 {
     // The wireframe cymbal, and the hits it moves with.
     model.clearHits();
@@ -89,6 +89,8 @@ void CymbalPage::refresh()
         }
         jingleReadMs = now;
         cymbalView->setJingles (ringOn.data(), jingleShakes.data());
+        if (has)
+            jinglePanel.update (preset); // its switches, set here or on the TUNING page
     }
     const int cc = model.pedalCc();
     if (cc != shownPedalCc)
@@ -158,6 +160,9 @@ void CymbalPage::applyVisibility()
     rowsColumn.setVisible (shown);
     knobRow.setVisible (shown);
     pedalDrawing.setVisible (shown && kPresets[(size_t) preset].pedal);
+    if (model.presetHasJingles (preset))
+        jinglePanel.update (preset);
+    jinglePanel.setVisible (shown && model.presetHasJingles (preset));
 }
 
 void CymbalPage::setCymbalCovered (bool covered)

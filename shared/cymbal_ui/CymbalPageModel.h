@@ -59,6 +59,8 @@ public:
     virtual bool presetHasJingles (int /*preset*/) const { return false; }
     virtual bool jinglesOn (int /*preset*/, int /*ring*/) const { return false; }
     virtual float jingleShake (int /*ring*/, int /*pair*/) const { return 0.0f; }
+    // Sets a ring's switch (the JINGLES panel's OFF | ON; the same switch as Cymbalis's TUNING page's).
+    virtual void setJinglesOn (int /*preset*/, int /*ring*/, bool /*on*/) {}
 
     // The hits, one per strike: popHit takes the oldest (false when none is left); clearHits drops
     // them all (when the page is made, so that hits from before it are not shown).
