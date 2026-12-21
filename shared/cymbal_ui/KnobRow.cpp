@@ -298,10 +298,92 @@ void KnobRow::paintSection (juce::Graphics& g) const
     g.drawLine (kCentreX, y0 - 20.0f, kCentreX, y0 + thickness (0.0) + 16.0f, 1.2f);
 }
 
+// A stack without Blend Position controls (20" 13" 9" PRIMAL STACK; the chime stacks): its pieces in section as they
+// sit on the stand (CymbalShape::lower, z, inverted), at their true sizes and heights against each other, the largest's
+// radius the section's half width unless the stack is too tall for the row; each piece hatched as a single cymbal's
+// section, the stand's rod through them. No headers, travels or end words.
+void KnobRow::paintStack (juce::Graphics& g) const
+{
+    const auto* s = shapeOf (preset);
+    if (s == nullptr || s->numLower == 0)
+        return;
+    std::vector<const CymbalShape*> pieces { s };
+    for (int k = 0; k < s->numLower; ++k)
+        pieces.push_back (s->lower[(size_t) k]);
+    struct Cut
+    {
+        const CymbalShape* shape;
+        Profile prof;
+        // the surface's height in inches at radius r inches (the profile on the piece's height, down if inverted)
+        double z (double r) const noexcept
+        {
+            const double h = shape->R * prof.height (r / shape->R), base = shape->z * shape->R;
+            return shape->inverted ? base - h : base + h;
+        }
+    };
+    std::vector<Cut> cuts;
+    double rMax = 0.0, zLo = 1.0e9, zHi = -1.0e9;
+    for (const auto* p : pieces)
+    {
+        cuts.push_back ({ p, Profile (*p) });
+        rMax = std::max (rMax, p->R);
+        for (int k = 0; k <= 100; ++k)
+        {
+            const double z = cuts.back().z (p->R * k / 100.0);
+            zLo = std::min (zLo, z);
+            zHi = std::max (zHi, z);
+        }
+    }
+    constexpr float kBottom = 968.0f, kTallest = 190.0f; // the lowest point's place, the most the stack may rise
+    const float unit = (float) std::min ((double) kHalfWidth / rMax, (double) kTallest / std::max (1.0e-6, zHi - zLo)); // per inch
+    const auto px = [&] (double r, float side) { return kCentreX + side * (float) r * unit; };
+    const auto py = [&] (double z) { return kBottom - (float) (z - zLo) * unit; };
+    constexpr int n = 160;
+    for (const auto& c : cuts)
+    {
+        const double R = c.shape->R;
+        const auto t = [&] (double rf) { return (3.5f - 2.0f * (float) rf) * (float) (0.5 + 0.5 * R / rMax); };
+        for (const float side : { -1.0f, 1.0f })
+        {
+            g.setColour (kHatch);
+            const int lines = juce::roundToInt (kHatchLines * R / rMax);
+            for (int k = 0; k < lines; ++k)
+            {
+                const double rf = (double) k / lines;
+                const float x = px (rf * R, side), y = py (c.z (rf * R));
+                g.drawLine (x, y + 0.6f, x, y + t (rf) - 0.6f, 0.8f);
+            }
+            juce::Path top, bottom;
+            for (int k = 0; k <= n; ++k)
+            {
+                const double rf = (double) k / n;
+                const juce::Point<float> a (px (rf * R, side), py (c.z (rf * R))), b (a.x, a.y + t (rf));
+                k == 0 ? top.startNewSubPath (a) : top.lineTo (a);
+                k == 0 ? bottom.startNewSubPath (b) : bottom.lineTo (b);
+            }
+            g.setColour (palette::rowOutline);
+            g.strokePath (bottom, juce::PathStrokeType (1.0f));
+            g.setColour (palette::bronze);
+            g.strokePath (top, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
+            const float xr = px (R, side), yr = py (c.z (R));
+            g.drawLine (xr, yr, xr, yr + t (1.0), 1.2f);
+        }
+    }
+    g.setColour (kRod);
+    g.drawLine (kCentreX, kBottom + 14.0f, kCentreX, py (zHi) - 18.0f, 1.2f);
+}
+
 void KnobRow::paint (juce::Graphics& g)
 {
     if (! blends[0]->isVisible() && ! blends[1]->isVisible())
+    {
+        if (const auto* s = shapeOf (preset); s != nullptr && s->numLower > 0 && ! kPresets[(size_t) preset].pedal)
+        {
+            drawInPageUnits (g);
+            paintStack (g);
+        }
         return;
+    }
     drawInPageUnits (g);
     paintSection (g);
     const auto* s = shapeOf (preset);

@@ -56,6 +56,7 @@ private:
     void sliderDragStarted (juce::Slider*) override;
     void sliderDragEnded (juce::Slider*) override;
     void paintSection (juce::Graphics& g) const;
+    void paintStack (juce::Graphics& g) const;
 
     CymbalPageModel& model;
     const Fonts& fonts;
