@@ -50,6 +50,7 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
   - **The swell scale** (EDGE SWELL, since 2026-12-17; `docs/TUNING.md`, "EDGE SWELL"; `docs/PORT_MAP.md`, live-engine decision 43). On the bow rows (`Blend::bowToEdge`: BOW and BOW2) of a preset where Blend Position 2 swells (`swellKnob` in `SlotTable.h`: one bake, no pedal, a BOW row and an EDGE row; the rides, the crashes, 22" SWISH, 18" CHINA LOW and the splashes), the strike carries Blend Position 2 as its scale k (`rowSwell`): `FastEngine::strike (entry, velocity, position, k)`. On 14" HI HATS (since 2026-12-19; `hatBlend`, live-engine decision 44) the bow rows carry Blend Position 2 the same way, and the hi-hat's strike takes it as the EDGE capture's share in its TIP strike (no swell); its bell rows take Blend Position 1 through their position, as on the other presets with blend knobs. Every other row, and every row of the stacks and the chimes, carries 0 and calls the three-argument `strike`, as before; k = 0 plays the hit as before, bit for bit. The engine finds the bake's `EDGE` entry and the loudness tables itself and hands over where the entry's tuning has the swell on. It is still one hit: one hit event and one strike report, the bow's.
   - The engine velocity follows the Velocity Sensitivity law, vf + s (v − vf) with vf = 100/127 (section 6).
 - **The hi-hat's pedal.** `setPedal (value, sample)` takes 0 (closed) to 127 (open), from that sample on. `pedalOpenness()` is the engine's smoothed openness at the end of the last block, for the editor.
+- **The CHOKE** (since 2026-12-21; `docs/PORT_MAP.md`, "CHOKE", live-engine decision 46). `setChoke (value, sample)` takes 0 (no hand) to 127 (the firmest grip), from that sample on, on every part of the playing preset; a cymbal loaded later takes the value held (`chokeValueNow()`). `presetHasChoke (preset)` (`SlotTable.h`) gives the presets with one: all but the hi-hats and 22" 20" 13" 9" PRIMAL STACK; on the others it does nothing.
 - **The sizzle chain.** `setChainOn (preset, on)` is a switch per preset, which the cymbal of that preset takes at every block. `chainEnvelope()` gives its envelope for the editor.
 - **The jingle ring** (section 1.8). `setJinglesOn (preset, ring, on)` is a switch per ring (`jingleRing (preset, part)`, `Jingles.h`), which its part takes at every block; `presetHasJingles (preset)` whether its parts carry one; `jingleShake (ring, pair)` each ring's pairs' shakes at the end of the last block, for the editor (0 while off).
 - **Hit events.** Each strike pushes a `HitEvent` (row, stick, rim, position, engine velocity) into a 64-event single-producer, single-consumer FIFO (`popHit`, `clearHits`). A full FIFO drops the event.
@@ -68,11 +69,12 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
 - **Notes.** The notes are kept per note set. The cymbals share theirs; each preset with notes of its own, the hi-hats (14" HI HATS, and since 2026-12-19 15" RAVEN HIHATS), keeps its own set, apart from the cymbals' and from each other's (`noteSet`: 0 the shared set, then 1, 2, … in `kPresets`'s order; `kNumNoteSets`, `defaultNote`). Several rows on one note all strike, in row order.
 - **MIDI learn.** The next note-on on the channel goes to the learning row of the chosen preset.
 - **Pedal CC.** The hi-hat's pedal CC is read on every channel (default CC 1, the mod wheel).
+- **Choke CC** (since 2026-12-21). The CHOKE's CC (`chokeCc`, `setChokeCc`, 1–127; default `kDefaultChokeCc`, CC 1) is read on every channel too and goes to `setChoke`. With both at CC 1 one controller moves both (only the hi-hats have a pedal, and they have no choke); the owner plans to move the pedal's default to CC 4.
 - **Sticks.** The stick chosen for each row of each preset.
 
-The owner parses its MIDI and hands over note-ons with a velocity above 0 (`noteOn`, any channel) and control changes (`controlChange`), between the instrument's `beginBlock` and `endBlock`. `beginBlock()` takes the channel and the pedal CC once per block.
+The owner parses its MIDI and hands over note-ons with a velocity above 0 (`noteOn`, any channel) and control changes (`controlChange`), between the instrument's `beginBlock` and `endBlock`. `beginBlock()` takes the channel, the pedal CC and the choke CC once per block.
 
-Another owner need not use it. Modalis maps its kit's notes its own way and calls `strikeRow` and `setPedal` itself.
+Another owner need not use it. Modalis maps its kit's notes its own way and calls `strikeRow`, `setPedal` and `setChoke` itself.
 
 ### 1.4 Saved state as plain data
 
@@ -90,7 +92,7 @@ The functions in `namespace session`:
 
 - **`capture`** reads the settings from an instrument and its note map.
 - **`apply`** sets them through the setters, in a fixed order (channel, pedal CC, notes, sticks, chain switches, jingle switches, preset, tuning). It is safe while the audio thread plays.
-- **`toAttributes`** gives the settings as the named text values Cymbalis writes on its session's `Session` element: the same names, values and order as before (`preset`, `midiChannel`, `pedalCc`, `note_...`, `stick_...`, `chain_<id>` only when on, `jingles_<id>` only when on).
+- **`toAttributes`** gives the settings as the named text values Cymbalis writes on its session's `Session` element: the same names, values and order as before (`preset`, `midiChannel`, `pedalCc`, `note_...`, `stick_...`, `chain_<id>` only when on, `jingles_<id>` only when on); since 2026-12-21 also `chokeCc`, only when not CC 1, so a session that never changed it reads as before in older builds.
 - **`fromAttributes`** reads such values back, the first of a name counting, with the fall-backs sessions have always had:
   - a missing value takes its default;
   - numbers are read as JUCE reads them;
@@ -191,6 +193,7 @@ noteMap->beginBlock();
 //         control change:         noteMap->controlChange (controller, value, sample);
 //     or, without the note map:   instrument->strikeRow (row, stick, velocity / 127.0, sample);
 //                                 instrument->setPedal (value, sample);
+//                                 instrument->setChoke (value, sample);
 instrument->endBlock();          // left and right now hold the cymbal
 
 // The editor (message thread):
@@ -251,6 +254,7 @@ The root `CMakeLists.txt` adds `shared/dhpool`, `plugin/dsp` and `shared/cymbal`
   - the categories (since 2026-12-17): the six names in order, every preset's category preset by preset, RIDE out of range;
   - the spec line's rows (since 2026-12-17): the three presets' rows exactly, none for every other preset or an index out of range;
   - the jingle ring (since 2026-12-20; section 1.8): rings on PRIMAL STACK's china and hats only (none on the hi-hats); on the stack, the ring switched on and off while silent, and its values moved to their ends while off, bit for bit as never on; on, the jingles play, finite, the same twice, a hard hit shakes the ring and none once switched off; the stack's china ring on alone leaves its hats as with both off; the session's `jingles_<id>` (on the stack `jingles_<id>_<part>`) only while on, restored;
+  - the CHOKE (since 2026-12-21; `docs/PORT_MAP.md`, "CHOKE"): the presets with one; the 18" crash's EDGE with the CC at 0 bit for bit as without, and nothing changed before the CC; 0.8 s after the hand, CC 1 and CC 127 each at least 10 dB under the one before; back at 0 what is left rings on; the note map's own CC; 14" HI HATS unchanged by it; a chime stack's parts choke; the session's `chokeCc` only when changed, restored.
 - **The unpack check.** `CymbalisUnpackCheck` runs on every run: every packed preset, and damaged copies of each, unpacked by the layer and by the JUCE unpack, must give the same tree bit for bit or the same error text.
 - **The processor identity check.** `tools/cymbalis_identity/processor/run.sh` builds Cymbalis's processor at a REF (default `origin/main`) and at the working tree, as two programs with the same driver (`main.cpp`, `target.cmake`). Both run the same scripted sessions through `processBlock`. For each case they print a hash of every output sample's bits, of what the editor reads after each block, and of the session `getStateInformation` then saves (with each tuning file's save time masked). The two must print the same. Both run REF's presets only (`--presets`, REF's list): a preset the working tree adds is left out, its rows' cases and onset peaks, and since 2026-12-15 what the saved session holds for it (its stick choices, own notes, sizzle chain switch and Tuning elements), cut out of the saved bytes before the hash; the rest of the session is hashed byte for byte as saved, and with no preset added the whole session is.
   - **The cases:**

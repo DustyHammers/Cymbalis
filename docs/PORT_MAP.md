@@ -1013,6 +1013,8 @@ A test switch (2026-12-07; `docs/TUNING.md`, "Spaced stereo (test)"), off by def
 
 45. **The jingle ring** (2026-12-20, the owner's: "create this jingle type instrument similar to sizzle change behavior on/off", from his tambourine recordings; version B, "clash", chosen by ear from the project session's renders, the parts, the TUNING group and the drawing approved from its mockups; "JINGLE RING" below). A 5" steel ring with five pairs of jingles resting around the bell, on 20" 13" 9" PRIMAL STACK's china and hats; not its chime and no other preset (the owner, 2026-12-21: the stack only for now). 14" HI HATS and 15" RAVEN HIHATS carried one on PR #134 until then; their measured entries stay in `Jingles.h` as spares, and any part can be given a ring by an entry in `kJingleParts`. It lives in the part's own `FastEngine` (`plugin/dsp/JingleLayer.*`), as the sizzle chain does: the plate's drive from its modes under 1 kHz (the hi-hat: from its band envelopes, with the pedal's choke) opens a gate, and each hit's drive also falls with the ring's settling time (0.2 s), so the rattle lasts about as long on every part; each pair clashes at random at a rate the gate and the plate's swing set; each clash rings the pair's two jingles, each a set of eight resonators from the recordings' modes. A switch per ring (the stack's china and hats each their own) with a 50 ms fade, and the sizzle chain's damping (the same machinery off the hi-hat; on the hi-hat, on the band gains). Five tuning values (`plugin/dsp/JingleSettings.h`). The parts are listed in the instrument layer (`shared/cymbal/Jingles.h`), not in their bakes: no bake and no delta's lock changes. Off, every part plays bit for bit as before.
 
+46. **The CHOKE** (2026-12-21, the owner's: "One thing we are going to need to prototype for all cymbals is a choke. Id like it to be controlled with Midi CC1 [...] the modes can't just be cutoff, and the modwhell would determine how quick they get cutoff"; the curve, the residual ring and the shares chosen by ear over four rounds of the project session's renders; "CHOKE" below). A hand on the cymbal, held by a MIDI CC (CC 1 by default, any channel, its own CC box in a CHOKE row): 0 is no hand, 1 to 127 a grip whose time to 60 dB down runs from 1.2 s to 0.265 s on a log scale. The hand adds to each mode's decay rate, as the sizzle chain's damping does (the rate factor 1 + s (f − 1), its own state): each mode's grip by where the hand sits on its nodal pattern, so some modes ring on under it; the bow's and the bell's strikes take less. It closes over a smoothstep (30 % of its T60, 12 to 120 ms) and lifts in 30 ms; what is left rings on. On every preset but the hi-hats (their pedal) and PRIMAL STACK; on a preset made of parts, all of them. Fixed for now: no tuning values. With the CC at 0, every part plays bit for bit as before.
+
 ### Implementation notes for these decisions
 
 - **Calibration is applied when the strike is injected.** Python multiplies the whole output by one scalar at the end. With NL off, every remaining mechanism is linear in amplitude, so the two give the same result to within rounding.
@@ -4230,3 +4232,46 @@ The CHINA part with the ring on is 4.6× faster than real time on one core of th
 - **Saved state:** the session's `jingles_<preset id>`, on a preset made of parts `jingles_<preset id>_<part id>` (only while on; Cymbalis's own `toAttributes` / `fromAttributes`); the tuning values `jingle_level_db`, `jingle_stop_db`, `jingle_density`, `jingle_swing`, `jingle_damping` (`CymbalTuning` now also derives from `JingleSettings`), written into tuning files and sessions only where they differ from the bake's, so untouched files read as before in older builds. The kit's tuning hand-over carries them with the rest of `CymbalTuning`.
 - **UI:** `CymbalPageModel` gets `presetHasJingles`, `jinglesOn (preset, ring)` and `jingleShake`, with defaults (no ring), so Modalis builds as before and draws no ring until its model gives them. The rings' drawing (`shared/cymbal_ui/JingleDrawing.*`) is the cymbal page's; the KIT page draws none.
 - **Parameters, MIDI, dhpool, bake format, bakes, locks:** none.
+
+## CHOKE
+
+Added 2026-12-21 (live-engine decision 46). The owner asked for a choke on every cymbal, held by MIDI CC 1 ("this would be a new articulation slot for all except primal stack and hi hats. Hit cc default would be changed to cc4 eventually"), with the modes not simply cut off and the CC setting how fast they go. Prototyped first on the 18" crash's EDGE at a medium velocity in the project session (renders only; nothing of the prototype is in the repo), then ported.
+
+### The prototype's rounds (2026-12-21)
+
+1. Four ways of stopping the modes (a uniform rate, a rate rising with frequency, a hand with a nodal grip, a two-stage grip) at CC 32, 64, 96 and 127: "Most sound too abrupt, try with residual ring".
+2. With residual ring (each mode's grip from a floor, so some ring on under the hand): R1 chosen, "correct up to 64 ish. Beyond that it seems too abrupt", and "CC 0 should be no choke".
+3. CC 0 none; CC 1 to 127 from 1.2 s to R1's old CC 64 (0.2651 s), log: approved on the crash and on NOVA RIDE's bow.
+4. The owner: "Bell hits would choke less overall I think, bow hits would get slightly more residual ring maybe 3-5 % more than edge and both bell and bow would have overall slower damping than edge maybe 5 %. The same choke CC1 would apply to all articulations": "I think it sounds mostly correct".
+
+### The engine (`plugin/dsp/FastEngine.*`)
+
+- **The hand:** `setChoke (cc)`; CC 0 no hand, CC c in 1..127 a rate λ = ln(1000) / T60, T60 = 1.2 s × (0.2651 / 1.2)^((c − 1) / 126). Its rate moves to a new target over a smoothstep of clamp(0.3 T60, 12 ms, 120 ms) (closing) or 30 ms (lifting), from where it is; it is applied at control points, in steps (each re-damps every ringing strike): when it has moved by 10 % of the larger of its old and new rate, by 0.3 per second, or reached its target (`kChokeStepRel`, `kChokeStepAbs`; a rate step bends the decay, it does not step the level).
+- **The grip per mode:** w = (0.12 + 0.88 sin²(π h)) × clamp((f / 1 kHz)^0.25, 0.6, 1.6), h the mode's hash (`laneHash01 (k × 7919 + 17)`), f its frequency: the hand sits somewhere on each mode's nodal pattern, the higher modes held a little more. The mode's rate factor f = 1 + λ w / its own rate.
+- **The shares (`chokeS`), by where the strike landed:** the edge (position under 0.25) 1; the bow (0.25 to 0.75) 0.95, and on the residual modes (sin² under 0.25) 0.95 × 0.96; the bell (from 0.75) 0.95 × 0.7. The sizzle chain's own articulation classes decide for the rows it names (bow, edge). Merged strikes weight their shares by energy, as the chain's; a held swell carries the hand it was damped with; the cascade takes the bow's.
+- **Envelope strikes** (bakes with onset envelopes): their coupling E decays through the chain's per-block factor (`chainX`), now the chain's term and the hand's together.
+- **The instrument layer:** `presetHasChoke` (`shared/cymbal/SlotTable.h`); `CymbalInstrument::setChoke (value, sample)` on every part, a new cymbal taking the value held; `NoteMap`'s `chokeCc` (default 1, `kDefaultChokeCc`; read on any channel, as the PEDAL's CC); the session's `chokeCc` (only when not 1).
+
+### Checks (2026-12-22; the Linux build machine, in memory)
+
+- The ported engine against the prototype's: within 0.1 dB on NOVA RIDE's BELL, BOW and EDGE at CC 64 and 127; with no hand, bit for bit. The stepped rate against applying it every control block: within 0.2 dB from 0.2 to 1.8 s on NOVA RIDE's three rows and the 18" crash's EDGE at CC 20, 64 and 127.
+- The 18" crash's EDGE at 0.6, the hand on 0.2 s after: 16.4 dB down at +0.3 s at CC 64, 23.7 dB at CC 127, against no hand.
+- The chain-off identity: 66 of 66 cases.
+- The instrument test's "choke": the presets; CC 0 bit for bit as none; 0.8 s after the hand, about −11 / −23 / −45 dB (none / CC 1 / CC 127); the lift rings on; its own CC; 14" HI HATS unchanged; a chime stack's parts choke; the session's `chokeCc`.
+- The cymbal page's test: the CHOKE box on each preset with a choke, the PEDAL box on the hats, never both; drawn from `chokeCc`; its grid opens in the owner's layer.
+
+### Cost (`cymbalis_bench --bake ... --choke`, every slot playing, the hand moving from CC 0 to 127 and back every 2 s, 48 kHz / 256)
+
+With the rate applied at every control block, NOVA RIDE took 17.7 % → 39.7 % of a core and the 18" crash 6.4 → 13.3 %; applied in steps, neither measurably more than with no hand (NOVA RIDE 18–24 %, the crash 6–7 %, within this machine's run-to-run spread). CI's full tests run both with `--choke` at 44.1 and 96 kHz.
+
+### Anything that looks wrong
+
+- With its default CC 1, the CHOKE shares the PEDAL's CC: in a kit with the hats and another cymbal on one MIDI input, the hi-hat pedal also grips the other cymbals. The owner's plan is to move the PEDAL's default to CC 4.
+
+### Merge impact (Modalis)
+
+- **Engine:** per `FastEngine`, no shared state, safe as a parallel job. With the CC at 0, every part plays bit for bit as before.
+- **Instrument layer:** `presetHasChoke`, `kDefaultChokeCc`; `CymbalInstrument::setChoke (value, sample)` and `chokeValueNow()`; `NoteMap::chokeCc` / `setChokeCc` and its routing in `controlChange`. The kit's note map would route its own choke CC to each cymbal's instrument.
+- **Saved state:** the session's `chokeCc`, written only when not 1, so older builds read new sessions as before.
+- **UI:** `CymbalPageModel` gets `chokeCc` / `setChokeCc` with defaults (CC 1), so Modalis builds as before; the rows column's CHOKE row and its CC box (`RowsColumn::chokeBox`) are the cymbal page's, and the rows are now 74 apart on the standard layouts.
+- **Parameters, dhpool, bake format, bakes, locks:** none.
