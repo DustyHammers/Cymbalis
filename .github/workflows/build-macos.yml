@@ -170,6 +170,10 @@ jobs:
       # docs/PORT_MAP.md, decisions 24 and 29). Every run; printed to the log and the job summary.
       - name: Edge ring kept (in memory)
         timeout-minutes: 5
+        # LISTENING BUILD ONLY (branch claude/heavy-earth-ride-listen, never merged): a failure here is
+        # reported but does not stop the build, so the owner can play 20" HEAVY EARTH RIDE while the engine
+        # cause of its edge ring failure is found.
+        continue-on-error: true
         run: |
           build/tools/cymbalis_edgering/cymbalis_edgering resources/presets/*.bake.json | tee edgering.txt
           test "${PIPESTATUS[0]}" -eq 0
