@@ -2311,6 +2311,39 @@ void chokeChecks (const std::shared_ptr<const PresetLibrary>& library)
     check (play (hats, 7, 127, -1, 2) == play (hats, 7, 0, -1, 2), "14\" HI HATS: no choke");
     // A preset with parts: every part takes it.
     check (level (play (chimes, 1, 127, -1, 1), 200, 220) < level (play (chimes, 1, 0, -1, 1), 200, 220) - 10.0, "a chime stack's parts choke");
+    // A switch to another preset clears the hand: held at 127 on the crash, the next preset plays unchoked (as with
+    // no CC at all), and the CC still chokes it once it moves again.
+    {
+        const auto playSwitched = [&] (bool chokeFirst, int chokeAfter) {
+            CymbalInstrument c (library);
+            c.setPreset (crash);
+            c.prepare (48000.0);
+            NoteMap m (c);
+            constexpr int n = 256, blocks = 400;
+            std::vector<float> l ((std::size_t) (n * blocks)), r ((std::size_t) (n * blocks));
+            for (int b = 0; b < blocks; ++b)
+            {
+                if (b == 20)
+                    c.setPreset (presetIndexOf ("nova_ride"));
+                c.loaderTick();
+                m.beginBlock();
+                c.beginBlock (l.data() + b * n, r.data() + b * n, n, {});
+                if (b == 5 && chokeFirst)
+                    m.controlChange (1, 127, 0);
+                if (b == 150)
+                    c.strikeRow (2, Stick::shoulder, 0.6, 0);
+                if (b == 200 && chokeAfter > 0)
+                    m.controlChange (1, chokeAfter, 0);
+                c.endBlock();
+                HitEvent e;
+                while (c.popHit (e)) {}
+            }
+            return l;
+        };
+        const auto open = playSwitched (false, 0), held = playSwitched (true, 0), again = playSwitched (true, 127);
+        check (level (held, 150, 400) == level (open, 150, 400) && level (again, 300, 320) < level (open, 300, 320) - 10.0,
+               "a switch to another preset clears the hand; the CC chokes it again once it moves");
+    }
     // The session: chokeCc only when changed, and restored.
     {
         CymbalInstrument a (library);

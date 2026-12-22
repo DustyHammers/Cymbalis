@@ -466,6 +466,8 @@ void CymbalInstrument::beginBlock (float* left, float* right, int numSamples, co
                     if (p.engine != nullptr)
                         p.engine->setPedal (pedalOpening (next->preset), true); // the hi-hat takes the pedal where it is
                 Cymbal* old = current;
+                if (old == nullptr || old->preset != next->preset)
+                    chokeValue = 0; // the CHOKE (decision 46): another preset starts without the hand, until its CC moves
                 current = next;
                 newCymbal = true;
                 if (old != nullptr && ringing (*old) && ! fadeLeft.empty())
@@ -485,7 +487,7 @@ void CymbalInstrument::beginBlock (float* left, float* right, int numSamples, co
 #endif
     engine = current != nullptr ? current->engine() : nullptr;
     playing = engine != nullptr && engine->isPrepared();
-    applyChoke(); // the CHOKE: a new cymbal takes the hand where it is
+    applyChoke(); // the CHOKE: a cymbal rebuilt for the same preset takes the hand where it is (another preset: none)
     // The sizzle chain: the current preset's switch, every block (a new cymbal takes it at once).
     if (engine != nullptr && engine->hasChain())
         engine->setChain (chainSwitch[(std::size_t) current->preset].load());

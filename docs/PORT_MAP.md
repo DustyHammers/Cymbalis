@@ -4250,7 +4250,7 @@ Added 2026-12-21 (live-engine decision 46). The owner asked for a choke on every
 - **The grip per mode:** w = (0.12 + 0.88 sin²(π h)) × clamp((f / 1 kHz)^0.25, 0.6, 1.6), h the mode's hash (`laneHash01 (k × 7919 + 17)`), f its frequency: the hand sits somewhere on each mode's nodal pattern, the higher modes held a little more. The mode's rate factor f = 1 + λ w / its own rate.
 - **The shares (`chokeS`), by where the strike landed:** the edge (position under 0.25) 1; the bow (0.25 to 0.75) 0.95, and on the residual modes (sin² under 0.25) 0.95 × 0.96; the bell (from 0.75) 0.95 × 0.7. The sizzle chain's own articulation classes decide for the rows it names (bow, edge). Merged strikes weight their shares by energy, as the chain's; a held swell carries the hand it was damped with; the cascade takes the bow's.
 - **Envelope strikes** (bakes with onset envelopes): their coupling E decays through the chain's per-block factor (`chainX`), now the chain's term and the hand's together.
-- **The instrument layer:** `presetHasChoke` (`shared/cymbal/SlotTable.h`); `CymbalInstrument::setChoke (value, sample)` on every part, a new cymbal taking the value held; `NoteMap`'s `chokeCc` (default 1, `kDefaultChokeCc`; read on any channel, as the PEDAL's CC); the session's `chokeCc` (only when not 1).
+- **The instrument layer:** `presetHasChoke` (`shared/cymbal/SlotTable.h`); `CymbalInstrument::setChoke (value, sample)` on every part; the same preset's cymbal rebuilt takes the value held, a switch to another preset clears it (2026-12-22: the PR's identity run showed the hi-hat pedal's CC 1 at 90 choking the next preset; the owner chose to clear it and to move the pedal's default to CC 4); `NoteMap`'s `chokeCc` (default 1, `kDefaultChokeCc`; read on any channel, as the PEDAL's CC); the session's `chokeCc` (only when not 1).
 
 ### Checks (2026-12-22; the Linux build machine, in memory)
 
@@ -4266,7 +4266,7 @@ With the rate applied at every control block, NOVA RIDE took 17.7 % → 39.7 % o
 
 ### Anything that looks wrong
 
-- With its default CC 1, the CHOKE shares the PEDAL's CC: in a kit with the hats and another cymbal on one MIDI input, the hi-hat pedal also grips the other cymbals. The owner's plan is to move the PEDAL's default to CC 4.
+- With its default CC 1, the CHOKE shared the PEDAL's CC: a pedal held open on the hats choked the next preset after a switch (the identity check's `preset_switch`), and in a kit on one MIDI input the pedal would grip the other cymbals. Fixed 2026-12-22, the owner's choice: a switch to another preset clears the hand, and the PEDAL's default is CC 4.
 
 ### Merge impact (Modalis)
 
