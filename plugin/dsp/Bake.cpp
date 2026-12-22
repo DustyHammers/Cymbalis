@@ -758,7 +758,8 @@ void shiftBands(std::vector<double>& v, size_t n, double s)
 }
 
 // The pitch the bake is built at: the override (a rebuild at another PITCH), else its tuning block's
-// pitch_semitones, else 0.
+// pitch_semitones, else 0. Any bake since live-engine decision 47 (2026-12-22, 20" HEAVY EARTH RIDE: a single
+// cymbal whose tuning block carries its pitch); a stack part's only before.
 double builtPitch(const json::Value& root, const double* pitchOverride)
 {
     double p = 0.0;
@@ -773,8 +774,6 @@ double builtPitch(const json::Value& root, const double* pitchOverride)
     if (p == 0.0)
         return p;
     const auto has = [&](const char* key) { const json::Value* v = root.find(key); return v != nullptr && !v->isNull(); };
-    if (!has("stack"))
-        throw BakeError("a pitch other than 0 needs a stack part's bake (a stack block)");
     if (has("added_modes") || has("doublets") || has("edge_tail") || has("hihat"))
         throw BakeError("PITCH moves a bake without added modes, doublets, an edge tail or a hi-hat block");
     // An entry's own envelope data (decision 42) moves with edge_npz's (buildBake).
