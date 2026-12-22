@@ -983,7 +983,7 @@ A test switch (2026-12-07; `docs/TUNING.md`, "Spaced stereo (test)"), off by def
     - **Time.** Each band is read at its envelope time (the strike's onset shift and ring length, as for the modes), so RING LENGTH stretches the noise with its band. A strike's noise ends one frame past its data (about 8 s on the china, 2 s on the hats).
     - **Voices.** At most 16 sound together on a part (8 before decision 42); a seventeenth fades the oldest out over 30 ms (a raised cosine) in one of 4 spare voices; with none free the oldest fading one stops at once. All allocated in `prepare()`.
     - **Its stream.** A `Pcg64` of its own (`noiseStream`: the render stream mixed with constants of its own), Gaussian by a 128-layer ziggurat.
-40. **A piece's PITCH** (2026-12-12, the owner's: the china at −6 "to give a sense of larger cymbals"; "PRIMAL STACK" below, "Pitch"). PITCH (`pitch_semitones`, a TUNING value per piece, −12 to +12, 0.1 steps; the china's default −6, the hats' and the chime's 0). A part played at pitch p is exactly its bake after `tools/scratch/pitch.py` (the project session's) with −p semitones, loaded as the loader loads that bake: with r = 2^(p/12), every mode's frequency, drift and contact-step phase × r; the modes' bands recomputed (`vel_tilt_mode_band`, `bow_onset_mode_band`, `edge_npz.band_index`); the NPZ envelopes and RMS correction moved by −3·log2(r) bands (linear between bands, the top band held). Everything else stays (ring times, own-mode weights and ring times, `lf_sigmoid`, `mf_bandpass`, levels). The shift is made before every derivation of the loader (`loadBakeFromJson (root, name, pitch)`); at 0 the bake loads as baked. The share and noise data are at the piece's default pitch (`data_pitch_semitones`): at pitch p band b reads band b + (default − p)/4, linear, clamped at the ends; the bands whose upper edge is at or below 300 Hz keep share 1 and noise 0. A PITCH change rebuilds that piece's parts on the loader thread when the slider is released, as RING LENGTH does; the other parts ring on. A bake without a `stack` block refuses a pitch other than 0, as does one with added modes, doublets, an edge tail or a hi-hat block; an entry's own envelope data moves with `edge_npz`'s (decision 42).
+40. **A piece's PITCH** (2026-12-12, the owner's: the china at −6 "to give a sense of larger cymbals"; "PRIMAL STACK" below, "Pitch"). PITCH (`pitch_semitones`, a TUNING value per piece, −12 to +12, 0.1 steps; the china's default −6, the hats' and the chime's 0). A part played at pitch p is exactly its bake after `tools/scratch/pitch.py` (the project session's) with −p semitones, loaded as the loader loads that bake: with r = 2^(p/12), every mode's frequency, drift and contact-step phase × r; the modes' bands recomputed (`vel_tilt_mode_band`, `bow_onset_mode_band`, `edge_npz.band_index`); the NPZ envelopes and RMS correction moved by −3·log2(r) bands (linear between bands, the top band held). Everything else stays (ring times, own-mode weights and ring times, `lf_sigmoid`, `mf_bandpass`, levels). The shift is made before every derivation of the loader (`loadBakeFromJson (root, name, pitch)`); at 0 the bake loads as baked. The share and noise data are at the piece's default pitch (`data_pitch_semitones`): at pitch p band b reads band b + (default − p)/4, linear, clamped at the ends; the bands whose upper edge is at or below 300 Hz keep share 1 and noise 0. A PITCH change rebuilds that piece's parts on the loader thread when the slider is released, as RING LENGTH does; the other parts ring on. A bake without a `stack` block refused a pitch other than 0 until decision 47 (any bake may carry one since); one with added modes, doublets, an edge tail or a hi-hat block still does; an entry's own envelope data moves with `edge_npz`'s (decision 42).
 41. **Presets made of parts** (2026-12-12; `docs/INSTRUMENT.md`, "Presets made of parts"). A preset may name several parts, each a bake and a `FastEngine` of its own, grouped into pieces (the cymbals of a stack). `PresetLibrary` loads each part; `CymbalInstrument` builds, prepares, swaps and fades a preset's parts together and renders them into the same block, summed before Volume and Pan; each row strikes its part's entry at its own position. Tuning, the triple buffer, the ring-length and pitch rebuilds and `onsetPeaks` work per part; the TUNING page and tuning files work per piece (`docs/TUNING.md`, "Presets made of parts"). A preset with one bake is part 0 of itself and plays exactly as before. The first such preset is 20" 13" 9" PRIMAL STACK: three pieces, five parts until decision 42, three since.
 42. **A round-robin row on its entry's own envelope data** (2026-12-14, the owner's: PRIMAL STACK's CHINA and HATS on one engine copy each, approved by ear from the project session's renders; "PRIMAL STACK" below). Each piece's TIP part becomes an entry `TIP` of its EDGE part's bake, carrying the TIP part's `edge_npz` as its own `envelope_npz` (decision 25), so one copy of the engine plays both rows of a piece and its cymbal-wide state (re-hit damping, the LF/MF build-up, cascade, merges, wander) hears both, as one cymbal would. Five changes let that entry play its data exactly as the TIP part's `EDGE` entry played it; a bake without such an entry plays bit for bit as before.
     - **A. The row** (`readStack`). A round-robin row may strike an entry at 0.0 without own modes whose `envelope_npz` is present (`StackRow::ownData`); its captures' velocities must then be among that data's `velocities`, not `edge_npz`'s. Every other check stays.
@@ -1012,6 +1012,7 @@ A test switch (2026-12-07; `docs/TUNING.md`, "Spaced stereo (test)"), off by def
     - **Unchanged:** the EDGE, FOOT and SPLASH strikes, the choke and the opening, the hats' VELOCITY MAP (HIT STRENGTH and PEDAL; `bellLaneMoves` leaves out a preset with a pedal). Nothing allocated; the hats bench unchanged (3.46 % against 3.51 % before, the same output).
 
 45. **The jingle ring** (2026-12-20, the owner's: "create this jingle type instrument similar to sizzle change behavior on/off", from his tambourine recordings; version B, "clash", chosen by ear from the project session's renders, the parts, the TUNING group and the drawing approved from its mockups; "JINGLE RING" below). A 5" steel ring with five pairs of jingles resting around the bell, on 20" 13" 9" PRIMAL STACK's china and hats; not its chime and no other preset (the owner, 2026-12-21: the stack only for now). 14" HI HATS and 15" RAVEN HIHATS carried one on PR #134 until then; their measured entries stay in `Jingles.h` as spares, and any part can be given a ring by an entry in `kJingleParts`. It lives in the part's own `FastEngine` (`plugin/dsp/JingleLayer.*`), as the sizzle chain does: the plate's drive from its modes under 1 kHz (the hi-hat: from its band envelopes, with the pedal's choke) opens a gate, and each hit's drive also falls with the ring's settling time (0.2 s), so the rattle lasts about as long on every part; each pair clashes at random at a rate the gate and the plate's swing set; each clash rings the pair's two jingles, each a set of eight resonators from the recordings' modes. A switch per ring (the stack's china and hats each their own) with a 50 ms fade, and the sizzle chain's damping (the same machinery off the hi-hat; on the hi-hat, on the band gains). Five tuning values (`plugin/dsp/JingleSettings.h`). The parts are listed in the instrument layer (`shared/cymbal/Jingles.h`), not in their bakes: no bake and no delta's lock changes. Off, every part plays bit for bit as before.
+47. **PITCH on any bake** (2026-12-22, the owner's: 20" HEAVY EARTH RIDE "slightly lower pitch", its sound chosen by ear a semitone under RAVEN from the project session's renders, with "independent tuning" for the derived preset; "20" HEAVY EARTH RIDE" below). Decision 40's PITCH, until now only for a bake with a `stack` block (a stack's part), may sit in the tuning block of any bake (`pitch_semitones`): the loader shifts it exactly as decision 40 says, before every derivation. Still refused at a pitch other than 0: a bake with added modes, doublets, an edge tail or a hi-hat block (as before). `builtPitch` (`Bake.cpp`) and the tuning reader (`Tuning.cpp`) drop their "stack parts only" check; nothing else changes. The TUNING page still shows PITCH on a stack's pieces only (`docs/TUNING.md`), so a single cymbal's pitch is its bake's: a tuning file saved for it has no PITCH, and loading one keeps the bake's. Every bake until now has PITCH 0 and loads bit for bit as before. (Decision 46 is CHOKE, on its own pull request.)
 
 ### Implementation notes for these decisions
 
@@ -4230,3 +4231,87 @@ The CHINA part with the ring on is 4.6× faster than real time on one core of th
 - **Saved state:** the session's `jingles_<preset id>`, on a preset made of parts `jingles_<preset id>_<part id>` (only while on; Cymbalis's own `toAttributes` / `fromAttributes`); the tuning values `jingle_level_db`, `jingle_stop_db`, `jingle_density`, `jingle_swing`, `jingle_damping` (`CymbalTuning` now also derives from `JingleSettings`), written into tuning files and sessions only where they differ from the bake's, so untouched files read as before in older builds. The kit's tuning hand-over carries them with the rest of `CymbalTuning`.
 - **UI:** `CymbalPageModel` gets `presetHasJingles`, `jinglesOn (preset, ring)` and `jingleShake`, with defaults (no ring), so Modalis builds as before and draws no ring until its model gives them. The rings' drawing (`shared/cymbal_ui/JingleDrawing.*`) is the cymbal page's; the KIT page draws none.
 - **Parameters, MIDI, dhpool, bake format, bakes, locks:** none.
+
+## 20" HEAVY EARTH RIDE
+
+Added 2026-12-22. One preset of one bake, re-voiced from 22" RAVEN MEDIUM-THIN RIDE without a recording: **20" HEAVY EARTH RIDE** (id `heavy_earth_ride`), a RIDE. The owner asked for "very heavy, slightly lower pitch, much more focused but larger sounding bell, ultra dry clear stick articulation, edge would move to slightly lower pitch with more 'clang' than wash", and chose the sound by ear from the project session's velocity ladders (rounds 1–9: the bow and bell of candidate Q1, the edge of version H, a semitone down), and the drawing from its mockups (option C3, the raw finish; bell profile 1), the name and the spec line ("B20 · 3150 G", "RAW"), all on 2026-12-22. Its bake is a full bake of its own (not a delta): tuning it never touches RAVEN, and tuning RAVEN never reaches it.
+
+**One engine change, decision 47:** PITCH in the tuning block of a bake that is not a stack's part. The preset is RAVEN's bank at −1 semitone (`pitch_semitones` −1 in its tuning block); the loader moves every mode, drift and contact-step phase × 2^(−1/12), the modes' bands, and the edge's envelope data, as decision 40 does for the stack's china. What changed besides: the `SlotTable.h` entry, last in the list (index 18; no other preset moves); its category (RIDE) and spec line (`CymbalSpec.h`); the packed list (`CMakeLists.txt`); the drawing (`CymbalShapes.h`'s `kHeavyEarthRideShape`, and a raw finish in `CymbalModel.cpp`, below); the preset list, nineteen names with seventeen in view; the CPU benchmark step; and the test tools (the instrument test's categories, spec line and "20" HEAVY EARTH RIDE"; the mouse test's `thindark` and new `earthride`; `HitTiming.cpp`; `wire.cpp` and `wire.sh`).
+
+### Rows and notes
+
+RAVEN's rows exactly: BELL and BELL_SHOULDER on the tip, BOW and BOW_SHOULDER on the tip, EDGE on the shoulder, BELL2 and BOW2 on the shoulder; the shared ride notes (no note set of its own); EDGE SWELL on the bow articulations with RAVEN's values; no sizzle chain.
+
+### The data
+
+- **Base data** (locked, `docs/BASELINE_MANIFEST.md`, "20" HEAVY EARTH RIDE"): the full bake, `presets/heavy_earth_ride/base/heavy_earth_ride.bake.json`, built in the project session from RAVEN's compiled-in bake at `d89deaa` (MD5 `f3d51d2ff5add4353ffd3989ba53a2ba`). Its builder is not in the repo.
+- **What the builder changed** (data only; every changed array rounded to 9 significant digits and its checksum recomputed):
+
+  | Part | Change | What it is for |
+  |---|---|---|
+  | Bow weights | per third octave, each mode weight ^ 2, each band's energy kept | focus: fewer, stronger tones |
+  | Bow ring times | from 1 kHz up, the non-dominant modes × 0.5, the dominant (the top quarter of each band) × 0.85; above 6 kHz × 0.6; then every mode × 0.75 | heavy and dry |
+  | Bow tick | `attack_band_gains` +9 dB (HARD) / +4.5 dB (SOFT) over 2.26–9 kHz, 10 ms | a clear stick |
+  | Build-up | LF and MF build-up depth 0 | no swell of the low end under the stick |
+  | Bell weights | tilted by (f / 2 kHz)^−0.2, then ^ 1.5, energy kept | larger and more focused |
+  | Bell ring | its 40 strongest modes below 2 kHz × 1.4 | the bell's body rings on |
+  | 3434.5 Hz | silent on the bell (its weight 0 there) | a high tone that rang on (the owner, round 6) |
+  | The highs | above 1.5 kHz, no mode rings longer than 1.3 × the median of its half-octave neighbours | the lingering high tones on bow and bell (round 9, Q1) |
+  | Edge velocity weights | ^ 3, every velocity row the middle row's | clang, and no rise in pitch at harder hits |
+  | Edge bands | 0.5–2 kHz +3 dB, above 4.5 kHz −1 dB; the wash from 2.26 kHz fading from 60 ms to −3 dB at 400 ms | more clang than wash |
+  | Edge decay | after each band's peak, 0.5× as long at velocity 0.3, rising to 1.0× at 1.0 | shorter on soft hits |
+  | Edge pitch | its band data one third octave lower | a lower edge |
+  | Levels | each slot level-matched to RAVEN's (0–0.5 s at velocity 0.8) | |
+  | Pitch | the tuning block's `pitch_semitones` −1 | slightly lower overall |
+
+- **The compiled-in bake** is the full bake with geometry 20 in and its own skip thresholds and loudness tables (`docs/BUILDS.md`, "20" HEAVY EARTH RIDE"). No chain reference (`tools/set_chain_ref.py` covers the six original rides and crashes).
+
+### Tried and not taken (the session's rounds, 2026-12-22)
+
+- **Killing single high tones on the bell** (3435 Hz, then the 4.3 kHz group) did not stop the lingering highs (the owner: "Still there in all"): they came from the bell's ring boost reaching above 2 kHz and the dominant modes ringing long while their neighbours were dried. The 40-mode boost below 2 kHz and the highs cap (Q1) fixed it; 3435 Hz stays silent on the bell.
+- **A steeper edge level curve by velocity** (H2, `level_vel_gain_power` 1.7): not taken. The edge's per-row levels cannot be set in its velocity weights: the engine normalises each row to its peak (`npzCouplingOf`).
+
+### The raw finish (the drawing)
+
+A raw, unlathed, unhammered B20 cymbal, buried for its patina. `CymbalShape::raw` (`CymbalShapes.h`), off on every other shape; on, `Geometry::buildMesh` (`CymbalModel.cpp`) draws:
+
+- **Patina patches:** a value noise over the plate (two octaves, a fixed hash, so the drawing never changes); where it is above 0.52 a segment takes the shape's copper colour at 0.55 + 1.1 × (n − 0.52).
+- **Mottling:** each vertex's light factor clamp(1 + 0.85 (2n − 1), 0.25, 1.9), outside the bell.
+- **The bell worn bright:** gold at 1.2 × (0.55 + 0.45 w), fading over 0.04 R at the bell's edge.
+
+The profile is a heavy one (bell profile 1, 0.28 R bell, no hammering, no bell line); copper #686246. Approved from the mockup page C3 (2026-12-22); the branch's snapshot matches it pixel for pixel in the cymbal, the cross-section and the name and spec line.
+
+### Checks (2026-12-22; on the Linux build machine, in memory)
+
+1. **The full bake is the sound the owner chose:** played by the branch's engine (no JUCE build), BOW, BELL, EDGE and both shoulder copies at 0.3, 0.8 and 1.0 against the project session's approved Q1 renders: 135–155 dB under the signal (the 9-digit rounding).
+2. **It loads a semitone under RAVEN:** the instrument test's "20" HEAVY EARTH RIDE" checks every mode at RAVEN's frequency × 2^(−1/12), RAVEN at 0.
+3. **Every other preset as on `d89deaa`:** the instrument test; `CymbalPageTest`; `tools/cymbalis_identity/wire.sh` every shape's colours bit for bit, the new shape's rose ends #704A3A / #DEB096 and copper #686246.
+
+### Cost (`cymbalis_bench --bake`, every slot playing)
+
+60 s, 256-sample blocks, 48 kHz, on the x86 Linux build machine (single runs), % of one core:
+
+| Preset | Plain | EDGE SWELL (BLEND POSITION 2 at 1) |
+|---|---|---|
+| 22" RAVEN MEDIUM-THIN RIDE | 5.45 % | |
+| 20" HEAVY EARTH RIDE | 6.54 % | 8.86 % |
+
+The same bank; more modes stay above their skip thresholds (the sharper weights). The 3× rule is CI's to judge: its CPU benchmark step runs it at 44.1, 48 and 96 kHz, plain and with EDGE SWELL.
+
+### Anything in the data that looks wrong
+
+Reported, not changed:
+
+- **The name.** "Earth Ride" is the model name in the owner's reference photos. The owner chose the name; it stays as given, and is flagged here only because the repo keeps maker names out.
+- **The base bake's `preset` and `sources`** name RAVEN's preset file and data (`presets/raven/`), since its bank is RAVEN's; its geometry (22 in), skip thresholds and loudness tables are RAVEN's until the compiled-in bake replaces them.
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule, Modalis gets:
+
+- **One more one-bake preset,** 20" HEAVY EARTH RIDE, `heavy_earth_ride`, a RIDE (`CymbalCategory::ride`), one engine copy. Modalis's category table needs a line for it (its copy of the category list).
+- **Preset indices:** `kNumPresets` 18 → 19, the new preset last (index 18): no other preset moves.
+- **Engine:** decision 47, PITCH on any bake. Existing bakes all have PITCH 0 and play bit for bit.
+- **Bakes:** one full bake, 379,620 bytes packed (944,516 bytes of JSON).
+- **UI:** the shared shapes gain `CymbalShape::raw` (off by default) and `kHeavyEarthRideShape`; `Geometry::buildMesh` draws the raw finish when it is on, every other shape as before. The KIT page renderer draws it through the same shape.
+- **Nothing else:** no parameters, no saved-state format change, no dhpool change.

@@ -319,7 +319,7 @@ In the panel, the **BANDS** section below the articulations works like a graphic
 
 | Group | Value | Key | Range | Presets | Notes |
 |---|---|---|---|---|---|
-| Piece | PITCH | `pitch_semitones` | −12 to +12 semitones, 0.1 steps | 20" 13" 9" PRIMAL STACK, per piece; 9" 6" CHIME STACK and 10" 7" CHIME STACK, per chime | Every mode of the piece, the envelopes with them (`docs/PORT_MAP.md`, live-engine decision 40). The bakes: CHINA −6, HATS and CHIME 0, every chime of the chime stacks 0. Rebuilds the piece's parts when released. See "Presets made of parts" below |
+| Piece | PITCH | `pitch_semitones` | −12 to +12 semitones, 0.1 steps | 20" 13" 9" PRIMAL STACK, per piece; 9" 6" CHIME STACK and 10" 7" CHIME STACK, per chime | Every mode of the piece, the envelopes with them (`docs/PORT_MAP.md`, live-engine decision 40). The bakes: CHINA −6, HATS and CHIME 0, every chime of the chime stacks 0. Rebuilds the piece's parts when released. See "Presets made of parts" below Not shown for a single cymbal, whose bake may still carry one ("Pitch on a single cymbal" below) |
 | | NOISE LEVEL | `noise_level_db` | −24 to +6 dB | 20" 13" 9" PRIMAL STACK: CHINA and HATS | The level of the noise layer, the short, noisy share of each strike (decision 39). Default 0 dB. From the next strike |
 | Cymbal | ZERO START (test) | `zero_start` | on/off | all | **A test, pending the owner's decision.** Each new strike starts every mode where its output is zero (its polarity still random), so a strike never makes the output jump. Off: exactly as before. Default off. From the next strike. See "Zero start (test)" below |
 | | MERGE FADE (test) | `merge_fade` | on/off | all but 14" HI HATS | **A test, pending the owner's decision.** When 24 strikes ring and two that still follow their envelopes must be merged, their level moves to the merged level over one control block instead of at once, so the ring doesn't jump. Off: exactly as before. Default off. See "Merge fade (test)" below |
@@ -725,6 +725,10 @@ Added 2026-12-20 (`docs/PORT_MAP.md`, "JINGLE RING", and live-engine decision 45
   - its peak, and the RMS of the first 500 ms after the strike, both channels.
 
   The 500 ms include whatever else is ringing. "(measuring)" shows until the 500 ms are over.
+
+### Pitch on a single cymbal
+
+Since 2026-12-22 (`docs/PORT_MAP.md`, live-engine decision 47) the tuning block of any bake may carry `pitch_semitones`, not only a stack part's: the loader shifts the whole bank as for a stack's piece (decision 40). Still refused at a pitch other than 0: a bake with added modes, doublets, an edge tail or a hi-hat block. The first is 20" HEAVY EARTH RIDE, RAVEN's bank re-voiced and played a semitone down (−1). The TUNING page shows PITCH on the stacks' pieces only, so on a single cymbal the pitch is its bake's: the page leaves it as it is, a tuning file saved for the preset has no `pitch_semitones`, and loading one keeps the bake's (the reader starts from the bake's tuning); a file that names PITCH for a single cymbal is refused, as before ("this preset is not made of parts"). `tools/apply_tuning.py` changes only the keys a file has, so it keeps it too. Every other single cymbal's bake has none (0).
 
 ## Tuning files
 
