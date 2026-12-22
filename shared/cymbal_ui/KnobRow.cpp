@@ -301,7 +301,7 @@ void KnobRow::paintSection (juce::Graphics& g) const
 // A stack without Blend Position controls (20" 13" 9" PRIMAL STACK; the chime stacks): its pieces in section as they
 // sit on the stand (CymbalShape::lower, z, inverted), at their true sizes and heights against each other, the largest's
 // radius the section's half width unless the stack is too tall for the row; each piece hatched as a single cymbal's
-// section, the stand's rod through them. No headers, travels or end words.
+// section, with no rod or line through the centre. No headers, travels or end words.
 void KnobRow::paintStack (juce::Graphics& g) const
 {
     const auto* s = shapeOf (preset);
@@ -334,8 +334,11 @@ void KnobRow::paintStack (juce::Graphics& g) const
             zHi = std::max (zHi, z);
         }
     }
-    constexpr float kBottom = 968.0f, kTallest = 190.0f; // the lowest point's place, the most the stack may rise
-    const float unit = (float) std::min ((double) kHalfWidth / rMax, (double) kTallest / std::max (1.0e-6, zHi - zLo)); // per inch
+    // The lowest point's place, the most the stack may rise, and the largest scale: a 20" cymbal's across the section
+    // (the owner, 2026-12-21: the chime stacks "scaled down"; they had filled the row's height), so every stack is
+    // drawn at most at PRIMAL STACK's 20" china's scale.
+    constexpr float kBottom = 968.0f, kTallest = 190.0f, kMostPerInch = kHalfWidth / 10.0f;
+    const float unit = (float) std::min ({ (double) kHalfWidth / rMax, (double) kTallest / std::max (1.0e-6, zHi - zLo), (double) kMostPerInch }); // per inch
     const auto px = [&] (double r, float side) { return kCentreX + side * (float) r * unit; };
     const auto py = [&] (double z) { return kBottom - (float) (z - zLo) * unit; };
     constexpr int n = 160;
@@ -347,7 +350,7 @@ void KnobRow::paintStack (juce::Graphics& g) const
         {
             g.setColour (kHatch);
             const int lines = juce::roundToInt (kHatchLines * R / rMax);
-            for (int k = 0; k < lines; ++k)
+            for (int k = 1; k < lines; ++k) // none at the centre
             {
                 const double rf = (double) k / lines;
                 const float x = px (rf * R, side), y = py (c.z (rf * R));
@@ -369,8 +372,7 @@ void KnobRow::paintStack (juce::Graphics& g) const
             g.drawLine (xr, yr, xr, yr + t (1.0), 1.2f);
         }
     }
-    g.setColour (kRod);
-    g.drawLine (kCentreX, kBottom + 14.0f, kCentreX, py (zHi) - 18.0f, 1.2f);
+    // No rod or centre line through a stack's section (the owner, 2026-12-21).
 }
 
 void KnobRow::paint (juce::Graphics& g)
