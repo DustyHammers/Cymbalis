@@ -1,7 +1,7 @@
 // cymbalis_bench — CPU cost of FastEngine, the plugin's real-time engine.
 //
 //   cymbalis_bench --bake BAKE.json [--sample-rate 48000 ...] [--seconds 60] [--block 256] [--chain] [--jingles] [--switches-off]
-//                  [--hit-scatter IN] [--brightness-spread DBOCT] [--swell]
+//                  [--hit-scatter IN] [--brightness-spread DBOCT] [--swell] [--choke]
 //
 // Plays every slot of the bake on a busy pattern: a strike every 1/8 s cycling through
 // the slots at their default positions, velocities cycling 0.3 .. 1.0, plus a second,
@@ -20,6 +20,9 @@
 // "Sizzle chain"); without it the chain is off, as the plugin starts.
 // --jingles plays with the jingle ring on (a part that has one: hihat.bake.json, primal_stack_china.bake.json,
 // primal_stack_hats.bake.json; shared/cymbal/Jingles.h, live-engine decision 45); without it the ring is off.
+// --choke plays with the CHOKE's hand moving (FastEngine::setChoke; docs/PORT_MAP.md, "CHOKE"; live-engine
+// decision 46): a CC every 10 ms, from 0 up to 127 and back every 2 s, so every component is damped again at
+// every control point it moves. The bake must have a choke (every part but the hi-hats').
 // --switches-off plays with FIXED PHASES and SPACED STEREO off (the old behaviour; docs/TUNING.md): the bake's
 // tuning with both switches off, as the TUNING page turns them off; without it they are the bake's (on by default
 // since 2026-12-08, docs/PORT_MAP.md, live-engine decision 36).
@@ -131,7 +134,7 @@ int main(int argc, char** argv)
     std::vector<double> rates;
     double seconds = 60.0, doubletsPct = -1.0, scatterIn = -1.0, brightSpread = -1.0;
     int block = 256;
-    bool chain = false, switchesOff = false, swell = false, jingles = false;
+    bool chain = false, switchesOff = false, swell = false, jingles = false, choke = false;
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
@@ -150,11 +153,12 @@ int main(int argc, char** argv)
         else if (a == "--hit-scatter") scatterIn = std::stod(next());
         else if (a == "--brightness-spread") brightSpread = std::stod(next());
         else if (a == "--swell") swell = true;
+        else if (a == "--choke") choke = true;
         else
         {
             std::fprintf(stderr, "usage: cymbalis_bench --bake BAKE.json [--sample-rate SR ...] [--seconds S] [--block N] "
                                  "[--doublets PCT] [--chain] [--jingles] [--switches-off] [--hit-scatter IN] [--brightness-spread DBOCT] "
-                                 "[--swell]\n");
+                                 "[--swell] [--choke]\n");
             return 2;
         }
     }
@@ -168,6 +172,8 @@ int main(int argc, char** argv)
             throw std::runtime_error(bakePath + " has no sizzle chain (--chain)");
         if (chain)
             std::printf("The sizzle chain on.\n\n");
+        if (choke)
+            std::printf("The CHOKE's hand moving: CC 0 to 127 and back every 2 s, a step every 10 ms.\n\n");
         if (jingles)
         {
             // The part's jingle ring, as the preset library gives it (shared/cymbal/Jingles.h), on.
@@ -242,7 +248,9 @@ int main(int argc, char** argv)
             engine.setChain(chain);
             engine.setJingles(jingles);
             const int64_t total = static_cast<int64_t>(seconds * sr);
-            struct Hit { int64_t sample; int slot; double velocity; }; // slot -1: the pedal at `velocity`
+            if (choke && ! engine.hasChoke())
+                throw std::runtime_error(bakePath + " has no choke (--choke)");
+            struct Hit { int64_t sample; int slot; double velocity; }; // slot -1: the pedal at `velocity`; -2: the choke's CC
             std::vector<Hit> hits;
             const double vel[] = {0.3, 0.45, 0.6, 0.75, 0.9, 1.0, 0.5};
             int k = 0;
@@ -256,6 +264,16 @@ int main(int argc, char** argv)
             {
                 for (int64_t m = 0; m * kPedalStepS < seconds; ++m)
                     hits.push_back({static_cast<int64_t>(double(m) * kPedalStepS * sr), -1, pedalOpenness(double(m) * kPedalStepS)});
+                std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.sample < b.sample; });
+            }
+            if (choke)
+            {
+                for (int64_t m = 0; double(m) * 0.01 < seconds; ++m)
+                {
+                    const int phase = int(m % 200); // 2 s: 100 steps up, 100 down
+                    const int cc = int(std::lround(127.0 * (phase < 100 ? phase : 200 - phase) / 100.0));
+                    hits.push_back({static_cast<int64_t>(double(m) * 0.01 * sr), -2, double(cc)});
+                }
                 std::stable_sort(hits.begin(), hits.end(), [](const Hit& a, const Hit& b) { return a.sample < b.sample; });
             }
             size_t strikes = 0;
@@ -281,6 +299,11 @@ int main(int argc, char** argv)
                     {
                         engine.process(L.data() + pos, R.data() + pos, at - pos);
                         pos = at;
+                    }
+                    if (hits[h].slot == -2)
+                    {
+                        engine.setChoke(static_cast<int>(hits[h].velocity));
+                        continue;
                     }
                     if (hits[h].slot < 0)
                     {
