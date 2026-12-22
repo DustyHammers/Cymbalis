@@ -2251,24 +2251,6 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
     }
 }
 
-// 20" HEAVY EARTH RIDE (2026-12-22; docs/PORT_MAP.md, "20\" HEAVY EARTH RIDE"): a single cymbal whose tuning block
-// carries a PITCH (live-engine decision 47): its bake loads 1 semitone down, every mode at RAVEN's frequency x
-// 2^(-1/12) (its data is RAVEN's bank, re-voiced), with its own tuning block, so RAVEN's stays as it was.
-void heavyEarthChecks (const std::shared_ptr<const PresetLibrary>& library)
-{
-    std::printf ("20\" HEAVY EARTH RIDE\n");
-    const auto& earth = library->preset (presetIndexOf ("heavy_earth_ride"));
-    const auto& raven = library->preset (presetIndexOf ("raven"));
-    bool ok = earth.bake != nullptr && raven.bake != nullptr && earth.error.empty()
-              && earth.bake->numModes == raven.bake->numModes && earth.bake->tuning.cymbal.pitchSemitones == -1.0
-              && raven.bake->tuning.cymbal.pitchSemitones == 0.0;
-    double worst = 0.0;
-    for (int i = 0; ok && i < earth.bake->numModes; ++i)
-        worst = std::max (worst, std::abs (earth.bake->freqHz[(size_t) i] / (raven.bake->freqHz[(size_t) i] * std::pow (2.0, -1.0 / 12.0)) - 1.0));
-    check (ok && worst < 1e-12, "it loads 1 semitone under RAVEN (every mode, its tuning block's PITCH -1), RAVEN at 0 (largest "
-                                    "relative difference " + std::to_string (worst) + ")");
-}
-
 int main (int argc, char** argv)
 {
     if (argc != 2)
@@ -2296,7 +2278,6 @@ int main (int argc, char** argv)
     swellChecks (library);
     categoryChecks();
     specChecks();
-    heavyEarthChecks (library);
     velocityMapChecks (library);
     jingleChecks (library);
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);

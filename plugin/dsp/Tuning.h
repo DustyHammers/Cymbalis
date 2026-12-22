@@ -179,9 +179,7 @@ struct CymbalTuning : ChainSettings, JingleSettings
     // A preset made of parts (docs/TUNING.md, "PITCH", "NOISE LEVEL"; docs/PORT_MAP.md, live-engine decisions 39
     // and 40), on a part's bake with a stack block: PITCH, the part's pitch (semitones, -12 .. +12; a change
     // rebuilds the part, as RING LENGTH does); NOISE LEVEL, its round-robin strikes' band noise (dB, -24 .. +6,
-    // parts with noise only), for strikes after the change. Since decision 47 any bake's tuning block may carry a
-    // PITCH (20" HEAVY EARTH RIDE's -1), which the TUNING page shows on the stacks' parts only. Elsewhere they stay
-    // at 0 and do nothing.
+    // parts with noise only), for strikes after the change. Elsewhere they stay at 0 and do nothing.
     double pitchSemitones = 0.0;
     double noiseLevelDb = 0.0;
     // 14" HI HATS (docs/TUNING.md; bakes with a hihat block), at a strike's openness o at its note-on:
@@ -295,7 +293,7 @@ constexpr const char* kHitScatterKey = "hit_scatter_in";                    // S
 constexpr const char* kPlateThicknessKey = "plate_thickness_mm";            // PLATE THICKNESS, mm
 constexpr const char* kHitBrightnessSpreadKey = "hit_brightness_spread_db"; // BRIGHTNESS SPREAD, dB per octave
 constexpr double kHitScatterMax = 2.0, kPlateThicknessMin = 0.4, kPlateThicknessMax = 3.0, kHitBrightnessSpreadMax = 2.0;
-constexpr const char* kPitchKey = "pitch_semitones";     // PITCH, semitones (any bake since decision 47)
+constexpr const char* kPitchKey = "pitch_semitones";     // PITCH, semitones (stack parts)
 constexpr const char* kNoiseLevelKey = "noise_level_db";   // NOISE LEVEL, dB (stack parts with noise)
 constexpr double kPitchMin = -12.0, kPitchMax = 12.0, kNoiseLevelMin = -24.0, kNoiseLevelMax = 6.0;
 constexpr const char* kHhTipOpenLevelKey = "hh_tip_open_level";  // TIP OPEN LEVEL, %

@@ -351,7 +351,7 @@ jobs:
             echo "#### raven_hihats_15 (a part delta of hihat)"
             echo
             "$BENCH" --bake resources/presets/raven_hihats_15.bake.json --seconds 60 --block 256 --sample-rate 44100 --sample-rate 48000 --sample-rate 96000
-            # 20" HEAVY EARTH RIDE: RAVEN's bank re-voiced, a semitone down (its tuning block's PITCH), no sizzle chain.
+            # 20" HEAVY EARTH RIDE: RAVEN's bank re-voiced (data only), no sizzle chain.
             echo
             echo "#### heavy_earth_ride"
             echo

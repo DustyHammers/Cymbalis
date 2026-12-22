@@ -389,8 +389,8 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         kNoRow,
     }} },
     // 20" HEAVY EARTH RIDE (docs/PORT_MAP.md, "20\" HEAVY EARTH RIDE"; 2026-12-22): a heavy, raw 20" ride re-voiced
-    // from 22" RAVEN MEDIUM-THIN RIDE's bake in the project session, 1 semitone lower (its tuning block's PITCH, live-engine
-    // decision 47). Its bake is the locked base bake (presets/heavy_earth_ride/base/) with geometry, skip thresholds and
+    // from 22" RAVEN MEDIUM-THIN RIDE's bake in the project session, lower by its weights (no PITCH). Its bake is the
+    // locked base bake (presets/heavy_earth_ride/base/) with geometry, skip thresholds and
     // loudness tables measured on it (docs/BUILDS.md); its own tuning block, so tuning it never reaches RAVEN. RAVEN's
     // five rows, entries, stick choices and blend knobs; one engine copy, 900 modes, the edge on its envelope data. No
     // sizzle chain. Its own wireframe, raw (kHeavyEarthRideShape).

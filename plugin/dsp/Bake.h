@@ -466,10 +466,9 @@ std::shared_ptr<const BakeData> loadBakeFromText(const std::string& text, const 
 // The same from a bake's JSON already parsed, or decoded from the packed form the plugin
 // embeds (plugin/PackedBake.h): the same tree gives the same BakeData.
 std::shared_ptr<const BakeData> loadBakeFromJson(const json::Value& root, const std::string& name);
-// The same at another pitch (docs/PORT_MAP.md, live-engine decisions 40 and 47): the bake as if
+// The same at another pitch (a stack part, docs/PORT_MAP.md, live-engine decision 40): the bake as if
 // tools/scratch/pitch.py had moved it to `pitchSemitones` (-12 .. 12), in place of its tuning block's
-// pitch_semitones. Any bake but one with added modes, doublets, an edge tail or a hi-hat block (BakeError at a
-// pitch other than 0); a stack part's only until decision 47.
+// pitch_semitones. Throws BakeError for a bake without a stack block at a pitch other than 0.
 std::shared_ptr<const BakeData> loadBakeFromJson(const json::Value& root, const std::string& name, double pitchSemitones);
 
 // Whether the DOUBLETS tuning value applies to slot s of the bake: every articulation of a bake with

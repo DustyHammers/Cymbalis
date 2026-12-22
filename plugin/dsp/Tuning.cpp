@@ -772,6 +772,8 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
     if (! (t.cymbal.pitchSemitones >= kPitchMin && t.cymbal.pitchSemitones <= kPitchMax)
         || ! (t.cymbal.noiseLevelDb >= kNoiseLevelMin && t.cymbal.noiseLevelDb <= kNoiseLevelMax))
         throw std::runtime_error("tuning: pitch_semitones must lie in -12 to 12 and noise_level_db in -24 to 6");
+    if (t.cymbal.pitchSemitones != 0.0 && ! b.stack.present)
+        throw std::runtime_error("tuning: pitch_semitones is for a stack part's bake (a stack block)");
     if (t.cymbal.noiseLevelDb != 0.0 && ! b.stack.noise)
         throw std::runtime_error("tuning: noise_level_db is for a stack part with noise");
     if (! (t.cymbal.hhTipOpenLevel >= 0.0 && t.cymbal.hhTipOpenLevel <= kHhTipOpenLevelMax)
