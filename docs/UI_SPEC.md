@@ -445,13 +445,13 @@ BELL and BOW start on TIP, BELL2 and BOW2 on SHOULDER ("Default sticks" above), 
 - **No pedal, no sizzle chain, no parts.** The drawing and hit display: sections 10 and 11.
 - **TUNING page:** as any one-bake preset's (`docs/TUNING.md`): its five articulations (BELL, BOW, EDGE, BELL_SHOULDER, BOW_SHOULDER), and EDGE VOICE FROM BOW, since its EDGE has envelope data.
 
-**20" HEAVY EARTH RIDE** (`heavy_earth_ride`; added 2026-12-22, last in the list; `docs/PORT_MAP.md`, "20" HEAVY EARTH RIDE"): a heavy, raw 20" ride re-voiced from 22" RAVEN MEDIUM-THIN RIDE's bake, a semitone lower, its sound chosen by the owner by ear (2026-12-22). A one-bake preset of its own: its bake (`resources/presets/heavy_earth_ride.bake.json`) is the locked base bake (`presets/heavy_earth_ride/base/`) with its size, skip thresholds and loudness tables (`docs/BUILDS.md`, "20" HEAVY EARTH RIDE"), with its own tuning block, so tuning it never reaches RAVEN. **22" RAVEN MEDIUM-THIN RIDE's five rows exactly** (above): the same entries, positions, stick boxes, default sticks and blend knobs (BELL and BOW on TIP, EDGE SHOULDER only, BELL2 and BOW2 on SHOULDER, RIM none).
+**20" HEAVY EARTH RIDE** (`heavy_earth_ride`; added 2026-12-22, last in the list; `docs/PORT_MAP.md`, "20" HEAVY EARTH RIDE"): a heavy, raw 20" ride re-voiced from 22" RAVEN MEDIUM-THIN RIDE's bake, lower and with a stronger edge, its sound chosen by the owner by ear (2026-12-22). A one-bake preset of its own: its bake (`resources/presets/heavy_earth_ride.bake.json`) is the locked base bake (`presets/heavy_earth_ride/base/`) with its size, skip thresholds and loudness tables (`docs/BUILDS.md`, "20" HEAVY EARTH RIDE"), with its own tuning block, so tuning it never reaches RAVEN. **22" RAVEN MEDIUM-THIN RIDE's five rows exactly** (above): the same entries, positions, stick boxes, default sticks and blend knobs (BELL and BOW on TIP, EDGE SHOULDER only, BELL2 and BOW2 on SHOULDER, RIM none).
 
 - **Stick choices:** its own, saved per preset (`stick_heavy_earth_ride_BELL`, `_BOW`, `_BELL2`, `_BOW2`).
 - **Notes:** the cymbals' shared notes.
 - **Blend knobs:** as RAVEN's: Blend Position 1 moving BELL ↔ BOW and Blend Position 2 swelling BOW into EDGE (EDGE SWELL, RAVEN's values).
 - **No pedal, no sizzle chain, no parts.** The drawing and hit display: sections 10 and 11.
-- **TUNING page:** as RAVEN's (`docs/TUNING.md`): its five articulations, and EDGE VOICE FROM BOW. No PITCH: its −1 semitone is its bake's (`docs/TUNING.md`, "Pitch on a single cymbal").
+- **TUNING page:** as RAVEN's (`docs/TUNING.md`): its five articulations, and EDGE VOICE FROM BOW.
 
 ## 9. Parameters — exactly these five, no others
 Placeholder ranges until Kris revises them. At the defaults the plugin sounds the same as the Python engine.
