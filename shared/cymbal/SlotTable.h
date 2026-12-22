@@ -459,7 +459,7 @@ constexpr const char* categoryName (CymbalCategory c) noexcept
 }
 
 constexpr int kDefaultMidiChannel = 16;
-constexpr int kDefaultPedalCc = 1; // the hi-hat pedal's MIDI CC (the mod wheel), per instance
+constexpr int kDefaultPedalCc = 4; // the hi-hat pedal's MIDI CC (a foot controller), per instance; CC 1 until 2026-12-22, now the CHOKE's
 constexpr int kDefaultChokeCc = 1; // the CHOKE's MIDI CC (the mod wheel; decision 46), per instance
 
 // The presets with a CHOKE row (decision 46; the owner, 2026-12-21): every preset but the hi-hats (their pedal chokes

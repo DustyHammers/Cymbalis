@@ -22,7 +22,7 @@ namespace cymbalis
 class NoteMap
 {
 public:
-    // Default notes (kSlots, the hi-hat's own), sticks (PresetSlot::defaultStick), channel 16 and CC 1.
+    // Default notes (kSlots, the hi-hat's own), sticks (PresetSlot::defaultStick), channel 16, the pedal on CC 4 and the CHOKE on CC 1.
     explicit NoteMap (CymbalInstrument& instrument);
     NoteMap (const NoteMap&) = delete;
     NoteMap& operator= (const NoteMap&) = delete;

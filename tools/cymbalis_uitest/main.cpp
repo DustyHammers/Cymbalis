@@ -52,10 +52,10 @@
 //             CC sent on channel 1 (as a keyboard's mod wheel), sweeping 0 -> 127 -> 0 in steps:
 //             after each, the hats and the pedal drawing must show its opening, and over the
 //             sweep the output must start one sound, FOOT, on the close    -> followed, 1 FOOT
-//   pedalcc   (on 14" HI HATS) click the PEDAL box (below BOW2, y 510), then CC 4 in its grid (y 538 to
-//             938); then CC 1; then the state saved with CC 4 set again through the host
-//                                                                    -> pedalCc 4 saved, 1 picked,
-//             4 restored, and the box shows each (its accessibility description)
+//   pedalcc   (on 14" HI HATS) click the PEDAL box (below BOW2, y 510), then CC 7 in its grid (y 538 to
+//             938); then CC 4 (the default since 2026-12-22); then the state saved with CC 7 set again
+//             through the host                                       -> pedalCc 7 saved, 4 picked,
+//             7 restored, and the box shows each (its accessibility description)
 //   hihatrows (on 14" HI HATS) its five rows: the notes and sticks a new instance has (BELL 53, BOW 42,
 //             EDGE 46, BELL2 and BOW2 none; BELL and BOW TIP, BELL2 and BOW2 SHOULDER); BOW's stick
 //             box to SHOULDER and back to TIP, BELL2's to TIP and back to SHOULDER, BELL's note box
@@ -847,7 +847,7 @@ private:
         std::unique_ptr<juce::XmlElement> xml (juce::parseXML (sessionNow()));
         if (xml == nullptr)
             return "no session";
-        const int ch = xml->getIntAttribute ("midiChannel", 16), cc = xml->getIntAttribute ("pedalCc", 1);
+        const int ch = xml->getIntAttribute ("midiChannel", 16), cc = xml->getIntAttribute ("pedalCc", 4);
         const int tipNote = xml->getIntAttribute ("note_hihat_BOW", -1), edgeNote = xml->getIntAttribute ("note_hihat_EDGE", -1);
         std::printf ("      channel %d, pedal CC %d, BOW note %d, EDGE note %d\n", ch, cc, tipNote, edgeNote);
         if (tipNote != 42 || edgeNote != 46)
@@ -912,7 +912,7 @@ private:
         std::unique_ptr<juce::XmlElement> xml (juce::parseXML (sessionNow()));
         if (xml == nullptr)
             return "no session";
-        const int ch = xml->getIntAttribute ("midiChannel", 16), cc = xml->getIntAttribute ("pedalCc", 1);
+        const int ch = xml->getIntAttribute ("midiChannel", 16), cc = xml->getIntAttribute ("pedalCc", 4);
         constexpr int block = 512;
         juce::AudioBuffer<float> buffer (juce::jmax (2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels()), block);
         for (int b = 0; b < juce::roundToInt (48000.0 / block); ++b)
@@ -2203,13 +2203,13 @@ private:
         else if (name == "pedalchannel")
         {
             // MIDI CHANNEL 16: the grid's last item (4 rows of 4, items 61 x 40, inset 8, its left
-            // 1514 - 260 = 1254, its top 69). Then the pedal CC (the session's: CC 1 before
-            // pedalcc) on channel 1, 2 s of quiet first, then each step ramped and held; a tick
+            // 1514 - 260 = 1254, its top 69). Then the pedal CC (the session's: CC 4, the default since
+            // 2026-12-22, before pedalcc) on channel 1, 2 s of quiet first, then each step ramped and held; a tick
             // later the hats and the pedal are read (the editor follows on its timer).
             auto onsets = std::make_shared<Onsets>();
             auto seen = std::make_shared<std::vector<std::pair<int, juce::String>>>();
             auto setup = std::make_shared<juce::String>();
-            auto cc = std::make_shared<int> (1);
+            auto cc = std::make_shared<int> (4);
             s.actions = { click (1459.0f, 48.0f), wait, click (1254.0f + 8.0f + 3.0f * 61.0f + 30.5f, 69.0f + 8.0f + 3.0f * 40.0f + 20.0f), wait,
                           [this, onsets, setup, cc] {
                               std::unique_ptr<juce::XmlElement> xml (juce::parseXML (sessionNow()));
@@ -2234,7 +2234,7 @@ private:
             s.probe = [seen, onsets, setup] {
                 std::printf ("      %s\n", setup->toRawUTF8());
                 juce::String wrong;
-                if (*setup != "MIDI CHANNEL 16, pedal CC 1 on channel 1")
+                if (*setup != "MIDI CHANNEL 16, pedal CC 4 on channel 1")
                     wrong << " " << *setup << ";";
                 for (const auto& [value, text] : *seen)
                 {
@@ -2272,19 +2272,19 @@ private:
             const auto look = [this, seen] {
                 seen->add (attribute (sessionNow(), "pedalCc") + " (" + cymbalis::uitest::elementText (*editor, "PEDAL CC") + ")");
             };
-            s.actions = { click (1314.0f, 522.0f), wait, item (4), wait,
+            s.actions = { click (1314.0f, 522.0f), wait, item (7), wait,
                           [this, saved, look] {
                               look();
                               plugin->getStateInformation (*saved);
                           },
-                          click (1314.0f, 522.0f), wait, item (1), wait,
+                          click (1314.0f, 522.0f), wait, item (4), wait,
                           [this, saved, look] {
                               look();
                               plugin->setStateInformation (saved->getData(), (int) saved->getSize());
                           },
                           wait, look, wait };
             s.key = "pedal CC";
-            s.expected = "4 (CC 4), 1 (CC 1), 4 (CC 4)";
+            s.expected = "7 (CC 7), 4 (CC 4), 7 (CC 7)";
             s.probe = [seen] { return seen->joinIntoString (", "); };
         }
         else if (name == "hihatrows")

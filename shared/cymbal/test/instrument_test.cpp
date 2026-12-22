@@ -231,7 +231,7 @@ struct Player
                 notes.noteOn (16, note, 1 + (block * 37) % 127, (block * 13) % (n + 1));
         }
         if (block % 4 == 1)
-            notes.controlChange (1, (block * 11) % 128, n / 2); // the pedal (the hi-hat only)
+            notes.controlChange (kDefaultPedalCc, (block * 11) % 128, n / 2); // the pedal (the hi-hat only)
         instrument.endBlock();
         HitEvent e;
         while (instrument.popHit (e)) {}
@@ -358,8 +358,8 @@ void noteChecks (const std::shared_ptr<const PresetLibrary>& library)
             hits.push_back (e);
         return hits;
     };
-    check (m.midiChannel() == 16 && m.pedalCc() == 1 && m.slotNote (0, 0) == 60 && m.slotNote (0, 5) == 65,
-           "defaults: channel 16, pedal CC 1, BELL 60, RIM 65");
+    check (m.midiChannel() == 16 && m.pedalCc() == 4 && m.chokeCc() == 1 && m.slotNote (0, 0) == 60 && m.slotNote (0, 5) == 65,
+           "defaults: channel 16, pedal CC 4, CHOKE CC 1, BELL 60, RIM 65");
     check (hitsOf ([&] { m.noteOn (15, 60, 100, 0); }).empty(), "a note on another channel strikes nothing");
     auto hits = hitsOf ([&] { m.noteOn (16, 62, 100, 10); });
     check (hits.size() == 1 && hits[0].slot == 1, "BOW's note strikes BOW");
@@ -2307,7 +2307,7 @@ void chokeChecks (const std::shared_ptr<const PresetLibrary>& library)
     const auto lifted = play (crash, 1, 127, 100, 2);
     check (level (lifted, 300, 320) > level (firm, 300, 320) + 20.0, "back at 0 the hand lifts and what is left rings on");
     check (play (crash, 4, 127, -1, 2) == firm && play (crash, 1, 0, -1, 2) == none, "its own CC (here CC 4)");
-    // The hats ignore it (no CHOKE; their pedal is CC 1 too, so play them with the choke on CC 7).
+    // The hats ignore it (no CHOKE; played with the choke on CC 7, clear of their pedal).
     check (play (hats, 7, 127, -1, 2) == play (hats, 7, 0, -1, 2), "14\" HI HATS: no choke");
     // A preset with parts: every part takes it.
     check (level (play (chimes, 1, 127, -1, 1), 200, 220) < level (play (chimes, 1, 0, -1, 1), 200, 220) - 10.0, "a chime stack's parts choke");
