@@ -8,12 +8,14 @@ namespace
 // Page units (UI_SPEC section 3), drawn through PageGroup's translation.
 
 // Row box tops (BELL, BOW, EDGE, BELL2, BOW2; the sixth, RIM, not on a five-row preset), UI_SPEC
-// section 3.
-constexpr std::array<int, kNumSlots> kRowTop { 140, 220, 300, 380, 460, 0 };
+// section 3. Since 2026-12-21 74 apart (80 until then), so that the rows and the CC row under them (the hi-hat's
+// PEDAL, the others' CHOKE, at 510) are evenly spaced (the owner: "all evenly spaced with each other").
+constexpr int kRowStep = 74, kSlotOrderStep = 64;
+constexpr std::array<int, kNumSlots> kRowTop { 140, 214, 288, 362, 436, 0 };
 // A preset with the sixth row (20" THIN FLAT RIDE, which has no BELL2 row, since 2026-12-19): its five
-// rows in the five's places, EDGE last: CENTER 140, BOW 220, BOW2 300, RIM 380, EDGE 460 (six rows 64
-// apart, CENTER 140, BOW 204, EDGE 268, RIM 332, CENTER2 396, BOW2 460, from 2026-12-05).
-constexpr std::array<int, kNumSlots> kRimRowTop { 140, 220, 460, 0, 300, 380 };
+// rows in the five's places, EDGE last: CENTER 140, BOW 214, BOW2 288, RIM 362, EDGE 436 (80 apart until
+// 2026-12-21; six rows 64 apart, CENTER 140, BOW 204, EDGE 268, RIM 332, CENTER2 396, BOW2 460, from 2026-12-05).
+constexpr std::array<int, kNumSlots> kRimRowTop { 140, 214, 436, 0, 288, 362 };
 // A preset whose rows go in slot order (PresetInfo::rowsInSlotOrder): 64 apart from the first, however
 // many it has (20" 13" 9" PRIMAL STACK's six, 2026-12-13; each CHIME STACK's four, 2026-12-14).
 constexpr std::array<int, kNumSlots> kSlotOrderRowTop { 140, 204, 268, 332, 396, 460 };
@@ -33,11 +35,21 @@ int rowTop (int preset, int slot) noexcept
         return kSlotOrderRowTop[(size_t) slot];
     return (rowPlays (preset, kRimSlot) ? kRimRowTop : kRowTop)[(size_t) slot];
 }
-// The hi-hat's PEDAL row (UI_SPEC section 3), below its five rows (BOW2 at y 460, since 2026-11-29):
-// its label and its box, drawn like a row's label and stick box. At y 510 since 2026-12-17, 25 below
-// BOW2's box and clear of LEVEL's header (y 573).
+// The CC row's box top: a row step below the preset's last row.
+int ccRowTop (int preset) noexcept
+{
+    int last = 0;
+    for (int s = 0; s < kNumSlots; ++s)
+        if (rowPlays (preset, s))
+            last = std::max (last, rowTop (preset, s));
+    return last + (kPresets[(size_t) preset].rowsInSlotOrder ? kSlotOrderStep : kRowStep);
+}
+// The CC row (UI_SPEC section 3): the hi-hat's PEDAL, the CHOKE on a preset with one (decision 46): its label and
+// its box, drawn like a row's label and stick box, one row step below the preset's last row (ccRowTop): 510 under
+// five rows (BOW2 or EDGE at 436), clear of LEVEL's header (y 573); in slot order 64 below the last; on a preset
+// with fewer rows, a step below its last.
 const juce::Rectangle<int> kPedalBox (1265, 510, 99, 25);
-constexpr float kPedalLabelY = 517.0f;
+constexpr float kPedalLabelBelowTop = 7.0f;
 constexpr float kPedalLabelSpacing = 3.0f;
 constexpr int kPedalMenuLeft = 1196; // its grid's left: the right column's, clear of the cymbal area
 
@@ -54,12 +66,17 @@ std::vector<KnobGroup::Spec> levelAndPan()
 }
 } // namespace
 
-RowsColumn::RowsColumn (CymbalPageModel& m, const Fonts& f) : KnobGroup (m, f, frameOrigin(), levelAndPan()), pedalCcBox (f)
+RowsColumn::RowsColumn (CymbalPageModel& m, const Fonts& f) : KnobGroup (m, f, frameOrigin(), levelAndPan()), pedalCcBox (f), chokeCcBox (f)
 {
     // The hi-hat's PEDAL row: shown on a preset with a pedal (showPreset).
     pedalCcBox.setBounds (fromPage (kPedalBox));
     pedalCcBox.onClick = [this] { openPedalMenu(); };
     addChildComponent (pedalCcBox);
+    // The CHOKE row (decision 46): in the PEDAL row's place on every preset with a choke (presetHasChoke), its CC box
+    // drawn as the pedal's.
+    chokeCcBox.setBounds (fromPage (kPedalBox));
+    chokeCcBox.onClick = [this] { openChokeMenu(); };
+    addChildComponent (chokeCcBox);
 
     for (int s = 0; s < kNumSlots; ++s)
     {
@@ -100,7 +117,10 @@ void RowsColumn::showPreset (int preset)
         noteBoxes[(size_t) s]->setVisible (rowPlays (preset, s));
         stickBoxes[(size_t) s]->setVisible (rowPlays (preset, s));
     }
+    pedalCcBox.setBounds (fromPage (kPedalBox.withY (ccRowTop (preset))));
+    chokeCcBox.setBounds (fromPage (kPedalBox.withY (ccRowTop (preset))));
     pedalCcBox.setVisible (info.pedal);
+    chokeCcBox.setVisible (presetHasChoke (preset));
 }
 
 void RowsColumn::setRowLit (int slot, bool lit)
@@ -158,7 +178,12 @@ void RowsColumn::paint (juce::Graphics& g)
     }
     // The hi-hat's PEDAL row, below its rows: its label, drawn like theirs (it plays no hit).
     if (preset.pedal)
-        drawInkText (g, fonts.font (kRowSize, kPedalLabelSpacing), "PEDAL", { 1201.0f, kPedalLabelY }, palette::secondary);
+        drawInkText (g, fonts.font (kRowSize, kPedalLabelSpacing), "PEDAL", { 1201.0f, (float) ccRowTop (presetIndex) + kPedalLabelBelowTop },
+                     palette::secondary);
+    // The CHOKE row, in the same place on a preset with a choke: its label, drawn as PEDAL's.
+    if (presetHasChoke (presetIndex))
+        drawInkText (g, fonts.font (kRowSize, kPedalLabelSpacing), "CHOKE", { 1201.0f, (float) ccRowTop (presetIndex) + kPedalLabelBelowTop },
+                     palette::secondary);
 }
 
 // MIDI LEARN, RESET DEFAULT, NONE and the note list, right-aligned below the note box.
@@ -222,9 +247,27 @@ void RowsColumn::openPedalMenu()
         changed();
     };
     const int w = panel->getWidth(), h = panel->getHeight();
-    const auto b = fromPage ({ kPedalMenuLeft, kPedalBox.getBottom() + 3, w, h });
+    const auto b = fromPage ({ kPedalMenuLeft, ccRowTop (model.presetIndex()) + kPedalBox.getHeight() + 3, w, h });
     pedalCcBox.setOpen (true);
     model.showPopup (std::move (panel), *this, b, [this] { pedalCcBox.setOpen (false); });
+}
+
+// The CHOKE's CC, 1-127: the same grid in the same place as the pedal's.
+void RowsColumn::openChokeMenu()
+{
+    juce::StringArray items;
+    for (int c = 1; c <= 127; ++c)
+        items.add (juce::String (c));
+    auto panel = std::make_unique<PopupPanel> (fonts, items, model.chokeCc() - 1, 8, juce::Point<int> { 40, 24 });
+    panel->onChoose = [this] (int i) {
+        model.setChokeCc (i + 1);
+        model.closePopup();
+        changed();
+    };
+    const int w = panel->getWidth(), h = panel->getHeight();
+    const auto b = fromPage ({ kPedalMenuLeft, ccRowTop (model.presetIndex()) + kPedalBox.getHeight() + 3, w, h });
+    chokeCcBox.setOpen (true);
+    model.showPopup (std::move (panel), *this, b, [this] { chokeCcBox.setOpen (false); });
 }
 
 } // namespace cymbalis::ui

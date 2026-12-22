@@ -41,6 +41,7 @@ public:
     NoteBox& noteBox (int slot) { return *noteBoxes[(size_t) slot]; }
     StickBox& stickBox (int slot) { return *stickBoxes[(size_t) slot]; }
     PedalBox& pedalBox() noexcept { return pedalCcBox; }
+    PedalBox& chokeBox() noexcept { return chokeCcBox; } // the CHOKE row's CC box (decision 46)
 
     void paint (juce::Graphics& g) override;
 
@@ -48,12 +49,14 @@ private:
     void openNoteMenu (int slot);
     void openStickMenu (int slot);
     void openPedalMenu();
+    void openChokeMenu();
     void changed();
     juce::Rectangle<int> rowLabelArea (int slot) const; // a row's label, which the hit display lights
 
     std::array<std::unique_ptr<NoteBox>, kNumSlots> noteBoxes;
     std::array<std::unique_ptr<StickBox>, kNumSlots> stickBoxes;
     PedalBox pedalCcBox;
+    PedalBox chokeCcBox;
 };
 
 } // namespace cymbalis::ui
