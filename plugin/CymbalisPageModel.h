@@ -38,7 +38,13 @@ public:
 
     bool presetHasChain (int preset) const override { return processor.presetHasChain (preset); }
     bool chainOn (int preset) const override { return processor.chainOn (preset); }
+    void setChainOn (int preset, bool on) override { processor.setChainOn (preset, on); }
     float chainEnvelope() const override { return processor.chainEnvelope(); }
+
+    bool presetHasJingles (int preset) const override { return processor.presetHasJingles (preset); }
+    bool jinglesOn (int preset, int ring) const override { return processor.jinglesOn (preset, ring); }
+    float jingleShake (int ring, int pair) const override { return processor.jingleShake (ring, pair); }
+    void setJinglesOn (int preset, int ring, bool on) override { processor.setJinglesOn (preset, ring, on); }
 
     // Each hit also goes to onHit (the VELOCITY MAP's window), as the page takes it.
     bool popHit (cymbalis::HitEvent& e) override

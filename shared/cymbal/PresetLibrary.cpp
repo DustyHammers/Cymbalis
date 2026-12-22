@@ -1,5 +1,7 @@
 #include "PresetLibrary.h"
 
+#include "Jingles.h"
+
 #include "BakeUnpack.h"
 #include "PartDelta.h"
 
@@ -26,6 +28,17 @@ json::Value partTree (const void* data, std::size_t size, const std::string& nam
     if (baseData == nullptr)
         throw BakeError (name + ": its base bake " + base + " is missing from the plugin");
     return delta::resolve (root, packed::read (baseData, baseSize, base), name);
+}
+// The jingle ring a part carries (Jingles.h, decision 45), on a copy of its bake: not in the bake's data, so no bake
+// and no delta's lock changes.
+std::shared_ptr<const BakeData> withJingle (std::shared_ptr<const BakeData> bake, int preset, int part)
+{
+    const JingleSpec spec = jingleSpec (preset, part);
+    if (! spec.present || bake == nullptr)
+        return bake;
+    auto copy = std::make_shared<BakeData> (*bake);
+    copy->jingle = spec;
+    return copy;
 }
 } // namespace
 
@@ -65,6 +78,7 @@ std::shared_ptr<const PresetLibrary> PresetLibrary::load (const PackedLookup& lo
                                                             return baseData;
                                                         }),
                                               name);
+                bake = withJingle (std::move (bake), (int) k, part);
                 auto& p = preset.parts[(std::size_t) part];
                 // Doublets: the bake with its twins built, for a cymbal with DOUBLETS above 0 (built once, here).
                 if (bake->doublets.present)
@@ -127,7 +141,12 @@ std::shared_ptr<const BakeData> PresetLibrary::atPitch (int index, int part, dou
         size = p.basePacked->size();
         return p.basePacked->data();
     });
-    return loadBakeFromJson (tree, name, semitones);
+    return withJingle (loadBakeFromJson (tree, name, semitones), index, part);
+}
+
+bool PresetLibrary::hasJingles (int index) const noexcept
+{
+    return presetHasJingles (index) && ! presets[(std::size_t) index].parts.empty() && presets[(std::size_t) index].bake != nullptr;
 }
 
 bool PresetLibrary::hasChain (int index) const noexcept

@@ -51,6 +51,7 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
   - The engine velocity follows the Velocity Sensitivity law, vf + s (v − vf) with vf = 100/127 (section 6).
 - **The hi-hat's pedal.** `setPedal (value, sample)` takes 0 (closed) to 127 (open), from that sample on. `pedalOpenness()` is the engine's smoothed openness at the end of the last block, for the editor.
 - **The sizzle chain.** `setChainOn (preset, on)` is a switch per preset, which the cymbal of that preset takes at every block. `chainEnvelope()` gives its envelope for the editor.
+- **The jingle ring** (section 1.8). `setJinglesOn (preset, ring, on)` is a switch per ring (`jingleRing (preset, part)`, `Jingles.h`), which its part takes at every block; `presetHasJingles (preset)` whether its parts carry one; `jingleShake (ring, pair)` each ring's pairs' shakes at the end of the last block, for the editor (0 while off).
 - **Hit events.** Each strike pushes a `HitEvent` (row, stick, rim, position, engine velocity) into a 64-event single-producer, single-consumer FIFO (`popHit`, `clearHits`). A full FIFO drops the event.
 - **Strike reports.** A `StrikeObserver` (`setStrikeObserver`) hears each strike's row, entry, engine velocity, sample and part (section 1.5), on the audio thread. Cymbalis's LAST HIT meter uses it.
 - **Tuning** (`CYMBALIS_TUNING`, `docs/TUNING.md`).
@@ -82,13 +83,14 @@ Another owner need not use it. Modalis maps its kit's notes its own way and call
 - the notes per note set and row;
 - the sticks per preset and row;
 - the chain switches;
+- the jingle ring switches;
 - with `CYMBALIS_TUNING`, each preset's tuning.
 
 The functions in `namespace session`:
 
 - **`capture`** reads the settings from an instrument and its note map.
-- **`apply`** sets them through the setters, in a fixed order (channel, pedal CC, notes, sticks, chain switches, preset, tuning). It is safe while the audio thread plays.
-- **`toAttributes`** gives the settings as the named text values Cymbalis writes on its session's `Session` element: the same names, values and order as before (`preset`, `midiChannel`, `pedalCc`, `note_...`, `stick_...`, `chain_<id>` only when on).
+- **`apply`** sets them through the setters, in a fixed order (channel, pedal CC, notes, sticks, chain switches, jingle switches, preset, tuning). It is safe while the audio thread plays.
+- **`toAttributes`** gives the settings as the named text values Cymbalis writes on its session's `Session` element: the same names, values and order as before (`preset`, `midiChannel`, `pedalCc`, `note_...`, `stick_...`, `chain_<id>` only when on, `jingles_<id>` only when on).
 - **`fromAttributes`** reads such values back, the first of a name counting, with the fall-backs sessions have always had:
   - a missing value takes its default;
   - numbers are read as JUCE reads them;
@@ -140,6 +142,14 @@ Since 2026-12-17 each preset has a **category**, in `SlotTable.h`, moved there f
 
 Since 2026-12-17 (`CymbalSpec.h`) a preset may have a **spec**, the owner's: its alloy, its weight in grams and up to two finish rows; since 2026-12-19 a pair of hi-hats may give both cymbals' weights (`bottomGrams`), its first row then "B20  ·  1198 G TOP / 1264 G BOTTOM" (15" RAVEN HIHATS). `specRows (preset)` gives its rows as UTF-8 text: none for a preset without a spec, else the alloy and weight ("B20  ·  2169 G", the separator two spaces, U+00B7 and two spaces, as Modalis's) and then the finish rows, in capitals. Three presets have one (20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPER-THIN RIDE); the others none until the owner gives theirs, each one line in `kPresetSpecs`. The drawing is the owner's: Cymbalis draws the rows under its CYMBAL box (`docs/UI_SPEC.md` section 4), and Modalis can draw them on its CYMBAL tab.
 
+### 1.8 Jingle rings
+
+Since 2026-12-20 (`docs/PORT_MAP.md`, live-engine decision 45, "JINGLE RING"): a ring of five jingle pairs on some parts, listed in `Jingles.h` (`kJingleParts`: 20" 13" 9" PRIMAL STACK's `china` and `hats`; `kJingleSpares` keeps the hi-hats' measured entries, given to no bake), each with its drive and level references and its seed (`JingleSpec`, `plugin/dsp/JingleSettings.h`).
+
+- **Not in the bakes.** `PresetLibrary::load` gives each listed part's bake its ring on a copy (`BakeData::jingle`), and `atPitch` does the same for a stack part rebuilt at another pitch; a tuned copy keeps it. No bake file changes, so no part delta's lock moves (a delta's part would take its own entry, with its own references and seed). `jingleSpec (preset, part)`, `presetHasJingles (preset)` and `jingleSpecForBake (file)` read the table.
+- **The switch** is the instrument's, one per ring (section 1.2): on the stack the china's and the hats' are separate; `PresetLibrary::hasJingles` tells whether a preset's parts carry one and loaded.
+- **Rings for the drawing:** a preset's parts with a ring, in part order (each hi-hat: ring 0; PRIMAL STACK: ring 0 the china's, ring 1 the hats'), the same numbers as the switch's, `CymbalInstrument::kMaxJingleRings` at most.
+
 ## 2. Threads
 
 The owner drives everything. The layer creates no thread and has nothing static or global: several instruments may live in one process, each rendering on whatever thread calls it.
@@ -151,7 +161,7 @@ The owner drives everything. The layer creates no thread and has nothing static 
 | `loaderTick` | One background thread at a time (Cymbalis: its loader thread, every 10 ms). It allocates and may take a while. |
 | `prepare`, `setStrikeObserver` | While no block runs (Cymbalis: `prepareToPlay`). `prepare` allocates. |
 | `beginBlock`, `strikeRow`, `setPedal`, `endBlock`, `isPlaying`, `playingPreset`; `NoteMap::beginBlock`, `noteOn`, `controlChange` | One audio thread at a time, during a block. Nothing here allocates, frees or locks. |
-| `setPreset`, `presetIndex`, `setChainOn`, `chainOn`, `chainEnvelope`, `pedalOpenness`; the note map's settings | Any thread (atomics). |
+| `setPreset`, `presetIndex`, `setChainOn`, `chainOn`, `chainEnvelope`, `setJinglesOn`, `jinglesOn`, `jingleShake`, `pedalOpenness`; the note map's settings | Any thread (atomics). |
 | `popHit`, `clearHits` | One reader (Cymbalis: the editor's message thread). |
 | `presetError` | Any thread but the audio thread (it returns a `std::string`). |
 | `tuning`, `setTuning` (`CYMBALIS_TUNING`; per part, section 1.5) | Off the audio thread (Cymbalis: the message thread). `setTuning` takes a mutex that the audio thread never takes. |
@@ -240,6 +250,7 @@ The root `CMakeLists.txt` adds `shared/dhpool`, `plugin/dsp` and `shared/cymbal`
   - 18" CHINA LOW (since 2026-12-15): its delta resolves to its full bake in `presets/china_18_low/base/` (the rule's arrays within 64 units in the last place, every other value bit for bit; no sizzle chain block) and carries its tuning block, notes, geometry and every entry's tunable values; VELOCITY RANGE +9 dB on its EDGE and 0 on the others; the library resolves it from SWISH's packed bake as `loadBake` does from the folder; its five rows play through the note map; it tunes on its own, a re-tune of SWISH leaves it as it was and a re-bake of SWISH is refused by its lock; the china rule refuses a base it cannot derive from and rule data it does not know, each with its reason.
   - the categories (since 2026-12-17): the six names in order, every preset's category preset by preset, RIDE out of range;
   - the spec line's rows (since 2026-12-17): the three presets' rows exactly, none for every other preset or an index out of range;
+  - the jingle ring (since 2026-12-20; section 1.8): rings on PRIMAL STACK's china and hats only (none on the hi-hats); on the stack, the ring switched on and off while silent, and its values moved to their ends while off, bit for bit as never on; on, the jingles play, finite, the same twice, a hard hit shakes the ring and none once switched off; the stack's china ring on alone leaves its hats as with both off; the session's `jingles_<id>` (on the stack `jingles_<id>_<part>`) only while on, restored;
 - **The unpack check.** `CymbalisUnpackCheck` runs on every run: every packed preset, and damaged copies of each, unpacked by the layer and by the JUCE unpack, must give the same tree bit for bit or the same error text.
 - **The processor identity check.** `tools/cymbalis_identity/processor/run.sh` builds Cymbalis's processor at a REF (default `origin/main`) and at the working tree, as two programs with the same driver (`main.cpp`, `target.cmake`). Both run the same scripted sessions through `processBlock`. For each case they print a hash of every output sample's bits, of what the editor reads after each block, and of the session `getStateInformation` then saves (with each tuning file's save time masked). The two must print the same. Both run REF's presets only (`--presets`, REF's list): a preset the working tree adds is left out, its rows' cases and onset peaks, and since 2026-12-15 what the saved session holds for it (its stick choices, own notes, sizzle chain switch and Tuning elements), cut out of the saved bytes before the hash; the rest of the session is hashed byte for byte as saved, and with no preset added the whole session is.
   - **The cases:**

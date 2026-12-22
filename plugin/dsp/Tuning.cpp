@@ -19,6 +19,8 @@ std::vector<CymbalKey> withChainKeys (std::vector<CymbalKey> keys)
 {
     for (const auto& c : chainKeys())
         keys.push_back ({ c.key, static_cast<double CymbalTuning::*> (c.member) });
+    for (const auto& j : jingleKeys()) // the jingle ring's (JingleSettings.h, its parts only) after them
+        keys.push_back ({ j.key, static_cast<double CymbalTuning::*> (j.member) });
     return keys;
 }
 } // namespace
@@ -787,6 +789,8 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
         throw std::runtime_error("tuning: hh_splash_window_ms must lie in 50 to 400 and hh_splash_reopen in 5 to 80");
     if (! chainSettingsValid (t.cymbal))
         throw std::runtime_error("tuning: a chain_ value lies outside its range (ChainSettings.h)");
+    if (! jingleSettingsValid (t.cymbal))
+        throw std::runtime_error("tuning: a jingle_ value lies outside its range (JingleSettings.h)");
     for (int s = 0; s < t.numArticulations && s < kMaxArticulations; ++s)
     {
         const ArticulationTuning& a = t.articulations[size_t(s)];

@@ -6,7 +6,7 @@ namespace cymbalis::ui
 {
 
 CymbalPage::CymbalPage (CymbalPageModel& m, const Fonts& fonts, const juce::Image& cymbalBackdrop)
-    : model (m), rowsColumn (m, fonts), knobRow (m, fonts)
+    : model (m), rowsColumn (m, fonts), knobRow (m, fonts), jinglePanel (m, fonts), sizzlePanel (m, fonts)
 {
     // The wireframe cymbal, and the hits it moves with.
     model.clearHits();
@@ -68,6 +68,31 @@ void CymbalPage::refresh()
         chainEnvelope = std::max (target, fall < 1.0e-3f ? 0.0f : fall);
         chainReadMs = now;
         cymbalView->setChain (chainOn, chainEnvelope);
+        if (sizzlePanel.isVisible())
+            sizzlePanel.update (preset); // its switch, set here or on the TUNING page
+    }
+    // The jingle rings (their presets, each while on; UI_SPEC section 11, "Jingle ring"): drawn on the cymbal, each
+    // pair's upper jingle moved with the sound's shake of that pair, smoothed the same way.
+    {
+        const bool has = model.presetHasJingles (preset);
+        const double now = juce::Time::getMillisecondCounterHiRes();
+        const float keep = (float) std::exp (-(now - jingleReadMs) / 60.0);
+        std::array<bool, CymbalView::kMaxJingleRings> ringOn {};
+        for (int r = 0; r < CymbalView::kMaxJingleRings; ++r)
+        {
+            ringOn[(size_t) r] = has && model.jinglesOn (preset, r);
+            for (int q = 0; q < wire::kJinglePairs; ++q)
+            {
+                auto& v = jingleShakes[(size_t) (r * wire::kJinglePairs + q)];
+                const float target = ringOn[(size_t) r] ? juce::jlimit (0.0f, 1.5f, model.jingleShake (r, q)) : 0.0f;
+                const float fall = v * keep;
+                v = std::max (target, fall < 1.0e-3f ? 0.0f : fall);
+            }
+        }
+        jingleReadMs = now;
+        cymbalView->setJingles (ringOn.data(), jingleShakes.data());
+        if (has)
+            jinglePanel.update (preset); // its switches, set here or on the TUNING page
     }
     const int cc = model.pedalCc();
     if (cc != shownPedalCc)
@@ -137,6 +162,13 @@ void CymbalPage::applyVisibility()
     rowsColumn.setVisible (shown);
     knobRow.setVisible (shown);
     pedalDrawing.setVisible (shown && kPresets[(size_t) preset].pedal);
+    if (model.presetHasJingles (preset))
+        jinglePanel.update (preset);
+    jinglePanel.setVisible (shown && model.presetHasJingles (preset));
+    const bool sizzle = sizzlePanelFor (preset) && model.presetHasChain (preset);
+    if (sizzle)
+        sizzlePanel.update (preset);
+    sizzlePanel.setVisible (shown && sizzle);
 }
 
 void CymbalPage::setCymbalCovered (bool covered)

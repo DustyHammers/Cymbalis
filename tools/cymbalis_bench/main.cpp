@@ -1,6 +1,6 @@
 // cymbalis_bench — CPU cost of FastEngine, the plugin's real-time engine.
 //
-//   cymbalis_bench --bake BAKE.json [--sample-rate 48000 ...] [--seconds 60] [--block 256] [--chain] [--switches-off]
+//   cymbalis_bench --bake BAKE.json [--sample-rate 48000 ...] [--seconds 60] [--block 256] [--chain] [--jingles] [--switches-off]
 //                  [--hit-scatter IN] [--brightness-spread DBOCT] [--swell]
 //
 // Plays every slot of the bake on a busy pattern: a strike every 1/8 s cycling through
@@ -18,6 +18,8 @@
 // the bakes have it, and no twin lanes are built.
 // --chain plays with the sizzle chain on (the six presets that have one; docs/PORT_MAP.md,
 // "Sizzle chain"); without it the chain is off, as the plugin starts.
+// --jingles plays with the jingle ring on (a part that has one: hihat.bake.json, primal_stack_china.bake.json,
+// primal_stack_hats.bake.json; shared/cymbal/Jingles.h, live-engine decision 45); without it the ring is off.
 // --switches-off plays with FIXED PHASES and SPACED STEREO off (the old behaviour; docs/TUNING.md): the bake's
 // tuning with both switches off, as the TUNING page turns them off; without it they are the bake's (on by default
 // since 2026-12-08, docs/PORT_MAP.md, live-engine decision 36).
@@ -45,6 +47,7 @@
 #include "Bake.h"
 #include "Dense.h"
 #include "FastEngine.h"
+#include "Jingles.h"
 #include "Stack.h"
 #if CYMBALIS_BENCH_KIT
 #include "Kit.h"
@@ -128,7 +131,7 @@ int main(int argc, char** argv)
     std::vector<double> rates;
     double seconds = 60.0, doubletsPct = -1.0, scatterIn = -1.0, brightSpread = -1.0;
     int block = 256;
-    bool chain = false, switchesOff = false, swell = false;
+    bool chain = false, switchesOff = false, swell = false, jingles = false;
     for (int i = 1; i < argc; ++i)
     {
         const std::string a = argv[i];
@@ -142,6 +145,7 @@ int main(int argc, char** argv)
         else if (a == "--block") block = std::stoi(next());
         else if (a == "--doublets") doubletsPct = std::stod(next());
         else if (a == "--chain") chain = true;
+        else if (a == "--jingles") jingles = true;
         else if (a == "--switches-off") switchesOff = true;
         else if (a == "--hit-scatter") scatterIn = std::stod(next());
         else if (a == "--brightness-spread") brightSpread = std::stod(next());
@@ -149,7 +153,7 @@ int main(int argc, char** argv)
         else
         {
             std::fprintf(stderr, "usage: cymbalis_bench --bake BAKE.json [--sample-rate SR ...] [--seconds S] [--block N] "
-                                 "[--doublets PCT] [--chain] [--switches-off] [--hit-scatter IN] [--brightness-spread DBOCT] "
+                                 "[--doublets PCT] [--chain] [--jingles] [--switches-off] [--hit-scatter IN] [--brightness-spread DBOCT] "
                                  "[--swell]\n");
             return 2;
         }
@@ -164,6 +168,18 @@ int main(int argc, char** argv)
             throw std::runtime_error(bakePath + " has no sizzle chain (--chain)");
         if (chain)
             std::printf("The sizzle chain on.\n\n");
+        if (jingles)
+        {
+            // The part's jingle ring, as the preset library gives it (shared/cymbal/Jingles.h), on.
+            const auto slash = bakePath.find_last_of("/\\");
+            const auto spec = cymbalis::jingleSpecForBake(bakePath.substr(slash == std::string::npos ? 0 : slash + 1).c_str());
+            if (! spec.present)
+                throw std::runtime_error(bakePath + " has no jingle ring (--jingles)");
+            auto b = std::make_shared<cymbalis::BakeData>(*bake);
+            b->jingle = spec;
+            bake = b;
+            std::printf("The jingle ring on.\n\n");
+        }
         if (swell)
         {
             std::string rows;
@@ -224,6 +240,7 @@ int main(int argc, char** argv)
             cymbalis::FastEngine engine(bake);
             engine.prepare(sr);
             engine.setChain(chain);
+            engine.setJingles(jingles);
             const int64_t total = static_cast<int64_t>(seconds * sr);
             struct Hit { int64_t sample; int slot; double velocity; }; // slot -1: the pedal at `velocity`
             std::vector<Hit> hits;

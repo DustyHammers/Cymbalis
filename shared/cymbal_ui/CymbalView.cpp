@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 
 namespace cymbalis::ui
 {
@@ -466,6 +467,17 @@ struct CymbalView::Gpu
     std::shared_ptr<const wire::ChainDrawing> chain;
     float chainEnvelope = 0.0f;
     std::array<float, wire::kMaxChainBeads> lifts {};
+    // The jingle rings while they are on (their presets): their lines (flat quads) and silhouettes (fans), on screen,
+    // made and uploaded each frame they are drawn (they move with the cymbal and their shakes).
+    GLuint jingleVao = 0, jingleVbo = 0, jingleIndex = 0, jingleFillVao = 0, jingleFillVbo = 0;
+    int jingleIndexSegments = 0;
+    std::array<std::shared_ptr<const wire::JingleDrawing>, kMaxJingleRings> jingleRings;
+    std::array<int, kMaxJingleRings> jingleRingPiece { -1, -1 };
+    std::array<float, kMaxJingleRings * wire::kJinglePairs> jingleShakes {};
+    std::vector<wire::JingleLine> jingleLines;
+    std::vector<wire::JinglePolygon> jinglePolygons;
+    std::vector<float> jingleQuads, jingleFans;
+    std::vector<std::array<int, 2>> jingleFanRanges;
     // A layer of lines: multisampled (as the view's own framebuffer), then resolved into a
     // texture, at the view's size. ok is false if the driver refuses it.
     struct Layer
@@ -681,7 +693,7 @@ struct CymbalView::Gpu
     };
     // The cymbal (the hi-hat's top, PRIMAL STACK's bell), then the pieces under it (its lower, the
     // nearest first): parts[k] is piece k (wire::Hit::piece).
-    std::array<Part, 4> parts;
+    std::array<Part, 5> parts;
     bool lowerEvaluated = false; // the bottom cymbal never moves: its state is set once
     // The top cymbal's lift, tilt and spin the clutch and rod were last uploaded with.
     std::array<double, 4> shownPose { -1.0, 0.0, 0.0, 0.0 };
@@ -770,6 +782,75 @@ struct CymbalView::Gpu
             uploadQuadIndices (flatIndex, flatSegments);
         }
         glBindVertexArray (0);
+    }
+
+    // The jingle rings on piece `piece` on screen with its frame and their shakes at `seconds`: their lines into the
+    // jingle buffer as flat quads (per quad corner, the corner, both ends, the colour and width), their silhouettes
+    // as triangle fans; returns the lines' count (0: no ring on that piece).
+    int uploadJingles (const wire::Camera& cam, const wire::Frame& f, int piece, double seconds)
+    {
+        jingleQuads.clear();
+        jingleFans.clear();
+        jingleFanRanges.clear();
+        int segmentsNow = 0;
+        for (size_t r = 0; r < jingleRings.size(); ++r)
+        {
+            if (jingleRings[r] == nullptr || jingleRingPiece[r] != piece)
+                continue;
+            wire::jingleScreen (cam, f, *jingleRings[r], jingleShakes.data() + r * wire::kJinglePairs, seconds, jingleLines, jinglePolygons);
+            constexpr float corners[4][2] = { { 0.0f, -1.0f }, { 0.0f, 1.0f }, { 1.0f, -1.0f }, { 1.0f, 1.0f } };
+            for (const auto& l : jingleLines)
+                for (const auto& c : corners)
+                    for (float v : { c[0], c[1], l.x0, l.y0, l.x1, l.y1, l.colour.r, l.colour.g, l.colour.b, l.width })
+                        jingleQuads.push_back (v);
+            segmentsNow += (int) jingleLines.size();
+            for (const auto& poly : jinglePolygons)
+            {
+                if (poly.size() < 3)
+                    continue;
+                const int first = (int) jingleFans.size() / 2;
+                float cx = 0.0f, cy = 0.0f;
+                for (const auto& q : poly)
+                {
+                    cx += q[0];
+                    cy += q[1];
+                }
+                jingleFans.push_back (cx / (float) poly.size());
+                jingleFans.push_back (cy / (float) poly.size());
+                for (size_t k = 0; k <= poly.size(); ++k)
+                {
+                    jingleFans.push_back (poly[k % poly.size()][0]);
+                    jingleFans.push_back (poly[k % poly.size()][1]);
+                }
+                jingleFanRanges.push_back ({ first, (int) jingleFans.size() / 2 - first });
+            }
+        }
+        if (segmentsNow == 0)
+            return 0;
+        glBindVertexArray (jingleVao);
+        glBindBuffer (GL_ARRAY_BUFFER, jingleVbo);
+        glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (jingleQuads.size() * sizeof (float)), jingleQuads.data(), GL_STREAM_DRAW);
+        const auto stride = (GLsizei) (10 * sizeof (float));
+        glEnableVertexAttribArray (0);
+        glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, stride, nullptr);
+        glEnableVertexAttribArray (1);
+        glVertexAttribPointer (1, 2, GL_FLOAT, GL_FALSE, stride, (const void*) (2 * sizeof (float)));
+        glEnableVertexAttribArray (2);
+        glVertexAttribPointer (2, 2, GL_FLOAT, GL_FALSE, stride, (const void*) (4 * sizeof (float)));
+        glEnableVertexAttribArray (3);
+        glVertexAttribPointer (3, 4, GL_FLOAT, GL_FALSE, stride, (const void*) (6 * sizeof (float)));
+        if (segmentsNow > jingleIndexSegments)
+        {
+            jingleIndexSegments = segmentsNow;
+            uploadQuadIndices (jingleIndex, jingleIndexSegments);
+        }
+        glBindVertexArray (jingleFillVao);
+        glBindBuffer (GL_ARRAY_BUFFER, jingleFillVbo);
+        glBufferData (GL_ARRAY_BUFFER, (GLsizeiptr) (jingleFans.size() * sizeof (float)), jingleFans.data(), GL_STREAM_DRAW);
+        glEnableVertexAttribArray (0);
+        glVertexAttribPointer (0, 2, GL_FLOAT, GL_FALSE, 0, nullptr);
+        glBindVertexArray (0);
+        return segmentsNow;
     }
 
     // The bell's hardware lines, once per preset: per quad corner, the corner, both ends (radius,
@@ -944,11 +1025,12 @@ struct CymbalView::Gpu
         lowerLayer.release();
         for (auto& part : parts)
             part.release();
-        for (auto* vao : { &quadVao, &flashVao, &rimVao, &flatVao, &fillVao, &bellVao, &bellFillVao, &chainLinkVao, &chainRingVao, &chainFillVao })
+        for (auto* vao : { &quadVao, &flashVao, &rimVao, &flatVao, &fillVao, &bellVao, &bellFillVao, &chainLinkVao, &chainRingVao, &chainFillVao,
+                           &jingleVao, &jingleFillVao })
             if (*vao != 0)
                 glDeleteVertexArrays (1, vao);
         for (auto* b : { &quadVbo, &flashVbo, &rimVbo, &flatVbo, &flatIndex, &fillVbo, &bellVbo, &bellIndex, &bellFillVbo, &chainLinkVbo,
-                         &chainLinkIndex, &chainRingVbo, &chainRingIndex, &chainFillVbo })
+                         &chainLinkIndex, &chainRingVbo, &chainRingIndex, &chainFillVbo, &jingleVbo, &jingleIndex, &jingleFillVbo })
             if (*b != 0)
                 glDeleteBuffers (1, b);
         if (texture != 0)
@@ -966,6 +1048,7 @@ struct CymbalView::Gpu
         chainFill.reset();
         bell.reset();
         chain.reset();
+        jingleRings = {};
     }
 };
 
@@ -1101,6 +1184,13 @@ void CymbalView::setPreset (int preset, const juce::String& loadError)
         shownSizzler = nullptr;
         shownChainOn = false;
         shownEnvelope = 0.0f;
+        // The jingle rings: built when first switched on (setJingles), off until then.
+        shownRings = {};
+        shownRingPiece = { -1, -1 };
+        shownRingsBuilt = false;
+        shownJinglesOn = false;
+        shownRingOn = {};
+        shownShakes.fill (0.0f);
         // On the hi-hat, its opening and wobble, for screen readers (and tools/cymbalis_uitest):
         // hiHatDescription, made when asked for.
         setTitle (shownHiHat ? "HI-HAT" : "");
@@ -1113,6 +1203,9 @@ void CymbalView::setPreset (int preset, const juce::String& loadError)
         pendingHardware = shownChainOn ? shownSizzler : shownHardware;
         pendingChain = shownChainOn ? shownChain : nullptr;
         pendingEnvelope = shownEnvelope;
+        pendingRings = {};
+        pendingRingPiece = { -1, -1 };
+        pendingShakes.fill (0.0f);
         numPendingHits = 0;
     }
     {
@@ -1199,6 +1292,80 @@ void CymbalView::setChain (bool on, float envelope)
         context.triggerRepaint(); // while hits move, their next frame (30 Hz) draws it
 }
 
+void CymbalView::setJingles (const bool* ringOn, const float* shakes)
+{
+    const bool drawable = shownGeometry != nullptr && shownPreset >= 0 && kPresets[(size_t) shownPreset].shape != nullptr;
+    std::array<bool, kMaxJingleRings> onNow {};
+    bool on = false;
+    for (size_t r = 0; r < onNow.size(); ++r)
+    {
+        onNow[r] = drawable && ringOn != nullptr && ringOn[r];
+        on = on || onNow[r];
+    }
+    std::array<float, kMaxJingleRings * wire::kJinglePairs> next {};
+    if (shakes != nullptr)
+        for (size_t k = 0; k < next.size(); ++k)
+            next[k] = onNow[k / wire::kJinglePairs] ? juce::jlimit (0.0f, 1.5f, shakes[k]) : 0.0f;
+    const bool switched = onNow != shownRingOn;
+    const bool rest = std::all_of (next.begin(), next.end(), [] (float v) { return juce::exactlyEqual (v, 0.0f); });
+    const bool wasRest = std::all_of (shownShakes.begin(), shownShakes.end(), [] (float v) { return juce::exactlyEqual (v, 0.0f); });
+    if (! switched && rest && wasRest)
+        return; // at rest: nothing to draw again
+    if (on && ! shownRingsBuilt)
+    {
+        // The rings, around each one's bell: the hi-hat's on its top cymbal (its first pair toward the back); a
+        // stack's ring 0 on its lowest piece and ring 1 on the piece under its top, turned a fifth so that no
+        // jingle stands behind the hardware.
+        const auto* shape = kPresets[(size_t) shownPreset].shape;
+        constexpr double kBack = 1.5707963267948966, kFifth = 0.6283185307179586;
+        if (shownHiHat)
+        {
+            shownRings[0] = std::make_shared<const wire::JingleDrawing> (wire::jingleDrawing (*shownGeometry, shape->R, kBack));
+            shownRingPiece[0] = 0;
+        }
+        else if (shape->numLower > 0)
+        {
+            // PRIMAL STACK: ring 0 on its 20" china (under it the 22" china, which carries none), ring 1 on its top hat.
+            int china = -1;
+            for (int k = 0; k < shape->numLower; ++k)
+                if (std::strcmp (shape->lower[(size_t) k]->key, "st_china") == 0)
+                    china = k;
+            if (china >= 0)
+            {
+                shownRings[0] = std::make_shared<const wire::JingleDrawing> (
+                    wire::jingleDrawing (*shownLower[(size_t) china], shape->lower[(size_t) china]->R, kBack + kFifth));
+                shownRingPiece[0] = china + 1;
+            }
+            if (china > 0)
+            {
+                shownRings[1] = std::make_shared<const wire::JingleDrawing> (
+                    wire::jingleDrawing (*shownLower[0], shape->lower[0]->R, kBack + kFifth));
+                shownRingPiece[1] = 1;
+            }
+        }
+        shownRingsBuilt = true;
+    }
+    shownJinglesOn = on;
+    shownRingOn = onNow;
+    shownShakes = next;
+    bool hitsMoving = false;
+    {
+        const juce::SpinLock::ScopedLockType sl (lock);
+        for (size_t r = 0; r < pendingRings.size(); ++r)
+            pendingRings[r] = onNow[r] ? shownRings[r] : nullptr;
+        pendingRingPiece = shownRingPiece;
+        pendingShakes = next;
+        hitsMoving = numPendingHits > 0;
+    }
+    if (! glActive.load())
+    {
+        if (switched)
+            repaint(); // the still drawing, with or without the rings at rest
+    }
+    else if (! hitsMoving)
+        context.triggerRepaint(); // while hits move, their next frame (30 Hz) draws it
+}
+
 juce::String CymbalView::renderer() const
 {
     const juce::SpinLock::ScopedLockType sl (statsLock);
@@ -1278,10 +1445,11 @@ void CymbalView::newOpenGLContextCreated()
     for (auto& part : g->parts)
         part.create();
     for (auto* vao : { &g->quadVao, &g->flashVao, &g->rimVao, &g->flatVao, &g->fillVao, &g->bellVao, &g->bellFillVao, &g->chainLinkVao,
-                       &g->chainRingVao, &g->chainFillVao })
+                       &g->chainRingVao, &g->chainFillVao, &g->jingleVao, &g->jingleFillVao })
         glGenVertexArrays (1, vao);
     for (auto* b : { &g->quadVbo, &g->flashVbo, &g->rimVbo, &g->flatVbo, &g->flatIndex, &g->fillVbo, &g->bellVbo, &g->bellIndex, &g->bellFillVbo,
-                     &g->chainLinkVbo, &g->chainLinkIndex, &g->chainRingVbo, &g->chainRingIndex, &g->chainFillVbo })
+                     &g->chainLinkVbo, &g->chainLinkIndex, &g->chainRingVbo, &g->chainRingIndex, &g->chainFillVbo, &g->jingleVbo, &g->jingleIndex,
+                     &g->jingleFillVbo })
         glGenBuffers (1, b);
 
     const float unit[] = { 0.0f, 0.0f, 1.0f, 0.0f, 0.0f, 1.0f, 1.0f, 1.0f };
@@ -1372,6 +1540,9 @@ void CymbalView::renderOpenGL()
             chainChanged = true;
         }
         g.chainEnvelope = pendingEnvelope;
+        g.jingleRings = pendingRings;
+        g.jingleRingPiece = pendingRingPiece;
+        g.jingleShakes = pendingShakes;
         bool lowerChanged = false;
         for (size_t k = 0; k < pendingLower.size(); ++k)
             lowerChanged = lowerChanged || pendingLower[k] != g.parts[k + 1].geometry;
@@ -1780,6 +1951,48 @@ void CymbalView::renderOpenGL()
             glDrawArrays (GL_TRIANGLE_FAN, range[0], range[1]);
             glBlendFunc (GL_ONE, GL_ONE);
         };
+        // The jingle rings on piece `piece` (its frame), while they are on: their silhouettes hide the lines behind
+        // them (multiplied by 0.08 in the layer; without a layer, the background there), then their lines over all
+        // (max), as the hardware's are.
+        const double jingleSeconds = juce::Time::getMillisecondCounterHiRes() / 1000.0;
+        const auto jingles = [&] (int piece, const Gpu::Part& part) {
+            if (part.geometry == nullptr)
+                return;
+            const int count = g.uploadJingles (part.geometry->camera, part.frame, piece, jingleSeconds);
+            if (count == 0)
+                return;
+            g.fill->use();
+            glUniform2f (Gpu::at (*g.fill, "uOrigin"), origin.x, origin.y);
+            glUniform1f (Gpu::at (*g.fill, "uPx"), px);
+            glUniform2f (Gpu::at (*g.fill, "uViewPx"), viewW, viewH);
+            glUniform3f (Gpu::at (*g.fill, "uColour"), 0.08f, 0.08f, 0.08f);
+            glUniform1f (Gpu::at (*g.fill, "uUseTexture"), layered ? 0.0f : 1.0f);
+            glUniform1f (Gpu::at (*g.fill, "uFlip"), 0.0f);
+            glUniform1i (Gpu::at (*g.fill, "uTexture"), 0);
+            glActiveTexture (GL_TEXTURE0);
+            glBindTexture (GL_TEXTURE_2D, g.texture);
+            if (layered)
+            {
+                glEnable (GL_BLEND);
+                glBlendFunc (GL_ZERO, GL_SRC_COLOR);
+                glBlendEquation (GL_FUNC_ADD);
+            }
+            else
+                glDisable (GL_BLEND);
+            glBindVertexArray (g.jingleFillVao);
+            for (const auto& range : g.jingleFanRanges)
+                glDrawArrays (GL_TRIANGLE_FAN, range[0], range[1]);
+            glEnable (GL_BLEND);
+            glBlendFunc (GL_ONE, GL_ONE);
+            glBlendEquation (GL_MAX);
+            g.flat->use();
+            glUniform2f (Gpu::at (*g.flat, "uOrigin"), origin.x, origin.y);
+            glUniform1f (Gpu::at (*g.flat, "uPx"), px);
+            glUniform2f (Gpu::at (*g.flat, "uViewPx"), viewW, viewH);
+            glUniform1f (Gpu::at (*g.flat, "uGlowGain"), 0.0f);
+            glBindVertexArray (g.jingleVao);
+            segments (0, count);
+        };
         // A frame's flashes where its hits struck, added (round, and a rim strike's arc on the rim,
         // wire::Frame::rimStrip).
         const auto flashes = [&] (const wire::Frame& f) {
@@ -1862,6 +2075,7 @@ void CymbalView::renderOpenGL()
                     hide ((size_t) k, 0.0f);
                 cymbal (g.parts[(size_t) k]);
                 flashes (g.parts[(size_t) k].frame);
+                jingles (k, g.parts[(size_t) k]); // a jingle ring on it (PRIMAL STACK's china and top hat), hidden by those above
             }
             if (bellHardware && layered)
             {
@@ -1897,6 +2111,7 @@ void CymbalView::renderOpenGL()
                 cymbal (bottom);
             hide (0, 0.0f);
             cymbal (top);
+            jingles (0, top); // the jingle ring on the top cymbal, under the clutch and rod
             for (size_t k = 1; k < g.fanRanges.size(); ++k)
                 hide (k, 0.08f);
             glEnable (GL_BLEND);
@@ -2013,14 +2228,16 @@ void CymbalView::paint (juce::Graphics& g)
         return;
     const float opening = shownHiHat ? shownOpening : 0.0f;
     const bool chain = shownChainOn && shownChain != nullptr;
+    const auto jingles = shownRingsBuilt ? shownRingOn : decltype (shownRingOn) {};
     if (! still.isValid() || std::abs (scale - stillScale) > 1.0e-3f * scale || stillGeometry != shownGeometry.get()
-        || ! juce::exactlyEqual (opening, stillOpening) || chain != stillChain)
+        || ! juce::exactlyEqual (opening, stillOpening) || chain != stillChain || jingles != stillJingles)
     {
         still = renderStill (scale);
         stillScale = scale;
         stillGeometry = shownGeometry.get();
         stillOpening = opening;
         stillChain = chain;
+        stillJingles = jingles;
     }
     g.drawImageTransformed (still, juce::AffineTransform::scale (1.0f / scale));
 }
@@ -2143,6 +2360,37 @@ juce::Image CymbalView::renderStill (float scale) const
         rim.closeSubPath();
         return rim;
     };
+    // The jingle rings on piece `piece` (0: the top cymbal; k: lower piece k - 1) while they are on, at rest, raised by
+    // `raise`: their silhouettes clear the lines under them (to 0.08), then their lines lighten the layer.
+    const auto drawJingles = [&] (int piece, const wire::Geometry& geo, double raise) {
+        if (! shownJinglesOn)
+            return;
+        for (size_t r = 0; r < shownRings.size(); ++r)
+        {
+            if (shownRings[r] == nullptr || shownRingPiece[r] != piece || ! shownRingOn[r])
+                continue;
+            wire::Frame f;
+            f.lift = raise;
+            std::vector<wire::JingleLine> lines;
+            std::vector<wire::JinglePolygon> polygons;
+            wire::jingleScreen (geo.camera, f, *shownRings[r], nullptr, 0.0, lines, polygons);
+            juce::Path silhouettes;
+            for (const auto& poly : polygons)
+            {
+                for (size_t k = 0; k < poly.size(); ++k)
+                    k == 0 ? silhouettes.startNewSubPath (poly[k][0], poly[k][1]) : silhouettes.lineTo (poly[k][0], poly[k][1]);
+                silhouettes.closeSubPath();
+            }
+            hide (silhouettes, 0.92f);
+            juce::Graphics lg (layer);
+            lg.addTransform (juce::AffineTransform::translation ((float) -origin.x, (float) -origin.y).scaled (scale));
+            for (const auto& l : lines)
+            {
+                lg.setColour (toColour (l.colour));
+                lg.drawLine (l.x0, l.y0, l.x1, l.y1, l.width);
+            }
+        }
+    };
     juce::Image hardware;
     if (hiHat)
     {
@@ -2150,6 +2398,7 @@ juce::Image CymbalView::renderStill (float scale) const
         const auto& geo = *shownGeometry;
         hide (outline (geo, lift), 1.0f); // the top cymbal's outline: its rim, raised
         drawCymbal (geo, lift);
+        drawJingles (0, geo, lift);
         const double zb = geo.restHeight (0.0) + lift;
         const wire::Frame atRest; // no tilt or spin
         std::vector<std::array<float, 2>> hull;
@@ -2188,6 +2437,7 @@ juce::Image CymbalView::renderStill (float scale) const
             if (k < numLower - 1)
                 hide (outline (piece, piece.shape.z), 1.0f);
             drawCymbal (piece, piece.shape.z);
+            drawJingles (k + 1, piece, piece.shape.z);
         }
         if (numLower > 0)
             hide (outline (*shownGeometry, shownGeometry->shape.z), 1.0f);

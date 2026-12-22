@@ -9,6 +9,8 @@
 #include "CymbalView.h"
 #include "HiHatPedal.h"
 #include "HitDisplay.h"
+#include "JinglePanel.h"
+#include "SizzlePanel.h"
 #include "KnobRow.h"
 #include "RowsColumn.h"
 
@@ -33,6 +35,8 @@ public:
     HiHatPedal& pedal() noexcept { return pedalDrawing; }
     RowsColumn& rows() noexcept { return rowsColumn; }
     KnobRow& knobs() noexcept { return knobRow; }
+    JinglePanel& jingles() noexcept { return jinglePanel; } // on a preset with jingle rings
+    SizzlePanel& sizzle() noexcept { return sizzlePanel; }  // on 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 22" RAVEN
 
     // On the owner's timer (30 Hz in Cymbalis): the selected cymbal's hits, and while the page shows,
     // its preset, notes, the hi-hat's opening and pedal CC, the sizzle chain, the sticks and the MIDI
@@ -66,6 +70,8 @@ private:
     HiHatPedal pedalDrawing;
     RowsColumn rowsColumn;
     KnobRow knobRow;
+    JinglePanel jinglePanel;
+    SizzlePanel sizzlePanel;
 
     bool shown = true;
     bool cymbalCovered = false;
@@ -79,6 +85,8 @@ private:
     // 60 ms release, at most 1.5), and when it was last read.
     float chainEnvelope = 0.0f;
     double chainReadMs = 0.0;
+    std::array<float, CymbalView::kMaxJingleRings * wire::kJinglePairs> jingleShakes {}; // the jingle rings' shakes, smoothed
+    double jingleReadMs = 0.0;
     int shownLearn = -1;
     double learnStartMs = 0.0;
 };

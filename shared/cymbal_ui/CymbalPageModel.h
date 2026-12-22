@@ -51,7 +51,18 @@ public:
     // envelope (0 at rest, 1 a full hit's drive).
     virtual bool presetHasChain (int preset) const = 0;
     virtual bool chainOn (int preset) const = 0;
+    // Sets a preset's chain switch (the SIZZLE panel's; the same switch as Cymbalis's TUNING page's).
+    virtual void setChainOn (int /*preset*/, bool /*on*/) {}
     virtual float chainEnvelope() const = 0;
+
+    // The jingle rings (docs/PORT_MAP.md, live-engine decision 45): whether a preset carries one, whether each ring is on
+    // (ring 0 .. 1 in part order), and each ring's pairs' shakes (pair 0 .. 4; 0 at rest, about 1 on a full hit). Not
+    // pure, so that an owner without rings (Modalis, until it takes them) builds as before and draws none.
+    virtual bool presetHasJingles (int /*preset*/) const { return false; }
+    virtual bool jinglesOn (int /*preset*/, int /*ring*/) const { return false; }
+    virtual float jingleShake (int /*ring*/, int /*pair*/) const { return 0.0f; }
+    // Sets a ring's switch (the JINGLES panel's OFF | ON; the same switch as Cymbalis's TUNING page's).
+    virtual void setJinglesOn (int /*preset*/, int /*ring*/, bool /*on*/) {}
 
     // The hits, one per strike: popHit takes the oldest (false when none is left); clearHits drops
     // them all (when the page is made, so that hits from before it are not shown).

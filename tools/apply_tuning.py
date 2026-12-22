@@ -74,6 +74,10 @@ tuning block it already has). Then:
     chain_velocity, chain_stop_db, chain_swing, chain_damping; bakes with a chain block only) go
     into the tuning block where they differ from their defaults (0, +4, 0, -10 dB, 1.25, -28 dB,
     1.2, 0.35); the chain's on/off switch is session state and no tuning file holds it;
+  * the jingle ring's values (jingle_level_db, jingle_stop_db, jingle_density, jingle_swing, jingle_damping;
+    the parts with a ring only: primal_stack_china.bake.json, primal_stack_hats.bake.json,
+    shared/cymbal/Jingles.h; docs/PORT_MAP.md, live-engine decision 45) go into the tuning block where they
+    differ from their defaults (0 dB, -40 dB, 60 /s, 1.0, 0.35); its switch is session state too;
   * every other value that differs from the bake's own value goes into the bake's
     "tuning" block, which the plugin's bake loader applies; per-band cymbal values
     (ring_length_bands) as 22 values. The plugin's own mechanisms (energy cascade
@@ -133,6 +137,7 @@ CYMBAL_KEYS = [
     'rehit_damp_amount', 'rehit_damp_time_ms',
     'chain_level_db', 'chain_edge_db', 'chain_bow_db', 'chain_bell_db',
     'chain_velocity', 'chain_stop_db', 'chain_swing', 'chain_damping',
+    'jingle_level_db', 'jingle_stop_db', 'jingle_density', 'jingle_swing', 'jingle_damping',
     'pitch_semitones', 'noise_level_db',
 ]
 # The plugin's own whole-cymbal mechanisms (plugin/dsp/Tuning.h): their neutral values (the
@@ -173,6 +178,12 @@ PLUGIN_KEYS = {
     'chain_stop_db': (-28.0, (-50.0, -10.0, False)),
     'chain_swing': (1.2, (0.0, 3.0, False)),
     'chain_damping': (0.35, (0.0, 1.0, False)),
+    # The jingle ring (plugin/dsp/JingleSettings.h): its defaults, the same on every part with a ring.
+    'jingle_level_db': (0.0, (-20.0, 12.0, False)),
+    'jingle_stop_db': (-40.0, (-60.0, -10.0, False)),
+    'jingle_density': (60.0, (10.0, 120.0, False)),
+    'jingle_swing': (1.0, (0.0, 3.0, False)),
+    'jingle_damping': (0.35, (0.0, 1.0, False)),
     # A part of a preset made of parts (its bake has a stack block; docs/PORT_MAP.md, live-engine decisions 39
     # and 40): its piece's PITCH and, on a piece with noise, NOISE LEVEL.
     'pitch_semitones': (0.0, (-12.0, 12.0, False)),
@@ -210,6 +221,9 @@ HIHAT_KEYS = ('hh_tip_open_level', 'hh_tip_open_tick_db', 'hh_ring_floor', FREE_
 # RIDE, 20" PAPER-THIN RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE). Its on/off switch is
 # session state, not in tuning files.
 CHAIN_KEYS = tuple(k for k in PLUGIN_KEYS if k.startswith('chain_'))
+# The jingle ring's values: its parts are given in the instrument layer (shared/cymbal/Jingles.h), not in their bakes.
+JINGLE_KEYS = tuple(k for k in PLUGIN_KEYS if k.startswith('jingle_'))
+JINGLE_BAKES = ('primal_stack_china.bake.json', 'primal_stack_hats.bake.json')
 # A stack part's values (bakes with a stack block only); NOISE LEVEL only where the part has noise.
 NOISE_LEVEL_KEY = 'noise_level_db'
 STACK_KEYS = ('pitch_semitones', NOISE_LEVEL_KEY)
@@ -530,6 +544,8 @@ def apply_one(tun, bake_path, source):
             fail(f'{key}: the bake is not the hi-hat')
         if key in CHAIN_KEYS and not bake.get('chain'):
             fail(f'{key}: the bake has no sizzle chain')
+        if key in JINGLE_KEYS and os.path.basename(bake_path) not in JINGLE_BAKES:
+            fail(f'{key}: the part has no jingle ring')
         if key in STACK_KEYS and not bake.get('stack'):
             fail(f'{key}: the bake is not a part of a preset made of parts')
         if key == NOISE_LEVEL_KEY and not (bake.get('stack') or {}).get('noise'):

@@ -345,6 +345,29 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
         chainEnvLn_.assign(size_t(n_), 0.0);
         chainEnvStep_.assign(size_t(nPad_), 1.0f);
     }
+    if (b.jingle.present)
+    {
+        // The jingle ring (decision 45): off the hi-hat its damping takes the chain's machinery (a part never has
+        // both); on the hi-hat its drive comes from the band envelopes and its damping goes on the band gains.
+        jingle_.build(b, b.jingle, b.hihat.present);
+        jingle_.setSettings(b.tuning.cymbal);
+        jingleDamper_ = ! b.hihat.present && ! b.chain.present;
+        chainRate_.assign(size_t(b.numModes), 0.0);
+        if (jingleDamper_)
+        {
+            chainDamp_.assign(jingle_.dampingFactor(), jingle_.dampingFactor() + b.numModes);
+            chainTarget_.assign(size_t(n_), 0.0);
+            chainEnvLn_.assign(size_t(n_), 0.0);
+            chainEnvStep_.assign(size_t(nPad_), 1.0f);
+        }
+        if (b.hihat.present)
+        {
+            jingleBand_.assign(size_t(kExcitationBands), 1.0);
+            for (int j = 0; j < kExcitationBands; ++j)
+                jingleBand_[size_t(j)] = 1.0 + b.tuning.cymbal.jingleDamping * std::pow(excitationBandCentre(j) / 4000.0, 1.5);
+            jingleRate_.assign(size_t(b.numModes), 0.0);
+        }
+    }
     {
         // HIT VARIATION's stream: two outputs of a copy of the render stream (the strike
         // phases are not touched), mixed with constants, as its state.
@@ -573,7 +596,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
             for (auto& h : held_)
             {
                 initComponent(h.comp, np);
-                if (chain_.built())
+                if (damper())
                 {
                     h.chainRate.assign(n, 0.0);
                     h.chainDamp.assign(n, 1.0);
@@ -758,7 +781,7 @@ void FastEngine::initComponent(Component& c, size_t np) const
     c.rc0.assign(np, 1.0f);
     for (auto* v : {&c.epsK, &c.pt})
         v->assign(np, 0.0);
-    if (chain_.built())
+    if (damper())
     {
         c.chainS.assign(np, kChainScaleBow);
         if (envBake_)
@@ -1008,10 +1031,20 @@ void FastEngine::prepare(double sampleRate)
         const bool sp = spaced_ || gainImag_;
         chain_.setSpaced(spaced_ ? halfCos_.data() : nullptr, halfSin_.data());
         chain_.prepare(sr_, negLambda_.data(), sp ? stereoL_.data() : gainL_.data(), sp ? stereoR_.data() : gainR_.data());
-        std::copy(chain_.dampingFactor(), chain_.dampingFactor() + n_, chainDamp_.begin()); // nothing carries it
+    }
+    if (jingle_.built())
+    {
+        // The jingles take the cymbal's stereo as the sizzle does: the signed gains, with SPACED STEREO its phases.
+        const bool sp = spaced_ || gainImag_;
+        jingle_.prepare(sr_, sp ? stereoL_.data() : gainL_.data(), sp ? stereoR_.data() : gainR_.data(), spaced_ ? halfCos_.data() : nullptr,
+                        halfSin_.data());
+    }
+    if (damper())
+    {
+        std::copy(damperFactor(), damperFactor() + n_, chainDamp_.begin()); // nothing carries it
         chainDampPending_ = false;
         chainGate_ = 0.0; // the drive starts again from nothing
-        chainEnvOn_ = chain_.on();
+        chainEnvOn_ = damperOn();
         chainEnvAt_ = 0;
         if (chainEnvOn_)
             chainEnvRates(); // the new rate and control block
@@ -1162,6 +1195,9 @@ void FastEngine::processSpan(float* left, float* right, int numSamples) noexcept
     // output gain as the cymbal does. Off and faded out, it adds nothing.
     if (chain_.built() && done < numSamples)
         chain_.process(left + done, right + done, numSamples - done);
+    // The jingle ring (JingleLayer.h), the same way.
+    if (jingle_.built() && done < numSamples)
+        jingle_.process(left + done, right + done, numSamples - done);
     // PRIMAL STACK's noise layer (decision 39), over the whole span, before the output gain.
     if (! noise_.isSilent())
     {
@@ -1353,8 +1389,10 @@ void FastEngine::renderFree(float* left, float* right, int n) noexcept
                 joinSwell(); // EDGE SWELL (decision 43): the edge strikes whose hand-over starts here (after a merge fade)
             if (chainEnvOn_)
                 chainEnvAdvance(); // envelope strikes: the chain's extra decay over the block that ended here
-            if (chain_.built() && chain_.on())
+            if (damper() && damperOn())
                 chainGateStep(left + pos); // the damping follows the gate
+            else if (hihat_ && jingle_.built() && (jingle_.on() || ! jingle_.isSilent()))
+                chainCatchUp(static_cast<int>(left + pos - spanL_)); // the hi-hat's jingles: each block at its own drive
             if (chainDampPending_)
                 applyChainDamping();
             beginControlBlock();
@@ -2192,6 +2230,11 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
     // envelope at both ends of the block, per mode.
     double openNow = -1.0;  // hi-hat: the pedal's openness at t0, once a strike needs it
     bool rateDone = false;  //   and the band rates there
+    // The hi-hat with a jingle ring: its plate's displacement^2 at the block's end (the ring's drive), and its
+    // damping on the band gains while the ring is on (decision 45).
+    double jingleD2 = 0.0;
+    const bool jingleDamp = hihat_ && jingle_.built() && jingle_.on();
+    const double jingleShare = jingleDamp ? jingle_.settings().jingleDamping * jingle_.gate() : 0.0;
     for (int q = 0; q < nE; ++q)
     {
         Component& c = *envList_[size_t(q)];
@@ -2269,12 +2312,15 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
                 }
                 else if (step == PedalStep::closing)
                     g1 = c.hhExtra[bs] > 0.0 ? g0 * std::exp(-c.hhExtra[bs] * dt) : g0;
+                if (jingleDamp && dt > 0.0)
+                    g1 *= std::exp(-c.jingleScale * (jingleBand_[bs] + jingleShare - 1.0) * c.hhRate0[bs] * dt);
                 if (c.hhOpens && v1 * g1 > c.hhPeak[bs])
                     g1 = c.hhPeak[bs] / v1;
                 c.hhGain1[bs] = g1;
                 c.hhLogRate[bs] = g1 != g0 && dt > 0.0 && g0 > 0.0 && g1 > 0.0 ? std::log(g1 / g0) / dt : 0.0;
                 v0 *= g0 * fade0;
                 v1 *= g1 * fade1;
+                jingleD2 += c.hhJingleLow[bs] * v1 * v1 * std::exp(-2.0 * (t1 - c.tStrike) / JingleLayer::kSettleS);
                 gain = std::max(gain, g1);
                 level = std::max(level, v1);
                 std::fill(c.em0.begin() + bandStart_[bs], c.em0.begin() + bandEnd_[bs], static_cast<float>(v0));
@@ -2292,6 +2338,8 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
         if (c.tailOn && c.tcOwn.bound) // the edge tail: the level bound comes down as its gains move on
             tailBound(c);
     }
+    if (hihat_ && jingle_.built())
+        jingle_.setEnvelopeDrive(std::sqrt(jingleD2));
     rhoAny_ = rho;
     swellAny_ = swAny;
     nKinks_ = 0;
@@ -2890,14 +2938,14 @@ void FastEngine::chainDampComponent(Component& c, bool on, const double* factors
 void FastEngine::applyChainDamping() noexcept
 {
     chainDampPending_ = false;
-    if (! chain_.built())
+    if (! damper())
         return;
-    const bool on = chain_.on();
-    const double* factors = chain_.dampingFactor();
+    const bool on = damperOn();
+    const double* factors = damperFactor();
     if (on)
     {
-        chainGate_ = std::round(chain_.gate() * 50.0) / 50.0;
-        const double share = chain_.settings().chainDamping * chainGate_;
+        chainGate_ = std::round(damperGate() * 50.0) / 50.0;
+        const double share = damperAmount() * chainGate_;
         if (share != 0.0)
         {
             for (int i = 0; i < n_; ++i)
@@ -2922,7 +2970,7 @@ void FastEngine::applyChainDamping() noexcept
 void FastEngine::chainGateStep(const float* at) noexcept
 {
     chainCatchUp(static_cast<int>(at - spanL_));
-    const double g = std::round(chain_.gate() * 50.0) / 50.0;
+    const double g = std::round(damperGate() * 50.0) / 50.0;
     if (std::abs(g - chainGate_) >= 0.01)
         chainDampPending_ = true;
 }
@@ -2942,7 +2990,10 @@ void FastEngine::chainCatchUp(int upTo) noexcept
         renderStick(l, r, m);
         CYM_PROF_END(stickRender);
     }
-    chain_.process(l, r, m);
+    if (chain_.built())
+        chain_.process(l, r, m);
+    if (jingle_.built())
+        jingle_.process(l, r, m);
     spanDone_ = upTo;
 }
 
@@ -3013,6 +3064,14 @@ void FastEngine::setChain(bool on) noexcept
         return;
     chain_.setOn(on);
     chainDampPending_ = chain_.built();
+}
+
+void FastEngine::setJingles(bool on) noexcept
+{
+    if (on == jingle_.on())
+        return;
+    jingle_.setOn(on);
+    chainDampPending_ = jingleDamper_;
 }
 
 // Adds `from` into `into`; both refer to the same sample. The decay becomes the
@@ -4573,12 +4632,12 @@ FastEngine::Component* FastEngine::cascadeComponent() noexcept
     std::fill(c.Bi.begin(), c.Bi.end(), 0.0f);
     std::fill(c.D.begin(), c.D.end(), 1.0f);
     c.chainDamped = false;
-    if (chain_.built())
+    if (damper())
     {
-        // The sizzle chain's damping, as every ringing strike's, at the bow's scale: the cascade's energy
-        // was struck nowhere in particular.
+        // The sizzle chain's damping (or the jingle ring's), as every ringing strike's, at the bow's scale: the
+        // cascade's energy was struck nowhere in particular.
         std::fill(c.chainS.begin(), c.chainS.end(), kChainScaleBow);
-        if (chain_.on())
+        if (damperOn())
             chainDampComponent(c, true, chainDamp_.data(), true);
     }
     setDecayAll(c);
@@ -4899,6 +4958,8 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
             chain_.setSpaced(sp ? halfCos_.data() : nullptr, halfSin_.data());
             chain_.setGains(L, R);
         }
+        if (jingle_.built() && (changed || sp != spaced_))
+            jingle_.setGains(L, R, sp ? halfCos_.data() : nullptr, halfSin_.data()); // the jingles, the same way, at once
         std::copy(L, L + n, stereoL_.begin());
         std::copy(R, R + n, stereoR_.begin());
         spaced_ = sp;
@@ -4923,6 +4984,22 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
             chainDampPending_ = true;
         }
     }
+    // The jingle ring's values, the same way (decision 45); on the hi-hat, its bands' damping factors.
+    if (jingle_.built())
+    {
+        const JingleSettings& next = c;
+        const JingleSettings& now = jingle_.settings();
+        bool changed = false;
+        for (const auto& k : jingleKeys())
+            changed = changed || next.*(k.member) != now.*(k.member);
+        if (changed)
+        {
+            jingle_.setSettings(next);
+            chainDampPending_ = jingleDamper_;
+            for (size_t j = 0; j < jingleBand_.size(); ++j)
+                jingleBand_[j] = 1.0 + next.jingleDamping * std::pow(excitationBandCentre(int(j)) / 4000.0, 1.5);
+        }
+    }
 }
 #endif
 
@@ -4942,7 +5019,7 @@ bool FastEngine::isSilent() const noexcept
     for (const auto& c : components_)
         if (c.used)
             return false;
-    return chain_.isSilent() && noise_.isSilent();
+    return chain_.isSilent() && jingle_.isSilent() && noise_.isSilent();
 }
 
 
@@ -5537,9 +5614,9 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
     if (own.present)
         ownDecay(comp, own, clamp01(velocity)); // decision 35: the listed modes (and their twins) at their own times
     comp.chainDamped = false;
-    if (chain_.built())
+    if (damper())
     {
-        // The sizzle chain: with it on, this strike's modes take t60 / (1 + s (chainDamp_ - 1)) as every
+        // The sizzle chain (or the jingle ring, decision 45, the same way): with it on, this strike's modes take t60 / (1 + s (chainDamp_ - 1)) as every
         // ringing strike's do (chainDamp_ = 1 + DAMPING (f / 4 kHz) ^ 1.5 + DAMPING g), s by where it was
         // struck (chainScale; twins are its modes and take it too). Its drive takes this strike, on or off,
         // from its coupling and each mode's whole decay rate with the first term only (the drive and gate
@@ -5548,8 +5625,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         const double chainPos = chainCountsAsBow(s.id) ? 0.5 : chainCountsAsEdge(s.id) ? 0.0 : pos;
         const double sc = chainScale(chainPos);
         std::fill(comp.chainS.begin(), comp.chainS.end(), sc);
-        const double* damp = chain_.dampingFactor();
-        const bool on = chain_.on();
+        const double* damp = damperFactor();
+        const bool on = damperOn();
         comp.chainDamped = on;
         for (size_t i = 0; i < n; ++i)
         {
@@ -5560,7 +5637,10 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         }
         if (own.present)
             ownChain(comp, sc, damp, on); // decision 35: the same step from the lanes' own factors
-        chain_.strike(chainPos, velocity, comp.Br.data(), comp.Bi.data(), chainRate_.data());
+        if (chain_.built())
+            chain_.strike(chainPos, velocity, comp.Br.data(), comp.Bi.data(), chainRate_.data());
+        if (jingle_.built())
+            jingle_.strike(comp.Br.data(), comp.Bi.data(), chainRate_.data());
     }
     if (!comp.pending)
         setDecayAll(comp); // without a contact phase the decay starts now
@@ -6048,13 +6128,13 @@ void FastEngine::holdSwellEdge(Component& bow, double strikeTime) noexcept
     if (own.present)
         ownDecay(comp, own, clamp01(velocity));
     comp.chainDamped = false;
-    if (chain_.built())
+    if (damper())
     {
         const double chainPos = chainCountsAsBow(s.id) ? 0.5 : chainCountsAsEdge(s.id) ? 0.0 : position;
         const double sc = chainScale(chainPos);
         std::fill(comp.chainS.begin(), comp.chainS.end(), sc);
-        const double* damp = chain_.dampingFactor();
-        const bool on = chain_.on();
+        const double* damp = damperFactor();
+        const bool on = damperOn();
         comp.chainDamped = on;
         for (size_t i = 0; i < n; ++i)
         {
@@ -6336,9 +6416,9 @@ void FastEngine::joinSwell() noexcept
             e.Br[k] = static_cast<float>(e.Br[k] * vmExp_[k]);
             e.Bi[k] = static_cast<float>(e.Bi[k] * vmExp_[k]);
         }
-        // The sizzle chain's damping: from the factors it carries (the hit's) to the chain's now, as
-        // chainDampComponent moves a ringing strike.
-        if (chain_.built())
+        // The sizzle chain's damping (or the jingle ring's): from the factors it carries (the hit's) to the chain's
+        // now, as chainDampComponent moves a ringing strike.
+        if (damper())
         {
             const bool on = chainEnvOn_; // the state applyChainDamping last gave the ringing strikes
             const bool same = std::equal(chainDamp_.begin(), chainDamp_.begin() + n_, h.chainDamp.begin());
@@ -6397,6 +6477,8 @@ void FastEngine::joinSwell() noexcept
             tauRate_ = params_.wanderRateHz * wanderRate(t);
         if (chain_.built())
             chain_.strike(0.0, h.ve, e.Br.data(), e.Bi.data(), h.chainRate.data(), h.sin2);
+        if (jingle_.built())
+            jingle_.strike(e.Br.data(), e.Bi.data(), h.chainRate.data(), h.sin2);
     }
     freeStarted_ = false;
     startFreePhase(true);
@@ -7898,6 +7980,23 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     if (comp.hhChoke || comp.hhOpens)
         hiHatRate(oStrike, comp.hhRate0.data(), comp.hhRingFloor);
     comp.hhRateRef = comp.hhRate0;
+    if (jingle_.built())
+    {
+        // The jingle ring (decision 45): this strike's damping scale by where it was struck (as the sizzle chain's,
+        // chainScale), its modes under 1 kHz per band (the ring's drive, with the band envelopes at each control
+        // point) and its swing (each mode at its band's rate; 1 s t60 where the strike has none).
+        comp.jingleScale = chainScale(position);
+        comp.hhJingleLow.fill(0.0);
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double w = JingleLayer::driveWeight(b.freqHz[i]);
+            if (w > 0.0)
+                comp.hhJingleLow[modeBand_[i]] += w * w * (double(comp.Br[i]) * comp.Br[i] + double(comp.Bi[i]) * comp.Bi[i]);
+            const double r = comp.hhRate0[modeBand_[i]];
+            jingleRate_[i] = r > 0.0 ? r : 6.907755278982137;
+        }
+        jingle_.strike(comp.Br.data(), comp.Bi.data(), jingleRate_.data());
+    }
 #if CYMBALIS_TUNING
     onsetPeaks(comp, slotIndex);
 #endif

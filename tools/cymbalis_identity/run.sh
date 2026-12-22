@@ -115,6 +115,11 @@ if [ -f "$ROOT/plugin/dsp/SizzleChain.cpp" ]; then
   "$CXX" "${FLAGS[@]}" -c "$ROOT/plugin/dsp/SizzleChain.cpp" -o "$TMP/chain.o" &
   OBJS+=("$TMP/chain.o")
 fi
+# The jingle ring (plugin/dsp/JingleLayer.cpp, decision 45), the working tree's engine only.
+if [ -f "$ROOT/plugin/dsp/JingleLayer.cpp" ]; then
+  "$CXX" "${FLAGS[@]}" -c "$ROOT/plugin/dsp/JingleLayer.cpp" -o "$TMP/jingles.o" &
+  OBJS+=("$TMP/jingles.o")
+fi
 # PRIMAL STACK's noise layer (plugin/dsp/StackNoise.cpp), the working tree's engine only.
 if [ -f "$ROOT/plugin/dsp/StackNoise.cpp" ]; then
   "$CXX" "${FLAGS[@]}" -c "$ROOT/plugin/dsp/StackNoise.cpp" -o "$TMP/stacknoise.o" &
