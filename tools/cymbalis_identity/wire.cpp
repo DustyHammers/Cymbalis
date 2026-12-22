@@ -17,12 +17,12 @@
 //       RIDE's new drawing), how many colours differ; a shape REF does not have (18" MEDIUM-THIN CRASH against a REF from before it, 20" THIN FLAT
 //       RIDE's against one from before 2026-12-04, PRIMAL STACK's four pieces against one from before
 //       2026-12-12, the CHIME STACKS' four chimes against one from before 2026-12-13, the three SPLASHES
-//       against one from before 2026-12-15, 18" CHINA LOW and 18" THIN DARK CRASH against ones from before
-//       them) is named, its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
+//       against one from before 2026-12-15, 18" CHINA LOW, 18" THIN DARK CRASH and 20" HEAVY EARTH RIDE against
+//       ones from before them) is named, its rose ends checked. And each shape's two rose ends from bronze(): the light end at full light,
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
 //       (20" MEDIUM NOVA RIDE and 15" RAVEN HIHATS' top cymbal #452E24 and #8A6D5D, every other shape #704A3A and #DEB096); and its
 //       copper colour (wire::Geometry::copper) to 8 bits: PRIMAL STACK's pieces and the CHIME STACKS'
-//       chimes colour B #806858, the SPLASHES their grey-brown #9A8066,
+//       chimes colour B #806858, the SPLASHES their grey-brown #9A8066, 20" HEAVY EARTH RIDE its patina's #686246,
 //       every other shape (18" CHINA LOW's and 18" THIN DARK CRASH's included) COPPER #C46E42. Exit status 1
 //       if one fails.
 //
@@ -62,6 +62,8 @@ struct Named
     bool darkRose = false;
     // When a redrawn shape was redrawn (its note in the report).
     const char* redrawnOn = "2026-12-04";
+    // 20" HEAVY EARTH RIDE (2026-12-22): its patina's olive-brown #686246 as its copper colour.
+    bool earth = false;
 };
 const Named kShapes[] = {
     { &kNovaShape, "20\" MEDIUM NOVA RIDE" },
@@ -109,6 +111,9 @@ const Named kShapes[] = {
 #endif
 #ifndef WIRE_REF_WITHOUT_STACK_CHINA22 // REF from before the PRIMAL STACK's 22" china (2026-12-21; wire.sh): new, last
     { &kStackChina22Shape, "PRIMAL STACK 22\" china", false, true },
+#endif
+#ifndef WIRE_REF_WITHOUT_HEAVY_EARTH_RIDE // REF from before 20" HEAVY EARTH RIDE (2026-12-22; wire.sh): new, last
+    { &kHeavyEarthRideShape, "20\" HEAVY EARTH RIDE", false, false, false, false, "2026-12-22", true },
 #endif
 };
 
@@ -316,12 +321,13 @@ int compare (const std::string& refDir, const std::string& dir)
         // every other shape as REF, bit for bit.
         const bool nova = kShapes[i].shape == &kNovaShape || kShapes[i].darkRose;
         const int want[6] = { nova ? 0x45 : 0x70, nova ? 0x2e : 0x4a, nova ? 0x24 : 0x3a, nova ? 0x8a : 0xde, nova ? 0x6d : 0xb0, nova ? 0x5d : 0x96 };
-        // Its copper colour: the stacks' pieces colour B, the splashes their grey-brown, every other shape COPPER.
+        // Its copper colour: the stacks' pieces colour B, the splashes their grey-brown, 20" HEAVY EARTH RIDE its patina's
+        // olive-brown, every other shape COPPER.
         const wire::Rgb copper = copperIn (wire::Geometry (shape), 0);
         const int gotCopper[3] = { byteOf (copper.r), byteOf (copper.g), byteOf (copper.b) };
-        const int wantCopper[3] = { kShapes[i].splash ? 0x9a : kShapes[i].stack ? 0x80 : 0xc4,
-                                    kShapes[i].splash ? 0x80 : kShapes[i].stack ? 0x68 : 0x6e,
-                                    kShapes[i].splash ? 0x66 : kShapes[i].stack ? 0x58 : 0x42 };
+        const int wantCopper[3] = { kShapes[i].earth ? 0x68 : kShapes[i].splash ? 0x9a : kShapes[i].stack ? 0x80 : 0xc4,
+                                    kShapes[i].earth ? 0x62 : kShapes[i].splash ? 0x80 : kShapes[i].stack ? 0x68 : 0x6e,
+                                    kShapes[i].earth ? 0x46 : kShapes[i].splash ? 0x66 : kShapes[i].stack ? 0x58 : 0x42 };
         const bool endsOk = std::memcmp (got, want, sizeof (got)) == 0 && std::memcmp (gotCopper, wantCopper, sizeof (gotCopper)) == 0;
         std::printf ("%-34s roseK %g: rose ends #%02X%02X%02X, #%02X%02X%02X, copper #%02X%02X%02X (%s); ", kShapes[i].name, k, got[0], got[1],
                      got[2], got[3], got[4], got[5], gotCopper[0], gotCopper[1], gotCopper[2], endsOk ? "as expected" : "FAILED");

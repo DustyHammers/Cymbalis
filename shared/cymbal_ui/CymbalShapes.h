@@ -199,6 +199,20 @@ inline constexpr std::array<double, 200> kRavenPhotoLum { {
 // as an edge or a bow hit (the zone's flex: the reference's art), where (a fraction of that piece's R),
 // and the wobble each of its hits gives the whole stack: tilt amplitude, settling time tau (s), sway
 // frequency (Hz) and spin (degrees), each times the velocity.
+// A raw, buried finish (2026-12-22, 20" HEAVY EARTH RIDE, approved by the owner from the project session's mockups,
+// option C3): unlathed and unhammered, the bronze mesh with patches of patina where a fixed value noise over the plate
+// (two octaves) passes patchFrom, in the shape's copper colour (copperColour) at patchBase + patchGain x (noise -
+// patchFrom); light and dark mottling over the whole plate outside the bell (each vertex's light factor 1 + mottle x
+// (2 x noise - 1), a second noise, clipped 0.25 .. 1.9); and the bell worn bright, gold at bellShine x (0.55 .. 1.0),
+// fading into the bow over bellFade (fractions of R). On the plain (undented) mesh only.
+struct RawFinish
+{
+    bool on = false;
+    double patchFrom = 0.52, patchBase = 0.55, patchGain = 1.1;
+    double mottle = 0.0;
+    double bellShine = 0.0, bellFade = 0.04;
+};
+
 struct StackRow
 {
     int piece = 0;
@@ -290,6 +304,8 @@ struct CymbalShape
     // (wire::makeHit).
     bool hasStackRows = false;
     std::array<StackRow, 6> stackRows {};
+    // 2026-12-22 (20" HEAVY EARTH RIDE): a raw finish, where raw.on (RawFinish below).
+    RawFinish raw {};
 };
 
 // Every cymbal at its true size against the others (2026-12-05, approved from the project
@@ -1072,6 +1088,29 @@ inline constexpr CymbalShape kChina18LowShape = [] {
     s.bellLine = false;
     s.dented = false;
     s.drawScale = kTrueSize (s.R);
+    return s;
+}();
+
+// 20" HEAVY EARTH RIDE (2026-12-22, approved by the owner from the project session's mockups: bell profile 1, finish
+// C3; docs/UI_SPEC.md, "20\" HEAVY EARTH RIDE"): a heavy 20" ride, raw: unlathed, no hammering, buried for its patina.
+// A tall, smooth, rounded-conical bell (its edge at 2.85", 0.28 R) flaring into a heavy, fairly flat bow; the bronze
+// mesh with olive-brown patina patches (#686246) and light and dark mottling, the bell worn bright gold (RawFinish).
+inline constexpr CymbalShape kHeavyEarthRideShape = [] {
+    CymbalShape s {};
+    s.key = "heavy_earth_ride";
+    s.R = 10.0;
+    s.bell = 0.28;
+    s.profile = { { { 0.0, 1.30 }, { 0.5, 1.28 }, { 1.2, 1.16 }, { 1.8, 0.98 }, { 2.3, 0.78 }, { 2.65, 0.64 },
+                    { 2.85, 0.60 }, { 3.2, 0.57 }, { 5.0, 0.47 }, { 7.0, 0.32 }, { 8.8, 0.15 }, { 10.0, 0.0 } } };
+    s.numProfile = 12;
+    s.hammer = Hammer::none;
+    s.hammerZone = { 0.30, 0.935 };
+    s.bellLine = false;
+    s.hasCopperColour = true;
+    s.copperColour = { { 104, 98, 70 } };
+    s.raw = { true, 0.52, 0.55, 1.1, 0.85, 1.2, 0.04 };
+    s.hardware = Hardware::rodSleeve; // every ride
+    s.drawScale = kTrueSize (s.R);    // true size
     return s;
 }();
 

@@ -459,10 +459,60 @@ void Geometry::buildMesh()
     for (int j = 0; j < kSamples; ++j)
         rimVertices.push_back (at (numRings - 1, j));
 
+    // A raw finish (CymbalShape::raw, 20" HEAVY EARTH RIDE): a fixed value noise over the plate (x, y in fractions
+    // of R; the same on every build), the patina patches by segment, the mottling by vertex, the bell worn bright.
+    const RawFinish& raw = shape.raw;
+    const auto hash = [] (int x, int y) {
+        std::uint32_t h = (std::uint32_t) x * 374761393u + (std::uint32_t) y * 668265263u + 1442695041u;
+        h = (h ^ (h >> 13)) * 1274126177u;
+        return ((h ^ (h >> 16)) & 0xffffff) / 16777215.0;
+    };
+    const auto vnoise = [&] (double x, double y) {
+        const int xi = (int) std::floor (x), yi = (int) std::floor (y);
+        const double fx = x - xi, fy = y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+        const double a = hash (xi, yi), b = hash (xi + 1, yi), c = hash (xi, yi + 1), d = hash (xi + 1, yi + 1);
+        return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
+    };
+    if (raw.on && raw.mottle != 0.0)
+        for (size_t v = 0; v < vertexR.size(); ++v)
+        {
+            const double r = vertexR[v], t = vertexTheta[v];
+            if (r < bell + 0.02)
+                continue;
+            const double x = r * std::cos (t), y = r * std::sin (t);
+            const double n = 0.6 * vnoise (2.6 * x + 4.4, 2.6 * y + 9.2) + 0.4 * vnoise (7.0 * x + 2.2, 7.0 * y + 3.3);
+            vertexDent[v] = (float) std::clamp (1.0 + raw.mottle * (n - 0.5) * 2.0, 0.25, 1.9);
+        }
     for (size_t k = 0; k < lineIndices.size(); k += 2)
     {
         double factor = 1.0;
-        const auto metal = metalAt (0.5 * (vertexR[lineIndices[k]] + vertexR[lineIndices[k + 1]]), factor);
+        const double rm = 0.5 * (vertexR[lineIndices[k]] + vertexR[lineIndices[k + 1]]);
+        auto metal = metalAt (rm, factor);
+        if (raw.on)
+        {
+            const double w = raw.bellShine > 0.0 ? std::clamp ((bell + raw.bellFade - rm) / raw.bellFade, 0.0, 1.0) : 0.0;
+            if (w > 0.0)
+            {
+                metal = Metal::gold; // the bell worn bright
+                factor = raw.bellShine * (0.55 + 0.45 * w);
+            }
+            else
+            {
+                const auto a = lineIndices[k], b = lineIndices[k + 1];
+                double dt = vertexTheta[b] - vertexTheta[a];
+                if (dt > 3.2)
+                    dt -= twoPi;
+                else if (dt < -3.2)
+                    dt += twoPi;
+                const double t = vertexTheta[a] + 0.5 * dt, x = rm * std::cos (t), y = rm * std::sin (t);
+                const double n = 0.65 * vnoise (3.2 * x + 7.3, 3.2 * y + 2.1) + 0.35 * vnoise (9.0 * x + 1.7, 9.0 * y + 5.9);
+                if (n > raw.patchFrom)
+                {
+                    metal = Metal::copper; // a patch of patina, in the shape's copper colour
+                    factor = raw.patchBase + raw.patchGain * (n - raw.patchFrom);
+                }
+            }
+        }
         for (int e = 0; e < 2; ++e)
         {
             segmentMetal.push_back ((float) metal);
