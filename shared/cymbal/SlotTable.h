@@ -460,6 +460,21 @@ constexpr const char* categoryName (CymbalCategory c) noexcept
 
 constexpr int kDefaultMidiChannel = 16;
 constexpr int kDefaultPedalCc = 1; // the hi-hat pedal's MIDI CC (the mod wheel), per instance
+constexpr int kDefaultChokeCc = 1; // the CHOKE's MIDI CC (the mod wheel; decision 46), per instance
+
+// The presets with a CHOKE row (decision 46; the owner, 2026-12-21): every preset but the hi-hats (their pedal chokes
+// them) and 22" 20" 13" 9" PRIMAL STACK.
+constexpr bool presetHasChoke (int preset) noexcept
+{
+    if (preset < 0 || preset >= (int) kPresets.size() || kPresets[(size_t) preset].pedal)
+        return false;
+    const char* id = kPresets[(size_t) preset].id;
+    const char* stack = "primal_stack";
+    for (; *id != 0 && *id == *stack; ++id, ++stack)
+    {
+    }
+    return ! (*id == 0 && *stack == 0);
+}
 
 // How many parts a preset plays (1 for a preset with one bake), and the bake file of each.
 constexpr int partCount (int preset) noexcept

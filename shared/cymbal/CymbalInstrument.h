@@ -173,6 +173,11 @@ public:
     // rendering the block up to there; the engine smooths it. Kept for a cymbal that takes over (it
     // takes the pedal where it is); only the hi-hat plays it.
     void setPedal (int value, int sample) noexcept;
+    // The CHOKE (decision 46): the hand, from a MIDI CC (0 lifts it .. 127, its firmest) from sample `sample` on,
+    // after rendering the block up to there; every part of a preset with a CHOKE row takes it (presetHasChoke).
+    // Kept for a cymbal that takes over (it takes the hand where it is).
+    void setChoke (int value, int sample) noexcept;
+    int chokeValueNow() const noexcept { return chokeValue; } // audio thread, for tests
     // Renders the rest of the block and adds the fading cymbal, if any.
     void endBlock() noexcept;
     // Tests only (the stack's reference check): every round-robin strike of the playing cymbal's parts
@@ -279,6 +284,8 @@ private:
     std::vector<float> fadeLeft, fadeRight; // allocated in prepare(); also the scratch of parts after the first
 
     int pedalValue = 0;                     // audio thread: the pedal's last value (0 closed), for a new cymbal
+    int chokeValue = 0;                     // audio thread: the CHOKE's last CC value (0: no hand), for a new cymbal
+    void applyChoke() noexcept;             // the playing cymbal's parts to chokeValue
     double pedalOpening (int preset) const noexcept; // pedalValue through the preset's PEDAL lane, 0 .. 1
 
     // The VELOCITY MAP's tables, per preset (setVelocityMap writes, strikeRow and the pedal read): whether each

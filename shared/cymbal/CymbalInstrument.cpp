@@ -485,6 +485,7 @@ void CymbalInstrument::beginBlock (float* left, float* right, int numSamples, co
 #endif
     engine = current != nullptr ? current->engine() : nullptr;
     playing = engine != nullptr && engine->isPrepared();
+    applyChoke(); // the CHOKE: a new cymbal takes the hand where it is
     // The sizzle chain: the current preset's switch, every block (a new cymbal takes it at once).
     if (engine != nullptr && engine->hasChain())
         engine->setChain (chainSwitch[(std::size_t) current->preset].load());
@@ -606,6 +607,25 @@ void CymbalInstrument::setPedal (int value, int sample) noexcept
         renderTo (clampToBlock (sample, blockSize));
         engine->setPedal (pedalOpening (current->preset));
     }
+}
+
+void CymbalInstrument::setChoke (int value, int sample) noexcept
+{
+    chokeValue = std::clamp (value, 0, 127);
+    if (playing && current != nullptr && presetHasChoke (current->preset))
+    {
+        renderTo (clampToBlock (sample, blockSize));
+        applyChoke();
+    }
+}
+
+void CymbalInstrument::applyChoke() noexcept
+{
+    if (current == nullptr || ! presetHasChoke (current->preset))
+        return;
+    for (int p = 0; p < current->numParts; ++p)
+        if (FastEngine* e = current->parts[(std::size_t) p].engine.get(); e != nullptr && e->hasChoke())
+            e->setChoke (chokeValue);
 }
 
 void CymbalInstrument::endBlock() noexcept

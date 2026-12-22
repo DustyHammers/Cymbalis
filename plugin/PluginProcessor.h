@@ -81,6 +81,8 @@ public:
     // Per instance, saved with the session; not a parameter.
     int pedalCc() const noexcept { return noteMap->pedalCc(); }
     void setPedalCc (int cc) noexcept { noteMap->setPedalCc (cc); }
+    int chokeCc() const noexcept { return noteMap->chokeCc(); }
+    void setChokeCc (int cc) noexcept { noteMap->setChokeCc (cc); }
     // The hi-hat's smoothed pedal openness (0 closed to 1 open, as the engine plays it) at the end
     // of the last block, for the editor's hats and pedal; unchanged while another preset plays.
     float pedalOpenness() const noexcept { return instrument->pedalOpenness(); }
