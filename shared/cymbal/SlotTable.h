@@ -155,7 +155,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 18;
+constexpr int kNumPresets = 19;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -388,6 +388,20 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
         kNoRow,
     }} },
+    // 20" HEAVY EARTH RIDE (docs/PORT_MAP.md, "20\" HEAVY EARTH RIDE"; 2026-12-22): a heavy, raw 20" ride re-voiced
+    // from 22" RAVEN MEDIUM-THIN RIDE's bake in the project session, 1 semitone lower (its tuning block's PITCH, live-engine
+    // decision 47). Its bake is the locked base bake (presets/heavy_earth_ride/base/) with geometry, skip thresholds and
+    // loudness tables measured on it (docs/BUILDS.md); its own tuning block, so tuning it never reaches RAVEN. RAVEN's
+    // five rows, entries, stick choices and blend knobs; one engine copy, 900 modes, the edge on its envelope data. No
+    // sizzle chain. Its own wireframe, raw (kHeavyEarthRideShape).
+    { "heavy_earth_ride", "20\" HEAVY EARTH RIDE", "heavy_earth_ride.bake.json", &ui::kHeavyEarthRideShape, {{
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
+        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
+    }} },
 }};
 
 // The cymbal categories (moved here from Modalis's kit, plugin/KitCymbals.h, on 2026-12-17, so every preset
@@ -432,6 +446,7 @@ constexpr std::array<PresetCategoryLine, kNumPresets> kPresetCategories { {
     { "splash_6", CymbalCategory::splash },          // 6" SPLASH
     { "china_18_low", CymbalCategory::china },       // 18" CHINA LOW
     { "thin_dark_crash_18", CymbalCategory::crash }, // 18" THIN DARK CRASH
+    { "heavy_earth_ride", CymbalCategory::ride },    // 20" HEAVY EARTH RIDE
 } };
 static_assert ([] {
     for (size_t k = 0; k < kPresets.size(); ++k)

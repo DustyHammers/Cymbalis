@@ -748,12 +748,12 @@ void categoryChecks()
         { "chime_stack_9_6", CymbalCategory::multi }, { "chime_stack_10_7", CymbalCategory::multi },
         { "splash_10", CymbalCategory::splash },      { "splash_8", CymbalCategory::splash },
         { "splash_6", CymbalCategory::splash },       { "china_18_low", CymbalCategory::china },
-        { "thin_dark_crash_18", CymbalCategory::crash },
+        { "thin_dark_crash_18", CymbalCategory::crash }, { "heavy_earth_ride", CymbalCategory::ride },
     };
     bool every = (int) std::size (want) == kNumPresets;
     for (const auto& [id, category] : want)
         every = every && presetIndex (id) >= 0 && presetCategory (presetIndex (id)) == category;
-    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH)");
+    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH, 20\" HEAVY EARTH RIDE a RIDE)");
     check (presetCategory (-1) == CymbalCategory::ride && presetCategory (kNumPresets) == CymbalCategory::ride,
            "an index out of range is a RIDE, as Modalis's");
 }
@@ -768,6 +768,7 @@ void specChecks()
         { "stine_flat_ride", { "B20" + dot + "1844 G", "HAND HAMMERED", "LATHED TOP / BOTTOM" } },
         { "hammered_thin_ride", { "B20" + dot + "1587 G", "HAND HAMMERED", "LATHED TOP / BOTTOM" } },
         { "raven_hihats_15", { "B20" + dot + "1198 G TOP / 1264 G BOTTOM", "TURK TOP / LATHED BOTTOM" } },
+        { "heavy_earth_ride", { "B20" + dot + "3150 G", "RAW" } },
     };
     bool ok = true;
     for (int k = 0; k < kNumPresets; ++k)
@@ -775,7 +776,7 @@ void specChecks()
         const auto it = want.find (kPresets[(std::size_t) k].id);
         ok = ok && specRows (k) == (it != want.end() ? it->second : std::vector<std::string> {});
     }
-    check (ok, "20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE, 20\" PAPER-THIN RIDE and 15\" RAVEN HIHATS (both weights) give their spec rows, every other preset none");
+    check (ok, "20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE, 20\" PAPER-THIN RIDE, 15\" RAVEN HIHATS (both weights) and 20\" HEAVY EARTH RIDE give their spec rows, every other preset none");
     check (specRows (-1).empty() && specRows (kNumPresets).empty(), "an index out of range gives none");
 }
 
@@ -2250,6 +2251,24 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
     }
 }
 
+// 20" HEAVY EARTH RIDE (2026-12-22; docs/PORT_MAP.md, "20\" HEAVY EARTH RIDE"): a single cymbal whose tuning block
+// carries a PITCH (live-engine decision 47): its bake loads 1 semitone down, every mode at RAVEN's frequency x
+// 2^(-1/12) (its data is RAVEN's bank, re-voiced), with its own tuning block, so RAVEN's stays as it was.
+void heavyEarthChecks (const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("20\" HEAVY EARTH RIDE\n");
+    const auto& earth = library->preset (presetIndexOf ("heavy_earth_ride"));
+    const auto& raven = library->preset (presetIndexOf ("raven"));
+    bool ok = earth.bake != nullptr && raven.bake != nullptr && earth.error.empty()
+              && earth.bake->numModes == raven.bake->numModes && earth.bake->tuning.cymbal.pitchSemitones == -1.0
+              && raven.bake->tuning.cymbal.pitchSemitones == 0.0;
+    double worst = 0.0;
+    for (int i = 0; ok && i < earth.bake->numModes; ++i)
+        worst = std::max (worst, std::abs (earth.bake->freqHz[(size_t) i] / (raven.bake->freqHz[(size_t) i] * std::pow (2.0, -1.0 / 12.0)) - 1.0));
+    check (ok && worst < 1e-12, "it loads 1 semitone under RAVEN (every mode, its tuning block's PITCH -1), RAVEN at 0 (largest "
+                                    "relative difference " + std::to_string (worst) + ")");
+}
+
 int main (int argc, char** argv)
 {
     if (argc != 2)
@@ -2277,6 +2296,7 @@ int main (int argc, char** argv)
     swellChecks (library);
     categoryChecks();
     specChecks();
+    heavyEarthChecks (library);
     velocityMapChecks (library);
     jingleChecks (library);
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);

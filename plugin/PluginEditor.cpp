@@ -446,7 +446,8 @@ void Content::openPresetMenu()
     for (const auto& preset : kPresets)
         names.add (preset.name);
     // Rows of 32 units (40 until 2026-12-15): seventeen in view, ending at y 997, inside the page; more names scroll
-    // (since 2026-12-19, eighteen with 15" RAVEN HIHATS; UI_SPEC section 6).
+    // (since 2026-12-19, eighteen with 15" RAVEN HIHATS; nineteen since 2026-12-22 with 20" HEAVY EARTH RIDE; UI_SPEC
+    // section 6).
     auto panel = std::make_unique<PopupPanel> (assets, names, processor.presetIndex(), 1,
                                                juce::Point<int> { kPresetBox.getWidth() - 2 * (PopupPanel::border + PopupPanel::padding), 32 },
                                                kPresetMenuRows);

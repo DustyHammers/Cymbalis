@@ -32,8 +32,10 @@
 //   splash6   click the CYMBAL box, then 6" SPLASH (the sixteenth)      -> preset splash_6
 //   china     click the CYMBAL box, then 18" CHINA LOW (the seventeenth) -> preset china_18_low
 //   thindark  click the CYMBAL box, the wheel down over its list (seventeen rows in view), then 18" THIN DARK CRASH
-//             (the eighteenth, the last, scrolled into view)          -> preset thin_dark_crash_18
-//   ravenhats click the CYMBAL box (its list opening scrolled, 18" THIN DARK CRASH in view), the wheel up over it,
+//             (the eighteenth, scrolled into view)                    -> preset thin_dark_crash_18
+//   earthride click the CYMBAL box, the wheel down over its list, then 20" HEAVY EARTH RIDE (the nineteenth, the last,
+//             scrolled into view)                                     -> preset heavy_earth_ride
+//   ravenhats click the CYMBAL box (its list opening scrolled, the current preset in view), the wheel up over it,
 //             then 15" RAVEN HIHATS (the tenth)                       -> preset raven_hihats_15
 //   hihatplay (on 14" HI HATS) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
@@ -2783,19 +2785,33 @@ private:
         }
         else if (name == "thindark")
         {
-            // The same list; 18" THIN DARK CRASH is its eighteenth row, the last: seventeen rows are in view (since
-            // 2026-12-19), so the wheel scrolls the list down (four steps; it stops one row down), and it is the last row in view.
+            // The same list; 18" THIN DARK CRASH is its eighteenth row: seventeen rows are in view (since 2026-12-19), so
+            // the wheel scrolls the list down (four steps; it stops two rows down since 2026-12-22, nineteen rows with 20"
+            // HEAVY EARTH RIDE, one row down until then), and it is the sixteenth row in view (the last until then).
             s.actions = { click (199.0f, 402.0f), wait,
                           [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { -1, -1, -1, -1 }); },
-                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 16.0f * 32.0f + 16.0f), wait };
+                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 15.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "thin_dark_crash_18";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
         }
-        else if (name == "ravenhats")
+        else if (name == "earthride")
         {
             // The same list, opening scrolled one row down (18" THIN DARK CRASH, the current preset, in view): the wheel
-            // scrolls it back up (four steps; it stops at the top), and 15" RAVEN HIHATS is its tenth row.
+            // scrolls it down (four steps; it stops two rows down), and 20" HEAVY EARTH RIDE, its nineteenth row, the last,
+            // is the last row in view.
+            s.actions = { click (199.0f, 402.0f), wait,
+                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { -1, -1, -1, -1 }); },
+                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 16.0f * 32.0f + 16.0f), wait };
+            s.key = "preset";
+            s.expected = "heavy_earth_ride";
+            s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
+        }
+        else if (name == "ravenhats")
+        {
+            // The same list, opening scrolled down (the current preset in view: 20" HEAVY EARTH RIDE, two rows down, since
+            // 2026-12-22; 18" THIN DARK CRASH, one row down, until then): the wheel scrolls it back up (four steps; it
+            // stops at the top), and 15" RAVEN HIHATS is its tenth row.
             s.actions = { click (199.0f, 402.0f), wait,
                           [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { 1, 1, 1, 1 }); },
                           wait, click (199.0f, 433.0f + 4.0f + 8.0f + 9.0f * 32.0f + 16.0f), wait };
