@@ -72,7 +72,24 @@ constexpr int kBlocks[] = { 1, 37, 64, 128, 4096 };
 // The reduced set (every pull request): every case at these.
 constexpr std::pair<double, int> kReduced[] = { { 44100.0, 37 }, { 44100.0, 4096 }, { 96000.0, 128 } };
 
-constexpr int kNova = 0, kStine = 1, kHammered = 2, kSwish = 3, kRaven = 4, kPaperThin = 5, kHiHat = 8;
+// The presets the cases play, looked up by id in the tree's own table (REF's and the working tree's: their order may
+// differ, as when 20" HEAVY EARTH RIDE joined the 20" rides, 2026-12-22, moving every preset from 22" SWISH on).
+constexpr int presetById (const char* id)
+{
+    for (int k = 0; k < cymbalis::kNumPresets; ++k)
+    {
+        const char* a = cymbalis::kPresets[(size_t) k].id;
+        const char* b = id;
+        while (*a != 0 && *a == *b)
+            ++a, ++b;
+        if (*a == *b)
+            return k;
+    }
+    return -1;
+}
+constexpr int kNova = presetById ("nova_ride"), kStine = presetById ("stine_flat_ride"), kHammered = presetById ("hammered_thin_ride"),
+              kSwish = presetById ("swish"), kRaven = presetById ("raven"), kPaperThin = presetById ("paperthin"),
+              kHiHat = presetById ("hihat");
 constexpr int kBell = 0, kBow = 1, kEdge = 2;
 
 // The presets compared (run --presets): all of them unless given.
