@@ -2665,55 +2665,10 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
             const v4f fstep = splat(c.frameRestart ? 1.0f : 0.0f);
             if (c.resetBlock)
             {
-                // A restart frameStep samples into the block (decision 47): the block's ends as without it (the decay
-                // before the restart, f0 to f0 x dmul), plus the restart's step, from that line to the one from 1 at
-                // the restart to fdAfter at the block's end (f0p at the block's start, extended), which renderFree
-                // adds at frameStep (stepD); F takes fdAfter.
-                const float u = static_cast<float>(c.frameStep) / static_cast<float>(K_);
-                const v4f ru = splat(u / (1.0f - u));
-                float* S = c.stepD.data();
-                const float* fa = c.fdAfter.data() + o;
-                for (int h = 0; h < 2; ++h)
-                {
-                    const v4f step = ld(dm + 4 * h);
-                    st(D + 4 * h, ld(D + 4 * h) * step);
-                    const v4f f0 = ld(F + 4 * h), f1 = f0 * step, fA = ld(fa + 4 * h);
-                    const v4f f0p = one - (fA - one) * ru;
-                    st(F + 4 * h, fA);
-                    const v4f g = ld(gm + 4 * h);
-                    const v4f o0 = ld(m0 + 4 * h) * (one + g * e0), o1 = ld(m1 + 4 * h) * (one + g * e1);
-                    v4f x0 = o0 * f0, x1 = o1 * f1, y0 = o0 * f0p, y1 = o1 * fA;
-                    if constexpr (Chain)
-                    {
-                        x1 *= ld(cx + 4 * h);
-                        y1 *= ld(cx + 4 * h);
-                    }
-                    if constexpr (Rho)
-                    {
-                        x0 *= q0;
-                        x1 *= q1;
-                        y0 *= q0;
-                        y1 *= q1;
-                    }
-                    if constexpr (Fade)
-                    {
-                        x0 *= w0;
-                        x1 *= w1;
-                        y0 *= w0;
-                        y1 *= w1;
-                    }
-                    const v4f r = ld(er + 4 * h), m = ld(ei + 4 * h);
-                    a0r[h] += r * x0;
-                    a0i[h] += m * x0;
-                    a1r[h] += r * x1;
-                    a1i[h] += m * x1;
-                    const size_t k = size_t(o + 4 * h);
-                    const v4f d0 = y0 - x0, d1 = y1 - x1;
-                    st(S + k, r * d0);
-                    st(S + size_t(nPad_) + k, m * d0);
-                    st(S + 2 * size_t(nPad_) + k, r * d1);
-                    st(S + 3 * size_t(nPad_) + k, m * d1);
-                }
+                // A restart inside the block (decision 47), in a function of its own: kept out of this loop, so the
+                // loop's own arithmetic compiles as before (with it inline, clang's contraction of this loop's
+                // multiply-adds changed on every preset).
+                sumRestartBlock<Rho, Fade, Chain>(c, o, a0r, a0i, a1r, a1i, w0, w1);
                 continue;
             }
             for (int h = 0; h < 2; ++h)
@@ -2751,6 +2706,74 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
             st(a1rP + o + 4 * h, a1r[h]);
             st(a1iP + o + 4 * h, a1i[h]);
         }
+    }
+}
+
+// sumBlock's share of an envelope strike with a restart frameStep samples into the block (live-engine decision 47), eight
+// modes from o: the block's ends as without the restart (the decay before it, f0 to f0 x dmul), into the block's sums,
+// plus the restart's step, from that line to the one from 1 at the restart to fdAfter at the block's end (f0p at the
+// block's start, extended), into stepD, which renderFree adds at frameStep; F takes fdAfter. w0, w1: the merge fade's
+// gains (Fade).
+template <bool Rho, bool Fade, bool Chain>
+__attribute__((noinline)) void FastEngine::sumRestartBlock(Component& c, int o, v4f* a0r, v4f* a0i, v4f* a1r, v4f* a1i,
+                                                           v4f w0, v4f w1) noexcept
+{
+    const v4f one = splat(1.0f);
+    const v4f e0 = splat(static_cast<float>(c.env0)), e1 = splat(static_cast<float>(c.env1));
+    [[maybe_unused]] const v4f q0 = splat(c.rho0), q1 = splat(c.rho1);
+    [[maybe_unused]] const float* cx = Chain ? c.chainX.data() + o : nullptr;
+    float* D = c.D.data() + o;
+    float* F = c.fd.data() + o;
+    const float* dm = c.dmul.data() + o;
+    const float* er = c.Er.data() + o;
+    const float* ei = c.Ei.data() + o;
+    const float* gm = c.gm1.data() + o;
+    const float* m0 = c.em0.data() + o;
+    const float* m1 = c.em1.data() + o;
+    const float* fa = c.fdAfter.data() + o;
+    const float u = static_cast<float>(c.frameStep) / static_cast<float>(K_);
+    const v4f ru = splat(u / (1.0f - u));
+    float* S = c.stepD.data();
+    for (int h = 0; h < 2; ++h)
+    {
+        const v4f step = ld(dm + 4 * h);
+        st(D + 4 * h, ld(D + 4 * h) * step);
+        const v4f f0 = ld(F + 4 * h), f1 = f0 * step, fA = ld(fa + 4 * h);
+        const v4f f0p = one - (fA - one) * ru;
+        st(F + 4 * h, fA);
+        const v4f g = ld(gm + 4 * h);
+        const v4f o0 = ld(m0 + 4 * h) * (one + g * e0), o1 = ld(m1 + 4 * h) * (one + g * e1);
+        v4f x0 = o0 * f0, x1 = o1 * f1, y0 = o0 * f0p, y1 = o1 * fA;
+        if constexpr (Chain)
+        {
+            x1 *= ld(cx + 4 * h);
+            y1 *= ld(cx + 4 * h);
+        }
+        if constexpr (Rho)
+        {
+            x0 *= q0;
+            x1 *= q1;
+            y0 *= q0;
+            y1 *= q1;
+        }
+        if constexpr (Fade)
+        {
+            x0 *= w0;
+            x1 *= w1;
+            y0 *= w0;
+            y1 *= w1;
+        }
+        const v4f r = ld(er + 4 * h), m = ld(ei + 4 * h);
+        a0r[h] += r * x0;
+        a0i[h] += m * x0;
+        a1r[h] += r * x1;
+        a1i[h] += m * x1;
+        const size_t k = size_t(o + 4 * h);
+        const v4f d0 = y0 - x0, d1 = y1 - x1;
+        st(S + k, r * d0);
+        st(S + size_t(nPad_) + k, m * d0);
+        st(S + 2 * size_t(nPad_) + k, r * d1);
+        st(S + 3 * size_t(nPad_) + k, m * d1);
     }
 }
 

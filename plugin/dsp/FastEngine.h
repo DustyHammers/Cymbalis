@@ -476,6 +476,9 @@ private:
     void sumComponents(double t0, double t1) noexcept;
     template <bool Rho, bool Fade, bool Chain>
     void sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) noexcept;
+    typedef float V4 __attribute__((vector_size(16))); // four floats, as FastEngine.cpp's v4f
+    template <bool Rho, bool Fade, bool Chain>
+    void sumRestartBlock(Component& c, int o, V4* a0r, V4* a0i, V4* a1r, V4* a1i, V4 w0, V4 w1) noexcept;
     void cancelFade() noexcept;
     double rhoAt(const Component& c, double t) const noexcept;
     void dropQuietModes() noexcept;
