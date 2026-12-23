@@ -26,13 +26,14 @@ struct PresetSpec
     int bottomGrams = 0;                // a pair of hi-hats: its bottom cymbal's weight (0: a single cymbal)
 };
 
-// The owner's specs (2026-12-17; 15" RAVEN HIHATS's 2026-12-19). The other presets have none yet: theirs come when the
-// owner gives them.
-constexpr std::array<PresetSpec, 4> kPresetSpecs { {
+// The owner's specs (2026-12-17; 15" RAVEN HIHATS's 2026-12-19; 20" HEAVY EARTH RIDE's 2026-12-22). The other presets
+// have none yet: theirs come when the owner gives them.
+constexpr std::array<PresetSpec, 5> kPresetSpecs { {
     { "nova_ride", "B20", 2169, { { "TURK TOP / LATHED BOTTOM", nullptr } } },                    // 20" MEDIUM NOVA RIDE
     { "stine_flat_ride", "B20", 1844, { { "HAND HAMMERED", "LATHED TOP / BOTTOM" } } },           // 20" THIN FLAT RIDE
     { "hammered_thin_ride", "B20", 1587, { { "HAND HAMMERED", "LATHED TOP / BOTTOM" } } },        // 20" PAPER-THIN RIDE
     { "raven_hihats_15", "B20", 1198, { { "TURK TOP / LATHED BOTTOM", nullptr } }, 1264 },        // 15" RAVEN HIHATS
+    { "heavy_earth_ride", "B20", 3150, { { "RAW", nullptr } } },                                   // 20" HEAVY EARTH RIDE
 } };
 
 // The separator between two values in one row: two spaces, U+00B7 MIDDLE DOT, two spaces (as Modalis's).

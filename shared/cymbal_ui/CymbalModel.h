@@ -175,6 +175,9 @@ public:
     std::vector<double> rings;
     int numRings = 0;
     int bellRing = 0; // the ring nearest the bell radius
+    // The edge's wall (CymbalShape::edgeWall): the last ring, at the rim's radius and edgeWall below it, its slopes the
+    // rim's; -1: none, the last ring is the rim.
+    int wallRing = -1;
     std::vector<double> ringHeight; // the profile's height at each ring
     std::vector<double> ringStiff;  // how much each ring flexes: clip((r - (bell - 0.1)) / 0.15, 0.12, 1)
 
