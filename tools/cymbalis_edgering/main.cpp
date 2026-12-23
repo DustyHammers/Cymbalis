@@ -6,7 +6,9 @@
 //
 // On every bake with NPZ edge data: EDGE at 0.8 alone, against EDGE at 0.8 followed 0.8 s later
 // by BOW, and by BELL (STINE: CENTER), at velocity 1e-6 (EdgeRing.h), at 48 kHz in 128-sample
-// blocks; and the same with the second strike 1 ms later, off the control grid. Per case the
+// blocks; and the same with the second strike 0.5, 1 and 2 ms later (24, 48 and 96 samples), off the
+// control grid at three places in the block (live-engine decision 47: the edge's frame restarts keep
+// their times; rounded to the new grid, 24 samples gave -2.0 dB above 12 kHz on RAVEN). Per case the
 // edge's level change in seven bands over 0.05-2 s after the second strike, and the difference
 // over the 4 ms after it. It fails if a band above the silence floor (below) falls by more than
 // 1 dB or the difference is above -30 dB re the edge alone. Bakes without NPZ edge data (the
@@ -120,12 +122,12 @@ int main(int argc, char** argv)
             if (s < 0)
                 continue;
             const std::string label = first == edge ? nameOf(argv[i]) : nameOf(argv[i]) + " " + bake->slots[size_t(first)].name + " first";
-            for (const double after : { 0.8, 0.801 })
+            for (const double after : { 0.8, 0.8005, 0.801, 0.802 })
             {
                 const Result r = measure<cymbalis::FastEngine>(bake, first, s, after);
                 const double floorDb = 20.0 * std::log10(std::max(peakOf(first), peakOf(s))) - kSilenceFloorDb;
                 bool pass = r.dipDb <= kDipLimitDb;
-                std::printf("| %s | %s | %.3f s | ", label.c_str(), second.c_str(), after);
+                std::printf("| %s | %s | %.4f s | ", label.c_str(), second.c_str(), after);
                 for (int b = 0; b < kBands; ++b)
                 {
                     if (r.aloneStartDb[b] + 10.0 * std::log10(2.0) < floorDb)
