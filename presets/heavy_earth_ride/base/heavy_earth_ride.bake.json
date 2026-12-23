@@ -1752,7 +1752,8 @@
       "output_gain_db": -11.0,
       "hit_variation": true,
       "lf_sens_depth": 0.0,
-      "mf_sens_depth": 0.0
+      "mf_sens_depth": 0.0,
+      "edge_frame_decay_restart": false
     },
     "articulations": {
       "bell": {
@@ -1790,6 +1791,6 @@
     "set_by": "tools/set_geometry.py"
   },
   "notes": [
-    "20\" HEAVY EARTH RIDE (2026-12-22): 22\" RAVEN MEDIUM-THIN RIDE's bake (MD5 f3d51d2ff5add4353ffd3989ba53a2ba) re-voiced in the project session (docs/PORT_MAP.md, \"20\" HEAVY EARTH RIDE\"): the bow heavy and dry, lower by its weights (its low modes weighted up below 2 kHz); the bell larger, focused and lower, its 3435 Hz tone silent; the highs capped at 1.3x their neighbours; the edge clangier, lower and stronger, steady in pitch, its decay shorter on soft hits."
+    "20\" HEAVY EARTH RIDE (2026-12-22): 22\" RAVEN MEDIUM-THIN RIDE's bake (MD5 f3d51d2ff5add4353ffd3989ba53a2ba) re-voiced in the project session (docs/PORT_MAP.md, \"20\" HEAVY EARTH RIDE\"): the bow heavy and dry, lower by its weights (its low modes weighted up below 2 kHz); the bell larger, focused and lower, its 3435 Hz tone silent; the highs capped at 1.3x their neighbours; the edge clangier, lower and stronger, steady in pitch, its decay shorter on soft hits, without the 20 ms frame-decay restart."
   ]
 }

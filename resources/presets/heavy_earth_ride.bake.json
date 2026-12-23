@@ -782,9 +782,9 @@
         "peak_window_s": 1.0
       },
       "skip_threshold": {
-        "rel": 2.729e-07,
+        "rel": 3.227e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 8.72,
+        "full_hit_peak_db_re_level": 10.18,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -794,7 +794,7 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-55.306,-49.259,-47.089,-44.839,-41.217,-38.745,-36.862,-35.395,-34.098,-32.846],
+        "db": [-54.803,-48.779,-46.576,-44.319,-40.711,-38.23,-36.33,-34.857,-33.558,-32.305],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
@@ -1291,7 +1291,8 @@
       "output_gain_db": -11.0,
       "hit_variation": true,
       "lf_sens_depth": 0.0,
-      "mf_sens_depth": 0.0
+      "mf_sens_depth": 0.0,
+      "edge_frame_decay_restart": false
     },
     "articulations": {
       "bell": {
@@ -1329,6 +1330,6 @@
     "set_by": "tools/set_geometry.py"
   },
   "notes": [
-    "20\" HEAVY EARTH RIDE (2026-12-22): 22\" RAVEN MEDIUM-THIN RIDE's bake (MD5 f3d51d2ff5add4353ffd3989ba53a2ba) re-voiced in the project session (docs/PORT_MAP.md, \"20\" HEAVY EARTH RIDE\"): the bow heavy and dry, lower by its weights (its low modes weighted up below 2 kHz); the bell larger, focused and lower, its 3435 Hz tone silent; the highs capped at 1.3x their neighbours; the edge clangier, lower and stronger, steady in pitch, its decay shorter on soft hits."
+    "20\" HEAVY EARTH RIDE (2026-12-22): 22\" RAVEN MEDIUM-THIN RIDE's bake (MD5 f3d51d2ff5add4353ffd3989ba53a2ba) re-voiced in the project session (docs/PORT_MAP.md, \"20\" HEAVY EARTH RIDE\"): the bow heavy and dry, lower by its weights (its low modes weighted up below 2 kHz); the bell larger, focused and lower, its 3435 Hz tone silent; the highs capped at 1.3x their neighbours; the edge clangier, lower and stronger, steady in pitch, its decay shorter on soft hits, without the 20 ms frame-decay restart."
   ]
 }

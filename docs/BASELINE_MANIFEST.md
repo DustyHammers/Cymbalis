@@ -584,7 +584,7 @@ The base data of 20" HEAVY EARTH RIDE (`heavy_earth_ride`): a heavy, raw 20" rid
 
 | File | What it is | MD5 |
 |---|---|---|
-| `presets/heavy_earth_ride/base/heavy_earth_ride.bake.json` | the preset's full bake | `867b3cab882d1214848a02a68222e5dd` |
+| `presets/heavy_earth_ride/base/heavy_earth_ride.bake.json` | the preset's full bake | `e9a7dc5af780617a13bdb76e04d955c1` |
 
 ## Notes
 
@@ -594,6 +594,6 @@ The base data of 20" HEAVY EARTH RIDE (`heavy_earth_ride`): a heavy, raw 20" rid
   - **The highs:** above 1.5 kHz no mode rings longer than 1.3× the median of its half-octave neighbours.
   - **Edge:** its band velocity weights raised to the power 3, every velocity row the middle row's, then tilted × (f / 1 kHz)^−0.6; 0.5–2 kHz +3 dB, above 4.5 kHz −1 dB; the wash from 2.26 kHz fading from 60 ms to −3 dB at 400 ms; the decay after each band's peak 0.5× as long at velocity 0.3, rising to 1.0× at 1.0; its band data two third octaves lower.
   - **Levels:** bow and bell level-matched to the first build's (RMS 0–0.5 s at velocity 0.8); the edge 6 dB stronger against the bow.
-  - **Tuning block:** RAVEN's (output gain −11 dB, HIT VARIATION on, its velocity curve and BOW's EDGE SWELL values), no PITCH.
+  - **Tuning block:** RAVEN's (output gain −11 dB, HIT VARIATION on, its velocity curve and BOW's EDGE SWELL values), no PITCH, and the 20 ms frame-decay restart off (`edge_frame_decay_restart` false, as NOVA's).
   - Its geometry (22 in), skip thresholds and loudness tables are still RAVEN's: the compiled-in bake gets its own. Its `sources` block names RAVEN's preset and data files.
-- **Approval.** The sound by ear by the owner from the project session's velocity ladders (round 10's B1 and E2, after playing a first build a semitone lower through PITCH), and the drawing from its mockup page (option C3: the raw finish, its patina and mottling, the bell worn bright; bell profile 1), the name and the spec line (2026-12-22).
+- **Approval.** The sound by ear by the owner from the project session's velocity ladders (round 10's B1 and E2, after playing a first build a semitone lower through PITCH; then the frame-decay restart off, after hearing a faint static in the edge), and the drawing from its mockup page (option C3: the raw finish, its patina and mottling, the bell worn bright; bell profile 1), the name and the spec line (2026-12-22).
