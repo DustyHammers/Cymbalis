@@ -22,7 +22,7 @@
 //       the dark end solved from bronze() at no light, each to 8 bits, against the expected hex
 //       (20" MEDIUM NOVA RIDE and 15" RAVEN HIHATS' top cymbal #452E24 and #8A6D5D, every other shape #704A3A and #DEB096); and its
 //       copper colour (wire::Geometry::copper) to 8 bits: PRIMAL STACK's pieces and the CHIME STACKS'
-//       chimes colour B #806858, the SPLASHES their grey-brown #9A8066, 20" HEAVY EARTH RIDE its patina's #686246,
+//       chimes colour B #806858, the SPLASHES their grey-brown #9A8066, 20" HEAVY EARTH RIDE its patina's #4C6A52,
 //       every other shape (18" CHINA LOW's and 18" THIN DARK CRASH's included) COPPER #C46E42. Exit status 1
 //       if one fails.
 //
@@ -62,7 +62,8 @@ struct Named
     bool darkRose = false;
     // When a redrawn shape was redrawn (its note in the report).
     const char* redrawnOn = "2026-12-04";
-    // 20" HEAVY EARTH RIDE (2026-12-22): its patina's olive-brown #686246 as its copper colour.
+    // 20" HEAVY EARTH RIDE (2026-12-22): its patina's darker oxide green #4C6A52 as its copper colour (#686246 in its
+    // first drawing).
     bool earth = false;
 };
 const Named kShapes[] = {
@@ -325,9 +326,9 @@ int compare (const std::string& refDir, const std::string& dir)
         // olive-brown, every other shape COPPER.
         const wire::Rgb copper = copperIn (wire::Geometry (shape), 0);
         const int gotCopper[3] = { byteOf (copper.r), byteOf (copper.g), byteOf (copper.b) };
-        const int wantCopper[3] = { kShapes[i].earth ? 0x68 : kShapes[i].splash ? 0x9a : kShapes[i].stack ? 0x80 : 0xc4,
-                                    kShapes[i].earth ? 0x62 : kShapes[i].splash ? 0x80 : kShapes[i].stack ? 0x68 : 0x6e,
-                                    kShapes[i].earth ? 0x46 : kShapes[i].splash ? 0x66 : kShapes[i].stack ? 0x58 : 0x42 };
+        const int wantCopper[3] = { kShapes[i].earth ? 0x4c : kShapes[i].splash ? 0x9a : kShapes[i].stack ? 0x80 : 0xc4,
+                                    kShapes[i].earth ? 0x6a : kShapes[i].splash ? 0x80 : kShapes[i].stack ? 0x68 : 0x6e,
+                                    kShapes[i].earth ? 0x52 : kShapes[i].splash ? 0x66 : kShapes[i].stack ? 0x58 : 0x42 };
         const bool endsOk = std::memcmp (got, want, sizeof (got)) == 0 && std::memcmp (gotCopper, wantCopper, sizeof (gotCopper)) == 0;
         std::printf ("%-34s roseK %g: rose ends #%02X%02X%02X, #%02X%02X%02X, copper #%02X%02X%02X (%s); ", kShapes[i].name, k, got[0], got[1],
                      got[2], got[3], got[4], got[5], gotCopper[0], gotCopper[1], gotCopper[2], endsOk ? "as expected" : "FAILED");
