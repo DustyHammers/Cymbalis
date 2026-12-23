@@ -4233,7 +4233,7 @@ The CHINA part with the ring on is 4.6× faster than real time on one core of th
 
 ## 20" HEAVY EARTH RIDE
 
-Added 2026-12-22. One preset of one bake, re-voiced from 22" RAVEN MEDIUM-THIN RIDE without a recording: **20" HEAVY EARTH RIDE** (id `heavy_earth_ride`), a RIDE. The owner asked for "very heavy, slightly lower pitch, much more focused but larger sounding bell, ultra dry clear stick articulation, edge would move to slightly lower pitch with more 'clang' than wash". He chose the sound by ear from the project session's velocity ladders (rounds 1–10). After playing a first build, a semitone lower through PITCH, he asked for it lower by voicing instead, "not use pitch detune", and for a stronger, lower edge; he chose round 10's B1 and E2 (2026-12-22). He also approved the drawing from its mockups (option C3, the raw finish; bell profile 1), the name and the spec line ("B20 · 3150 G", "RAW"), all on 2026-12-22. Its bake is a full bake of its own (not a delta): tuning it never touches RAVEN, and tuning RAVEN never reaches it.
+Added 2026-12-22. One preset of one bake, re-voiced from 22" RAVEN MEDIUM-THIN RIDE without a recording: **20" HEAVY EARTH RIDE** (id `heavy_earth_ride`), a RIDE. The owner asked for "very heavy, slightly lower pitch, much more focused but larger sounding bell, ultra dry clear stick articulation, edge would move to slightly lower pitch with more 'clang' than wash". He chose the sound by ear from the project session's velocity ladders (rounds 1–10). After playing a first build, a semitone lower through PITCH, he asked for it lower by voicing instead, "not use pitch detune", and for a stronger, lower edge; he chose round 10's B1 and E2 (2026-12-22). Playing that build he heard "this very faint static sound in edge"; it is the 20 ms frame-decay restart on the dried highs, and he chose it off (2026-12-22). He also approved the drawing from its mockups (option C3, the raw finish; bell profile 1), the name and the spec line ("B20 · 3150 G", "RAW"), all on 2026-12-22. Its bake is a full bake of its own (not a delta): tuning it never touches RAVEN, and tuning RAVEN never reaches it.
 
 **No engine change.** The preset is data only: RAVEN's bank at RAVEN's pitch, re-voiced. What changed besides the data: the `SlotTable.h` entry, last in the list (index 18; no other preset moves); its category (RIDE) and spec line (`CymbalSpec.h`); the packed list (`CMakeLists.txt`); the drawing (`CymbalShapes.h`'s `kHeavyEarthRideShape`, and a raw finish in `CymbalModel.cpp`, below); the preset list, nineteen names with seventeen in view; the CPU benchmark step; and the test tools (the instrument test's categories and spec line; the mouse test's `thindark` and new `earthride`; `HitTiming.cpp`; `wire.cpp` and `wire.sh`).
 
@@ -4262,7 +4262,9 @@ RAVEN's rows exactly: BELL and BELL_SHOULDER on the tip, BOW and BOW_SHOULDER on
   | Edge decay | after each band's peak, 0.5× as long at velocity 0.3, rising to 1.0× at 1.0 | shorter on soft hits |
   | Edge lower | its band data two third octaves lower | a lower edge (round 10, E2) |
   | Levels | the bow and bell level-matched to the first build's (RMS 0–0.5 s at velocity 0.8); the edge 6 dB stronger against the bow than in the first build | the edge was weak (the owner, round 10) |
+  | Frame-decay restart | the tuning block's `edge_frame_decay_restart` false, as NOVA's | a faint static in the edge (below) |
 
+- **The faint static and the frame-decay restart.** The edge's in-frame decay restarts every 20 ms and follows the modes' T60 (TUNING.md, "20 ms frame-decay restart"). With the highs dried for this preset (ring times × 0.5, × 0.6 above 6 kHz, then × 0.75), its high modes fall far within each frame and jump back at every restart: a 50 Hz pulsing in the edge's 5–10 kHz tail, about 25 dB under its 2–5 kHz tail, heard as a faint static (the owner, 2026-12-22). Measured on EDGE at 0.8, 1–4 s after the hit, the 5–10 kHz envelope's roughness (its spread about a 0.2 s average) is 4.3 with the restart and 0.4 without (RAVEN 0.5), its 50 Hz line 8 dB lower; the edge's level changes by 0.4 dB or less. NOVA's restart is off for the same cause (its fast-decaying modes clicked at every frame, "NOVA RIDE edge v2"). With it off, the engine fault found with the first build (restarts moving after an off-grid strike) cannot reach this preset either.
 - **The compiled-in bake** is the full bake with geometry 20 in and its own skip thresholds and loudness tables (`docs/BUILDS.md`, "20" HEAVY EARTH RIDE"). No chain reference (`tools/set_chain_ref.py` covers the six original rides and crashes).
 
 ### Tried and not taken (the session's rounds, 2026-12-22)
@@ -4284,8 +4286,8 @@ The profile is a heavy one (bell profile 1, 0.28 R bell, no hammering, no bell l
 
 ### Checks (2026-12-22; on the Linux build machine, in memory)
 
-1. **The full bake is the sound the owner chose:** played by the branch's engine (no JUCE build), against the project session's round 10 renders: BOW, BELL and both shoulder copies 150–160 dB under the signal (the 9-digit rounding); EDGE 57–59 dB under E2's render, which was made with the first build's bow (the bow's re-weighting reaches the edge's ring).
-2. **Edge ring kept** (`tools/cymbalis_edgering`): every preset passes, the new one at −0.3 dB or better. (The engine fault found with the first build, an edge's frame-decay restarts moving after an off-grid strike, is still there; it is the to-do's, not this preset's.)
+1. **The full bake is the sound the owner chose:** played by the branch's engine (no JUCE build), against the project session's round 10 renders: BOW, BELL and both shoulder copies 150–160 dB under the signal (the 9-digit rounding). The EDGE with the restart on was 57–59 dB under E2's render, which was made with the first build's bow (the bow's re-weighting reaches the edge's ring); with it off, it is the edge ladder the owner chose it from (`Heavy_Earth_Edge_Static.zip`, B), 132 dB or more under.
+2. **Edge ring kept** (`tools/cymbalis_edgering`): every preset passes. (The engine fault found with the first build, an edge's frame-decay restarts moving after an off-grid strike, is still there; it is the to-do's, not this preset's.)
 3. **Every other preset as on `d89deaa`:** the instrument test; `CymbalPageTest`; `tools/cymbalis_identity/wire.sh` every shape's colours bit for bit, the new shape's rose ends #704A3A / #DEB096 and copper #686246.
 
 ### Cost (`cymbalis_bench --bake`, every slot playing)
@@ -4294,8 +4296,8 @@ The profile is a heavy one (bell profile 1, 0.28 R bell, no hammering, no bell l
 
 | Preset | Plain | EDGE SWELL (BLEND POSITION 2 at 1) |
 |---|---|---|
-| 22" RAVEN MEDIUM-THIN RIDE | 6.50 % | |
-| 20" HEAVY EARTH RIDE | 7.38 % | 8.11 % |
+| 22" RAVEN MEDIUM-THIN RIDE | 4.90 % | |
+| 20" HEAVY EARTH RIDE | 4.38 % | 4.56 % |
 
 The same bank; more modes stay above their skip thresholds (the sharper weights). The 3× rule is CI's to judge: its CPU benchmark step runs it at 44.1, 48 and 96 kHz, plain and with EDGE SWELL.
 
@@ -4312,6 +4314,6 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 
 - **One more one-bake preset,** 20" HEAVY EARTH RIDE, `heavy_earth_ride`, a RIDE (`CymbalCategory::ride`), one engine copy. Modalis's category table needs a line for it (its copy of the category list).
 - **Preset indices:** `kNumPresets` 18 → 19, the new preset last (index 18): no other preset moves.
-- **Bakes:** one full bake, 363,343 bytes packed (926,145 bytes of JSON).
+- **Bakes:** one full bake, 363,393 bytes packed (926,224 bytes of JSON).
 - **UI:** the shared shapes gain `CymbalShape::raw` (off by default) and `kHeavyEarthRideShape`; `Geometry::buildMesh` draws the raw finish when it is on, every other shape as before. The KIT page renderer draws it through the same shape.
 - **Nothing else:** no engine change, no parameters, no saved-state format change, no dhpool change.
