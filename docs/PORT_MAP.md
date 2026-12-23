@@ -4235,7 +4235,7 @@ The CHINA part with the ring on is 4.6× faster than real time on one core of th
 
 Added 2026-12-22. One preset of one bake, re-voiced from 22" RAVEN MEDIUM-THIN RIDE without a recording: **20" HEAVY EARTH RIDE** (id `heavy_earth_ride`), a RIDE. The owner asked for "very heavy, slightly lower pitch, much more focused but larger sounding bell, ultra dry clear stick articulation, edge would move to slightly lower pitch with more 'clang' than wash". He chose the sound by ear from the project session's velocity ladders (rounds 1–10). After playing a first build, a semitone lower through PITCH, he asked for it lower by voicing instead, "not use pitch detune", and for a stronger, lower edge; he chose round 10's B1 and E2 (2026-12-22). Playing that build he heard "this very faint static sound in edge"; it is the 20 ms frame-decay restart on the dried highs, and he chose it off (2026-12-22). He also approved the drawing from its mockups (option C3, the raw finish; bell profile 1), the name and the spec line ("B20 · 3150 G", "RAW"), all on 2026-12-22. Its bake is a full bake of its own (not a delta): tuning it never touches RAVEN, and tuning RAVEN never reaches it.
 
-**No engine change.** The preset is data only: RAVEN's bank at RAVEN's pitch, re-voiced. What changed besides the data: the `SlotTable.h` entry, last in the list (index 18; no other preset moves); its category (RIDE) and spec line (`CymbalSpec.h`); the packed list (`CMakeLists.txt`); the drawing (`CymbalShapes.h`'s `kHeavyEarthRideShape`, and a raw finish in `CymbalModel.cpp`, below); the preset list, nineteen names with seventeen in view; the CPU benchmark step; and the test tools (the instrument test's categories and spec line; the mouse test's `thindark` and new `earthride`; `HitTiming.cpp`; `wire.cpp` and `wire.sh`).
+**No engine change.** The preset is data only: RAVEN's bank at RAVEN's pitch, re-voiced. What changed besides the data: the `SlotTable.h` entry, fourth with the other 20" rides (index 3, the owner: "list the ride with the other 20\" rides in the preset menu"; every preset from 22" SWISH on moves one place, index 3 to 17 becoming 4 to 18; sessions name presets by id, so none changes); its category (RIDE) and spec line (`CymbalSpec.h`); the packed list (`CMakeLists.txt`); the drawing (`CymbalShapes.h`'s `kHeavyEarthRideShape`, a raw finish and three new shape settings in `CymbalModel.cpp` and `KnobRow.cpp`, below); the preset list, nineteen names with seventeen in view; the CPU benchmark step; and the test tools (the instrument test's categories and spec line, and its presets named by id where it named them by number; the mouse test's list rows; `HitTiming.cpp`; `wire.cpp` and `wire.sh`).
 
 ### Rows and notes
 
@@ -4276,13 +4276,20 @@ RAVEN's rows exactly: BELL and BELL_SHOULDER on the tip, BOW and BOW_SHOULDER on
 
 ### The raw finish (the drawing)
 
-A raw, unlathed, unhammered B20 cymbal, buried for its patina. `CymbalShape::raw` (`CymbalShapes.h`), off on every other shape; on, `Geometry::buildMesh` (`CymbalModel.cpp`) draws:
+A raw, unlathed, unhammered B20 cymbal, buried for its patina; approved first as mockup C3, then redrawn the same day (mockups R9, A, U2, V3: "fewer rings and all evenly spaced except for the bell", "represent it as a thicker cymbal", "a bit steeper more umbrella shaped", "Less green more brown"). `CymbalShape::raw` (`CymbalShapes.h`), off on every other shape; on, `Geometry::buildMesh` (`CymbalModel.cpp`) draws:
 
-- **Patina patches:** a value noise over the plate (two octaves, a fixed hash, so the drawing never changes); where it is above 0.52 a segment takes the shape's copper colour at 0.55 + 1.1 × (n − 0.52).
-- **Mottling:** each vertex's light factor clamp(1 + 0.85 (2n − 1), 0.25, 1.9), outside the bell.
+- **Patina patches:** a value noise over the plate (two octaves, a fixed hash, so the drawing never changes); where it is above 0.66 a segment takes the shape's copper colour, a darker oxide green #4C6A52, at 0.85 + 1.0 × (n − 0.66).
+- **The bow between them:** light brown, the tint metal at 1.2 × (0.85 + 0.3 n) (`RawFinish::tan`), but where a second noise is above 0.36 (`RawFinish::roseFrom`) the plain rose bronze, the original browns.
+- **Mottling:** each vertex's light factor clamp(1 + 0.3 (2n − 1), 0.85, 1.9), outside the bell (`RawFinish::mottleFloor`: the dark areas lifted).
 - **The bell worn bright:** gold at 1.2 × (0.55 + 0.45 w), fading over 0.04 R past the bell's edge.
 
-The profile is a heavy one (bell profile 1, 0.28 R bell, no hammering, no bell line); copper #686246. Approved from the mockup page C3 (2026-12-22); the branch's snapshot matches it pixel for pixel in the cymbal, the cross-section and the name and spec line.
+And three shape settings, unused by every other shape (their defaults keep every other drawing bit for bit, `wire.sh`):
+
+- **`bowRings` 9:** the bow's rings evenly spaced from the bell to the rim, nine of them (the standard layout: linspace to 0.92, then 0.94, 0.96, 0.98, 1.0).
+- **`edgeWall` 0.01:** the edge's thickness, a second rim 0.01 R below the rim (the last ring, `Geometry::wallRing`), 2 units wide as the rim, joined to it on every second sample; its slopes (its light) the rim's.
+- **`sectionThickness` 1.2:** the cross-section under the Blend Position controls 1.2 times as thick (`KnobRow`).
+
+The profile is a heavy one, umbrella-shaped (bell profile 1 raised 0.3" with the bow at the bell, U2: 0 1.60 … 3.2 0.87, 5.0 0.79, 7.0 0.60, 8.8 0.32, 10 0), a 0.28 R bell, no hammering, no bell line. The branch's snapshot matches mockup V3 in the cross-section and the name and spec line pixel for pixel, and in the cymbal but for the rim and wall's light (the mockup's scratch wall gave the rim a wrong slope).
 
 ### Checks (2026-12-22; on the Linux build machine, in memory)
 
@@ -4313,7 +4320,7 @@ Reported, not changed:
 At its next pin move of the Cymbalis submodule, Modalis gets:
 
 - **One more one-bake preset,** 20" HEAVY EARTH RIDE, `heavy_earth_ride`, a RIDE (`CymbalCategory::ride`), one engine copy. Modalis's category table needs a line for it (its copy of the category list).
-- **Preset indices:** `kNumPresets` 18 → 19, the new preset last (index 18): no other preset moves.
+- **Preset indices:** `kNumPresets` 18 → 19, the new preset fourth (index 3), with the other 20" rides: every preset from 22" SWISH on moves one place (3 → 4 … 17 → 18). Saved state names presets by id (Cymbalis's session and Modalis's kit cymbals), and Modalis's category table and kit defaults look them up by id; but Modalis's `tools/modalis_hosttest/main.cpp` sets kit cymbals by number (`setKitCymbalPreset (7, 7)`, 18" MEDIUM-THIN CRASH, and `(kStine, 4)`, 22" RAVEN), which become 8 and 5: look them up by id at the pin move.
 - **Bakes:** one full bake, 363,393 bytes packed (926,224 bytes of JSON).
-- **UI:** the shared shapes gain `CymbalShape::raw` (off by default) and `kHeavyEarthRideShape`; `Geometry::buildMesh` draws the raw finish when it is on, every other shape as before. The KIT page renderer draws it through the same shape.
+- **UI:** the shared shapes gain `CymbalShape::raw` (off by default), `bowRings`, `edgeWall` and `sectionThickness` (defaults: none), and `kHeavyEarthRideShape`; `Geometry::buildMesh` draws them only where set (and `Geometry::wallRing` is −1 elsewhere), every other shape as before. The KIT page renderer draws it through the same shape; a renderer that walks the rings itself should treat the wall ring (the last, where `wallRing` ≥ 0) as the rim's.
 - **Nothing else:** no engine change, no parameters, no saved-state format change, no dhpool change.
