@@ -320,6 +320,16 @@ private:
         double envVt = 0.0;         //   and the weight of the second
         double envScale = 1.0;      // 1 / peak of the interpolated envelope (line 549-550)
         int frameBlocksLeft = 0;    // control blocks until the in-frame decay restarts
+        // The sample inside the block frameBlocksLeft counts to where the restart falls: 0 at the block's start (every
+        // restart until another strike lands off the control grid), else frameStep samples into it, at the time the
+        // strike's own frames give (restartFrames, live-engine decision 47). resetBlock: the current block holds such
+        // a restart.
+        int frameStep = 0;
+        bool resetBlock = false;
+        // Its frames' restarts as it plays them alone, set at its free start (restartFrames): the time of one of them,
+        // seconds as tStrike (framesSet: set).
+        double frameRef = 0.0;
+        bool framesSet = false;
         double envWindow = 1.5;     // its envelope window (edge_band_env_onset_s)
         bool frameRestart = true;   // its in-frame decay restarts every frame (else: none)
         // The NPZ envelope data it follows (envOn, not the hi-hat): edge_npz, or its slot's own
@@ -366,6 +376,11 @@ private:
         std::vector<float> Er, Ei;      // |coupling| with this strike's phase
         std::vector<float> fd;          // in-frame decay at the next control point
         std::vector<float> em0, em1;    // band envelope of each mode at the block's ends
+        // In a block with a restart frameStep samples into it (resetBlock): the in-frame decay at the block's start
+        // (fdPre) and end (fdAfter, after the restart), and the step its restart adds to each mode's amplitude at
+        // the block's ends (stepD: real and imaginary at the start, then at the end, np each; renderFree adds it at
+        // frameStep, applyFrameStep).
+        std::vector<float> fdPre, fdAfter, stepD;
         std::vector<float> emax;        // largest band envelope of each mode (bound for dropping)
         // Hi-hat strikes only: this strike's own band envelopes, divided by their peak (bands x
         // (maxFrames + 1) floats, frameS apart; frame hhFrames - 1 is the zero the end fade
@@ -465,6 +480,8 @@ private:
     double rhoAt(const Component& c, double t) const noexcept;
     void dropQuietModes() noexcept;
     void renderKinks(float* left, float* right, int j0, int m) noexcept;
+    void listFrameSteps() noexcept;
+    void applyFrameStep(const Component& c) noexcept;
     void addKink(const Component& c, int mode, double d0, double te0) noexcept;
     template <int G, bool Ramp, bool Spaced>
     void kernel(int m) noexcept;
@@ -1013,6 +1030,11 @@ private:
 
     std::vector<KinkMode> kinks_;
     int nKinks_ = 0;
+
+    // This block's in-block frame restarts (decision 47), by sample: renderFree adds each one's step there.
+    std::vector<Component*> frameSteps_;
+    int nFrameSteps_ = 0, nextFrameStep_ = 0;
+    bool blkScales_ = false; // this block's amplitudes take the LF/MF gains (beginControlBlock)
 
     // Per-sample accumulators of one control block, one 4-lane vector per sample.
     std::vector<float> accL_, accR_;

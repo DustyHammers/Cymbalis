@@ -638,6 +638,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     oscG_.assign(np, 1.0);
     setMechanisms(b.tuning.cymbal);
     kinks_.resize(np);
+    frameSteps_.assign(components_.size(), nullptr);
     accL_.assign(size_t(kMaxControlBlock) * 4, 0.0f);
     accR_.assign(size_t(kMaxControlBlock) * 4, 0.0f);
     scratchPhase_.resize(n);
@@ -789,8 +790,9 @@ void FastEngine::initComponent(Component& c, size_t np) const
     }
     if (envBake_)
     {
-        for (auto* v : {&c.Er, &c.Ei, &c.fd, &c.em0, &c.em1, &c.emax})
+        for (auto* v : {&c.Er, &c.Ei, &c.fd, &c.fdPre, &c.fdAfter, &c.em0, &c.em1, &c.emax})
             v->assign(np, 0.0f);
+        c.stepD.assign(4 * np, 0.0f);
         c.envRingInv.assign(size_t(envBands_), 1.0);
     }
     if (tailOn_) // the edge tail (decision 29)
@@ -1397,7 +1399,13 @@ void FastEngine::renderFree(float* left, float* right, int n) noexcept
                 applyChainDamping();
             beginControlBlock();
         }
-        const int m = std::min(K_ - j, n - pos);
+        int m = std::min(K_ - j, n - pos);
+        // The block's in-block frame restarts (decision 47): each one's step at its sample, the samples before it
+        // rendered first.
+        while (nextFrameStep_ < nFrameSteps_ && frameSteps_[size_t(nextFrameStep_)]->frameStep <= j)
+            applyFrameStep(*frameSteps_[size_t(nextFrameStep_++)]);
+        if (nextFrameStep_ < nFrameSteps_)
+            m = std::min(m, frameSteps_[size_t(nextFrameStep_)]->frameStep - j);
         CYM_PROF_BEGIN(kernel);
         std::fill(accL_.begin(), accL_.begin() + 4 * m, 0.0f);
         std::fill(accR_.begin(), accR_.begin() + 4 * m, 0.0f);
@@ -1795,6 +1803,7 @@ void FastEngine::beginControlBlock() noexcept
 
     // LF and MF scales at the block's ends: the accumulators' targets at t0, smoothed.
     const bool scales = lfOn_ || mfOn_ || lfSm_ != 1.0 || mfSm_ != 1.0;
+    blkScales_ = scales;
     if (scales)
     {
         smoothScalesTo(t0);
@@ -1895,6 +1904,7 @@ void FastEngine::beginControlBlock() noexcept
         dar_[s] = static_cast<float>((A1r_[k] * g1 - r0) * invK);
         dai_[s] = static_cast<float>((A1i_[k] * g1 - i0) * invK);
     }
+    listFrameSteps();
     CYM_PROF_END(blockGains);
     CYM_PROF_END(controlBlock);
 }
@@ -2238,9 +2248,25 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
     for (int q = 0; q < nE; ++q)
     {
         Component& c = *envList_[size_t(q)];
+        c.resetBlock = false;
         if (c.frameRestart && c.frameBlocksLeft <= 0)
         {
-            std::fill(c.fd.begin(), c.fd.end(), 1.0f);
+            if (c.frameStep > 0)
+            {
+                // The restart falls frameStep samples into this block (decision 47): the block plays the in-frame
+                // decay before it up to there and after it from there (sumBlock, renderFree); fdAfter is its value at
+                // the block's end, K - frameStep samples after the restart, at the decay's rate now (as setDecay).
+                c.resetBlock = true;
+                std::copy(c.fd.begin(), c.fd.end(), c.fdPre.begin());
+                const double after = static_cast<double>(K_ - c.frameStep) / sr_;
+                for (int k = 0; k < n_; ++k)
+                    vmArg_[size_t(k)] = negLambda_[size_t(k)] * c.epsK[size_t(k)] * after;
+                vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
+                for (int k = 0; k < n_; ++k)
+                    c.fdAfter[size_t(k)] = static_cast<float>(vmExp_[size_t(k)]);
+            }
+            else
+                std::fill(c.fd.begin(), c.fd.end(), 1.0f);
             c.frameBlocksLeft = frameBlocks_;
         }
         if (hihat_)
@@ -2637,6 +2663,59 @@ void FastEngine::sumBlock(double t0, double t1, int nS, int nO, int nR, int nE) 
             const float* m1 = c.em1.data() + o;
             // Without the frame restart the in-frame decay is off: F stays 1.
             const v4f fstep = splat(c.frameRestart ? 1.0f : 0.0f);
+            if (c.resetBlock)
+            {
+                // A restart frameStep samples into the block (decision 47): the block's ends as without it (the decay
+                // before the restart, f0 to f0 x dmul), plus the restart's step, from that line to the one from 1 at
+                // the restart to fdAfter at the block's end (f0p at the block's start, extended), which renderFree
+                // adds at frameStep (stepD); F takes fdAfter.
+                const float u = static_cast<float>(c.frameStep) / static_cast<float>(K_);
+                const v4f ru = splat(u / (1.0f - u));
+                float* S = c.stepD.data();
+                const float* fa = c.fdAfter.data() + o;
+                for (int h = 0; h < 2; ++h)
+                {
+                    const v4f step = ld(dm + 4 * h);
+                    st(D + 4 * h, ld(D + 4 * h) * step);
+                    const v4f f0 = ld(F + 4 * h), f1 = f0 * step, fA = ld(fa + 4 * h);
+                    const v4f f0p = one - (fA - one) * ru;
+                    st(F + 4 * h, fA);
+                    const v4f g = ld(gm + 4 * h);
+                    const v4f o0 = ld(m0 + 4 * h) * (one + g * e0), o1 = ld(m1 + 4 * h) * (one + g * e1);
+                    v4f x0 = o0 * f0, x1 = o1 * f1, y0 = o0 * f0p, y1 = o1 * fA;
+                    if constexpr (Chain)
+                    {
+                        x1 *= ld(cx + 4 * h);
+                        y1 *= ld(cx + 4 * h);
+                    }
+                    if constexpr (Rho)
+                    {
+                        x0 *= q0;
+                        x1 *= q1;
+                        y0 *= q0;
+                        y1 *= q1;
+                    }
+                    if constexpr (Fade)
+                    {
+                        x0 *= w0;
+                        x1 *= w1;
+                        y0 *= w0;
+                        y1 *= w1;
+                    }
+                    const v4f r = ld(er + 4 * h), m = ld(ei + 4 * h);
+                    a0r[h] += r * x0;
+                    a0i[h] += m * x0;
+                    a1r[h] += r * x1;
+                    a1i[h] += m * x1;
+                    const size_t k = size_t(o + 4 * h);
+                    const v4f d0 = y0 - x0, d1 = y1 - x1;
+                    st(S + k, r * d0);
+                    st(S + size_t(nPad_) + k, m * d0);
+                    st(S + 2 * size_t(nPad_) + k, r * d1);
+                    st(S + 3 * size_t(nPad_) + k, m * d1);
+                }
+                continue;
+            }
             for (int h = 0; h < 2; ++h)
             {
                 const v4f step = ld(dm + 4 * h);
@@ -2844,15 +2923,23 @@ void FastEngine::addEnvelopeShare(Component& c, int j, float frac, [[maybe_unuse
     const float* __restrict m0 = c.em0.data();
     const float* __restrict m1 = c.em1.data();
     [[maybe_unused]] const float* cx = Chain ? c.chainX.data() : nullptr;
+    // Inside a block with a restart frameStep samples into it (decision 47): before it, the decay before the restart
+    // (fdPre to fdPre x dmul); from it, the line from 1 there to fdAfter at the block's end, as sumBlock gives them.
+    const bool pre = c.resetBlock && j != 0 && j < c.frameStep, post = c.resetBlock && j != 0 && ! pre;
+    const float u = static_cast<float>(c.frameStep) / static_cast<float>(K_);
+    const v4f ru = splat(c.resetBlock ? u / (1.0f - u) : 0.0f);
     for (int o = 0; o < nPad_; o += 4)
     {
-        const v4f g = ld(gm + o), f1 = ld(f + o);
+        const v4f g = ld(gm + o);
+        const v4f f1 = pre ? ld(c.fdPre.data() + o) * ld(c.dmul.data() + o) : ld(f + o);
         v4f x = ld(m1 + o) * f1 * (one + g * e1);
         if constexpr (Chain)
             x *= ld(cx + o);
         if (j != 0)
         {
-            const v4f f0 = f1 * (fstep * ld(inv + o) + (one - fstep));
+            const v4f f0 = pre ? ld(c.fdPre.data() + o)
+                         : post ? one - (f1 - one) * ru
+                                : f1 * (fstep * ld(inv + o) + (one - fstep));
             const v4f x0 = ld(m0 + o) * f0 * (one + g * e0);
             x = x0 + (x - x0) * fr;
         }
@@ -3371,6 +3458,9 @@ void FastEngine::startEnvelope(Component& c, double velocity) noexcept
     std::copy(c.Bi.begin(), c.Bi.end(), c.Ei.begin());
     std::fill(c.fd.begin(), c.fd.end(), 1.0f);
     c.frameBlocksLeft = c.frameRestart ? frameBlocks_ : INT_MAX;
+    c.frameStep = 0; // its frames start at its free start, on its own grid (decision 47)
+    c.resetBlock = false;
+    c.framesSet = false;
 }
 
 // An NPZ envelope strike's contact injection scaled per mode by the level its free phase starts
@@ -3908,10 +3998,20 @@ void FastEngine::computeEnvRing() noexcept
     envWindowStretch_ = std::min(xMax, 2.0);
 }
 
-// The in-frame decay (line 892: exp(-ln1000 (t mod 20 ms) / T60)) at `elapsed` seconds
-// after the strike, and the control blocks until it next restarts, rounded to a block.
+// The in-frame decay (line 892: exp(-ln1000 (t mod 20 ms) / T60)) at `elapsed` seconds after the strike, at a control
+// point (now), and where it next restarts (live-engine decision 47). At its own free start (the first call) as it always
+// was: the restart rounded to the nearest control point of its own grid, and from there one every frameBlocks_ x K
+// samples, as a strike alone plays them; frameRef keeps one of those restarts (its time, as tStrike). At a later call (a
+// later strike's new grid, EDGE SWELL's hand-over) the restart keeps those times: where the rounding gives the same
+// sample, as before, sample for sample (every call on the strike's own grid, and a later strike a whole number of
+// blocks after its frames); otherwise frameStep samples into the block it falls in. Until 2026-12-23 every call rounded
+// the restart to the nearest control point of the new grid, counted from the strike rather than from its frames: up
+// to half a block, and the strike's contact length, from its time, which changed the edge's ring above 12 kHz by up
+// to 2 dB after any later strike. The frame is the engine's, frameBlocks_ x K samples (20 ms at every usual rate).
 void FastEngine::restartFrames(Component& c, double elapsed) noexcept
 {
+    c.frameStep = 0;
+    c.resetBlock = false;
     if (! c.frameRestart)
     {
         std::fill(c.fd.begin(), c.fd.end(), 1.0f);
@@ -3919,8 +4019,54 @@ void FastEngine::restartFrames(Component& c, double elapsed) noexcept
         return;
     }
     const double period = c.npz->frameDecayPeriodS;
-    const double phase = std::fmod(std::max(elapsed, 0.0), period);
-    int left = static_cast<int>(std::lround((period - phase) * sr_ / static_cast<double>(K_)));
+    const int64_t frame = int64_t(frameBlocks_) * K_;
+    // The rounded restart (as it always was): `left` blocks from now, 0: now.
+    double phase = std::fmod(std::max(elapsed, 0.0), period);
+    const int left = static_cast<int>(std::lround((period - phase) * sr_ / static_cast<double>(K_)));
+    const int64_t rounded = left <= 0 ? 0 : int64_t(std::min(left, frameBlocks_)) * K_;
+    if (c.framesSet)
+    {
+        // Its frames' next restart, samples from now (0: now), and the in-frame phase here: from the strike in its
+        // first frame (as there, from its free start), else from its latest restart.
+        int64_t rest = 0;
+        double own = 0.0;
+        const int64_t since = std::llround((timeBase_ + static_cast<double>(sampleNow_) / sr_ - c.frameRef) * sr_);
+        if (since < 0)
+        {
+            rest = -since;
+            own = std::max(elapsed, 0.0);
+        }
+        else
+        {
+            const int64_t at = since % frame;
+            rest = at == 0 ? 0 : frame - at;
+            own = static_cast<double>(at) / sr_;
+        }
+        // The same restart: the same sample, or now (rounded: 0, or a frame on from a phase just past its start).
+        if (rest != rounded && ! (rest == 0 && rounded == frame))
+        {
+            if (rest == 0)
+            {
+                std::fill(c.fd.begin(), c.fd.end(), 1.0f);
+                c.frameBlocksLeft = frameBlocks_;
+                return;
+            }
+            c.frameBlocksLeft = static_cast<int>(rest / K_); // the block holding the restart
+            c.frameStep = static_cast<int>(rest % K_);
+            phase = own;
+            for (int k = 0; k < n_; ++k)
+                vmArg_[size_t(k)] = negLambda_[size_t(k)] * c.epsK[size_t(k)] * phase;
+            vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
+            for (int k = 0; k < n_; ++k)
+                c.fd[size_t(k)] = static_cast<float>(vmExp_[size_t(k)]);
+            return;
+        }
+    }
+    else
+    {
+        c.framesSet = true;
+        c.frameRef = timeBase_ + static_cast<double>(sampleNow_ + rounded) / sr_;
+    }
     if (left <= 0)
     {
         std::fill(c.fd.begin(), c.fd.end(), 1.0f);
@@ -3933,6 +4079,44 @@ void FastEngine::restartFrames(Component& c, double elapsed) noexcept
     vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
     for (int k = 0; k < n_; ++k)
         c.fd[size_t(k)] = static_cast<float>(vmExp_[size_t(k)]);
+}
+
+// This block's in-block frame restarts (decision 47), in the order of their samples.
+void FastEngine::listFrameSteps() noexcept
+{
+    nFrameSteps_ = nextFrameStep_ = 0;
+    for (auto& c : components_)
+        if (c.used && c.envOn && c.resetBlock) // (an envelope strike handed over at this block's start: no longer)
+        {
+            int i = nFrameSteps_++;
+            for (; i > 0 && frameSteps_[size_t(i - 1)]->frameStep > c.frameStep; --i)
+                frameSteps_[size_t(i)] = frameSteps_[size_t(i - 1)];
+            frameSteps_[size_t(i)] = &c;
+        }
+}
+
+// A restart frameStep samples into the block (decision 47): each ringing mode's amplitude moves from the line of the
+// decay before it to the line after it (stepD, at the block's ends, with the LF/MF gains as beginControlBlock takes
+// them): the step at this sample, and the slope from here.
+void FastEngine::applyFrameStep(const Component& c) noexcept
+{
+    const bool scales = blkScales_;
+    const double invK = 1.0 / static_cast<double>(K_), js = static_cast<double>(c.frameStep);
+    const size_t np = size_t(nPad_);
+    const float* S = c.stepD.data();
+    for (int a = 0; a < nAct_; ++a)
+    {
+        const size_t s = size_t(a);
+        const size_t k = size_t(actIdx_[s]);
+        const double g0 = scales ? modeGain(k, blkLf0_, blkMf0_) : 1.0;
+        const double g1 = scales ? modeGain(k, blkLf1_, blkMf1_) : 1.0;
+        const double r0 = S[k] * g0, i0 = S[np + k] * g0;
+        const double dr = (S[2 * np + k] * g1 - r0) * invK, di = (S[3 * np + k] * g1 - i0) * invK;
+        ar_[s] += static_cast<float>(r0 + js * dr);
+        ai_[s] += static_cast<float>(i0 + js * di);
+        dar_[s] += static_cast<float>(dr);
+        dai_[s] += static_cast<float>(di);
+    }
 }
 
 // LF weight of every mode, 1 - sigmoid at lf_cutoff_hz.
@@ -4624,6 +4808,8 @@ FastEngine::Component* FastEngine::cascadeComponent() noexcept
     c.contactStart = sampleNow_;
     c.tStrike = timeBase_ + static_cast<double>(sampleNow_) / sr_;
     c.onsetOn = c.rampOn = c.envOn = c.envShift = c.envRing = false;
+    c.framesSet = c.resetBlock = false;
+    c.frameStep = 0;
     c.npz = nullptr;
     c.settled = true;
     c.eps = std::max(1.0 - oscWash_, 0.0); // wash_damp 1: the mode's own T60
@@ -7883,6 +8069,8 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     comp.frameRestart = false;
     std::fill(comp.fd.begin(), comp.fd.end(), 1.0f);
     comp.frameBlocksLeft = INT_MAX;
+    comp.frameStep = 0;
+    comp.resetBlock = false;
     const ArticulationTuning& at = slotCurve_[size_t(slotIndex)];
     const bool shift = onsetShiftOn_[size_t(slotIndex)] != 0;
     const double* dly = at.delayMs.data();
