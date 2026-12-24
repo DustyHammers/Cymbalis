@@ -250,7 +250,7 @@ struct Player
                 notes.noteOn (16, note, 1 + (block * 37) % 127, (block * 13) % (n + 1));
         }
         if (block % 4 == 1)
-            notes.controlChange (1, (block * 11) % 128, n / 2); // the pedal (the hi-hat only)
+            notes.controlChange (kDefaultPedalCc, (block * 11) % 128, n / 2); // the pedal (the hi-hat only)
         instrument.endBlock();
         HitEvent e;
         while (instrument.popHit (e)) {}
@@ -377,8 +377,8 @@ void noteChecks (const std::shared_ptr<const PresetLibrary>& library)
             hits.push_back (e);
         return hits;
     };
-    check (m.midiChannel() == 16 && m.pedalCc() == 1 && m.slotNote (0, 0) == 60 && m.slotNote (0, 5) == 65,
-           "defaults: channel 16, pedal CC 1, BELL 60, RIM 65");
+    check (m.midiChannel() == 16 && m.pedalCc() == 4 && m.chokeCc() == 1 && m.slotNote (0, 0) == 60 && m.slotNote (0, 5) == 65,
+           "defaults: channel 16, pedal CC 4, CHOKE CC 1, BELL 60, RIM 65");
     check (hitsOf ([&] { m.noteOn (15, 60, 100, 0); }).empty(), "a note on another channel strikes nothing");
     auto hits = hitsOf ([&] { m.noteOn (16, 62, 100, 10); });
     check (hits.size() == 1 && hits[0].slot == 1, "BOW's note strikes BOW");
@@ -2270,6 +2270,121 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
     }
 }
 
+// The CHOKE (decision 46): its presets, the CC through the note map (any channel, its own CC), the hand chokes what
+// rings and lifts at 0, every part of a preset with parts takes it, a preset without one ignores it, and the session
+// keeps its CC only when changed.
+void chokeChecks (const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("choke\n");
+    {
+        std::string without;
+        for (int k = 0; k < kNumPresets; ++k)
+            if (! presetHasChoke (k))
+                without += std::string (kPresets[(std::size_t) k].id) + " ";
+        check (without == "hihat primal_stack raven_hihats_15 " || without == "hihat raven_hihats_15 primal_stack ",
+               "a CHOKE row on every preset but the hi-hats and PRIMAL STACK (without: " + without + ")");
+    }
+    // An EDGE hit at 0.6, then the CC (on MIDI channel 3, not the notes' 16) at `cc` from block 60 (0.32 s) to `lift`.
+    const auto play = [&] (int preset, int ccNumber, int cc, int lift, int row) {
+        CymbalInstrument c (library);
+        c.setPreset (preset);
+        c.prepare (48000.0);
+        NoteMap m (c);
+        m.setChokeCc (ccNumber);
+        constexpr int n = 256, blocks = 500;
+        std::vector<float> l ((std::size_t) (n * blocks)), r ((std::size_t) (n * blocks));
+        for (int b = 0; b < blocks; ++b)
+        {
+            c.loaderTick();
+            m.beginBlock();
+            c.beginBlock (l.data() + b * n, r.data() + b * n, n, {});
+            if (b == 10)
+                c.strikeRow (row, Stick::shoulder, 0.6, 0);
+            if (b == 60)
+                m.controlChange (ccNumber, cc, 5);
+            if (b == lift)
+                m.controlChange (ccNumber, 0, 9);
+            c.endBlock();
+            HitEvent e;
+            while (c.popHit (e)) {}
+        }
+        return l;
+    };
+    const auto level = [] (const std::vector<float>& x, int from, int to) {
+        double e = 0.0;
+        for (int i = from * 256; i < to * 256; ++i)
+            e += double (x[(std::size_t) i]) * x[(std::size_t) i];
+        return 10.0 * std::log10 (e / ((to - from) * 256) + 1e-30);
+    };
+    const int crash = presetIndexOf ("crash18"), hats = presetIndexOf ("hihat"), chimes = presetIndexOf ("chime_stack_10_7");
+    const auto none = play (crash, 1, 0, -1, 2), soft = play (crash, 1, 1, -1, 2), firm = play (crash, 1, 127, -1, 2);
+    const double at = level (none, 50, 60);
+    const double dNone = level (none, 200, 220) - at, dSoft = level (soft, 200, 220) - at, dFirm = level (firm, 200, 220) - at;
+    check (none == play (crash, 1, 0, 100, 2) && level (none, 0, 60) == level (firm, 0, 60), "CC 0 is no hand, and nothing changes before the CC");
+    check (dFirm < dSoft - 10.0 && dSoft < dNone - 10.0,
+           "the hand chokes, firmer at a higher CC: 0.8 s after it, " + std::to_string (dNone) + " / " + std::to_string (dSoft) + " / "
+               + std::to_string (dFirm) + " dB (none / CC 1 / CC 127)");
+    const auto lifted = play (crash, 1, 127, 100, 2);
+    check (level (lifted, 300, 320) > level (firm, 300, 320) + 20.0, "back at 0 the hand lifts and what is left rings on");
+    check (play (crash, 4, 127, -1, 2) == firm && play (crash, 1, 0, -1, 2) == none, "its own CC (here CC 4)");
+    // The hats ignore it (no CHOKE; played with the choke on CC 7, clear of their pedal).
+    check (play (hats, 7, 127, -1, 2) == play (hats, 7, 0, -1, 2), "14\" HI HATS: no choke");
+    // A preset with parts: every part takes it.
+    check (level (play (chimes, 1, 127, -1, 1), 200, 220) < level (play (chimes, 1, 0, -1, 1), 200, 220) - 10.0, "a chime stack's parts choke");
+    // A switch to another preset clears the hand: held at 127 on the crash, the next preset plays unchoked (as with
+    // no CC at all), and the CC still chokes it once it moves again.
+    {
+        const auto playSwitched = [&] (bool chokeFirst, int chokeAfter) {
+            CymbalInstrument c (library);
+            c.setPreset (crash);
+            c.prepare (48000.0);
+            NoteMap m (c);
+            constexpr int n = 256, blocks = 400;
+            std::vector<float> l ((std::size_t) (n * blocks)), r ((std::size_t) (n * blocks));
+            for (int b = 0; b < blocks; ++b)
+            {
+                if (b == 20)
+                    c.setPreset (presetIndexOf ("nova_ride"));
+                c.loaderTick();
+                m.beginBlock();
+                c.beginBlock (l.data() + b * n, r.data() + b * n, n, {});
+                if (b == 5 && chokeFirst)
+                    m.controlChange (1, 127, 0);
+                if (b == 150)
+                    c.strikeRow (2, Stick::shoulder, 0.6, 0);
+                if (b == 200 && chokeAfter > 0)
+                    m.controlChange (1, chokeAfter, 0);
+                c.endBlock();
+                HitEvent e;
+                while (c.popHit (e)) {}
+            }
+            return l;
+        };
+        const auto open = playSwitched (false, 0), held = playSwitched (true, 0), again = playSwitched (true, 127);
+        check (level (held, 150, 400) == level (open, 150, 400) && level (again, 300, 320) < level (open, 300, 320) - 10.0,
+               "a switch to another preset clears the hand; the CC chokes it again once it moves");
+    }
+    // The session: chokeCc only when changed, and restored.
+    {
+        CymbalInstrument a (library);
+        NoteMap m (a);
+        auto attributes = session::toAttributes (session::capture (a, m));
+        bool saved = false;
+        for (const auto& x : attributes)
+            saved = saved || x.name == "chokeCc";
+        m.setChokeCc (11);
+        attributes = session::toAttributes (session::capture (a, m));
+        std::string value;
+        for (const auto& x : attributes)
+            if (x.name == "chokeCc")
+                value = x.value;
+        CymbalInstrument b (library);
+        NoteMap mb (b);
+        session::apply (session::fromAttributes (attributes), b, mb);
+        check (! saved && value == "11" && mb.chokeCc() == 11, "the session saves the CHOKE's CC only when changed (" + value + "), and restores it");
+    }
+}
+
 int main (int argc, char** argv)
 {
     if (argc != 2)
@@ -2299,6 +2414,7 @@ int main (int argc, char** argv)
     specChecks();
     velocityMapChecks (library);
     jingleChecks (library);
+    chokeChecks (library);
     std::printf (failures == 0 ? "instrument test: every check passed\n" : "instrument test: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;
 }

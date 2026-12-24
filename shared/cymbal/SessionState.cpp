@@ -237,6 +237,7 @@ SessionState capture (const CymbalInstrument& instrument, const NoteMap& noteMap
     s.preset = instrument.presetIndex();
     s.midiChannel = noteMap.midiChannel();
     s.pedalCc = noteMap.pedalCc();
+    s.chokeCc = noteMap.chokeCc();
     for (int k = 0; k < kNumPresets; ++k)
         for (int i = 0; i < kNumSlots; ++i)
             s.notes[(std::size_t) noteSet (k)][(std::size_t) i] = noteMap.slotNote (k, i);
@@ -263,6 +264,7 @@ void apply (const SessionState& s, CymbalInstrument& instrument, NoteMap& noteMa
 {
     noteMap.setMidiChannel (s.midiChannel);
     noteMap.setPedalCc (s.pedalCc);
+    noteMap.setChokeCc (s.chokeCc);
     for (int i = 0; i < kNumSlots; ++i)
         noteMap.setSlotNote (0, i, s.notes[(std::size_t) noteSet (0)][(std::size_t) i]);
     // A preset with notes of its own: its rows' notes.
@@ -302,6 +304,8 @@ SessionAttributes toAttributes (const SessionState& s)
     a.push_back ({ "preset", kPresets[(std::size_t) s.preset].id });
     a.push_back ({ "midiChannel", std::to_string (s.midiChannel) });
     a.push_back ({ "pedalCc", std::to_string (s.pedalCc) });
+    if (s.chokeCc != kDefaultChokeCc) // only when changed, so a session that never changed it is as before
+        a.push_back ({ "chokeCc", std::to_string (s.chokeCc) });
     for (int i = 0; i < kNumSlots; ++i)
         a.push_back ({ noteKey (0, i), std::to_string (s.notes[(std::size_t) noteSet (0)][(std::size_t) i]) });
     for (int k = 0; k < kNumPresets; ++k)
@@ -332,6 +336,7 @@ SessionState fromAttributes (const SessionAttributes& attributes)
     SessionState s;
     s.midiChannel = r.number ("midiChannel", kDefaultMidiChannel);
     s.pedalCc = r.number ("pedalCc", kDefaultPedalCc);
+    s.chokeCc = r.number ("chokeCc", kDefaultChokeCc);
     for (int i = 0; i < kNumSlots; ++i)
         s.notes[(std::size_t) noteSet (0)][(std::size_t) i] = r.number (noteKey (0, i), defaultNote (0, i));
     // A preset with notes of its own: its rows' notes, its defaults where the session has none.

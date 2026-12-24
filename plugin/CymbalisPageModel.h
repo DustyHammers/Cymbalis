@@ -34,6 +34,8 @@ public:
 
     int pedalCc() const override { return processor.pedalCc(); }
     void setPedalCc (int cc) override { processor.setPedalCc (cc); }
+    int chokeCc() const override { return processor.chokeCc(); }
+    void setChokeCc (int cc) override { processor.setChokeCc (cc); }
     float pedalOpenness() const override { return processor.pedalOpenness(); }
 
     bool presetHasChain (int preset) const override { return processor.presetHasChain (preset); }

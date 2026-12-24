@@ -113,6 +113,14 @@ public:
     // 0.5 at the bow (0.5) and 0.5 from there to the bell (1), which takes the bow's half until the owner
     // says otherwise (docs/PORT_MAP.md, "Sizzle chain").
     static constexpr double kChainScaleEdge = 0.25, kChainScaleBow = 0.5;
+    // The CHOKE's constants (decision 46; the prototype's round 3 R1 and round 4): the time to 60 dB down at CC 1 and
+    // CC 127, the hand's lift, its grip's floor, the residual modes (sin^2 under this), and the bow's and bell's shares.
+    static constexpr double kChokeSlowS = 1.2, kChokeFastS = 0.2651, kChokeLiftS = 0.03;
+    static constexpr double kChokeGripFloor = 0.12, kChokeResidualSin2 = 0.25;
+    static constexpr double kChokeBow = 0.95, kChokeBowResidual = 0.96, kChokeBell = 0.95 * 0.7;
+    // The hand's rate is applied in steps (each one re-damps every component): when it has moved by this share of
+    // the larger of its old and new rate, or this many per second, or reached where it goes.
+    static constexpr double kChokeStepRel = 0.1, kChokeStepAbs = 0.3;
     static double chainScale(double position) noexcept
     {
         return position >= 0.5 ? kChainScaleBow
@@ -212,6 +220,13 @@ public:
     // drive and gate now, for checks.
     bool hasChain() const noexcept { return chain_.built(); }
     void setChain(bool on) noexcept;
+    // The CHOKE (live-engine decision 46; docs/PORT_MAP.md, "CHOKE"): a hand on the cymbal, driven by a MIDI CC
+    // (0..127; 0 lifts the hand, which is also the default). Every bake but a hi-hat's has it (the instrument layer
+    // decides which presets play it). The hand closes over 30 % of the time it takes to bring a strike 60 dB down;
+    // that time runs from 1.2 s (CC 1) to 0.265 s (CC 127). Applied at control points.
+    bool hasChoke() const noexcept { return chokeBuilt_; }
+    void setChoke(int cc) noexcept;
+    double chokeRate() const noexcept { return chokeLam_; } // the hand's added decay rate now (1/s), for tests
     bool chainOn() const noexcept { return chain_.on(); }
     float chainEnvelope() const noexcept { return chain_.envelope(); }
     double chainDrive() const noexcept { return chain_.drive(); }
@@ -300,6 +315,7 @@ private:
         bool used = false;
         bool pending = false;     // its contact is still running; Br/Bi hold the coupling
         bool chainDamped = false; // its epsK carry the sizzle chain's damping (chainDamp_, scaled by chainS)
+        bool chokeDamped = false; // its epsK carry the choke's damping (chokeDamp_, scaled by chokeS)
         double jingleScale = 1.0; // the hi-hat with a jingle ring: its damping's scale (chainScale, by where it was struck)
         bool cascade = false;     // it holds the energy cascade's moved energy and nothing else
         uint64_t order = 0;       // creation order, for "oldest"
@@ -362,6 +378,10 @@ private:
         // (chainEnvComponent; padded with 1).
         std::vector<double> chainS;
         std::vector<float> chainX;
+        // The CHOKE (decision 46; bakes that have it): the strike's share of the hand's damping per mode, by where it was
+        // struck (edge 1, bow 0.95 and its residual modes x 0.96, bell 0.665; merged components weighted by energy).
+        // Envelope strikes take it through chainX with the chain's (chainEnvComponent).
+        std::vector<double> chokeS;
         std::vector<double> pt;         // ramp peak time (0 = none)
         // Re-hit damping: a later strike scales this one by rhoA + (rhoB - rhoA) x
         // smoothstep((t - rhoT0) / rhoT) (rhoT0 < 0: from the start of the next free phase),
@@ -715,8 +735,20 @@ private:
     // the sample their E has taken it to.
     std::vector<double> chainEnvLn_;
     std::vector<float> chainEnvStep_; // chainEnvAdvance's scratch for a part block
-    bool chainEnvOn_ = false;
+    bool chainEnvOn_ = false;   // envelope strikes take an extra decay: the chain's (or ring's) or the choke's
+    bool chainEnvChain_ = false; // the chain's (or the jingle ring's) part of it is on
     int64_t chainEnvAt_ = 0;
+    // The CHOKE (decision 46): per mode the hand's grip (0.12 + 0.88 sin^2 of a fixed phase: modes with a nodal line
+    // near the hand ring on quietly) times a slight tilt to the highs, (f / 1 kHz)^0.25 in 0.6 .. 1.6 (chokeW_), and
+    // a bow strike's share (chokeBow_); the hand's added decay rate (1/s): its target from the CC, now (chokeLam_,
+    // moving along a smoothstep from chokeFrom_ over chokeTau_), and as the ringing strikes carry it (chokeApplied_),
+    // their factors 1 + chokeApplied_ x chokeW_ / own rate (chokeDamp_), and for envelope strikes the log of a control
+    // block of it at scale 1 (chokeEnvLn_).
+    bool chokeBuilt_ = false;
+    std::vector<double> chokeW_, chokeBow_, chokeDamp_, chokeNext_, chokeEnvLn_;
+    double chokeTarget_ = 0.0, chokeLam_ = 0.0, chokeFrom_ = 0.0, chokeApplied_ = 0.0;
+    double chokeTau_ = 0.12, chokeT_ = 0.0;
+    bool chokePending_ = false, chokeEnv_ = false;
     // processSpan's span and how much of it the chain and the stick clicks have been added to: with
     // the chain on they are caught up at each control point, so the gate the engine reads there is
     // the same however the host splits its blocks.
@@ -904,6 +936,7 @@ private:
         int64_t hit = 0, join = 0;
         double ve = 0.0, sin2 = 0.0;
         std::vector<double> chainRate, chainDamp;
+        std::vector<double> chokeDamp; // the choke's factors its decay carries (decision 46)
     };
     static constexpr int kMaxHeldSwells = 4;
     std::vector<HeldSwell> held_;
@@ -1188,7 +1221,11 @@ private:
     void chainGateStep(const float* at) noexcept;
     void chainCatchUp(int upTo) noexcept;
     void chainEnvRates() noexcept;   // chainEnvLn_ from chainDamp_ and negLambda_, and every envelope strike's chainX
-    void chainEnvComponent(Component& c) noexcept; // c.chainX from c.chainS and chainEnvLn_
+    void chainEnvComponent(Component& c) noexcept; // c.chainX from c.chainS and chainEnvLn_ (and the choke's)
+    void chokeStep() noexcept;                     // the hand moves over a control block
+    void applyChoke() noexcept;                    // the ringing strikes to the hand as it is now
+    void chokeDampComponent(Component& c, bool on, const double* factors) noexcept;
+    void chokeStrike(Component& c, double chainPos) noexcept; // a new strike's share and the hand's damping
     void chainEnvAdvance() noexcept; // every envelope strike's E to sampleNow_ (while chainEnvOn_)
 };
 

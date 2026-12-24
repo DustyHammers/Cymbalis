@@ -45,6 +45,10 @@ public:
     // 0 closed to 1 open.
     virtual int pedalCc() const = 0;
     virtual void setPedalCc (int cc) = 0;
+    // The CHOKE's MIDI CC (decision 46; 1-127, default 1), its row's box (on presets with a choke). Defaults for an
+    // owner without a choke.
+    virtual int chokeCc() const { return 1; }
+    virtual void setChokeCc (int /*cc*/) {}
     virtual float pedalOpenness() const = 0;
 
     // The sizzle chain: whether a preset has one and whether it is on, and the sound's chain

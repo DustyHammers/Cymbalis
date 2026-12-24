@@ -22,7 +22,7 @@ namespace cymbalis
 class NoteMap
 {
 public:
-    // Default notes (kSlots, the hi-hat's own), sticks (PresetSlot::defaultStick), channel 16 and CC 1.
+    // Default notes (kSlots, the hi-hat's own), sticks (PresetSlot::defaultStick), channel 16, the pedal on CC 4 and the CHOKE on CC 1.
     explicit NoteMap (CymbalInstrument& instrument);
     NoteMap (const NoteMap&) = delete;
     NoteMap& operator= (const NoteMap&) = delete;
@@ -40,6 +40,10 @@ public:
     // only on the selected one): its value / 127 is the hi-hat's openness, 0 closed.
     int pedalCc() const noexcept { return pedalController.load(); }
     void setPedalCc (int cc) noexcept;
+    // The CHOKE's MIDI CC (1-127, default 1, the mod wheel; decision 46), read on every MIDI channel: its value is
+    // the hand on the cymbal, 0 none.
+    int chokeCc() const noexcept { return chokeController.load(); }
+    void setChokeCc (int cc) noexcept;
 
     // The stick chosen for a row (TIP or SHOULDER) in a preset, where the preset offers a choice on it
     // (StickDisplay::choice). Each preset keeps its own choices.
@@ -63,7 +67,8 @@ public:
     // it first; then every row of the playing preset's note set on this note strikes, in row order,
     // with its chosen stick.
     void noteOn (int midiChannel, int note, int velocity, int sample) noexcept;
-    // A control change (controller and value 0..127) on any channel: the pedal, if it is the pedal CC.
+    // A control change (controller and value 0..127) on any channel: the pedal, if it is the pedal CC, and the
+    // CHOKE, if it is the choke's CC (the same CC may be both: only the hi-hats play the pedal, and they have no choke).
     void controlChange (int controller, int value, int sample) noexcept;
 
 private:
@@ -71,10 +76,12 @@ private:
     std::atomic<int> channel { kDefaultMidiChannel };
     std::array<std::array<std::atomic<int>, kNumSlots>, kNumNoteSets> notes;
     std::atomic<int> pedalController { kDefaultPedalCc };
+    std::atomic<int> chokeController { kDefaultChokeCc };
     std::array<std::array<std::atomic<int>, kNumSlots>, kNumPresets> sticks; // Stick
     std::atomic<int> learnSlot { -1 };
     int blockChannel = kDefaultMidiChannel; // the channel and pedal CC for the block (audio thread)
     int blockPedalCc = kDefaultPedalCc;
+    int blockChokeCc = kDefaultChokeCc;
 };
 
 } // namespace cymbalis
