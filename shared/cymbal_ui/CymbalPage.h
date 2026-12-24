@@ -80,6 +80,7 @@ private:
     std::array<int, kNumSlots> shownNotes {};
     std::array<int, kNumSlots> shownSticks {};
     int shownPedalCc = -1;
+    int shownChokeCc = -1;
     float shownOpening = -1.0f; // the pedal's opening the hats and the pedal show
     // The sizzle chain's envelope as the cymbal shows it (smoothed: a rise at once, a fall with a
     // 60 ms release, at most 1.5), and when it was last read.

@@ -55,10 +55,10 @@
 //             CC sent on channel 1 (as a keyboard's mod wheel), sweeping 0 -> 127 -> 0 in steps:
 //             after each, the hats and the pedal drawing must show its opening, and over the
 //             sweep the output must start one sound, FOOT, on the close    -> followed, 1 FOOT
-//   pedalcc   (on 14" HI HATS) click the PEDAL box (below BOW2, y 510), then CC 4 in its grid (y 538 to
-//             938); then CC 1; then the state saved with CC 4 set again through the host
-//                                                                    -> pedalCc 4 saved, 1 picked,
-//             4 restored, and the box shows each (its accessibility description)
+//   pedalcc   (on 14" HI HATS) click the PEDAL box (below BOW2, y 510), then CC 7 in its grid (y 538 to
+//             938); then CC 4 (the default since 2026-12-22); then the state saved with CC 7 set again
+//             through the host                                       -> pedalCc 7 saved, 4 picked,
+//             7 restored, and the box shows each (its accessibility description)
 //   hihatrows (on 14" HI HATS) its five rows: the notes and sticks a new instance has (BELL 53, BOW 42,
 //             EDGE 46, BELL2 and BOW2 none; BELL and BOW TIP, BELL2 and BOW2 SHOULDER); BOW's stick
 //             box to SHOULDER and back to TIP, BELL2's to TIP and back to SHOULDER, BELL's note box
@@ -237,10 +237,10 @@
 //             SHOULDER, each from silence (the processor prepared at another rate first); each hit
 //             must sound                                             -> played
 //   stinerim  (on 20" THIN FLAT RIDE's CYMBAL page) its five rows (RowsColumn.cpp kRimRowTop):
-//             RIM's note (a new instance's: 65, note_RIM); RIM's note box (y 380) to
+//             RIM's note (a new instance's: 65, note_RIM); RIM's note box (y 362) to
 //             NONE and RESET DEFAULT; a click on RIM's stick box (SHOULDER, fixed) must open nothing and save
 //             no stick (the session's attributes unchanged; a change to its tunings meanwhile is
-//             printed, where it differs); BOW2's stick box in its place (y 300) to TIP and back to SHOULDER;
+//             printed, where it differs); BOW2's stick box in its place (y 288) to TIP and back to SHOULDER;
 //             then note 65 through the host must sound (the rim strike)
 //                                                                    -> as expected
 //   smokesession a session saved with SMOKE FLAT RIDE (preset smoke_flat_ride, a SHOULDER choice
@@ -850,7 +850,7 @@ private:
         std::unique_ptr<juce::XmlElement> xml (juce::parseXML (sessionNow()));
         if (xml == nullptr)
             return "no session";
-        const int ch = xml->getIntAttribute ("midiChannel", 16), cc = xml->getIntAttribute ("pedalCc", 1);
+        const int ch = xml->getIntAttribute ("midiChannel", 16), cc = xml->getIntAttribute ("pedalCc", 4);
         const int tipNote = xml->getIntAttribute ("note_hihat_BOW", -1), edgeNote = xml->getIntAttribute ("note_hihat_EDGE", -1);
         std::printf ("      channel %d, pedal CC %d, BOW note %d, EDGE note %d\n", ch, cc, tipNote, edgeNote);
         if (tipNote != 42 || edgeNote != 46)
@@ -915,7 +915,7 @@ private:
         std::unique_ptr<juce::XmlElement> xml (juce::parseXML (sessionNow()));
         if (xml == nullptr)
             return "no session";
-        const int ch = xml->getIntAttribute ("midiChannel", 16), cc = xml->getIntAttribute ("pedalCc", 1);
+        const int ch = xml->getIntAttribute ("midiChannel", 16), cc = xml->getIntAttribute ("pedalCc", 4);
         constexpr int block = 512;
         juce::AudioBuffer<float> buffer (juce::jmax (2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels()), block);
         for (int b = 0; b < juce::roundToInt (48000.0 / block); ++b)
@@ -1068,13 +1068,13 @@ private:
         }
         else if (name == "drag")
         {
-            s.actions = { [this] { cymbalis::uitest::drag (*editor, at (1457.0f, 232.0f), at (1457.0f, 192.0f)); }, wait };
+            s.actions = { [this] { cymbalis::uitest::drag (*editor, at (1457.0f, 226.0f), at (1457.0f, 186.0f)); }, wait };
             s.key = "note_BOW";
             s.expected = "67";
         }
         else if (name == "reset")
         {
-            s.actions = { click (1457.0f, 232.0f), wait, click (1420.0f, menuItemY (245.0f, 1)), wait };
+            s.actions = { click (1457.0f, 226.0f), wait, click (1420.0f, menuItemY (239.0f, 1)), wait };
             s.key = "note_BOW";
             s.expected = "62";
         }
@@ -1086,8 +1086,8 @@ private:
         }
         else if (name == "edgereset")
         {
-            s.actions = { click (1457.0f, 312.0f), wait, click (1420.0f, menuItemY (325.0f, 2)), wait,
-                          click (1457.0f, 312.0f), wait, click (1420.0f, menuItemY (325.0f, 1)), wait };
+            s.actions = { click (1457.0f, 300.0f), wait, click (1420.0f, menuItemY (313.0f, 2)), wait,
+                          click (1457.0f, 300.0f), wait, click (1420.0f, menuItemY (313.0f, 1)), wait };
             s.key = "note_EDGE";
             s.expected = "64";
         }
@@ -1120,7 +1120,7 @@ private:
         }
         else if (name == "list")
         {
-            s.actions = { click (1457.0f, 392.0f), wait, click (1420.0f, listRowBelowCurrentY (405.0f)), wait };
+            s.actions = { click (1457.0f, 374.0f), wait, click (1420.0f, listRowBelowCurrentY (387.0f)), wait };
             s.key = "note_BELL2";
             s.expected = "62";
         }
@@ -1255,7 +1255,7 @@ private:
                              wheelError = {};
                              const auto preset = attribute (sessionNow(), "preset");
                              const juce::Point<float> points[] = { blendPoint (preset, 0), blendPoint (preset, 1), { 1349.0f, 670.0f },
-                                                                   { 1350.0f, 881.0f }, { 1457.0f, 232.0f }, { 1314.0f, 152.0f },
+                                                                   { 1350.0f, 881.0f }, { 1457.0f, 226.0f }, { 1314.0f, 152.0f },
                                                                    { 199.0f, 402.0f },  { 1459.0f, 48.0f } };
                              for (auto p : points)
                                  wheelError += cymbalis::uitest::wheel (*editor, at (p.x, p.y));
@@ -2055,8 +2055,8 @@ private:
         }
         else if (name == "stinerim")
         {
-            // 20" THIN FLAT RIDE's five rows (RowsColumn.cpp kRimRowTop: CENTER 140, BOW 220, BOW2 300,
-            // RIM 380, EDGE 460; six rows 64 apart, RIM at 332 and CENTER2 at 396, until 2026-12-19): stick
+            // 20" THIN FLAT RIDE's five rows (RowsColumn.cpp kRimRowTop: CENTER 140, BOW 214, BOW2 288,
+            // RIM 362, EDGE 436 since 2026-12-21, 80 apart from 140 until then; six rows 64 apart, RIM at 332 and CENTER2 at 396, until 2026-12-19): stick
             // boxes at x 1314, note boxes at x 1457, each 12 below its row's top; popups as in hihatrows.
             auto seen = std::make_shared<juce::StringArray>();
             const auto look = [this, seen] (const char* key) {
@@ -2065,12 +2065,12 @@ private:
             const auto stickItem = [this] (float rowTop, int item) { return click (1314.0f, rowTop + 25.0f + 3.0f + 8.0f + 32.0f * (float) item + 16.0f); };
             auto stateBefore = std::make_shared<juce::String>();
             s.actions = { look ("note_RIM"),
-                          click (1457.0f, 392.0f), wait, click (1420.0f, menuItemY (405.0f, 2)), wait, look ("note_RIM"),
-                          click (1457.0f, 392.0f), wait, click (1420.0f, menuItemY (405.0f, 1)), wait, look ("note_RIM"),
+                          click (1457.0f, 374.0f), wait, click (1420.0f, menuItemY (387.0f, 2)), wait, look ("note_RIM"),
+                          click (1457.0f, 374.0f), wait, click (1420.0f, menuItemY (387.0f, 1)), wait, look ("note_RIM"),
                           [this, stateBefore] { *stateBefore = sessionNow(); },
                           // A popup opened here would take the next click (on BOW2's stick box) to close it,
                           // and BOW2 would not change.
-                          click (1314.0f, 392.0f), wait,
+                          click (1314.0f, 374.0f), wait,
                           [this, seen, stateBefore] {
                               // The stick box can only change the session's own attributes (its sticks
                               // and notes); a change to its Tuning children meanwhile is printed, with
@@ -2083,8 +2083,8 @@ private:
                                                firstDifference (*stateBefore, now).toRawUTF8());
                               seen->add (same && ! now.contains ("stick_stine_flat_ride_RIM") ? "RIM stick nothing" : "RIM stick changed the state");
                           },
-                          click (1314.0f, 312.0f), wait, stickItem (300.0f, 0), wait, look ("stick_stine_flat_ride_BOW2"),
-                          click (1314.0f, 312.0f), wait, stickItem (300.0f, 1), wait, look ("stick_stine_flat_ride_BOW2"),
+                          click (1314.0f, 300.0f), wait, stickItem (288.0f, 0), wait, look ("stick_stine_flat_ride_BOW2"),
+                          click (1314.0f, 300.0f), wait, stickItem (288.0f, 1), wait, look ("stick_stine_flat_ride_BOW2"),
                           [this, seen] {
                               const double ms = playNote (65, 0.5);
                               seen->add (ms > 1e-8 ? "RIM sounds" : "RIM silent");
@@ -2206,13 +2206,13 @@ private:
         else if (name == "pedalchannel")
         {
             // MIDI CHANNEL 16: the grid's last item (4 rows of 4, items 61 x 40, inset 8, its left
-            // 1514 - 260 = 1254, its top 69). Then the pedal CC (the session's: CC 1 before
-            // pedalcc) on channel 1, 2 s of quiet first, then each step ramped and held; a tick
+            // 1514 - 260 = 1254, its top 69). Then the pedal CC (the session's: CC 4, the default since
+            // 2026-12-22, before pedalcc) on channel 1, 2 s of quiet first, then each step ramped and held; a tick
             // later the hats and the pedal are read (the editor follows on its timer).
             auto onsets = std::make_shared<Onsets>();
             auto seen = std::make_shared<std::vector<std::pair<int, juce::String>>>();
             auto setup = std::make_shared<juce::String>();
-            auto cc = std::make_shared<int> (1);
+            auto cc = std::make_shared<int> (4);
             s.actions = { click (1459.0f, 48.0f), wait, click (1254.0f + 8.0f + 3.0f * 61.0f + 30.5f, 69.0f + 8.0f + 3.0f * 40.0f + 20.0f), wait,
                           [this, onsets, setup, cc] {
                               std::unique_ptr<juce::XmlElement> xml (juce::parseXML (sessionNow()));
@@ -2237,7 +2237,7 @@ private:
             s.probe = [seen, onsets, setup] {
                 std::printf ("      %s\n", setup->toRawUTF8());
                 juce::String wrong;
-                if (*setup != "MIDI CHANNEL 16, pedal CC 1 on channel 1")
+                if (*setup != "MIDI CHANNEL 16, pedal CC 4 on channel 1")
                     wrong << " " << *setup << ";";
                 for (const auto& [value, text] : *seen)
                 {
@@ -2275,24 +2275,24 @@ private:
             const auto look = [this, seen] {
                 seen->add (attribute (sessionNow(), "pedalCc") + " (" + cymbalis::uitest::elementText (*editor, "PEDAL CC") + ")");
             };
-            s.actions = { click (1314.0f, 522.0f), wait, item (4), wait,
+            s.actions = { click (1314.0f, 522.0f), wait, item (7), wait,
                           [this, saved, look] {
                               look();
                               plugin->getStateInformation (*saved);
                           },
-                          click (1314.0f, 522.0f), wait, item (1), wait,
+                          click (1314.0f, 522.0f), wait, item (4), wait,
                           [this, saved, look] {
                               look();
                               plugin->setStateInformation (saved->getData(), (int) saved->getSize());
                           },
                           wait, look, wait };
             s.key = "pedal CC";
-            s.expected = "4 (CC 4), 1 (CC 1), 4 (CC 4)";
+            s.expected = "7 (CC 7), 4 (CC 4), 7 (CC 7)";
             s.probe = [seen] { return seen->joinIntoString (", "); };
         }
         else if (name == "hihatrows")
         {
-            // 14" HI HATS' five rows in the cymbals' places (RowsColumn.cpp kRowTop 140 ... 460): stick boxes
+            // 14" HI HATS' five rows in the cymbals' places (RowsColumn.cpp kRowTop 140 ... 436, 74 apart): stick boxes
             // at x 1314, note boxes at x 1457, each 12 below its row's top. A stick popup's items are 32
             // high from 3 + 8 below the box (TIP first); a note box's menu items 34 high (MIDI LEARN,
             // RESET DEFAULT, NONE).
@@ -2307,10 +2307,10 @@ private:
                                   seen->add (juce::String (row) + " " + attribute (sessionNow(), juce::String ("note_hihat_") + row) + "/"
                                              + attribute (sessionNow(), juce::String ("stick_hihat_") + row));
                           },
-                          click (1314.0f, 232.0f), wait, stickItem (220.0f, 1), wait, look ("stick_hihat_BOW"),
-                          click (1314.0f, 232.0f), wait, stickItem (220.0f, 0), wait, look ("stick_hihat_BOW"),
-                          click (1314.0f, 392.0f), wait, stickItem (380.0f, 0), wait, look ("stick_hihat_BELL2"),
-                          click (1314.0f, 392.0f), wait, stickItem (380.0f, 1), wait, look ("stick_hihat_BELL2"),
+                          click (1314.0f, 226.0f), wait, stickItem (214.0f, 1), wait, look ("stick_hihat_BOW"),
+                          click (1314.0f, 226.0f), wait, stickItem (214.0f, 0), wait, look ("stick_hihat_BOW"),
+                          click (1314.0f, 374.0f), wait, stickItem (362.0f, 0), wait, look ("stick_hihat_BELL2"),
+                          click (1314.0f, 374.0f), wait, stickItem (362.0f, 1), wait, look ("stick_hihat_BELL2"),
                           click (1457.0f, 152.0f), wait, click (1420.0f, menuItemY (165.0f, 2)), wait, look ("note_hihat_BELL"),
                           click (1457.0f, 152.0f), wait, click (1420.0f, menuItemY (165.0f, 1)), wait, look ("note_hihat_BELL"),
                           [this, seen] {
@@ -2334,8 +2334,8 @@ private:
                     seen->add (juce::String (key).fromFirstOccurrenceOf ("_hihat_", false, false) + " " + attribute (sessionNow(), key));
                 };
             };
-            s.actions = { click (1457.0f, 392.0f), wait, click (1420.0f, menuItemY (405.0f, 0)), wait, learn ("note_hihat_BELL2", 49), wait,
-                          click (1457.0f, 472.0f), wait, click (1420.0f, menuItemY (485.0f, 0)), wait, learn ("note_hihat_BOW2", 51), wait,
+            s.actions = { click (1457.0f, 374.0f), wait, click (1420.0f, menuItemY (387.0f, 0)), wait, learn ("note_hihat_BELL2", 49), wait,
+                          click (1457.0f, 448.0f), wait, click (1420.0f, menuItemY (461.0f, 0)), wait, learn ("note_hihat_BOW2", 51), wait,
                           [this, seen] {
                               playNote (-1, 2.0);
                               const double bell2 = playNote (49, 0.5);

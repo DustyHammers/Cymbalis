@@ -371,7 +371,8 @@ jobs:
       # then where strike() and the slowest blocks spend their time (profile build, blocks back
       # to back); then the six presets with a sizzle chain with it on (--chain, one run per case); then every preset
       # at 44.1 kHz / 128 with HIT VARIATION on at STICK SCATTER 1.00 in and BRIGHTNESS SPREAD 1 dB/oct (one run per
-      # case; its strike() times against the first table's are the scatter's cost per strike).
+      # case; its strike() times against the first table's are the scatter's cost per strike); then NOVA RIDE and the 18"
+      # crash with the CHOKE's hand moving (--choke; live-engine decision 46).
       # Printed to the log and the job summary only; nothing is uploaded.
       # On request only (full_tests) or on a v* tag.
       - name: Engine block times in dense playing
@@ -402,6 +403,12 @@ jobs:
             echo "### Engine block times in dense playing, STICK SCATTER 1.00 in and BRIGHTNESS SPREAD 1 dB/oct"
             echo
             build/tools/cymbalis_bench/cymbalis_bench --dense "${BAKES[@]}" --hit-scatter 1 --brightness-spread 1 --runs 1 --sample-rate 44100 --block 128
+            for PRESET in nova_ride crash18; do
+              echo
+              echo "### ${PRESET}: CPU with the CHOKE's hand moving (CC 0 to 127 and back every 2 s)"
+              echo
+              build/tools/cymbalis_bench/cymbalis_bench --bake "resources/presets/${PRESET}.bake.json" --choke --seconds 30 --sample-rate 44100 --sample-rate 96000
+            done
           } | tee -a "$GITHUB_STEP_SUMMARY"
           test "${PIPESTATUS[0]}" -eq 0
 

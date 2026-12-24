@@ -77,6 +77,9 @@ public:
 
     int pedalCc() const override { return cc; }
     void setPedalCc (int c) override { cc = c; }
+    int choke = 1;
+    int chokeCc() const override { return choke; }
+    void setChokeCc (int c) override { choke = c; }
     float pedalOpenness() const override { return openness; }
 
     bool presetHasChain (int p) const override { return ! kPresets[(size_t) p].pedal; }
@@ -449,6 +452,39 @@ int run (const juce::File& fontFile)
         cymbalPage.refresh();
         check (! same (boxBefore, draw (rows.pedalBox())), "the PEDAL box is drawn from pedalCc");
         check (! same (viewBefore, draw (view)) && ! same (pedalBefore, draw (pedal)), "the hats and the pedal follow pedalOpenness");
+    }
+    {
+        // The CHOKE row (decision 46): its CC box on every preset with a choke, the PEDAL box on the hats only, and
+        // never both; drawn from chokeCc, one row step below the last row.
+        bool ok = true;
+        std::string wrong;
+        for (int p = 0; p < kNumPresets; ++p)
+        {
+            model.preset = p;
+            cymbalPage.refresh();
+            const bool choke = rows.chokeBox().isVisible(), pedal = rows.pedalBox().isVisible();
+            if (choke != presetHasChoke (p) || pedal != kPresets[(size_t) p].pedal || (choke && pedal))
+            {
+                ok = false;
+                wrong += std::string (kPresets[(size_t) p].id) + " ";
+            }
+        }
+        check (ok, "the CHOKE box on each preset with a choke, the PEDAL box on the hats, never both (" + wrong + ")");
+        model.preset = 0;
+        while (model.preset < kNumPresets - 1 && std::string (kPresets[(size_t) model.preset].id) != "crash18")
+            ++model.preset;
+        cymbalPage.refresh();
+        const auto boxBefore = draw (rows.chokeBox());
+        model.choke = 74;
+        cymbalPage.refresh();
+        check (! same (boxBefore, draw (rows.chokeBox())), "the CHOKE box is drawn from chokeCc");
+        rows.chokeBox().onClick();
+        check (model.popup != nullptr && layer.getLocalBounds().contains (model.popupBounds) && inkPixels (draw (*model.popup)) > 1000,
+               "the CHOKE grid opens in the owner's layer, inside its page, and draws");
+        model.closePopup();
+        model.choke = 1;
+        model.popupsShown = model.popupsClosed = 0; // the menus below count from here
+        cymbalPage.refresh();
     }
 
     // Hits: read through popHit, handed to the cymbal (which OpenGL draws; the still drawing here is

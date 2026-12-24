@@ -42,6 +42,7 @@ struct SessionState
     int preset = 0; // kPresets
     int midiChannel = kDefaultMidiChannel;
     int pedalCc = kDefaultPedalCc;
+    int chokeCc = kDefaultChokeCc; // the CHOKE's CC (decision 46): written as chokeCc after pedalCc only when not 1
     std::array<std::array<int, kNumSlots>, kNumNoteSets> notes {};  // per note set (noteSet) and row
     std::array<std::array<Stick, kNumSlots>, kNumPresets> sticks {}; // per preset and row (rows with a choice)
     std::array<bool, kNumPresets> chainOn {};                        // per preset with a sizzle chain

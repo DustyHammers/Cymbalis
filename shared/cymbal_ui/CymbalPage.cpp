@@ -100,6 +100,12 @@ void CymbalPage::refresh()
         shownPedalCc = cc;
         rowsColumn.pedalBox().setCc (cc);
     }
+    const int chokeCc = model.chokeCc();
+    if (chokeCc != shownChokeCc)
+    {
+        shownChokeCc = chokeCc;
+        rowsColumn.chokeBox().setCc (chokeCc);
+    }
     for (int s = 0; s < kNumSlots; ++s)
     {
         const auto stick = model.shownStick (s);

@@ -59,6 +59,12 @@ void NoteMap::beginBlock() noexcept
 {
     blockChannel = channel.load();
     blockPedalCc = pedalController.load();
+    blockChokeCc = chokeController.load();
+}
+
+void NoteMap::setChokeCc (int cc) noexcept
+{
+    chokeController.store (std::clamp (cc, 1, 127));
 }
 
 void NoteMap::noteOn (int midiChannel, int note, int velocity, int sample) noexcept
@@ -87,6 +93,8 @@ void NoteMap::controlChange (int controller, int value, int sample) noexcept
     // whatever the pads' channel is).
     if (controller == blockPedalCc)
         instrument.setPedal (value, sample);
+    if (controller == blockChokeCc)
+        instrument.setChoke (value, sample);
 }
 
 } // namespace cymbalis

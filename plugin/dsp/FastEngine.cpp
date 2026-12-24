@@ -335,6 +335,28 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     hhMaxOpen_ = b.tuning.cymbal.hhMaxOpen * 0.01;
     hhSplashWindowS_ = b.tuning.cymbal.hhSplashWindowMs * 1e-3;
     hhSplashReopen_ = b.tuning.cymbal.hhSplashReopen * 0.01;
+    // The CHOKE (decision 46): every bake but a hi-hat's. Per mode the hand's grip against its nodal pattern (a fixed
+    // phase per lane: sin^2 near 0 for a mode with a nodal line near the hand, which rings on quietly) and a slight
+    // tilt to the highs; a bow strike's share, its residual modes (sin^2 < 0.25) a little less damped.
+    chokeBuilt_ = ! b.hihat.present;
+    if (chokeBuilt_)
+    {
+        chokeW_.assign(size_t(n_), 0.0);
+        chokeBow_.assign(size_t(n_), kChokeBow);
+        for (int k = 0; k < n_; ++k)
+        {
+            const double u = std::sin(3.14159265358979323846 * laneHash01(uint64_t(k) * 7919ULL + 17ULL));
+            const double sn = u * u;
+            const double tilt = std::clamp(std::pow(std::max(b.oscFreqHz(size_t(k)), 1.0) / 1000.0, 0.25), 0.6, 1.6);
+            chokeW_[size_t(k)] = (kChokeGripFloor + (1.0 - kChokeGripFloor) * sn) * tilt;
+            if (sn < kChokeResidualSin2)
+                chokeBow_[size_t(k)] = kChokeBow * kChokeBowResidual;
+        }
+        chokeDamp_.assign(size_t(n_), 1.0);
+        chokeNext_.assign(size_t(n_), 1.0);
+        chokeEnvLn_.assign(size_t(n_), 0.0);
+        chainEnvStep_.assign(size_t(nPad_), 1.0f); // the envelope strikes' step (shared with the chain's)
+    }
     if (b.chain.present)
     {
         chain_.build(b, b.chain.seed, b.chain.refMs);
@@ -601,6 +623,8 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
                     h.chainRate.assign(n, 0.0);
                     h.chainDamp.assign(n, 1.0);
                 }
+                if (chokeBuilt_)
+                    h.chokeDamp.assign(n, 1.0);
             }
         }
     }
@@ -785,6 +809,12 @@ void FastEngine::initComponent(Component& c, size_t np) const
     {
         c.chainS.assign(np, kChainScaleBow);
         if (envBake_)
+            c.chainX.assign(np, 1.0f);
+    }
+    if (chokeBuilt_)
+    {
+        c.chokeS.assign(np, 1.0);
+        if (envBake_ && c.chainX.empty())
             c.chainX.assign(np, 1.0f);
     }
     if (envBake_)
@@ -1044,10 +1074,19 @@ void FastEngine::prepare(double sampleRate)
         std::copy(damperFactor(), damperFactor() + n_, chainDamp_.begin()); // nothing carries it
         chainDampPending_ = false;
         chainGate_ = 0.0; // the drive starts again from nothing
-        chainEnvOn_ = damperOn();
+        chainEnvOn_ = chainEnvChain_ = damperOn();
         chainEnvAt_ = 0;
         if (chainEnvOn_)
             chainEnvRates(); // the new rate and control block
+    }
+    if (chokeBuilt_)
+    {
+        // The hand starts again from off (nothing rings); a CC held up closes it again from here.
+        std::fill(chokeDamp_.begin(), chokeDamp_.end(), 1.0);
+        chokeLam_ = chokeFrom_ = chokeApplied_ = 0.0;
+        chokeT_ = 0.0;
+        chokePending_ = chokeEnv_ = false;
+        chainEnvOn_ = chainEnvChain_;
     }
 }
 
@@ -1395,6 +1434,10 @@ void FastEngine::renderFree(float* left, float* right, int n) noexcept
                 chainCatchUp(static_cast<int>(left + pos - spanL_)); // the hi-hat's jingles: each block at its own drive
             if (chainDampPending_)
                 applyChainDamping();
+            if (chokeBuilt_ && (chokeLam_ != chokeTarget_ || chokeApplied_ != chokeLam_))
+                chokeStep(); // the hand
+            if (chokePending_)
+                applyChoke();
             beginControlBlock();
         }
         const int m = std::min(K_ - j, n - pos);
@@ -2958,11 +3001,17 @@ void FastEngine::applyChainDamping() noexcept
         if (c.used)
             chainDampComponent(c, on, factors, same);
     std::copy(factors, factors + n_, chainDamp_.begin());
-    if (on && (! chainEnvOn_ || ! same))
+    const bool wasChain = chainEnvChain_, wasEnv = chainEnvOn_;
+    chainEnvChain_ = on;
+    chainEnvOn_ = on || chokeEnv_;
+    if (on && (! wasChain || ! same))
         chainEnvRates();
-    if (on && ! chainEnvOn_)
+    else if (! on && wasChain && chokeEnv_)
+        for (auto& c : components_) // the choke's share alone from here
+            if (c.used && c.envOn)
+                chainEnvComponent(c);
+    if (chainEnvOn_ && ! wasEnv)
         chainEnvAt_ = sampleNow_; // envelope strikes start losing from here
-    chainEnvOn_ = on;
 }
 
 // At a free-phase control point with the chain on: the chain caught up to this sample, so its gate
@@ -3015,8 +3064,17 @@ void FastEngine::chainEnvRates() noexcept
 
 void FastEngine::chainEnvComponent(Component& c) noexcept
 {
-    for (int k = 0; k < n_; ++k)
-        vmArg_[size_t(k)] = c.chainS[size_t(k)] * chainEnvLn_[size_t(k)];
+    if (chokeEnv_)
+        for (int k = 0; k < n_; ++k)
+            vmArg_[size_t(k)] = (chainEnvChain_ ? c.chainS[size_t(k)] * chainEnvLn_[size_t(k)] : 0.0) + c.chokeS[size_t(k)] * chokeEnvLn_[size_t(k)];
+    else if (chainEnvChain_)
+        for (int k = 0; k < n_; ++k)
+            vmArg_[size_t(k)] = c.chainS[size_t(k)] * chainEnvLn_[size_t(k)];
+    else
+    {
+        std::fill(c.chainX.begin(), c.chainX.end(), 1.0f); // neither: no extra decay (a part without a chain)
+        return;
+    }
     vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
     for (int k = 0; k < n_; ++k)
         c.chainX[size_t(k)] = static_cast<float>(vmExp_[size_t(k)]);
@@ -3040,8 +3098,12 @@ void FastEngine::chainEnvAdvance() noexcept
         const float* x = c.chainX.data();
         if (dt != K_)
         {
-            for (int k = 0; k < n_; ++k)
-                vmArg_[size_t(k)] = c.chainS[size_t(k)] * chainEnvLn_[size_t(k)] * r;
+            if (chokeEnv_)
+                for (int k = 0; k < n_; ++k)
+                    vmArg_[size_t(k)] = ((chainEnvChain_ ? c.chainS[size_t(k)] * chainEnvLn_[size_t(k)] : 0.0) + c.chokeS[size_t(k)] * chokeEnvLn_[size_t(k)]) * r;
+            else
+                for (int k = 0; k < n_; ++k)
+                    vmArg_[size_t(k)] = c.chainS[size_t(k)] * chainEnvLn_[size_t(k)] * r;
             vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
             for (int k = 0; k < n_; ++k)
                 chainEnvStep_[size_t(k)] = static_cast<float>(vmExp_[size_t(k)]);
@@ -3055,6 +3117,117 @@ void FastEngine::chainEnvAdvance() noexcept
             st(er + o, ld(er + o) * s);
             st(ei + o, ld(ei + o) * s);
         }
+    }
+}
+
+// ---- The CHOKE (live-engine decision 46; docs/PORT_MAP.md, "CHOKE") ----
+// A hand on the cymbal, driven by a MIDI CC (the owner's choice, 2026-12-21: "CC is the hand"; approved by ear from
+// the project session's prototype, rounds 1-4). Its added decay rate (amplitude, 1/s) is the same on every mode
+// (a viscous contact) times the mode's grip and tilt (chokeW_) and the strike's share (chokeS): edge 1, bow 0.95
+// (its residual modes x 0.96), bell 0.665 (the owner: "bell hits would choke less overall ... bow hits slightly
+// more residual ring ... bell and bow slower damping than edge maybe 5 %"). It rides the decay rates as the sizzle
+// chain's damping does (epsK x (1 + s (factor - 1)), factor = 1 + rate x chokeW_ / own rate) and envelope strikes'
+// E through chainX. CC 0 lifts the hand; CC 1 .. 127 sets the time to 60 dB down, 1.2 s .. 0.265 s (log), and the
+// hand closes over 0.3 x that (12 .. 120 ms) along a smoothstep, lifts in 30 ms.
+void FastEngine::setChoke(int cc) noexcept
+{
+    if (! chokeBuilt_)
+        return;
+    cc = std::clamp(cc, 0, 127);
+    double target = 0.0, tau = kChokeLiftS;
+    if (cc > 0)
+    {
+        const double t60 = kChokeSlowS * std::pow(kChokeFastS / kChokeSlowS, double(cc - 1) / 126.0);
+        target = 6.907755278982137 / t60;
+        tau = std::clamp(0.3 * t60, 0.012, 0.12);
+    }
+    if (target == chokeTarget_)
+        return;
+    chokeFrom_ = chokeLam_; // the hand moves from where it is
+    chokeTarget_ = target;
+    chokeTau_ = target > chokeLam_ ? tau : kChokeLiftS;
+    chokeT_ = 0.0;
+}
+
+void FastEngine::chokeStep() noexcept
+{
+    chokeT_ += static_cast<double>(K_) / sr_;
+    const double x = std::min(1.0, chokeT_ / chokeTau_);
+    chokeLam_ = x >= 1.0 ? chokeTarget_ : chokeFrom_ + (chokeTarget_ - chokeFrom_) * x * x * (3.0 - 2.0 * x);
+    // Applied in steps (kChokeStepRel, kChokeStepAbs): a rate step is a bend in the decay, not a step in the level.
+    const double moved = std::abs(chokeLam_ - chokeApplied_);
+    if (moved > 0.0 && (x >= 1.0 || moved >= kChokeStepAbs + kChokeStepRel * std::max(chokeLam_, chokeApplied_)))
+        chokePending_ = true;
+}
+
+// Component c's modes from the hand it carries (chokeDamp_, when chokeDamped) to `factors` (on) or none (off).
+void FastEngine::chokeDampComponent(Component& c, bool on, const double* factors) noexcept
+{
+    if (! c.chokeDamped && ! on)
+        return;
+    const size_t n = size_t(n_);
+    for (size_t i = 0; i < n; ++i)
+    {
+        double total = oscWash_ + c.epsK[i];
+        const double si = c.chokeS[i];
+        if (c.chokeDamped)
+            total /= 1.0 + si * (chokeDamp_[i] - 1.0);
+        if (on)
+            total *= 1.0 + si * (factors[i] - 1.0);
+        c.epsK[i] = total - oscWash_;
+    }
+    c.chokeDamped = on;
+    if (! c.pending)
+        setDecayAll(c);
+}
+
+void FastEngine::applyChoke() noexcept
+{
+    chokePending_ = false;
+    chokeApplied_ = chokeLam_;
+    const bool on = chokeApplied_ > 0.0;
+    const double blk = static_cast<double>(K_) / sr_;
+    for (int k = 0; k < n_; ++k)
+    {
+        const size_t i = size_t(k);
+        const double own = std::max(-negLambda_[i], 1e-9);
+        chokeNext_[i] = 1.0 + chokeApplied_ * chokeW_[i] / own;
+    }
+    for (auto& c : components_)
+        if (c.used)
+            chokeDampComponent(c, on, chokeNext_.data());
+    std::copy(chokeNext_.begin(), chokeNext_.end(), chokeDamp_.begin());
+    if (! envBake_)
+        return;
+    // Envelope strikes: the log of one control block of it at scale 1, (factor - 1) x negLambda_ x K / SR.
+    for (int k = 0; k < n_; ++k)
+        chokeEnvLn_[size_t(k)] = -chokeApplied_ * chokeW_[size_t(k)] * blk;
+    const bool wasEnv = chainEnvOn_;
+    chokeEnv_ = on;
+    chainEnvOn_ = chainEnvChain_ || chokeEnv_;
+    if (chainEnvOn_ && ! wasEnv)
+        chainEnvAt_ = sampleNow_;
+    if (chainEnvOn_ || wasEnv)
+        for (auto& c : components_)
+            if (c.used && c.envOn)
+                chainEnvComponent(c); // with the choke off, back to the chain's share alone (or all 1)
+}
+
+// A new strike (or the cascade's): its share by where it was struck, and the hand's damping if it is on the cymbal.
+void FastEngine::chokeStrike(Component& c, double chainPos) noexcept
+{
+    if (chainPos >= 0.75)
+        std::fill(c.chokeS.begin(), c.chokeS.end(), kChokeBell);
+    else if (chainPos >= 0.25)
+        std::copy(chokeBow_.begin(), chokeBow_.begin() + std::ptrdiff_t(c.chokeS.size() < chokeBow_.size() ? c.chokeS.size() : chokeBow_.size()), c.chokeS.begin());
+    else
+        std::fill(c.chokeS.begin(), c.chokeS.end(), 1.0);
+    c.chokeDamped = false;
+    if (chokeApplied_ > 0.0)
+    {
+        for (size_t i = 0; i < size_t(n_); ++i)
+            c.epsK[i] = (oscWash_ + c.epsK[i]) * (1.0 + c.chokeS[i] * (chokeDamp_[i] - 1.0)) - oscWash_;
+        c.chokeDamped = true;
     }
 }
 
@@ -3090,6 +3263,15 @@ void FastEngine::mergeComponents(Component& into, Component& from, bool dropEnve
             const double eb = double(from.Br[s]) * from.Br[s] + double(from.Bi[s]) * from.Bi[s];
             if (ea + eb > 0.0)
                 into.chainS[s] = (ea * into.chainS[s] + eb * from.chainS[s]) / (ea + eb);
+        }
+    if (! into.chokeS.empty()) // the choke's share, the same way (decision 46)
+        for (int k = 0; k < n_; ++k)
+        {
+            const size_t s = size_t(k);
+            const double ea = double(into.Br[s]) * into.Br[s] + double(into.Bi[s]) * into.Bi[s];
+            const double eb = double(from.Br[s]) * from.Br[s] + double(from.Bi[s]) * from.Bi[s];
+            if (ea + eb > 0.0)
+                into.chokeS[s] = (ea * into.chokeS[s] + eb * from.chokeS[s]) / (ea + eb);
         }
     double eInto = 0.0, eFrom = 0.0;
     for (int k = 0; k < n_; ++k)
@@ -4640,6 +4822,9 @@ FastEngine::Component* FastEngine::cascadeComponent() noexcept
         if (damperOn())
             chainDampComponent(c, true, chainDamp_.data(), true);
     }
+    c.chokeDamped = false;
+    if (chokeBuilt_)
+        chokeStrike(c, 0.5); // the choke at the bow's share
     setDecayAll(c);
     cascComp_ = static_cast<int>(slot - components_.data());
     return slot;
@@ -5351,6 +5536,8 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         chainEnvAdvance(); // in a contact phase (no rebase): envelope strikes to this sample
     if (chainDampPending_)
         applyChainDamping(); // the ringing strikes to the switch before this one joins or merges
+    if (chokePending_)
+        applyChoke();
     CYM_PROF_END(strikeRebase);
     const double strikeTime = timeSeconds();
     CYM_PROF_BEGIN(strikeCymbalWide);
@@ -5642,6 +5829,9 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
         if (jingle_.built())
             jingle_.strike(comp.Br.data(), comp.Bi.data(), chainRate_.data());
     }
+    comp.chokeDamped = false;
+    if (chokeBuilt_) // the choke (decision 46): this strike's share, and the hand's damping if it is on the cymbal
+        chokeStrike(comp, chainCountsAsBow(s.id) ? 0.5 : chainCountsAsEdge(s.id) ? 0.0 : pos);
     if (!comp.pending)
         setDecayAll(comp); // without a contact phase the decay starts now
     CYM_PROF_END(strikeDecay);
@@ -6147,6 +6337,12 @@ void FastEngine::holdSwellEdge(Component& bow, double strikeTime) noexcept
             ownChain(comp, sc, damp, on);
         std::copy(chainDamp_.begin(), chainDamp_.begin() + n_, h->chainDamp.begin()); // the factors it carries
     }
+    comp.chokeDamped = false;
+    if (chokeBuilt_)
+    {
+        chokeStrike(comp, chainCountsAsBow(s.id) ? 0.5 : chainCountsAsEdge(s.id) ? 0.0 : position);
+        std::copy(chokeDamp_.begin(), chokeDamp_.begin() + n_, h->chokeDamp.begin()); // the factors it carries
+    }
     comp.tStrike = strikeTime;
 
     comp.rampOn = false;
@@ -6400,7 +6596,8 @@ void FastEngine::joinSwell() noexcept
             // takes it, from the contact's end).
             const double blocks = static_cast<double>(extra) / static_cast<double>(K_);
             for (size_t k = 0; k < n; ++k)
-                vmArg_[k] = negLambda_[k] * oscWash_ * dt + (chainEnvOn_ ? e.chainS[k] * chainEnvLn_[k] * blocks : 0.0);
+                vmArg_[k] = negLambda_[k] * oscWash_ * dt + (chainEnvChain_ ? e.chainS[k] * chainEnvLn_[k] * blocks : 0.0)
+                            + (chokeEnv_ ? e.chokeS[k] * chokeEnvLn_[k] * blocks : 0.0);
             vecmath::expArray(vmArg_.data(), vmExp_.data(), n_);
             for (size_t k = 0; k < n; ++k)
             {
@@ -6437,6 +6634,24 @@ void FastEngine::joinSwell() noexcept
                 e.chainDamped = on;
             }
             if (e.envOn && chainEnvOn_)
+                chainEnvComponent(e);
+        }
+        if (chokeBuilt_)
+        {
+            // The choke (decision 46): from the factors it carries (the hit's) to the hand's now, as applyChoke moves a
+            // ringing strike.
+            for (size_t k = 0; k < n; ++k)
+            {
+                double total = oscWash_ + e.epsK[k];
+                const double si = e.chokeS[k];
+                if (e.chokeDamped)
+                    total /= 1.0 + si * (h.chokeDamp[k] - 1.0);
+                if (chokeApplied_ > 0.0)
+                    total *= 1.0 + si * (chokeDamp_[k] - 1.0);
+                e.epsK[k] = total - oscWash_;
+            }
+            e.chokeDamped = chokeApplied_ > 0.0;
+            if (e.envOn && chainEnvOn_ && ! damper())
                 chainEnvComponent(e);
         }
         setDecayAll(e);
