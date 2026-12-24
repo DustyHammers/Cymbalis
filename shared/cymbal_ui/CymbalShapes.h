@@ -55,6 +55,7 @@ struct Zone
 struct GoldZone
 {
     double from, to, strength;
+    double step = 0.0; // its lathe lines' spacing where > 0, else the shape's goldStep (2026-12-24, 20" MEDIUM NOVA RIDE)
 };
 
 // A copper zone: its bounds and its own copper level (copper zone (a, b, k), 2026-12-05); k 0 takes
@@ -319,6 +320,12 @@ struct CymbalShape
     int bowRings = 0;
     double edgeWall = 0.0;
     double sectionThickness = 1.0;
+    // 2026-12-24 (20" MEDIUM NOVA RIDE): where goldLum > 0, every gold zone drawn at this brightness, in place of the
+    // photo table's (Geometry::lum); where numSectionProfile > 0, the cross-section under the Blend Position controls
+    // drawn from sectionProfile in place of profile (KnobRow), the wireframe keeping profile.
+    double goldLum = 0.0;
+    std::array<ProfilePoint, 18> sectionProfile {};
+    int numSectionProfile = 0;
 };
 
 // Every cymbal at its true size against the others (2026-12-05, approved from the project
@@ -330,6 +337,10 @@ constexpr double kTrueSize (double radiusInches) { return radiusInches / 12.0; }
 // NOVA RIDE (2026-10-28): a bell like Raven's (its edge at 2.2"), a longer, shallower bow down to
 // the flat ring; gold lathing measured from Nova.png: one lathed area from the hole to 3.55",
 // a narrow ring 3.73-3.97", a band at the rim from 9.58". Scale hammering drawn on the bow.
+// Since 2026-12-24 (approved by the owner from the project session's mockups, after his photos of the bell and of
+// the cymbal side on): the flat's gold to 3.53", the band 3.53-3.80" unlathed (the bow's metal, hammered like it),
+// one solid light band 3.80-3.97", fewer lathe lines (every 0.036 R), all of them one light gold; the cross-section
+// less steep at the bow (its own profile; the wireframe's profile unchanged).
 inline constexpr CymbalShape kNovaShape = [] {
     CymbalShape s {};
     s.key = "nova";
@@ -340,11 +351,19 @@ inline constexpr CymbalShape kNovaShape = [] {
                     { 8.45, 0.75 }, { 9.2, 0.45 }, { 10.0, 0.0 } } };
     s.numProfile = 15;
     s.hammer = Hammer::scale;
-    s.hammerZone = { 0.43, 0.925 };
-    s.gold = { { { 0.025, 0.355, 1.0 }, { 0.373, 0.397, 1.0 }, { 0.958, 1.0, 1.0 } } };
+    s.hammerZone = { 0.355, 0.925 }; // 0.43-0.925 until 2026-12-24: the bow's hammering now in to the flat's edge
+    // 2026-12-24: the flat's gold to 0.353, the unlathed band 0.353-0.380 (the bow's metal and hammering), one solid
+    // light band 0.380-0.397 (lathe lines every 0.003); until then 0.025-0.355 and 0.373-0.397, lines every 0.006
+    s.gold = { { { 0.025, 0.353, 1.0 }, { 0.380, 0.397, 1.0, 0.003 }, { 0.958, 1.0, 1.0 } } };
     s.numGold = 3;
-    s.goldStep = 0.006;
-    s.photoLum = &kNovaPhotoLum;
+    s.goldStep = 0.036; // 0.006 until 2026-12-24
+    s.goldLum = 1.12;   // one light gold throughout since 2026-12-24 (kNovaPhotoLum's brightness by radius until then)
+    // the cross-section's own profile since 2026-12-24 (the owner's side-profile outline of the cymbal, its bow; the bell
+    // and the flat ring the wireframe's), the wireframe keeping profile
+    s.sectionProfile = { { { 0.0, 0.90 }, { 0.5, 0.88 }, { 1.3, 0.74 }, { 1.8, 0.53 }, { 2.05, 0.41 }, { 2.25, 0.35 },
+                           { 2.45, 0.33 }, { 4.3, 0.33 }, { 5.0, 0.40 }, { 5.5, 0.495 }, { 6.0, 0.553 }, { 6.6, 0.59 },
+                           { 7.1, 0.59 }, { 7.75, 0.558 }, { 8.5, 0.47 }, { 9.0, 0.37 }, { 9.5, 0.232 }, { 10.0, 0.0 } } };
+    s.numSectionProfile = 18;
     s.bellLine = false;
     s.roseK = 0.62; // 2026-11-27: a darker rose bronze, #452E24 to #8A6D5D
     s.hardware = Hardware::rodSleeve; // every ride since 2026-12-05
