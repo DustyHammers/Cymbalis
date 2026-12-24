@@ -406,24 +406,36 @@ Metal Geometry::metalAt (double r, double& factor) const noexcept
 }
 
 // Rings: linspace(0.03, bell, max(4, int(bell / 0.04))), then linspace(bell + 0.035, 0.92,
-// max(6, int((0.92 - bell) / 0.035))), then 0.94, 0.96, 0.98 and 1.0. Spokes on every second
-// sample, from the first ring to the rim. A segment's metal is that of its middle.
+// max(6, int((0.92 - bell) / 0.035))), then 0.94, 0.96, 0.98 and 1.0; or, where the shape has bowRings, the bow's
+// rings evenly spaced from the bell to the rim. Where it has an edge wall, one more ring under the rim. Spokes on
+// every second sample, from the first ring to the rim (and to the wall on every sample). A segment's metal is that of
+// its middle.
 void Geometry::buildMesh()
 {
     rings = linspace (0.03, bell, std::max (4, (int) (bell / 0.04)));
-    for (double r : linspace (bell + 0.035, 0.92, std::max (6, (int) ((0.92 - bell) / 0.035))))
-        rings.push_back (r);
-    for (double r : { 0.94, 0.96, 0.98, 1.0 })
-        rings.push_back (r);
+    if (shape.bowRings > 0)
+        for (int k = 1; k <= shape.bowRings; ++k)
+            rings.push_back (bell + (1.0 - bell) * k / shape.bowRings);
+    else
+    {
+        for (double r : linspace (bell + 0.035, 0.92, std::max (6, (int) ((0.92 - bell) / 0.035))))
+            rings.push_back (r);
+        for (double r : { 0.94, 0.96, 0.98, 1.0 })
+            rings.push_back (r);
+    }
+    if (shape.edgeWall > 0.0)
+        rings.push_back (1.0); // the wall, under the rim (its height below)
     numRings = (int) rings.size();
+    wallRing = shape.edgeWall > 0.0 ? numRings - 1 : -1;
+    const int rimRing = wallRing >= 0 ? numRings - 2 : numRings - 1;
     bellRing = 0;
-    for (int i = 1; i < numRings; ++i)
+    for (int i = 1; i <= rimRing; ++i)
         if (std::abs (rings[(size_t) i] - bell) < std::abs (rings[(size_t) bellRing] - bell))
             bellRing = i;
     for (int i = 0; i < numRings; ++i)
     {
         const double r = rings[(size_t) i];
-        ringHeight.push_back (restHeight (r));
+        ringHeight.push_back (i == wallRing ? restHeight (1.0) - shape.edgeWall : restHeight (r));
         ringStiff.push_back (std::clamp ((r - (bell - 0.1)) / 0.15, 0.12, 1.0));
         for (int j = 0; j < kSamples; ++j)
         {
@@ -442,27 +454,91 @@ void Geometry::buildMesh()
             lineIndices.push_back (at (i, (j + 1) % kSamples));
         }
     };
-    const bool thickBell = shape.bellLine && bellRing != numRings - 1;
+    const bool thickBell = shape.bellLine && bellRing != rimRing;
     for (int i = 0; i < numRings; ++i)
-        if (! (thickBell && i == bellRing) && i != numRings - 1)
+        if (! (thickBell && i == bellRing) && i != rimRing && i != wallRing)
             ring (i);
     for (int j = 0; j < kSamples; j += kSpokeStep)
-        for (int i = 0; i + 1 < numRings; ++i)
+        for (int i = 0; i < rimRing; ++i)
         {
             lineIndices.push_back (at (i, j));
             lineIndices.push_back (at (i + 1, j));
         }
+    if (wallRing >= 0) // the wall's short lines, on every second sample
+        for (int j = 0; j < kSamples; j += 2)
+        {
+            lineIndices.push_back (at (rimRing, j));
+            lineIndices.push_back (at (wallRing, j));
+        }
     numThinIndices = (int) lineIndices.size();
     if (thickBell)
         ring (bellRing);
-    ring (numRings - 1);
+    ring (rimRing);
+    if (wallRing >= 0)
+        ring (wallRing);
     for (int j = 0; j < kSamples; ++j)
         rimVertices.push_back (at (numRings - 1, j));
 
+    // A raw finish (CymbalShape::raw, 20" HEAVY EARTH RIDE): a fixed value noise over the plate (x, y in fractions
+    // of R; the same on every build), the patina patches by segment, the mottling by vertex, the bell worn bright.
+    const RawFinish& raw = shape.raw;
+    const auto hash = [] (int x, int y) {
+        std::uint32_t h = (std::uint32_t) x * 374761393u + (std::uint32_t) y * 668265263u + 1442695041u;
+        h = (h ^ (h >> 13)) * 1274126177u;
+        return ((h ^ (h >> 16)) & 0xffffff) / 16777215.0;
+    };
+    const auto vnoise = [&] (double x, double y) {
+        const int xi = (int) std::floor (x), yi = (int) std::floor (y);
+        const double fx = x - xi, fy = y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+        const double a = hash (xi, yi), b = hash (xi + 1, yi), c = hash (xi, yi + 1), d = hash (xi + 1, yi + 1);
+        return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
+    };
+    if (raw.on && raw.mottle != 0.0)
+        for (size_t v = 0; v < vertexR.size(); ++v)
+        {
+            const double r = vertexR[v], t = vertexTheta[v];
+            if (r < bell + 0.02)
+                continue;
+            const double x = r * std::cos (t), y = r * std::sin (t);
+            const double n = 0.6 * vnoise (2.6 * x + 4.4, 2.6 * y + 9.2) + 0.4 * vnoise (7.0 * x + 2.2, 7.0 * y + 3.3);
+            vertexDent[v] = (float) std::clamp (1.0 + raw.mottle * (n - 0.5) * 2.0, raw.mottleFloor, 1.9);
+        }
     for (size_t k = 0; k < lineIndices.size(); k += 2)
     {
         double factor = 1.0;
-        const auto metal = metalAt (0.5 * (vertexR[lineIndices[k]] + vertexR[lineIndices[k + 1]]), factor);
+        const double rm = 0.5 * (vertexR[lineIndices[k]] + vertexR[lineIndices[k + 1]]);
+        auto metal = metalAt (rm, factor);
+        if (raw.on)
+        {
+            const double w = raw.bellShine > 0.0 ? std::clamp ((bell + raw.bellFade - rm) / raw.bellFade, 0.0, 1.0) : 0.0;
+            if (w > 0.0)
+            {
+                metal = Metal::gold; // the bell worn bright
+                factor = raw.bellShine * (0.55 + 0.45 * w);
+            }
+            else
+            {
+                const auto a = lineIndices[k], b = lineIndices[k + 1];
+                double dt = vertexTheta[b] - vertexTheta[a];
+                if (dt > 3.2)
+                    dt -= twoPi;
+                else if (dt < -3.2)
+                    dt += twoPi;
+                const double t = vertexTheta[a] + 0.5 * dt, x = rm * std::cos (t), y = rm * std::sin (t);
+                const double n = 0.65 * vnoise (3.2 * x + 7.3, 3.2 * y + 2.1) + 0.35 * vnoise (9.0 * x + 1.7, 9.0 * y + 5.9);
+                if (n > raw.patchFrom)
+                {
+                    metal = Metal::copper; // a patch of patina, in the shape's copper colour
+                    factor = raw.patchBase + raw.patchGain * (n - raw.patchFrom);
+                }
+                else if (raw.tan > 0.0
+                         && 0.6 * vnoise (4.1 * x + 3.7, 4.1 * y + 8.8) + 0.4 * vnoise (11.0 * x + 6.1, 11.0 * y + 0.7) <= raw.roseFrom)
+                {
+                    metal = Metal::tint; // light brown (where the second noise is above roseFrom, the rose bronze stays)
+                    factor = raw.tan * (0.85 + 0.3 * n);
+                }
+            }
+        }
         for (int e = 0; e < 2; ++e)
         {
             segmentMetal.push_back ((float) metal);
@@ -1260,7 +1336,8 @@ void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Fr
         // Slopes of the height: along the radius (numpy.gradient over the rings: second order
         // inside, first order at the ends) and around (central, periodic).
         const auto& r = g.rings;
-        for (int i = 0; i < nr; ++i)
+        const int ns = g.wallRing >= 0 ? g.wallRing : nr; // the wall (under the rim) takes the rim's slopes
+        for (int i = 0; i < ns; ++i)
         {
             for (int j = 0; j < kSamples; ++j)
             {
@@ -1268,7 +1345,7 @@ void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Fr
                 double d;
                 if (i == 0)
                     d = (H (1, j) - H (0, j)) / (r[1] - r[0]);
-                else if (i == nr - 1)
+                else if (i == ns - 1)
                     d = (H (i, j) - H (i - 1, j)) / (r[(size_t) i] - r[(size_t) i - 1]);
                 else
                 {
@@ -1281,6 +1358,12 @@ void evaluate (const Geometry& g, const Hit* hits, int numHits, double nowMs, Fr
                 out.dzt[(size_t) (i * kSamples + j)] = (float) dt;
             }
         }
+        if (g.wallRing >= 0)
+            for (int j = 0; j < kSamples; ++j)
+            {
+                out.dzr[(size_t) (g.wallRing * kSamples + j)] = out.dzr[(size_t) ((g.wallRing - 1) * kSamples + j)];
+                out.dzt[(size_t) (g.wallRing * kSamples + j)] = out.dzt[(size_t) ((g.wallRing - 1) * kSamples + j)];
+            }
     }
     const float level = peak > 1.0e-4f ? std::sqrt (std::min (1.0f, peak / 0.35f)) : 0.0f;
     for (int x = 0; x < nv; ++x)

@@ -68,6 +68,23 @@ namespace
 {
 int failures = 0;
 
+// A preset's index from its id: the tests name presets by id, so the list's order may change (20" HEAVY EARTH RIDE
+// moved to the other 20" rides, 2026-12-22).
+constexpr int presetAt (const char* id)
+{
+    for (int k = 0; k < kNumPresets; ++k)
+    {
+        const char* a = kPresets[(std::size_t) k].id;
+        const char* b = id;
+        while (*a != 0 && *a == *b)
+            ++a, ++b;
+        if (*a == *b)
+            return k;
+    }
+    return -1;
+}
+constexpr int kHats = presetAt ("hihat"), kRavenHats = presetAt ("raven_hihats_15");
+
 void check (bool ok, const std::string& what)
 {
     std::printf ("  %s: %s\n", ok ? "ok" : "FAILED", what.c_str());
@@ -144,21 +161,23 @@ void libraryChecks (const std::string& dir, const std::map<std::string, std::vec
                        + (p.error.empty() ? "" : " (" + p.error + ")"));
     }
 
-    // A missing packed bake and a damaged one: those presets' errors; the others load.
+    // A missing packed bake and a damaged one (22" RAVEN MEDIUM-THIN RIDE's, which no other preset's bake builds on):
+    // those presets' errors; the others load.
+    constexpr int kDamaged = presetAt ("raven");
     auto partial = packs;
     partial.erase (packed::packName (kPresets[2].bakeFile));
-    auto& damaged = partial[packed::packName (kPresets[4].bakeFile)];
+    auto& damaged = partial[packed::packName (kPresets[kDamaged].bakeFile)];
     damaged[24] ^= 1; // the payload checksum
     const auto lib = PresetLibrary::load (lookupIn (partial));
     check (lib->preset (2).bake == nullptr
                && lib->preset (2).error == std::string ("the ") + kPresets[2].name + " preset is missing from the plugin",
            "a missing packed bake: \"" + lib->preset (2).error + "\"");
-    check (lib->preset (4).bake == nullptr
-               && lib->preset (4).error == std::string (kPresets[4].name) + ": the packed preset fails its checksum",
-           "a damaged packed bake: \"" + lib->preset (4).error + "\"");
+    check (lib->preset (kDamaged).bake == nullptr
+               && lib->preset (kDamaged).error == std::string (kPresets[kDamaged].name) + ": the packed preset fails its checksum",
+           "a damaged packed bake: \"" + lib->preset (kDamaged).error + "\"");
     bool othersLoad = true;
     for (int k = 0; k < kNumPresets; ++k)
-        if (k != 2 && k != 4)
+        if (k != 2 && k != kDamaged)
             othersLoad = othersLoad && lib->preset (k).bake != nullptr;
     check (othersLoad, "the other presets load");
     // An instrument on that library plays nothing on the missing preset and says why.
@@ -260,12 +279,12 @@ struct Player
 };
 
 constexpr int kBlocks = 240;
-constexpr int kStack = 10; // 20" 13" 9" PRIMAL STACK, a preset made of parts (9 until 15" RAVEN HIHATS, 2026-12-19)
+constexpr int kStack = presetAt ("primal_stack"); // 20" 13" 9" PRIMAL STACK, a preset made of parts
 constexpr int kNumScripts = 4;
 const Script kScripts[kNumScripts] = {
-    { 0, 3, 60, 61, true },        // 20" MEDIUM NOVA RIDE, 22" SWISH and back during the fade, the chain on
-    { 8, 8, -1, -1, false },       // 14" HI HATS with its pedal
-    { 1, 7, 90, 150, true },       // 20" THIN FLAT RIDE with its chain, then 18" MEDIUM-THIN CRASH, then back
+    { 0, presetAt ("swish"), 60, 61, true },     // 20" MEDIUM NOVA RIDE, 22" SWISH and back during the fade, the chain on
+    { kHats, kHats, -1, -1, false },             // 14" HI HATS with its pedal
+    { 1, presetAt ("crash18"), 90, 150, true },  // 20" THIN FLAT RIDE with its chain, then 18" MEDIUM-THIN CRASH, then back
     { kStack, 2, 120, 180, false } // 20" 13" 9" PRIMAL STACK, its three parts, then 20" PAPER-THIN RIDE, then back
 };
 
@@ -382,16 +401,16 @@ void noteChecks (const std::shared_ptr<const PresetLibrary>& library)
     check (m.midiChannel() == 16 && m.pedalCc() == 1 && m.slotNote (0, 1) == 127, "values kept in range");
 
     // The hi-hat: its own notes and the pedal on any channel.
-    c.setPreset (8);
+    c.setPreset (kHats);
     c.loaderTick();
     hitsOf ([] {});
-    check (c.playingPreset() == 8 && m.slotNote (8, 2) != m.slotNote (0, 2), "14\" HI HATS plays, with notes of its own");
+    check (c.playingPreset() == kHats && m.slotNote (kHats, 2) != m.slotNote (0, 2), "14\" HI HATS plays, with notes of its own");
     {
-        const int before = m.slotNote (9, 2);
-        m.setSlotNote (8, 2, 44);
-        const bool apart = m.slotNote (9, 2) == before && before == 46 && m.slotNote (9, 1) == 42 && m.slotNote (9, 0) == 53;
-        m.setSlotNote (8, 2, 46);
-        check (apart && noteSet (9) == 2 && std::string (kPresets[9].id) == "raven_hihats_15",
+        const int before = m.slotNote (kRavenHats, 2);
+        m.setSlotNote (kHats, 2, 44);
+        const bool apart = m.slotNote (kRavenHats, 2) == before && before == 46 && m.slotNote (kRavenHats, 1) == 42 && m.slotNote (kRavenHats, 0) == 53;
+        m.setSlotNote (kHats, 2, 46);
+        check (apart && noteSet (kRavenHats) == 2,
                "15\" RAVEN HIHATS has notes of its own too, 14\" HI HATS' defaults, apart from 14\" HI HATS' (EDGE 46 kept when theirs moves)");
     }
     for (int i = 0; i < 40; ++i)
@@ -624,20 +643,20 @@ void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
     std::printf ("session\n");
     CymbalInstrument a (library);
     NoteMap am (a);
-    a.setPreset (8);
+    a.setPreset (kHats);
     am.setMidiChannel (3);
     am.setPedalCc (4);
     am.setSlotNote (0, 1, 50);
-    am.setSlotNote (8, 2, 44);
+    am.setSlotNote (kHats, 2, 44);
     am.setSlotStick (1, 0, Stick::shoulder);
-    am.setSlotStick (5, 4, Stick::tip);
+    am.setSlotStick (presetAt ("paperthin"), 4, Stick::tip);
     a.setChainOn (1, true);
-    a.setChainOn (8, true); // no chain on the hi-hat: not saved
+    a.setChainOn (kHats, true); // no chain on the hi-hat: not saved
 #if CYMBALIS_TUNING
-    auto t = a.tuning (3);
+    auto t = a.tuning (presetAt ("swish"));
     t.cymbal.ringLength = 1.25;
     t.articulations[0].velRangeDb = 7.5; // VELOCITY RANGE
-    a.setTuning (3, t);
+    a.setTuning (presetAt ("swish"), t);
     auto hats = a.tuning (kStack, 1); // HATS's part
     hats.cymbal.pitchSemitones = -2.0;
     hats.cymbal.noiseLevelDb = -6.0;
@@ -666,8 +685,8 @@ void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
     for (std::size_t i = 0; same && i < attributes.size(); ++i)
         same = againAttributes[i].name == attributes[i].name && againAttributes[i].value == attributes[i].value;
 #if CYMBALIS_TUNING
-    same = same && b.tuning (3).cymbal.ringLength == 1.25 && b.tuning (0).cymbal.ringLength == library->preset (0).bake->tuning.cymbal.ringLength
-           && b.tuning (3).articulations[0].velRangeDb == 7.5 && b.tuning (3).articulations[1].velRangeDb == 0.0;
+    same = same && b.tuning (presetAt ("swish")).cymbal.ringLength == 1.25 && b.tuning (0).cymbal.ringLength == library->preset (0).bake->tuning.cymbal.ringLength
+           && b.tuning (presetAt ("swish")).articulations[0].velRangeDb == 7.5 && b.tuning (presetAt ("swish")).articulations[1].velRangeDb == 0.0;
     same = same && b.tuning (kStack, 1).cymbal.pitchSemitones == -2.0 && b.tuning (kStack, 1).cymbal.noiseLevelDb == -6.0
            && b.tuning (kStack, 2).cymbal.pitchSemitones == 0.0 && b.tuning (kStack, 0).cymbal.pitchSemitones == -6.0;
 #endif
@@ -748,12 +767,12 @@ void categoryChecks()
         { "chime_stack_9_6", CymbalCategory::multi }, { "chime_stack_10_7", CymbalCategory::multi },
         { "splash_10", CymbalCategory::splash },      { "splash_8", CymbalCategory::splash },
         { "splash_6", CymbalCategory::splash },       { "china_18_low", CymbalCategory::china },
-        { "thin_dark_crash_18", CymbalCategory::crash },
+        { "thin_dark_crash_18", CymbalCategory::crash }, { "heavy_earth_ride", CymbalCategory::ride },
     };
     bool every = (int) std::size (want) == kNumPresets;
     for (const auto& [id, category] : want)
         every = every && presetIndex (id) >= 0 && presetCategory (presetIndex (id)) == category;
-    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH)");
+    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH, 20\" HEAVY EARTH RIDE a RIDE)");
     check (presetCategory (-1) == CymbalCategory::ride && presetCategory (kNumPresets) == CymbalCategory::ride,
            "an index out of range is a RIDE, as Modalis's");
 }
@@ -768,6 +787,7 @@ void specChecks()
         { "stine_flat_ride", { "B20" + dot + "1844 G", "HAND HAMMERED", "LATHED TOP / BOTTOM" } },
         { "hammered_thin_ride", { "B20" + dot + "1587 G", "HAND HAMMERED", "LATHED TOP / BOTTOM" } },
         { "raven_hihats_15", { "B20" + dot + "1198 G TOP / 1264 G BOTTOM", "TURK TOP / LATHED BOTTOM" } },
+        { "heavy_earth_ride", { "B20" + dot + "3150 G", "RAW" } },
     };
     bool ok = true;
     for (int k = 0; k < kNumPresets; ++k)
@@ -775,7 +795,7 @@ void specChecks()
         const auto it = want.find (kPresets[(std::size_t) k].id);
         ok = ok && specRows (k) == (it != want.end() ? it->second : std::vector<std::string> {});
     }
-    check (ok, "20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE, 20\" PAPER-THIN RIDE and 15\" RAVEN HIHATS (both weights) give their spec rows, every other preset none");
+    check (ok, "20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE, 20\" PAPER-THIN RIDE, 15\" RAVEN HIHATS (both weights) and 20\" HEAVY EARTH RIDE give their spec rows, every other preset none");
     check (specRows (-1).empty() && specRows (kNumPresets).empty(), "an index out of range gives none");
 }
 

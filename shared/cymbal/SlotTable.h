@@ -155,7 +155,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 18;
+constexpr int kNumPresets = 19;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -192,6 +192,21 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // 20" PAPER-THIN RIDE (HAMMERED THIN RIDE until 2026-12-04): no overlays; one entry per
     // position, and the shoulder copies of the bell and bow.
     { "hammered_thin_ride", "20\" PAPER-THIN RIDE", "hammered_thin_ride.bake.json", &ui::kHammeredShape, {{
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
+        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
+    }} },
+    // 20" HEAVY EARTH RIDE (docs/PORT_MAP.md, "20\" HEAVY EARTH RIDE"; 2026-12-22; with the other 20" rides, fourth in
+    // the list, since its revision 2, so every preset after it moved one place on): a heavy, raw 20" ride re-voiced
+    // from 22" RAVEN MEDIUM-THIN RIDE's bake in the project session, lower by its weights (no PITCH). Its bake is the
+    // locked base bake (presets/heavy_earth_ride/base/) with geometry, skip thresholds and
+    // loudness tables measured on it (docs/BUILDS.md); its own tuning block, so tuning it never reaches RAVEN. RAVEN's
+    // five rows, entries, stick choices and blend knobs; one engine copy, 900 modes, the edge on its envelope data. No
+    // sizzle chain. Its own wireframe, raw (kHeavyEarthRideShape).
+    { "heavy_earth_ride", "20\" HEAVY EARTH RIDE", "heavy_earth_ride.bake.json", &ui::kHeavyEarthRideShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
@@ -417,6 +432,7 @@ constexpr std::array<PresetCategoryLine, kNumPresets> kPresetCategories { {
     { "nova_ride", CymbalCategory::ride },           // 20" MEDIUM NOVA RIDE
     { "stine_flat_ride", CymbalCategory::ride },     // 20" THIN FLAT RIDE
     { "hammered_thin_ride", CymbalCategory::ride },  // 20" PAPER-THIN RIDE
+    { "heavy_earth_ride", CymbalCategory::ride },    // 20" HEAVY EARTH RIDE
     { "swish", CymbalCategory::china },              // 22" SWISH (a china in Modalis's kit since 2026-12-16)
     { "raven", CymbalCategory::ride },               // 22" RAVEN MEDIUM-THIN RIDE
     { "paperthin", CymbalCategory::ride },           // 24" EXTRA PAPER-THIN RIDE
@@ -527,7 +543,22 @@ constexpr int noteSet (int preset) noexcept
         set += kPresets[(size_t) k].ownNotes ? 1 : 0;
     return set;
 }
-static_assert (kNumNoteSets == 3 && noteSet (8) == 1 && noteSet (9) == 2, "14\" HI HATS plays note set 1, 15\" RAVEN HIHATS set 2");
+// A preset's index from its id, at compile time (-1: none).
+constexpr int presetIndexOfId (const char* id) noexcept
+{
+    for (int k = 0; k < kNumPresets; ++k)
+    {
+        const char* a = kPresets[(size_t) k].id;
+        const char* b = id;
+        while (*a != 0 && *a == *b)
+            ++a, ++b;
+        if (*a == *b)
+            return k;
+    }
+    return -1;
+}
+static_assert (kNumNoteSets == 3 && noteSet (presetIndexOfId ("hihat")) == 1 && noteSet (presetIndexOfId ("raven_hihats_15")) == 2,
+               "14\" HI HATS plays note set 1, 15\" RAVEN HIHATS set 2");
 
 // Whether a row offers a TIP / SHOULDER choice in a preset; that choice is saved with the
 // session, per preset.

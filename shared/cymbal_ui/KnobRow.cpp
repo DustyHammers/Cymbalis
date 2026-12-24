@@ -30,8 +30,9 @@ struct Profile
 {
     std::vector<double> x, y, d;
     float scale = 0.0f; // page units per height (a fraction of R): see the constructor's end
+    float thick = 1.0f; // the section's thickness factor (CymbalShape::sectionThickness)
 
-    explicit Profile (const CymbalShape& s)
+    explicit Profile (const CymbalShape& s) : thick ((float) s.sectionThickness)
     {
         for (int k = 0; k < s.numProfile; ++k)
         {
@@ -100,10 +101,11 @@ const CymbalShape* shapeOf (int preset) noexcept
 }
 
 // Page coordinates of the section: x at radius fraction rf on a side (-1 left, +1 right), the top surface's
-// height there, and the section's thickness as drawn (thicker at the bell).
+// height there, and the section's thickness as drawn (thicker at the bell; times the shape's sectionThickness, 1 but on
+// 20" HEAVY EARTH RIDE).
 float sectionX (double rf, float side) noexcept { return KnobRow::kCentreX + side * (float) rf * KnobRow::kHalfWidth; }
 float topY (const Profile& p, double rf) noexcept { return KnobRow::kRimY - p.scale * (float) p.height (rf); }
-float thickness (double rf) noexcept { return 7.0f - 4.5f * (float) rf; }
+float thickness (const Profile& p, double rf) noexcept { return p.thick * (7.0f - 4.5f * (float) rf); }
 
 // A control's strike position at its value q (0 .. 1) and the side it is drawn on: BLEND POSITION 1 from the bell
 // (1.0) to the bow (0.5) on the left, BLEND POSITION 2 from the bow (0.5) to the edge (0.0) on the right.
@@ -276,13 +278,13 @@ void KnobRow::paintSection (juce::Graphics& g) const
         {
             const double rf = (double) k / kHatchLines;
             const float x = sectionX (rf, side), y = topY (prof, rf);
-            g.drawLine (x, y + 0.8f, x, y + thickness (rf) - 0.8f, 0.8f);
+            g.drawLine (x, y + 0.8f, x, y + thickness (prof, rf) - 0.8f, 0.8f);
         }
         juce::Path top, bottom;
         for (int k = 0; k <= n; ++k)
         {
             const double rf = (double) k / n;
-            const juce::Point<float> a (sectionX (rf, side), topY (prof, rf)), b (a.x, a.y + thickness (rf));
+            const juce::Point<float> a (sectionX (rf, side), topY (prof, rf)), b (a.x, a.y + thickness (prof, rf));
             k == 0 ? top.startNewSubPath (a) : top.lineTo (a);
             k == 0 ? bottom.startNewSubPath (b) : bottom.lineTo (b);
         }
@@ -291,11 +293,11 @@ void KnobRow::paintSection (juce::Graphics& g) const
         g.setColour (palette::bronze);
         g.strokePath (top, juce::PathStrokeType (1.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
         const float xr = sectionX (1.0, side), yr = topY (prof, 1.0);
-        g.drawLine (xr, yr, xr, yr + thickness (1.0), 1.2f);
+        g.drawLine (xr, yr, xr, yr + thickness (prof, 1.0), 1.2f);
     }
     const float y0 = topY (prof, 0.0);
     g.setColour (kRod);
-    g.drawLine (kCentreX, y0 - 20.0f, kCentreX, y0 + thickness (0.0) + 16.0f, 1.2f);
+    g.drawLine (kCentreX, y0 - 20.0f, kCentreX, y0 + thickness (prof, 0.0) + 16.0f, 1.2f);
 }
 
 // A stack without Blend Position controls (20" 13" 9" PRIMAL STACK; the chime stacks): its pieces in section as they
@@ -406,7 +408,7 @@ void KnobRow::paint (juce::Graphics& g)
         for (int e = 0; e < 2; ++e)
         {
             const double rf = wire::radiusFraction (positionAt (i, (double) e), s->bell);
-            const float x = sectionX (rf, sideOf (i)), yb = topY (prof, rf) + thickness (rf);
+            const float x = sectionX (rf, sideOf (i)), yb = topY (prof, rf) + thickness (prof, rf);
             g.setColour (palette::secondary);
             g.drawLine (x, yb + 5.0f, x, yb + 12.0f, 1.0f);
             drawInkText (g, endFont, words[e], { x - 0.5f * inkBounds (endFont, words[e]).getWidth(), kEndTop }, palette::secondary);

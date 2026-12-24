@@ -351,8 +351,13 @@ jobs:
             echo "#### raven_hihats_15 (a part delta of hihat)"
             echo
             "$BENCH" --bake resources/presets/raven_hihats_15.bake.json --seconds 60 --block 256 --sample-rate 44100 --sample-rate 48000 --sample-rate 96000
+            # 20" HEAVY EARTH RIDE: RAVEN's bank re-voiced (data only), no sizzle chain.
+            echo
+            echo "#### heavy_earth_ride"
+            echo
+            "$BENCH" --bake resources/presets/heavy_earth_ride.bake.json --seconds 60 --block 256 --sample-rate 44100 --sample-rate 48000 --sample-rate 96000
             # EDGE SWELL: the bow articulations with its values hand over to the edge (the strikes column counts the swells).
-            for PRESET in nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin azcrash crash18 splash_10 splash_8 splash_6 china_18_low thin_dark_crash_18; do
+            for PRESET in nova_ride stine_flat_ride hammered_thin_ride swish raven paperthin azcrash crash18 splash_10 splash_8 splash_6 china_18_low thin_dark_crash_18 heavy_earth_ride; do
               echo
               echo "#### ${PRESET}, EDGE SWELL (BLEND POSITION 2 at 1)"
               echo
@@ -596,7 +601,7 @@ jobs:
         timeout-minutes: 14
         run: |
           UITEST="build/CymbalisUiTest_artefacts/${BUILD_TYPE}/CymbalisUiTest.app/Contents/MacOS/CymbalisUiTest"
-          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendshown hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation hitscatter fixedphases spacedstereo velrange swellamount savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues hitscatter spacedstereo hihatopen hihatsplash hhprofile savetuning loadtuning splash10 voice savetuning loadtuning splash8 splash6 china thindark ravenhats tuningpreset tuningclose stinerim splash6 blendswell tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
+          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendshown hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation hitscatter fixedphases spacedstereo velrange swellamount savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues hitscatter spacedstereo hihatopen hihatsplash hhprofile savetuning loadtuning splash10 voice savetuning loadtuning splash8 splash6 china thindark earthride ravenhats tuningpreset tuningclose stinerim splash6 blendswell tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
           echo "--- VST3 ---"
           "$UITEST" "$PWD/$VST3" $STEPS
           echo "--- AU ---"

@@ -199,6 +199,26 @@ inline constexpr std::array<double, 200> kRavenPhotoLum { {
 // as an edge or a bow hit (the zone's flex: the reference's art), where (a fraction of that piece's R),
 // and the wobble each of its hits gives the whole stack: tilt amplitude, settling time tau (s), sway
 // frequency (Hz) and spin (degrees), each times the velocity.
+// A raw, buried finish (2026-12-22, 20" HEAVY EARTH RIDE, approved by the owner from the project session's mockups,
+// option C3): unlathed and unhammered, the bronze mesh with patches of patina where a fixed value noise over the plate
+// (two octaves) passes patchFrom, in the shape's copper colour (copperColour) at patchBase + patchGain x (noise -
+// patchFrom); light and dark mottling over the whole plate outside the bell (each vertex's light factor 1 + mottle x
+// (2 x noise - 1), a second noise, clipped 0.25 .. 1.9); and the bell worn bright, gold at bellShine x (0.55 .. 1.0),
+// fading into the bow over bellFade (fractions of R). On the plain (undented) mesh only.
+struct RawFinish
+{
+    bool on = false;
+    double patchFrom = 0.52, patchBase = 0.55, patchGain = 1.1;
+    double mottle = 0.0;
+    double bellShine = 0.0, bellFade = 0.04;
+    // 2026-12-22, revision 2 (approved from the project session's mockup V3): the mottling's darkest light factor;
+    // where tan > 0, the bow between the patches light brown (tint metal at tan x (0.85 + 0.3 n), n the patches'
+    // noise), except where a second noise is above roseFrom, where the plain rose bronze stays.
+    double mottleFloor = 0.25;
+    double tan = 0.0;
+    double roseFrom = 2.0;
+};
+
 struct StackRow
 {
     int piece = 0;
@@ -290,6 +310,15 @@ struct CymbalShape
     // (wire::makeHit).
     bool hasStackRows = false;
     std::array<StackRow, 6> stackRows {};
+    // 2026-12-22 (20" HEAVY EARTH RIDE): a raw finish, where raw.on (RawFinish below).
+    RawFinish raw {};
+    // 2026-12-22 (20" HEAVY EARTH RIDE, revision 2): where bowRings > 0, the bow's rings evenly spaced, bowRings of them
+    // from the bell to the rim (else the standard layout, Geometry::buildMesh); where edgeWall > 0, the edge's thickness
+    // drawn, a second rim edgeWall (fraction of R) below the rim, joined to it by short lines; the cross-section under
+    // the Blend Position controls drawn sectionThickness times as thick (KnobRow).
+    int bowRings = 0;
+    double edgeWall = 0.0;
+    double sectionThickness = 1.0;
 };
 
 // Every cymbal at its true size against the others (2026-12-05, approved from the project
@@ -1072,6 +1101,34 @@ inline constexpr CymbalShape kChina18LowShape = [] {
     s.bellLine = false;
     s.dented = false;
     s.drawScale = kTrueSize (s.R);
+    return s;
+}();
+
+// 20" HEAVY EARTH RIDE (2026-12-22, approved by the owner from the project session's mockups: bell profile 1, finish
+// C3; docs/UI_SPEC.md, "20\" HEAVY EARTH RIDE"): a heavy 20" ride, raw: unlathed, no hammering, buried for its patina.
+// A tall, smooth, rounded-conical bell (its edge at 2.85", 0.28 R) flaring into a heavy bow, umbrella-shaped (higher at
+// the bell, curving down to the edge; profile U2, 2026-12-22); nine evenly spaced bow rings, the edge's thickness shown
+// (edgeWall) and a thicker cross-section; the bronze mesh light brown with the original rose browns, a few darker oxide
+// green patches (#4C6A52) and light mottling, the bell worn bright gold (RawFinish; mockup V3).
+inline constexpr CymbalShape kHeavyEarthRideShape = [] {
+    CymbalShape s {};
+    s.key = "heavy_earth_ride";
+    s.R = 10.0;
+    s.bell = 0.28;
+    s.profile = { { { 0.0, 1.60 }, { 0.5, 1.58 }, { 1.2, 1.46 }, { 1.8, 1.28 }, { 2.3, 1.08 }, { 2.65, 0.94 },
+                    { 2.85, 0.90 }, { 3.2, 0.87 }, { 5.0, 0.79 }, { 7.0, 0.60 }, { 8.8, 0.32 }, { 10.0, 0.0 } } };
+    s.numProfile = 12;
+    s.hammer = Hammer::none;
+    s.hammerZone = { 0.30, 0.935 };
+    s.bellLine = false;
+    s.hasCopperColour = true;
+    s.copperColour = { { 76, 106, 82 } };
+    s.raw = { true, 0.66, 0.85, 1.0, 0.3, 1.2, 0.04, 0.85, 1.2, 0.36 };
+    s.bowRings = 9;
+    s.edgeWall = 0.01;
+    s.sectionThickness = 1.2;
+    s.hardware = Hardware::rodSleeve; // every ride
+    s.drawScale = kTrueSize (s.R);    // true size
     return s;
 }();
 
