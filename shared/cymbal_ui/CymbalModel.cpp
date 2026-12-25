@@ -364,6 +364,8 @@ void Geometry::buildLum()
 
 double Geometry::lum (double r) const noexcept
 {
+    if (shape.goldLum > 0.0) // one brightness throughout (20" MEDIUM NOVA RIDE since 2026-12-24)
+        return shape.goldLum;
     if (! hasLum)
         return 1.0;
     const int i = std::min ((int) (r / 0.005), (int) lumTable.size() - 1);
@@ -907,7 +909,7 @@ void Geometry::buildSurface()
         // strength), then its edges, whose bounds count from 0.03 (as Cymbal2._lines).
         grooves();
         for (int k = 0; k < shape.numGold; ++k)
-            for (double r : arange (shape.gold[(size_t) k].from, shape.gold[(size_t) k].to, shape.goldStep))
+            for (double r : arange (shape.gold[(size_t) k].from, shape.gold[(size_t) k].to, shape.gold[(size_t) k].step > 0.0 ? shape.gold[(size_t) k].step : shape.goldStep))
                 fullRing (r, SurfaceKind::goldLine, lum (r) * strengthAt (r));
         edges (0.03, true);
         return;
@@ -1001,7 +1003,7 @@ void Geometry::buildSurface()
             fullRing (r, SurfaceKind::lathe, 0.0);
     // the gold lathing: the surface colour x (0.50 + 0.35 ytl) x lum(r)
     for (int k = 0; k < shape.numGold; ++k)
-        for (double r : arange (shape.gold[(size_t) k].from, shape.gold[(size_t) k].to, shape.goldStep))
+        for (double r : arange (shape.gold[(size_t) k].from, shape.gold[(size_t) k].to, shape.gold[(size_t) k].step > 0.0 ? shape.gold[(size_t) k].step : shape.goldStep))
             fullRing (r, SurfaceKind::goldLathe, lum (r));
 }
 

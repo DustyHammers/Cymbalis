@@ -24,8 +24,8 @@ constexpr double kMaxHeight = 72.0; // the section's top at most this far above 
 constexpr const char* kLabels[] { "BLEND POSITION 1", "BLEND POSITION 2" };
 constexpr float kSpacing[] { 3.18f, 2.98f };
 
-// A shape's profile (CymbalShape::profile, heights in fractions of R against the radius in fractions of R), as
-// the wireframe interpolates it: PCHIP with scipy's slopes (Geometry's).
+// A shape's profile (CymbalShape::profile, or its sectionProfile where it has one; heights in fractions of R against
+// the radius in fractions of R), as the wireframe interpolates it: PCHIP with scipy's slopes (Geometry's).
 struct Profile
 {
     std::vector<double> x, y, d;
@@ -34,10 +34,13 @@ struct Profile
 
     explicit Profile (const CymbalShape& s) : thick ((float) s.sectionThickness)
     {
-        for (int k = 0; k < s.numProfile; ++k)
+        // the shape's own cross-section profile where it has one (20" MEDIUM NOVA RIDE since 2026-12-24), else its profile
+        const bool own = s.numSectionProfile > 0;
+        for (int k = 0; k < (own ? s.numSectionProfile : s.numProfile); ++k)
         {
-            x.push_back (s.profile[(size_t) k].r / s.R);
-            y.push_back (s.profile[(size_t) k].z / s.R);
+            const ProfilePoint& q = own ? s.sectionProfile[(size_t) k] : s.profile[(size_t) k];
+            x.push_back (q.r / s.R);
+            y.push_back (q.z / s.R);
         }
         const size_t n = x.size();
         d.assign (n, 0.0);
