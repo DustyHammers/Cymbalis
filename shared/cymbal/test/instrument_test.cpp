@@ -28,8 +28,9 @@
 //              in the last place), loads through the library, plays, and tunes on its own; a re-tune of the
 //              crash leaves it as it was, a re-bake of the crash is refused (the lock).
 //   china      18" CHINA LOW, a whole preset whose bake is a part delta of 22" SWISH's with the china rule: the same.
-//   raven hats 15" RAVEN HIHATS, a whole preset whose bake is a part delta of 14" HI HATS' with the hats rule: the same,
-//              the 14" hats' modes as they are, its rows playing.
+//   raven hats 15" RAVEN HIHATS, a whole preset, since 2026-12-25 a full hi-hat bake of its own (from 14" THIN DARK HI
+//              HATS' data); the hats rule checked as before on its earlier delta of 14" HI HATS' (presets/, kept): the
+//              14" hats' modes as they are; its rows playing.
 //
 //   cymbalis_instrument_test PRESETS_DIR     (resources/presets)
 //
@@ -1559,9 +1560,11 @@ void chinaChecks (const std::string& dir, const std::shared_ptr<const PresetLibr
     }
 }
 
-// 15" RAVEN HIHATS (docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a whole preset whose bake is a part delta of 14" HI HATS'
-// with the hats rule (a re-voice of its knots, its modes as they are), its own tuning block (OUTPUT GAIN, TIP OPEN TICK)
-// and every entry's own values (ATTACK GAIN on the stick rows), and a lock on 14" HI HATS.
+// 15" RAVEN HIHATS (docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a whole preset, its rows and notes 14" HI HATS'. Since
+// 2026-12-25 its bake is a full hi-hat bake of its own, made from 14" THIN DARK HI HATS' data (1471 modes, 15"); until then
+// a part delta of 14" HI HATS' with the hats rule (a re-voice of its knots, its modes as they are), its own tuning block
+// (OUTPUT GAIN, TIP OPEN TICK) and every entry's own values (ATTACK GAIN on the stick rows), and a lock on 14" HI HATS.
+// That delta is kept for the hats rule's checks (presets/raven_hihats_15/delta/), which run on it as before.
 void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const PresetLibrary>& library)
 {
     std::printf ("15\" raven hihats\n");
@@ -1569,7 +1572,8 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
     const auto baseTree = json::parseFile (dir + "/" + baseFile);
     const int hats = presetIndex ("hihat");
     const int k = presetIndex (id.c_str());
-    const auto tree = json::parseFile (dir + "/" + file);
+    const auto tree = json::parseFile (dir + "/../../presets/" + id + "/delta/" + file); // the hats rule's delta (until 2026-12-25)
+    const auto ownTree = json::parseFile (dir + "/" + file);                                // the compiled-in full bake
     const auto* rule = tree.find ("derive");
     const auto* lock = tree.at ("base").find ("lock_fnv1a64");
     bool rows = k == hats + 1 && hats >= 0;
@@ -1584,11 +1588,12 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
     const auto& them = kPresets[(std::size_t) std::max (hats, 0)];
     rows = rows && me.pedal && me.ownNotes == them.ownNotes && me.blendKnobs == them.blendKnobs && hatBlend (k)
            && presetCategory (k) == CymbalCategory::hiHat;
-    check (rows && partCount (k) == 1 && me.numParts == 0 && partBakeFile (k, 0) == file && delta::isDelta (tree)
-               && delta::baseFile (tree, file) == baseFile && tree.at ("format_version").number() == 2.0 && rule != nullptr
-               && rule->at ("rule").string() == "hats" && lock != nullptr && lock->string() == delta::lock (baseTree),
+    check (rows && partCount (k) == 1 && me.numParts == 0 && partBakeFile (k, 0) == file && ! delta::isDelta (ownTree),
            file + ": a whole preset right after 14\" HI HATS, a HI HAT with its five rows, entries, sticks, notes, pedal and "
-               + "Blend Position controls, a part delta of " + baseFile + " (format_version 2) with the hats rule and 14\" HI HATS' lock "
+               + "Blend Position controls; its bake a full bake of its own (since 2026-12-25)");
+    check (delta::isDelta (tree) && delta::baseFile (tree, file) == baseFile && tree.at ("format_version").number() == 2.0 && rule != nullptr
+               && rule->at ("rule").string() == "hats" && lock != nullptr && lock->string() == delta::lock (baseTree),
+           "presets/" + id + "/delta/" + file + ": the hats rule's delta of " + baseFile + " (format_version 2), 14\" HI HATS' lock "
                + (lock != nullptr ? lock->string() : std::string ("(none)")));
     if (k < 0 || hats < 0)
         return;
@@ -1612,17 +1617,15 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
         own = own && tree.at ("replace").find (key) != nullptr;
     check (own, file + ": its replace holds the preset, notes, tuning block and geometry, its entries every tunable value (or null)");
 
-    // The library: the preset from its delta and 14" HI HATS' packed bake, as loadBake makes it from the folder.
+    // The library: the preset from its own packed bake, as loadBake makes it from the folder (since 2026-12-25).
     const auto& p = library->preset (k);
     const auto fromFolder = loadBake (dir + "/" + file);
     const auto& theirs = library->preset (hats);
     check (p.bake != nullptr && p.error.empty() && p.bake->freqHz == fromFolder->freqHz && p.bake->t60S == fromFolder->t60S
-               && p.bake->numModes == 683 && p.bake->geometry.diameterIn == 15.0 && p.bake->hihat.present && theirs.bake != nullptr
-               && p.bake->freqHz == theirs.bake->freqHz && p.bake->tuning.cymbal.outputGainDb == -11.94
-               && theirs.bake->tuning.cymbal.outputGainDb == -11.0,
-           file + ": the library resolves it from 14\" HI HATS' packed bake as loadBake from the folder, 683 modes, 15\", its "
-               + "hi-hat block, 14\" HI HATS' frequencies"
-               + (p.bake != nullptr ? fmt (", OUTPUT GAIN %+.2f dB", p.bake->tuning.cymbal.outputGainDb) : std::string()));
+               && p.bake->numModes == 1471 && p.bake->geometry.diameterIn == 15.0 && p.bake->hihat.present && theirs.bake != nullptr
+               && p.bake->freqHz != theirs.bake->freqHz && p.bake->tuning.cymbal.outputGainDb == -11.0,
+           file + ": the library loads its own bake as loadBake from the folder, 1471 modes, 15\", its hi-hat block, frequencies "
+               + "of its own" + (p.bake != nullptr ? fmt (", OUTPUT GAIN %+.2f dB", p.bake->tuning.cymbal.outputGainDb) : std::string()));
     if (p.bake == nullptr)
         return;
 
@@ -1664,7 +1667,7 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
         c.prepare (48000.0);
         const auto hatsBefore = c.tuning (hats);
         auto t = c.tuning (k);
-        const bool fromBake = t.cymbal.outputGainDb == -11.94 && t.cymbal.hhTipOpenTickDb == 5.25 && hatsBefore.cymbal.hhTipOpenTickDb == 4.0;
+        const bool fromBake = t.cymbal.outputGainDb == -11.0 && t.cymbal.hhTipOpenTickDb == 4.0 && hatsBefore.cymbal.hhTipOpenTickDb == 4.0;
         t.cymbal.outputGainDb += 2.0;
         t.cymbal.hhTipOpenTickDb = 2.0;
         c.setTuning (k, t);
@@ -1675,7 +1678,7 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
         const auto mine = c.tuning (k);
         check (fromBake && hatsAfter.cymbal.outputGainDb == hatsBefore.cymbal.outputGainDb && hatsAfter.cymbal.hhTipOpenTickDb == 4.0
                    && mine.cymbal.outputGainDb == t.cymbal.outputGainDb && mine.cymbal.hhTipOpenTickDb == 2.0,
-               file + ": its tuning starts at its own bake's (OUTPUT GAIN -11.94 dB, TIP OPEN TICK 5.25 dB) and tunes on its own "
+               file + ": its tuning starts at its own bake's (OUTPUT GAIN -11 dB, TIP OPEN TICK 4 dB) and tunes on its own "
                    + "(14\" HI HATS' never moves with it, nor it with 14\" HI HATS')");
     }
 

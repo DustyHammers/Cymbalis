@@ -4430,3 +4430,68 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 - **UI:** the shared shapes gain `kThinDarkHiHatTopShape` and `kThinDarkHiHatBottomShape` (14" HI HATS' shape in 18" CHINA LOW's finish), drawn by the cymbal page and needed by the KIT page renderer too.
 - **CPU:** about three times 14" HI HATS' per voice (2042 modes).
 - **Nothing else:** no engine change, no parameters, no saved-state format change, no dhpool change; every other cymbal plays bit for bit.
+
+## 15" RAVEN HIHATS from 14" THIN DARK HI HATS
+
+2026-12-25. 15" RAVEN HIHATS (`raven_hihats_15`) re-made from 14" THIN DARK HI HATS' data in place of 14" HI HATS' sound and the hats rule ("15" RAVEN HIHATS" above). The owner asked for more clang, a low bell character, and a thicker, less dense top than the 14" hats derivative had, chose SMV in the project session's round 2 ("fairly close"), sent a reference recording of the hats he is after, and had round 3's R3E put into the plugin to try. Its id, rows, notes, pedal, Blend Position controls, drawing and spec line are as they were; sessions are unchanged.
+
+**No engine change.** The 15" hats are now a full hi-hat bake of their own (`tools/bake_hihat.py --preset-dir presets/raven_hihats_15/from_dark`), as 14" HI HATS and 14" THIN DARK HI HATS are, no longer a part delta: the derivation from the dark hats is done once, in the data (`docs/BASELINE_MANIFEST.md`), so a later change to 14" THIN DARK HI HATS does not reach them. The plugin's delta rules cannot do the derivation's steps (modes removed, every mode moved down for the size, the ring stretched): a live derivative would need a new rule.
+
+### The derivation (`presets/raven_hihats_15/from_dark/HiHat_A60.json`, `derivation`)
+
+From 14" THIN DARK HI HATS' knot files, in this order:
+
+1. **Fewer overtones** (round 1, V2). Above 2.8 kHz each band keeps its strongest 35 % of modes, by mean weight over the knots. Every weight is squared and renormalised per band, so a few modes stand out.
+2. **Thicker.** The band envelopes get +4.5 dB over 280 Hz – 1.1 kHz, and fall from 0 at 2.8 kHz to −3.6 dB at 4.5 kHz and −6 dB from 11 kHz.
+3. **Clang.** The open knots' and the splash's 700 Hz – 3 kHz bands ring 1.4× as long after the first 30 ms.
+4. **A lower bell.** Each gain row is tilted by (f / 1 kHz)^−0.7, row energy kept, then +4.5 dB.
+5. **15" size** (round 2, S). Every mode × 0.871, (14/15)²: a 15" plate of the same thickness, about −2.4 semitones. The band envelopes move down with the modes, each mode goes to its new band, and the weights are renormalised.
+6. **Heavier** (round 2, M). After the first 30 ms the band envelopes play 1.35× as long on the open knots and the splash, 1.2× on the closed.
+7. **Toward the reference** (round 3). These band gains go on every knot's envelopes: three quarters of the measured difference against the reference's single hits, smoothed over three bands, the lowest two bands left as they were. Steps 1–6 had left 280–450 Hz and about 900 Hz too strong, 180–280 Hz and the top above 4.5 kHz too weak.
+8. **A softer stick** (round 3, R3E). Every stick click 6 dB softer: a tuning value, in the tuning block, not the data.
+
+1471 modes, 15".
+
+### Against the reference (an MP3 of the hats in a mix and on their own; not in this repo)
+
+- **Band balance:** 4.5–7 dB rms against its single hits, 6–10 before step 7.
+- **Decay at −10 / −20 / −30 / −40 dB:**
+
+  | Hit | Plugin | Reference |
+  |---|---|---|
+  | Closed tip | 0.03 / 0.07 / 0.13 / 0.21 s | 0.04 / 0.07 / 0.13 / 0.20 s |
+  | Open edge | 0.04 / 0.40 / 1.00 / 2.5 s | 0.10 / 0.36 / 0.92 / 1.9 s |
+
+- **Without step 8** the hits' first 20 ms dropped 10 dB at once (the click). More early body by stretching each band's first 0.2 s rang too long, and was not taken.
+
+### Levels
+
+- **Tuning block:** 14" HI HATS' (output gain −11 dB, TIP OPEN TICK 4 dB, no ATTACK GAIN), with the stick clicks of step 8. This is the sound of R3E: rendered with this bake, its trims set to the scratch build's, a closed and an open pattern are identical sample for sample.
+- **Trims:** as 14" HI HATS'. BELL sits at −1.22 dB against TIP, where R3E played it (the bell's rows were tilted and raised in the data, so the 14" dark hats' bell level would not carry over). The values: TIP, EDGE, FOOT, SPLASH and BOW_SHOULDER +3.63 dB (EDGE capped, 10.7 dB under BOW), BELL and BELL_SHOULDER +2.87 dB. Skip thresholds: TIP and BOW_SHOULDER 2.98e-09, EDGE 1.128e-08, FOOT 4.38e-09, SPLASH 4.489e-09, BELL and BELL_SHOULDER 3.307e-09.
+
+### Checks (2026-12-25; the Linux build machine, in memory)
+
+1. **The data is what the owner heard:** the knot files are byte for byte those of the scratch build of R3E, but the bell file's `level` note. The bake plays sample for sample as R3E (above).
+2. **The instrument test:** every check passed. The 15" hats' checks now cover a full bake of 1471 modes, 15", its own tuning. The hats rule's checks run on the kept delta (`presets/raven_hihats_15/delta/`), as before.
+3. **Every other preset** plays as on `main` (no shared data changed).
+
+### Cost (`cymbalis_bench --bake`, every slot playing, 30 s, 256-sample blocks, the x86 Linux build machine)
+
+| Preset | 44.1 kHz | 48 kHz | 96 kHz |
+|---|---|---|---|
+| 15" RAVEN HIHATS (since 2026-12-25) | 8.26 % | 8.12 % | 15.60 % |
+
+That is about 12× real time at 44.1 kHz and 6× at 96 kHz; the delta of 14" HI HATS was about 3–8 %.
+
+### Anything that looks wrong
+
+Reported, not changed:
+
+- **The reference's file name** names a pair of 14" hats (1073 g and 1076 g). The preset is 15", and its spec line gives 1198 g and 1264 g (the owner's, 2026-12-19). The owner may want the size or the spec line looked at.
+- **The bell** keeps the tip path's timing, as 14" THIN DARK HI HATS' does.
+
+### Merge impact (Modalis)
+
+- **15" RAVEN HIHATS' bake is a full bake now** (1,343,946 bytes packed, against a 4,476-byte delta). It no longer needs 14" HI HATS' packed bake.
+- **About twice its former CPU** per voice (1471 modes against 683).
+- **Same id, rows, notes and drawing.** No engine, parameter or saved-state change.
