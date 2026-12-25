@@ -1565,6 +1565,72 @@ void chinaChecks (const std::string& dir, const std::shared_ptr<const PresetLibr
 // a part delta of 14" HI HATS' with the hats rule (a re-voice of its knots, its modes as they are), its own tuning block
 // (OUTPUT GAIN, TIP OPEN TICK) and every entry's own values (ATTACK GAIN on the stick rows), and a lock on 14" HI HATS.
 // That delta is kept for the hats rule's checks (presets/raven_hihats_15/delta/), which run on it as before.
+// a against b, every number bit for bit and the keys in order, but for the arrays the hats-voice rule computes (with log,
+// exp, pow, log10, cos and sin), whose values may differ by up to 4096 units in the last place. The first difference's
+// path, or empty; `worst` gets the largest difference in them.
+std::string hatsVoiceCompare (const json::Value& a, const json::Value& b, const std::string& where, long long& worst)
+{
+    static const char* const loose[] = { "shared.freq_hz", "shared.t60_s", "shared.exc_norm", "shared.mode_step_re", "shared.mode_step_im",
+                                         "hihat.rate_knots.rates", "hihat.bell.gains" };
+    static const char* const knotLoose[] = { "].stick", "].raw", "].stick_free", "].weights", "].weights_free", "].level_db" };
+    const auto knotArray = [&] {
+        if (where.rfind ("hihat.knots[", 0) != 0)
+            return false;
+        for (const char* k : knotLoose)
+            if (where.size() >= std::strlen (k) && where.compare (where.size() - std::strlen (k), std::string::npos, k) == 0)
+                return true;
+        return false;
+    };
+    if ((std::find (std::begin (loose), std::end (loose), where) != std::end (loose) || knotArray()) && a.isObject() && b.isObject())
+    {
+        const auto& x = a.at ("data").array();
+        const auto& y = b.at ("data").array();
+        if (! json::equal (a.at ("shape"), b.at ("shape")) || x.size() != y.size())
+            return where + " (shape)";
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            const long long n = ulpsApart (x[i].number(), y[i].number());
+            if (n < 0 || n > 4096)
+                return where + ".data[" + std::to_string (i) + "] (more than 4096 units in the last place)";
+            worst = std::max (worst, n);
+        }
+        return {};
+    }
+    if (a.type() != b.type())
+        return where + " (type)";
+    if (a.isObject())
+    {
+        const auto& x = a.object();
+        const auto& y = b.object();
+        if (x.size() != y.size())
+            return where + " (keys)";
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            if (x[i].first != y[i].first)
+                return where + " (keys)";
+            const auto d = hatsVoiceCompare (x[i].second, y[i].second, where.empty() ? x[i].first : where + "." + x[i].first, worst);
+            if (! d.empty())
+                return d;
+        }
+        return {};
+    }
+    if (a.isArray())
+    {
+        const auto& x = a.array();
+        const auto& y = b.array();
+        if (x.size() != y.size())
+            return where + " (length)";
+        for (std::size_t i = 0; i < x.size(); ++i)
+        {
+            const auto d = hatsVoiceCompare (x[i], y[i], where + "[" + std::to_string (i) + "]", worst);
+            if (! d.empty())
+                return d;
+        }
+        return {};
+    }
+    return json::equal (a, b) ? std::string() : where;
+}
+
 void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const PresetLibrary>& library)
 {
     std::printf ("15\" raven hihats\n");
@@ -1573,9 +1639,14 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
     const int hats = presetIndex ("hihat");
     const int k = presetIndex (id.c_str());
     const auto tree = json::parseFile (dir + "/../../presets/" + id + "/delta/" + file); // the hats rule's delta (until 2026-12-25)
-    const auto ownTree = json::parseFile (dir + "/" + file);                                // the compiled-in full bake
+    const auto ownTree = json::parseFile (dir + "/" + file); // the compiled-in delta of 14" THIN DARK HI HATS (the hats-voice rule)
+    const std::string darkFile = "thin_dark_hihats_14.bake.json";
+    const auto darkTree = json::parseFile (dir + "/" + darkFile);
+    const int dark = presetIndex ("thin_dark_hihats_14");
     const auto* rule = tree.find ("derive");
     const auto* lock = tree.at ("base").find ("lock_fnv1a64");
+    const auto* voice = ownTree.find ("derive");
+    const auto* darkLock = ownTree.find ("base") != nullptr ? ownTree.at ("base").find ("lock_fnv1a64") : nullptr;
     bool rows = k == hats + 1 && hats >= 0;
     for (int s = 0; rows && s < kNumSlots; ++s)
     {
@@ -1588,17 +1659,43 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
     const auto& them = kPresets[(std::size_t) std::max (hats, 0)];
     rows = rows && me.pedal && me.ownNotes == them.ownNotes && me.blendKnobs == them.blendKnobs && hatBlend (k)
            && presetCategory (k) == CymbalCategory::hiHat;
-    check (rows && partCount (k) == 1 && me.numParts == 0 && partBakeFile (k, 0) == file && ! delta::isDelta (ownTree),
+    check (rows && partCount (k) == 1 && me.numParts == 0 && partBakeFile (k, 0) == file,
            file + ": a whole preset right after 14\" HI HATS, a HI HAT with its five rows, entries, sticks, notes, pedal and "
-               + "Blend Position controls; its bake a full bake of its own (since 2026-12-25)");
+               + "Blend Position controls");
+    check (delta::isDelta (ownTree) && delta::baseFile (ownTree, file) == darkFile && ownTree.at ("format_version").number() == 2.0
+               && voice != nullptr && voice->at ("rule").string() == "hats-voice" && darkLock != nullptr && darkLock->string() == delta::lock (darkTree),
+           file + ": a delta of " + darkFile + " by the hats-voice rule (format_version 2, since 2026-12-25), 14\" THIN DARK HI HATS' lock "
+               + (darkLock != nullptr ? darkLock->string() : std::string ("(none)")));
     check (delta::isDelta (tree) && delta::baseFile (tree, file) == baseFile && tree.at ("format_version").number() == 2.0 && rule != nullptr
                && rule->at ("rule").string() == "hats" && lock != nullptr && lock->string() == delta::lock (baseTree),
            "presets/" + id + "/delta/" + file + ": the hats rule's delta of " + baseFile + " (format_version 2), 14\" HI HATS' lock "
                + (lock != nullptr ? lock->string() : std::string ("(none)")));
-    if (k < 0 || hats < 0)
+    if (k < 0 || hats < 0 || dark < 0 || voice == nullptr)
         return;
 
-    // Resolved, against the full bake the owner approved (presets/, locked): every value the same, the rule's arrays within
+    // Resolved against 14" THIN DARK HI HATS, against its full bake (presets/, locked): every value the same, the rule's
+    // arrays within 4096 units in the last place.
+    const auto voiced = delta::resolve (ownTree, darkTree, file);
+    {
+        const auto full = json::parseFile (dir + "/../../presets/" + id + "/dark/" + file);
+        long long worst = 0;
+        const auto diff = hatsVoiceCompare (voiced, full, "", worst);
+        check (diff.empty() && voiced.at ("n_modes").number() == 1471.0 && darkTree.at ("n_modes").number() == 2042.0,
+               file + ": resolves to presets/" + id + "/dark/" + file + ", 1471 of the dark hats' 2042 modes, the rule's arrays within "
+                   + std::to_string (worst) + " units in the last place, every other value bit for bit"
+                   + (diff.empty() ? "" : " (differs at " + diff + ")"));
+        bool own = ownTree.at ("entries").object().size() == voiced.at ("slots").array().size();
+        for (const auto& [name, entry] : ownTree.at ("entries").object())
+            for (const char* key : { "calib_scalar", "level_trim", "skip_threshold", "excitation_band_gains_db", "onset_shift", "attack_band_gains",
+                                     "loudness_db_by_velocity" })
+                own = own && entry.find (key) != nullptr;
+        for (const char* key : { "preset", "notes", "tuning", "geometry" })
+            own = own && ownTree.at ("replace").find (key) != nullptr;
+        check (own, file + ": its replace holds the preset, notes, tuning block and geometry, its entries every tunable value, skip "
+                          + "threshold and loudness table (or null): no re-tune of the dark hats reaches it");
+    }
+
+    // The hats rule's delta of 14" HI HATS (until 2026-12-25), resolved against the full bake the owner approved (presets/, locked): every value the same, the rule's arrays within
     // 4096 units in the last place, the entries' skip thresholds and loudness tables measured since.
     const auto resolved = delta::resolve (tree, baseTree, file);
     const auto full = json::parseFile (dir + "/../../presets/" + id + "/base/" + file);
@@ -1617,14 +1714,15 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
         own = own && tree.at ("replace").find (key) != nullptr;
     check (own, file + ": its replace holds the preset, notes, tuning block and geometry, its entries every tunable value (or null)");
 
-    // The library: the preset from its own packed bake, as loadBake makes it from the folder (since 2026-12-25).
+    // The library: the preset from its packed delta, resolved against the dark hats' packed bake, as loadBake makes it from
+    // the folder.
     const auto& p = library->preset (k);
     const auto fromFolder = loadBake (dir + "/" + file);
-    const auto& theirs = library->preset (hats);
+    const auto& theirs = library->preset (dark);
     check (p.bake != nullptr && p.error.empty() && p.bake->freqHz == fromFolder->freqHz && p.bake->t60S == fromFolder->t60S
                && p.bake->numModes == 1471 && p.bake->geometry.diameterIn == 15.0 && p.bake->hihat.present && theirs.bake != nullptr
                && p.bake->freqHz != theirs.bake->freqHz && p.bake->tuning.cymbal.outputGainDb == -11.0,
-           file + ": the library loads its own bake as loadBake from the folder, 1471 modes, 15\", its hi-hat block, frequencies "
+           file + ": the library resolves it as loadBake does from the folder, 1471 modes, 15\", its hi-hat block, frequencies "
                + "of its own" + (p.bake != nullptr ? fmt (", OUTPUT GAIN %+.2f dB", p.bake->tuning.cymbal.outputGainDb) : std::string()));
     if (p.bake == nullptr)
         return;
@@ -1660,26 +1758,59 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
         check (ok, file + ": BELL, BOW, EDGE, BELL2 and BOW2 play through the note map (peaks" + text + ")");
     }
 
-    // It tunes on its own: its values never reach 14" HI HATS, nor theirs it.
+    // It tunes on its own: its values never reach 14" THIN DARK HI HATS, its base, nor theirs it.
     {
         CymbalInstrument c (library);
         c.setPreset (k);
         c.prepare (48000.0);
-        const auto hatsBefore = c.tuning (hats);
+        const auto hatsBefore = c.tuning (dark);
         auto t = c.tuning (k);
         const bool fromBake = t.cymbal.outputGainDb == -11.0 && t.cymbal.hhTipOpenTickDb == 4.0 && hatsBefore.cymbal.hhTipOpenTickDb == 4.0;
         t.cymbal.outputGainDb += 2.0;
         t.cymbal.hhTipOpenTickDb = 2.0;
         c.setTuning (k, t);
-        const auto hatsAfter = c.tuning (hats);
+        const auto hatsAfter = c.tuning (dark);
         auto th = hatsAfter;
         th.cymbal.outputGainDb -= 4.0;
-        c.setTuning (hats, th);
+        c.setTuning (dark, th);
         const auto mine = c.tuning (k);
         check (fromBake && hatsAfter.cymbal.outputGainDb == hatsBefore.cymbal.outputGainDb && hatsAfter.cymbal.hhTipOpenTickDb == 4.0
                    && mine.cymbal.outputGainDb == t.cymbal.outputGainDb && mine.cymbal.hhTipOpenTickDb == 2.0,
-               file + ": its tuning starts at its own bake's (OUTPUT GAIN -11 dB, TIP OPEN TICK 4 dB) and tunes on its own "
-                   + "(14\" HI HATS' never moves with it, nor it with 14\" HI HATS')");
+               file + ": its tuning starts at its own (OUTPUT GAIN -11 dB, TIP OPEN TICK 4 dB) and tunes on its own "
+                   + "(14\" THIN DARK HI HATS' never moves with it, nor it with 14\" THIN DARK HI HATS')");
+    }
+
+    // A re-tune of the dark hats' bake (its tuning block, notes and every entry's tunable values) never reaches it: the same
+    // tree, the lock kept. A refit or re-bake of the dark hats is refused, naming it.
+    {
+        const auto& darkTuning = darkTree.at ("tuning");
+        auto darkRetuned = with (darkTree, "tuning", with (darkTuning, "cymbal", with (darkTuning.at ("cymbal"), "output_gain_db",
+                                                                                       json::Value::makeNumber (-3.0))));
+        darkRetuned = with (darkRetuned, "notes", json::Value::makeString ("re-tuned"));
+        std::vector<json::Value> darkSlots;
+        for (const auto& slot : darkTree.at ("slots").array())
+            darkSlots.push_back (with (with (slot, "calib_scalar", json::Value::makeNumber (0.5)), "level_trim",
+                                       with (slot.at ("level_trim"), "gain_db", json::Value::makeNumber (2.0))));
+        darkRetuned = with (darkRetuned, "slots", json::Value::makeArray (darkSlots));
+        bool unchanged = false;
+        try
+        {
+            unchanged = json::equal (delta::resolve (ownTree, darkRetuned, file), voiced);
+        }
+        catch (const BakeError&) {}
+        check (unchanged, file + ": a re-tune of 14\" THIN DARK HI HATS (its tuning block, notes, every entry's calibration and level "
+                                 + "trim) leaves it as it was");
+        std::string error;
+        try
+        {
+            delta::resolve (ownTree, with (darkTree, "sample_rate", json::Value::makeNumber (48000.0)), file);
+        }
+        catch (const BakeError& e)
+        {
+            error = e.what();
+        }
+        check (error.find ("Rebuild " + file + " on purpose") != std::string::npos,
+               file + ": a re-bake of 14\" THIN DARK HI HATS is refused: \"" + error.substr (0, 120) + "...\"");
     }
 
     // A re-tune of 14" HI HATS' bake (its tuning block, notes and every entry's tunable values) never reaches it: the same
@@ -1751,6 +1882,34 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
     {
         const auto error = refused (c.delta, c.base);
         check (error.find (c.says) != std::string::npos, file + ": the hats rule refuses " + c.what + ": \"" + error + "\"");
+    }
+
+    // The hats-voice rule refuses a base it cannot derive from, and rule data it does not know (unlocked), each with its reason.
+    std::vector<std::pair<std::string, json::Value>> unlockedDarkBase;
+    for (const auto& m : ownTree.at ("base").object())
+        if (m.first != "lock_fnv1a64")
+            unlockedDarkBase.push_back (m);
+    const auto unlockedVoice = with (ownTree, "base", json::Value::makeObject (unlockedDarkBase));
+    std::vector<json::Value> rawless = darkTree.at ("hihat").at ("knots").array();
+    rawless[6] = with (rawless[6], "raw", json::Value());
+    const auto noRaw = with (darkTree, "hihat", with (darkTree.at ("hihat"), "knots", json::Value::makeArray (rawless)));
+    const auto withModeId = with (darkTree, "shared", with (darkTree.at ("shared"), "mode_id", darkTree.at ("shared").at ("freq_hz")));
+    const Case voiceCases[] = {
+        { "a base without an open knot's raw envelope", unlockedVoice, noRaw, "--raw-all" },
+        { "a base with a shared array it would not make", unlockedVoice, withModeId, "has shared.mode_id" },
+        { "a value the rule does not take", with (unlockedVoice, "derive", with (*voice, "density", json::Value::makeNumber (8600))), darkTree,
+          "in derive, not 'density'" },
+        { "a keep fraction above 1", with (unlockedVoice, "derive", with (*voice, "keep_fraction", json::Value::makeNumber (1.5))), darkTree,
+          "keep_fraction at most 1" },
+        { "a frequency scale of 0", with (unlockedVoice, "derive", with (*voice, "freq_scale", json::Value::makeNumber (0))), darkTree,
+          "freq_scale must be a number above 0" },
+        { "a stretch for 21 bands", with (unlockedVoice, "derive", with (*voice, "open_stretch", json::Value::makeArray (std::vector<json::Value> (21, json::Value::makeNumber (1.0))))),
+          darkTree, "open_stretch must be 22 numbers" },
+    };
+    for (const auto& c : voiceCases)
+    {
+        const auto error = refused (c.delta, c.base);
+        check (error.find (c.says) != std::string::npos, file + ": the hats-voice rule refuses " + c.what + ": \"" + error + "\"");
     }
 }
 } // namespace

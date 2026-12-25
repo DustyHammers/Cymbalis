@@ -621,32 +621,30 @@ The source data of 14" THIN DARK HI HATS (`thin_dark_hihats_14`): a pair of 14" 
 - **The bell.** From the bell recordings, not inferred: per mode the bell's amplitude over the knot's (weight × stick envelope peak of its band in each), each row normalised to its knot's energy; the closed tip rows from Bell Shoulder, the open rows from Bell Open. The bell keeps the TIP path's timing, so its spectrum is the recording's first 300 ms and its decay the tip's (the open bell's highs ring longer than in the recording). Its level, `level.target_db_vs_tip`: the recordings' Bell Shoulder against Bow 3, the first 500 ms of their band envelopes, −0.49 dB.
 - **Approval.** The sound by ear by the owner from the project session's velocity ladders (round 2's D2, round 3's 20 % shorter open ring), the drawing from its mockup page (14" HI HATS' shape, 18" CHINA LOW's even light-gold lathing, no hammering) and the name (2026-12-25).
 
-# 15" RAVEN HIHATS, re-made from 14" THIN DARK HI HATS (2026-12-25)
+# 15" RAVEN HIHATS, a derivative of 14" THIN DARK HI HATS (2026-12-25)
 
-The source data of 15" RAVEN HIHATS since 2026-12-25: a hi-hat folder (format `cymbalis-hihat-1`, read by `tools/bake_hihat.py --preset-dir presets/raven_hihats_15/from_dark`) derived from 14" THIN DARK HI HATS' data (`presets/thin_dark_hihats_14/`, above) by the project session's round 3 version R3E, chosen by the owner by ear (its scratch scripts are not in this repo; every step is listed in the folder's `HiHat_A60.json`, `derivation`). The preset's earlier data (`presets/raven_hihats_15/base/` and `data/`, the hats rule on 14" HI HATS) stays as it was, the record of that sound, and is no longer compiled in; its delta, as it was compiled in until now, is kept for the hats rule's checks (`presets/raven_hihats_15/delta/`). Added only: no existing file changes. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+The data of 15" RAVEN HIHATS since 2026-12-25: a delta of 14" THIN DARK HI HATS' bake by the hats-voice rule, derived from it at load (`docs/PORT_MAP.md`, "15" RAVEN HIHATS from 14" THIN DARK HI HATS"). The rule's values are the project session's round 3 version R3E, chosen by the owner by ear; the full bake the rule makes from the dark hats, with the preset's own tuning block, trims, skip thresholds, geometry and loudness tables, is locked here as the record of what the owner heard. The preset's earlier data (`presets/raven_hihats_15/base/` and `data/`, the hats rule on 14" HI HATS) stays as it was and is no longer compiled in; its delta, as it was compiled in until now, is kept for the hats rule's checks (`presets/raven_hihats_15/delta/`). Added only: no existing file changes. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
 
 | File | MD5 | What it is |
 |---|---|---|
-| `presets/raven_hihats_15/from_dark/HiHat_A60.json` | `7c5e1dc8b318b6d96445319b475e516f` | the modes (1471) and the knots, with the derivation |
-| `presets/raven_hihats_15/from_dark/data/hihat_envelopes.json` | `7d01d96108d5821973d33822c1013157` | the knots' band envelopes |
-| `presets/raven_hihats_15/from_dark/data/hihat_weights.json` | `bb8cc4c06b420be8856dea728a7ef356` | the knots' mode weights |
-| `presets/raven_hihats_15/from_dark/data/hihat_weights_free.json` | `499ea1c724411c7c185d842e53a56978` | the fully open knot's FREE RING weights |
-| `presets/raven_hihats_15/from_dark/data/hihat_splash.json` | `9e2954d27e9758d49a04c8fa2218466a` | the foot splash's knots (14" THIN DARK HI HATS' placeholder, derived the same way) |
-| `presets/raven_hihats_15/from_dark/data/hihat_bell.json` | `dbba5e5d8adb8b0f8940938d2f4f7072` | the bell's gains (its level `target_db_vs_tip` −1.22 dB: where R3E played it) |
+| `presets/raven_hihats_15/dark/raven_hihats_15_voice.json` | `622b65de15a71a21d33396f90ea76117` | the rule data (format `cymbalis-hats-voice-rule-data`): R3E's values |
+| `presets/raven_hihats_15/dark/raven_hihats_15.bake.json` | `b88e4a91879a26cc4564f89281b1a5f0` | the full bake: the rule on 14" THIN DARK HI HATS' bake (MD5 `8a17e4cd4fa857144658561c429193dc`), with the preset's own `preset`, `notes`, tuning block, geometry and entries (1471 modes, 15") |
 | `presets/raven_hihats_15/delta/raven_hihats_15.bake.json` | `0dfbb9af60d31ef1b035543cca42d536` | the hats-rule delta compiled in from 2026-12-19 to 2026-12-25, for the rule's checks only |
 
 ## Notes
 
-- **The derivation** (from 14" THIN DARK HI HATS' knot files, in this order):
-  - overtones thinned above 2.8 kHz, each band's strongest 35 % kept, every weight squared;
+- **The derivation** (the rule, from 14" THIN DARK HI HATS' bake, every knot's raw envelope in it, in this order):
+  - overtones thinned above 2.8 kHz, each band's strongest 35 % kept (the rest removed: 2042 modes to 1471), every weight squared;
   - +4.5 dB at 280 Hz – 1.1 kHz and down to −6 dB above 11 kHz;
   - the open knots' 700 Hz – 3 kHz bands ringing 1.4× as long;
   - the bell tilted toward its low modes, (f / 1 kHz)^−0.7, and +4.5 dB;
   - the 15" size: every mode × 0.871, (14/15)², the band envelopes moving down with the modes;
   - a heavier ring: 1.35× on the open knots, 1.2× on the closed;
-  - band gains toward the owner's reference recording of the hats he is after: three quarters of the measured difference, smoothed.
-  - The stick click 6 dB softer is a tuning value (`stick_gain`), applied in the preset's tuning block (`docs/BUILDS.md`).
+  - band gains toward the owner's reference recording of the hats he is after: three quarters of the measured difference, smoothed;
+  - the hats baked again from the result as `tools/bake_hihat.py` bakes them.
+  - The stick click 6 dB softer is a tuning value (`stick_gain`), in the preset's own tuning block (`docs/BUILDS.md`).
+- **The same sound as the full bake compiled in before** (`ee3180342e25b395bb8fa9d5aa97e12f`, made from a hi-hat folder with these steps done once in the project session; the folder is removed): every array the plugin plays within 64 units in the last place of it, every other value the same. Only the knots that nothing plays now carry their raw envelopes too.
 - **Against the reference** (an MP3 of the hats in a mix and on their own, not in this repo): band balance 4.5–7 dB rms after the correction (6–10 before it). Decay at −10/−20/−30/−40 dB:
   - closed tip: 0.03/0.07/0.13/0.21 s, against the reference's closed hits 0.04/0.07/0.13/0.20 s;
   - open edge: 0.04/0.40/1.00/2.5 s, against 0.10/0.36/0.92/1.9 s.
-- **Approval.** The owner chose SMV in round 2 ("fairly close"), then had R3E put into the plugin to try (2026-12-25).
+- **Approval.** The owner chose SMV in round 2 ("fairly close"), had R3E put into the plugin to try, then asked for it to be a true derivative of the dark hats with a tuning of its own (2026-12-25).

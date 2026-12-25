@@ -4426,7 +4426,7 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 - **One more one-bake preset,** 14" THIN DARK HI HATS, `thin_dark_hihats_14`, a HI HAT (`CymbalCategory::hiHat`), one engine copy with its pedal, as 14" HI HATS. Modalis's own category table (its copy of the list) needs a line for it.
 - **Preset indices:** `kNumPresets` 19 → 20, the new hats at index 11, right after 15" RAVEN HIHATS: every preset from 20" 13" 9" PRIMAL STACK on moves one index down (11 → 12 … 18 → 19). Ids, bakes and saved sessions are unchanged; anything of Modalis's that holds a preset index as a number must look it up by id (its hosttest's preset numbers among them).
 - **Note sets:** `kNumNoteSets` 3 → 4; the new hats play set 3.
-- **Bakes:** one full bake, 1,049,204 bytes packed (3,642,534 bytes of JSON): the plugin grows by about 1 MB.
+- **Bakes:** one full bake, 1,186,703 bytes packed (4,365,406 bytes of JSON; 1,049,204 and 3,642,534 before its raw envelopes went in for 15" RAVEN HIHATS' rule): the plugin grows by about 1.2 MB, less the 1.34 MB 15" RAVEN HIHATS no longer carries.
 - **UI:** the shared shapes gain `kThinDarkHiHatTopShape` and `kThinDarkHiHatBottomShape` (14" HI HATS' shape in 18" CHINA LOW's finish), drawn by the cymbal page and needed by the KIT page renderer too.
 - **CPU:** about three times 14" HI HATS' per voice (2042 modes).
 - **Nothing else:** no engine change, no parameters, no saved-state format change, no dhpool change; every other cymbal plays bit for bit.
@@ -4435,11 +4435,11 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 
 2026-12-25. 15" RAVEN HIHATS (`raven_hihats_15`) re-made from 14" THIN DARK HI HATS' data in place of 14" HI HATS' sound and the hats rule ("15" RAVEN HIHATS" above). The owner asked for more clang, a low bell character, and a thicker, less dense top than the 14" hats derivative had, chose SMV in the project session's round 2 ("fairly close"), sent a reference recording of the hats he is after, and had round 3's R3E put into the plugin to try. Its id, rows, notes, pedal, Blend Position controls, drawing and spec line are as they were; sessions are unchanged.
 
-**No engine change.** The 15" hats are now a full hi-hat bake of their own (`tools/bake_hihat.py --preset-dir presets/raven_hihats_15/from_dark`), as 14" HI HATS and 14" THIN DARK HI HATS are, no longer a part delta: the derivation from the dark hats is done once, in the data (`docs/BASELINE_MANIFEST.md`), so a later change to 14" THIN DARK HI HATS does not reach them. The plugin's delta rules cannot do the derivation's steps (modes removed, every mode moved down for the size, the ring stretched): a live derivative would need a new rule.
+**No engine change.** The 15" hats are a part delta of 14" THIN DARK HI HATS' bake with a new rule, `hats-voice`, derived from it when the plugin loads (`docs/BUILDS.md`, "Part deltas" and "15" RAVEN HIHATS since 2026-12-25"), with a tuning of their own (the owner: "Lets make Raven a true derivative, with independent tuning"). For the first hour of 2026-12-25 they were a full hi-hat bake made once from a hi-hat folder derived in the project session; the folder is removed, and the delta plays as that bake did (below). The engine is unchanged: the rule is in the delta loader (`plugin/dsp/PartDelta.cpp`, `deriveHatsVoice`) and its mirror in `tools/make_part_delta.py` (`derive_hats_voice`, plain Python but for numpy's random draws).
 
-### The derivation (`presets/raven_hihats_15/from_dark/HiHat_A60.json`, `derivation`)
+### The derivation (the hats-voice rule; `presets/raven_hihats_15/dark/raven_hihats_15_voice.json`)
 
-From 14" THIN DARK HI HATS' knot files, in this order:
+From 14" THIN DARK HI HATS' bake, every knot's raw envelope in it (`tools/bake_hihat.py --raw-all`, since 2026-12-25: until then the bake carried the closed EDGE knots' only, which FOOT plays; the engine plays no other knot's, so the dark hats sound as they did), in this order:
 
 1. **Fewer overtones** (round 1, V2). Above 2.8 kHz each band keeps its strongest 35 % of modes, by mean weight over the knots. Every weight is squared and renormalised per band, so a few modes stand out.
 2. **Thicker.** The band envelopes get +4.5 dB over 280 Hz – 1.1 kHz, and fall from 0 at 2.8 kHz to −3.6 dB at 4.5 kHz and −6 dB from 11 kHz.
@@ -4448,9 +4448,17 @@ From 14" THIN DARK HI HATS' knot files, in this order:
 5. **15" size** (round 2, S). Every mode × 0.871, (14/15)²: a 15" plate of the same thickness, about −2.4 semitones. The band envelopes move down with the modes, each mode goes to its new band, and the weights are renormalised.
 6. **Heavier** (round 2, M). After the first 30 ms the band envelopes play 1.35× as long on the open knots and the splash, 1.2× on the closed.
 7. **Toward the reference** (round 3). These band gains go on every knot's envelopes: three quarters of the measured difference against the reference's single hits, smoothed over three bands, the lowest two bands left as they were. Steps 1–6 had left 280–450 Hz and about 900 Hz too strong, 180–280 Hz and the top above 4.5 kHz too weak.
-8. **A softer stick** (round 3, R3E). Every stick click 6 dB softer: a tuning value, in the tuning block, not the data.
+8. **The bake again,** as `tools/bake_hihat.py` bakes a hi-hat folder (`docs/hihat_reference.py`): each knot's stick envelope from its raw one, its levels, the rate knots' band rates, each mode's ring time from its band's fully open rate, FREE RING's envelope and weights, the pick vectors and LFO tables drawn again for the 1471 modes from the dark hats' own random streams.
+9. **A softer stick** (round 3, R3E). Every stick click 6 dB softer: a tuning value, in the preset's own tuning block, not the rule.
 
-1471 modes, 15".
+1471 modes, 15". Steps 1–7's values are the rule data's (`keep_from_hz` 2800, `keep_fraction` 0.35, `weight_exponent` 2, `voice_gains_db`, `open_stretch`, `bell_tilt` −0.7, `bell_gain_db` 4.5, `freq_scale` 0.871, `ring_open` 1.35, `ring_closed` 1.2, `keep_frames` 3 (30 ms), `final_gains_db`); the steps themselves, in the delta's `derive.description`.
+
+### What the live derivative changes
+
+- **A change to 14" THIN DARK HI HATS:** a re-tune of the dark hats never reaches the 15" (the delta carries its own tuning block and every entry's values); a re-bake or refit of the dark hats stops the build at the 15" hats' lock, which names them: rebuild them on purpose (`docs/BUILDS.md`).
+- **Tuning:** the 15" hats tune on their own, from the Tuning window or a tuning file, and `tools/apply_tuning.py` writes their delta.
+- **Load:** the delta is resolved when the preset library loads, about 0.1 s on the Linux build machine; the plugin carries 3,896 bytes for the 15" hats in place of 1,343,946, and the dark hats' packed bake grows by 137,499 bytes with their raw envelopes (1,049,204 → 1,186,703).
+- **The same sound:** the resolved bake is the full bake the hour before's to within 64 units in the last place in every array the engine plays (the ring times, weights, envelopes and bell gains from the same steps in another order of rounding), with the same tuning, trims, skip thresholds and loudness tables; on the Linux build machine the plugin's resolve gives the locked full bake bit for bit.
 
 ### Against the reference (an MP3 of the hats in a mix and on their own; not in this repo)
 
@@ -4466,22 +4474,25 @@ From 14" THIN DARK HI HATS' knot files, in this order:
 
 ### Levels
 
-- **Tuning block:** 14" HI HATS' (output gain −11 dB, TIP OPEN TICK 4 dB, no ATTACK GAIN), with the stick clicks of step 8. This is the sound of R3E: rendered with this bake, its trims set to the scratch build's, a closed and an open pattern are identical sample for sample.
+- **Tuning block:** 14" HI HATS' (output gain −11 dB, TIP OPEN TICK 4 dB, no ATTACK GAIN), with the stick clicks of step 9. This is the sound of R3E: rendered with the full bake of the hour before, its trims set to the scratch build's, a closed and an open pattern were identical sample for sample.
 - **Trims:** as 14" HI HATS'. BELL sits at −1.22 dB against TIP, where R3E played it (the bell's rows were tilted and raised in the data, so the 14" dark hats' bell level would not carry over). The values: TIP, EDGE, FOOT, SPLASH and BOW_SHOULDER +3.63 dB (EDGE capped, 10.7 dB under BOW), BELL and BELL_SHOULDER +2.87 dB. Skip thresholds: TIP and BOW_SHOULDER 2.98e-09, EDGE 1.128e-08, FOOT 4.38e-09, SPLASH 4.489e-09, BELL and BELL_SHOULDER 3.307e-09.
 
 ### Checks (2026-12-25; the Linux build machine, in memory)
 
-1. **The data is what the owner heard:** the knot files are byte for byte those of the scratch build of R3E, but the bell file's `level` note. The bake plays sample for sample as R3E (above).
-2. **The instrument test:** every check passed. The 15" hats' checks now cover a full bake of 1471 modes, 15", its own tuning. The hats rule's checks run on the kept delta (`presets/raven_hihats_15/delta/`), as before.
-3. **Every other preset** plays as on `main` (no shared data changed).
+1. **The rule is what the owner heard:** `tools/make_part_delta.py`'s rule on the dark hats gives the full bake of the hour before (its knot files byte for byte those of the scratch build of R3E) to within 64 units in the last place in every array, every other value the same; that bake played sample for sample as R3E (above).
+2. **The plugin's rule is the tool's:** the instrument test resolves the delta against the dark hats' bake and compares it with the locked full bake: bit for bit on the Linux build machine (4096 units in the last place allowed, for other maths libraries).
+3. **The instrument test:** every check passed. The 15" hats' checks cover the delta (its rule, base and lock), its resolve, the library's load (1471 modes, 15"), the tuning of its own (the dark hats' never moves with it, nor it with theirs), a re-tune of the dark hats leaving it as it was, a re-bake of them refused, and the rule refusing a base without the raw envelopes, a base with a shared array it would not make and rule data it does not know. The hats rule's checks run on the kept delta (`presets/raven_hihats_15/delta/`), as before.
+4. **Tuning:** `tools/apply_tuning.py` with a tuning file for the 15" hats writes their delta, its rule and lock as they were, and leaves the dark hats' bake byte for byte.
+5. **Every other preset** plays as on `main`; 14" THIN DARK HI HATS as before (only its unplayed raw envelopes added).
 
 ### Cost (`cymbalis_bench --bake`, every slot playing, 30 s, 256-sample blocks, the x86 Linux build machine)
 
 | Preset | 44.1 kHz | 48 kHz | 96 kHz |
 |---|---|---|---|
-| 15" RAVEN HIHATS (since 2026-12-25) | 8.26 % | 8.12 % | 15.60 % |
+| 15" RAVEN HIHATS (the full bake of the hour before) | 8.26 % | 8.12 % | 15.60 % |
+| 15" RAVEN HIHATS (the delta, resolved: the same bake) | 7.55 % | 6.96 % | 12.72 % |
 
-That is about 12× real time at 44.1 kHz and 6× at 96 kHz; the delta of 14" HI HATS was about 3–8 %.
+That is about 12× real time at 44.1 kHz and 6× at 96 kHz (the two runs differ by the build machine's load, not the bake); the delta of 14" HI HATS was about 3–8 %.
 
 ### Anything that looks wrong
 
@@ -4492,6 +4503,7 @@ Reported, not changed:
 
 ### Merge impact (Modalis)
 
-- **15" RAVEN HIHATS' bake is a full bake now** (1,343,946 bytes packed, against a 4,476-byte delta). It no longer needs 14" HI HATS' packed bake.
+- **15" RAVEN HIHATS' bake is a part delta of 14" THIN DARK HI HATS' now** (3,896 bytes packed, a new rule, `hats-voice`): Modalis's packed-bake lookup must answer for `thin_dark_hihats_14.bake.pack` whenever its kit has the 15" hats, and its copy of the delta loader comes with the Cymbalis engine at the pin move. It no longer needs 14" HI HATS' packed bake.
+- **14" THIN DARK HI HATS' packed bake** is 137,499 bytes larger (its raw envelopes).
 - **About twice its former CPU** per voice (1471 modes against 683).
 - **Same id, rows, notes and drawing.** No engine, parameter or saved-state change.

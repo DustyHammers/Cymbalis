@@ -281,10 +281,9 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
         kNoRow,
     }}, "BELL", true, true, true },
-    // 15" RAVEN HIHATS (2026-12-19; docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a pair of 15" hats, since 2026-12-25 made
-    // from 14" THIN DARK HI HATS' data, a full hi-hat bake of its own (raven_hihats_15.bake.json, from
-    // presets/raven_hihats_15/from_dark/, 1471 modes); until then from 14" HI HATS' sound by the hats rule, a delta of
-    // 14" HI HATS' bake. 14" HI HATS' rows, notes, pedal and Blend Position controls; its own wireframe, the pair of 15" hats.
+    // 15" RAVEN HIHATS (2026-12-19; docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a pair of 15" hats, since 2026-12-25 a
+    // delta of 14" THIN DARK HI HATS' bake by the hats-voice rule (raven_hihats_15.bake.json, 1471 modes, derived at
+    // load); until then from 14" HI HATS' sound by the hats rule, a delta of 14" HI HATS' bake. 14" HI HATS' rows, notes, pedal and Blend Position controls; its own wireframe, the pair of 15" hats.
     { "raven_hihats_15", "15\" RAVEN HIHATS", "raven_hihats_15.bake.json", &ui::kRavenHiHatTopShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },

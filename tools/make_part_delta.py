@@ -4,7 +4,8 @@
 preset (the SPLASHES, 18" CHINA LOW, 15" RAVEN HIHATS).
 
     python3 tools/make_part_delta.py FULL BASE OUT [--derive-chime DIAMETER_IN | --derive-splash RULE.json |
-                                                    --derive-china RULE.json | --derive-hats RULE.json]
+                                                    --derive-china RULE.json | --derive-hats RULE.json |
+                                                    --derive-hats-voice RULE.json]
     python3 tools/make_part_delta.py build/chime_stack_parts/chime_stack_9_6_chime_9.bake.json \\
         resources/presets/primal_stack_chime.bake.json resources/presets/chime_stack_9_6_chime_9.bake.json
 
@@ -59,6 +60,15 @@ their peak and voiced, and the weaker mode of each close pair of similar strengt
 the delta carries the rule (`derive`: its values and its 22 band gains) and BASE's lock; the knots' envelopes and
 weights go through log10, exp and pow and may differ by up to 4096 units in the last place (about 1e-12 relative);
 replace and entries hold the same.
+
+--derive-hats-voice RULE.json: FULL is a pair of hi-hats made from BASE (14" THIN DARK HI HATS, baked with
+tools/bake_hihat.py --raw-all) by the hats-voice rule with the rule data file RULE.json (presets/raven_hihats_15/dark/,
+format cymbalis-hats-voice-rule-data; docs/PORT_MAP.md, "15\" RAVEN HIHATS from 14\" THIN DARK HI HATS"): fewer
+overtones (modes removed), the weights sharpened, the band envelopes voiced, stretched and moved with the modes to a
+larger cymbal, the bell darkened, and the hats baked again from the result as tools/bake_hihat.py bakes them (its derive
+description says each step). As with the splash rule, the delta carries the rule (`derive`: its values and its three
+22-band arrays) and BASE's lock; every array the rule computes may differ by up to 4096 units in the last place (about
+1e-12 relative); replace and entries hold the same.
 
 The same rules as the loader's (plugin/dsp/PartDelta.cpp), for tools/apply_tuning.py, which reads and writes a
 part delta through load() and make() here.
@@ -133,10 +143,23 @@ HATS_BANDS = 22
 NOT_FOR_HATS_RULE = ('added_modes', 'doublets', 'edge_tail', 'chain')
 HATS_ENVELOPES = ('stick', 'raw', 'stick_free')
 HATS_WEIGHTS = ('weights', 'weights_free')
+HATS_VOICE_RULE = 'hats-voice'
+HATS_VOICE_FORMAT = 'cymbalis-hats-voice-rule-data'
+HATS_VOICE_POSITIVE = ('keep_fraction', 'weight_exponent', 'freq_scale', 'ring_open', 'ring_closed')
+HATS_VOICE_VALUES = ('keep_from_hz', 'keep_fraction', 'weight_exponent', 'bell_tilt', 'bell_gain_db', 'freq_scale',
+                     'ring_open', 'ring_closed', 'keep_frames')
+HATS_VOICE_ARRAYS = ('voice_gains_db', 'open_stretch', 'final_gains_db')
+HATS_VOICE_KEYS = ('rule', 'description') + HATS_VOICE_VALUES + HATS_VOICE_ARRAYS
+# The shared arrays the hats-voice rule makes: every other shared value of its base must be null.
+HATS_VOICE_SHARED = ('freq_hz', 't60_s', 'drift_hz', 'exc_norm', 'edge_weight', 'bell_weight', 'pick_l', 'pick_r',
+                     'lfo_rate_hz', 'lfo_phase', 'mode_step_re', 'mode_step_im')
+# The constants of docs/hihat_reference.py the rule bakes with (FREE RING's smoothing).
+HV_FREE_PCT, HV_FREE_SPAN, HV_FREE_KEEP, HV_FREE_FLOOR = 75, 31, 5, 1.5e-9
+LOG1000_HV = math.log(1000.0)
 # With the splash and china rules (a delta that is a whole preset) the delta's replace always holds these (the tuning
 # block as null where FULL has none).
 SPLASH_REPLACE = ('preset', 'notes', 'geometry', 'tuning')
-WHOLE_PRESET_RULES = (SPLASH_RULE, CHINA_RULE, HATS_RULE)
+WHOLE_PRESET_RULES = (SPLASH_RULE, CHINA_RULE, HATS_RULE, HATS_VOICE_RULE)
 # The arrays each rule computes with the maths library (log, exp, pow, cos, sin), whose last bits depend on it: the
 # check against the full bake allows them up to the rule's units in the last place. Every other value bit for bit.
 LOOSE = {
@@ -148,6 +171,11 @@ LOOSE = {
     # The hats rule's smoothing sums dozens of dB values and pow amplifies their last bits, most near a band's floor:
     # 4096 (about 1e-12 relative; macOS's libm gave 65 units where Linux's gave 0).
     HATS_RULE: (tuple(f'].{k}' for k in HATS_ENVELOPES + HATS_WEIGHTS), 4096),
+    # The hats-voice rule bakes the hats again (log, exp, pow, log10, cos, sin and sums through interpolation, the band
+    # rates' fits and the bell's norms): every array it computes, 4096 units in the last place (about 1e-12 relative).
+    HATS_VOICE_RULE: (('shared.freq_hz', 'shared.t60_s', 'shared.exc_norm', 'shared.mode_step_re', 'shared.mode_step_im',
+                       'hihat.rate_knots.rates', 'hihat.bell.gains')
+                      + tuple(f'].{k}' for k in HATS_ENVELOPES + HATS_WEIGHTS + ('level_db',)), 4096),
 }
 SUFFIX = '.bake.json'
 
@@ -267,6 +295,8 @@ def needs_version_2(delta):
         return 'the china rule'
     if isinstance(delta.get('derive'), dict) and delta['derive'].get('rule') == HATS_RULE:
         return 'the hats rule'
+    if isinstance(delta.get('derive'), dict) and delta['derive'].get('rule') == HATS_VOICE_RULE:
+        return 'the hats-voice rule'
     for key, value in (delta.get('replace') or {}).items():
         if value is None:
             return f'replace.{key} null'
@@ -1118,6 +1148,430 @@ def derive_hats(base, rule, name, file):
             k[key] = array_value([n], unit_bands(w, band))
     return out
 
+def hats_voice_rule(data, source):
+    """The derive block of the hats-voice rule from a rule data file's tree (format cymbalis-hats-voice-rule-data;
+    presets/raven_hihats_15/voice/): its values and its three 22-band arrays as given."""
+    if not isinstance(data, dict) or data.get('format') != HATS_VOICE_FORMAT or data.get('format_version') != 1:
+        raise DeltaError(f'{source}: not hats-voice rule data ({HATS_VOICE_FORMAT}, version 1)')
+    rule = {
+        'rule': HATS_VOICE_RULE,
+        'description': (
+            f'The hats-voice rule (docs/PORT_MAP.md, "15\\" RAVEN HIHATS from 14\\" THIN DARK HI HATS") with the values of '
+            f'{source}: a pair of hi-hats made from the base\'s hi-hat block (every knot\'s raw envelope in it) and baked '
+            'again as tools/bake_hihat.py bakes, in this order. Band b\'s centre: 11404 x 2^((b - 21) / 3) x 2^(1/6), '
+            'band 0\'s 100 Hz. (1) In each band whose centre is at least keep_from_hz the modes beyond its round(count x '
+            'keep_fraction) (at least 1) strongest by their mean weight over the knots that are not the splash\'s are '
+            'removed. (2) Every knot\'s weights (and weights_free) over the kept modes ^ weight_exponent, each old band '
+            'to unit norm. (3) Every knot\'s raw envelope (bands x frames) x 10^(voice_gains_db / 20); on the open knots '
+            'and the splash, after keep_frames frames each band played open_stretch[b] x as long (log amplitude, floor '
+            '1e-12, interpolated; log -60 past its end; the length keep + ceil((frames - keep) x max(open_stretch))). (4) '
+            'The bell\'s rows over the kept modes x (f / 1 kHz)^bell_tilt, each row back to its energy, x '
+            '10^(bell_gain_db / 20). (5) Every kept mode\'s frequency x freq_scale, its band the one-third-octave band '
+            'it falls in; each frame\'s band values (log, floor 1e-12) moved with the modes, band b taking the old bands\' '
+            'interpolated at log(centre_b / freq_scale) on log(centres); every weight set to unit norm in its new band '
+            '(a band of zeros 1 / sqrt(its count)). (6) After keep_frames frames every band played ring_open x as long '
+            'on the open knots and the splash, ring_closed x on the closed (the last value held past the end). (7) '
+            'Every envelope x 10^(final_gains_db / 20). Then the bake: each knot\'s stick envelope (docs/hihat_reference.py '
+            '_impulsive), level_db (_lvl100), the band rates of the rate knots (_band_rate, the slope a least-squares line), '
+            'the fully open knot\'s FREE RING envelope (free_envelope); each mode\'s T60 ln(1000) / its band\'s fully '
+            'open rate; exc_norm the fully open knot\'s weights; drift 0, edge and bell weights 1; the pick vectors and '
+            'LFO tables numpy\'s draws for the kept count (tools/bake_hihat.py); mode_step from the frequency and T60; '
+            'render_phase_uniform.per_strike the kept count; every knot\'s raw envelope kept.'),
+    }
+    for key in HATS_VOICE_VALUES:
+        v = data.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+            raise DeltaError(f'{source}: {key} must be a number')
+        rule[key] = float(v) if key != 'keep_frames' else int(v)
+    for key in HATS_VOICE_ARRAYS:
+        g = data.get(key)
+        if not isinstance(g, list) or len(g) != HATS_BANDS or any(isinstance(x, bool) or not isinstance(x, (int, float)) for x in g):
+            raise DeltaError(f'{source}: {key} must be {HATS_BANDS} numbers')
+        rule[key] = [float(x) for x in g]
+    return rule
+
+
+def hv_interp(x, xp, fp, right=None):
+    """np.interp at one x (xp rising): fp[0] below, fp[-1] (or right) above, fp[-1] at xp[-1]."""
+    n = len(xp)
+    if x < xp[0]:
+        return fp[0]
+    if x > xp[n - 1]:
+        return fp[n - 1] if right is None else right
+    if x == xp[n - 1]:
+        return fp[n - 1]
+    lo, hi = 0, n - 1
+    while hi - lo > 1:
+        mid = (lo + hi) // 2
+        if xp[mid] <= x:
+            lo = mid
+        else:
+            hi = mid
+    slope = (fp[lo + 1] - fp[lo]) / (xp[lo + 1] - xp[lo])
+    return slope * (x - xp[lo]) + fp[lo]
+
+
+def hv_norm(v):
+    s = 0.0
+    for x in v:
+        s += x * x
+    return math.sqrt(s)
+
+
+def hv_timewarp(rows, scale, keep, right):
+    """Each band (rows: bands x frames) after keep frames played scale[b] x as long, in log amplitude (floor 1e-12),
+    interpolated; past its end log `right` (None: the last value held). The length keep + ceil((frames - keep) x
+    max(scale))."""
+    frames = len(rows[0])
+    total = keep + int(math.ceil((frames - keep) * max(scale)))
+    xp = [float(k) for k in range(frames)]
+    out = []
+    for b, row in enumerate(rows):
+        s = scale[b]
+        le = [math.log(max(x, 1e-12)) for x in row]
+        o = []
+        for k in range(total):
+            tn = float(k)
+            o.append(math.exp(hv_interp(tn if tn < keep else keep + (tn - keep) / s, xp, le, right)))
+        out.append(o)
+    return out
+
+
+def hv_impulsive(rows, look, max_db):
+    """docs/hihat_reference.py _impulsive: each band's rise replaced by its decay after its peak (at most max_db)."""
+    out = []
+    for x in rows:
+        o = list(x)
+        if max(x) > 0:
+            p = 0
+            for k in range(1, min(look, len(x))):
+                if x[k] > x[p]:
+                    p = k
+            q = min(len(x) - 1, p + 3)
+            slope = (20.0 * math.log10(x[q] / x[p])) / (q - p) if x[q] > 0 and x[p] > 0 else -1.0
+            slope = min(slope, 0.0)
+            for k in range(p + 1):
+                o[k] = x[p] * 10.0 ** (min(-slope * (p - k), max_db) / 20.0)
+        out.append(o)
+    return out
+
+
+def hv_peak_frame(rows):
+    best, p = -1.0, 0
+    for k in range(len(rows[0])):
+        s = 0.0
+        for row in rows:
+            s += row[k] * row[k]
+        if s > best:
+            best, p = s, k
+    return p
+
+
+def hv_level(rows):
+    """docs/hihat_reference.py _lvl100: each band's mean square over the 10 frames from the peak frame, in dB."""
+    p = hv_peak_frame(rows)
+    out = []
+    for row in rows:
+        seg = row[p:p + 10]
+        s = 0.0
+        for x in seg:
+            s += x * x
+        out.append(10.0 * math.log10(s / len(seg) + 1e-20))
+    return out
+
+
+def hv_band_rate(rows, frame_s):
+    """docs/hihat_reference.py _band_rate: each band's decay rate after the peak frame, the slope of a least-squares
+    line over 0.05-1.5 s above -60 dB (more than 5 points, else 20 dB/s), at least 2 dB/s, in 1/s."""
+    p = hv_peak_frame(rows)
+    out = []
+    for row in rows:
+        en = [x * x for x in row[p:]]
+        top = max(max(en), 1e-30)
+        xs, ys = [], []
+        for k, e in enumerate(en):
+            y = 10.0 * math.log10(e / top + 1e-15)
+            x = k * frame_s
+            if x > 0.05 and x < 1.5 and y > -60:
+                xs.append(x)
+                ys.append(y)
+        if len(xs) > 5:
+            sx = 0.0
+            for x in xs:
+                sx += x
+            sy = 0.0
+            for y in ys:
+                sy += y
+            xm, ym = sx / len(xs), sy / len(ys)
+            sxy = sxx = 0.0
+            for x, y in zip(xs, ys):
+                sxy += (x - xm) * (y - ym)
+                sxx += (x - xm) * (x - xm)
+            k = sxy / sxx
+        else:
+            k = -20.0
+        out.append(max(-k, 2.0) / 8.686)
+    return out
+
+
+def hv_free_envelope(rows):
+    """docs/hihat_reference.py free_envelope: FREE RING's smoothed envelope of the fully open knot."""
+    rank = int(float(HV_FREE_SPAN) * HV_FREE_PCT / 100.0)
+    h = HV_FREE_SPAN // 2
+    out = []
+    for e in rows:
+        n = len(e)
+        L = [math.log(max(x, 1e-9)) for x in e]
+        F = [sorted(L[min(max(k + j - h, 0), n - 1)] for j in range(HV_FREE_SPAN))[rank] for k in range(n)]
+        for k in range(min(HV_FREE_KEEP, n)):
+            F[k] = L[k]
+        for k in range(HV_FREE_KEEP, n):
+            F[k] = min(F[k], F[k - 1])
+        o = [math.exp(v) for v in F]
+        for k in range(min(HV_FREE_KEEP, n)):
+            o[k] = e[k]
+        for k in range(HV_FREE_KEEP, n):
+            o[k] = min(o[k], o[k - 1])
+        for k in range(HV_FREE_KEEP, n):
+            if o[k] < HV_FREE_FLOOR:
+                o[k] = 0.0
+        out.append(o)
+    return out
+
+
+def derive_hats_voice(base, rule, name, file):
+    """base with the hats-voice rule applied (plugin/dsp/PartDelta.cpp, deriveHatsVoice, in the same order of
+    operations; its description says each step): a new tree; base is not changed."""
+    check_object(rule, 'derive', HATS_VOICE_KEYS, name)
+    if rule.get('rule') != HATS_VOICE_RULE:
+        raise DeltaError(f'{name}: the part delta\'s derive.rule is {rule.get("rule")!r}, not the hats-voice rule {HATS_VOICE_RULE!r}')
+    vals = {}
+    for key in HATS_VOICE_VALUES:
+        v = rule.get(key)
+        if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v) or (
+                key in HATS_VOICE_POSITIVE and not v > 0):
+            raise DeltaError(f'{name}: the part delta\'s derive.{key} must be a number' + (
+                ' above 0' if key in HATS_VOICE_POSITIVE else ''))
+        vals[key] = float(v)
+    keep_frames = vals['keep_frames']
+    if keep_frames != int(keep_frames) or keep_frames < 0 or vals['keep_fraction'] > 1.0:
+        raise DeltaError(f'{name}: the part delta\'s derive.keep_frames must be a whole number 0 or above and its '
+                         'keep_fraction at most 1')
+    keep_frames = int(keep_frames)
+    arrays = {}
+    for key in HATS_VOICE_ARRAYS:
+        g = rule.get(key)
+        if not isinstance(g, list) or len(g) != HATS_BANDS or any(
+                isinstance(x, bool) or not isinstance(x, (int, float)) or not math.isfinite(x) for x in g):
+            raise DeltaError(f'{name}: the part delta\'s derive.{key} must be {HATS_BANDS} numbers')
+        arrays[key] = [float(x) for x in g]
+    if not all(x > 0 for x in arrays['open_stretch']):
+        raise DeltaError(f'{name}: the part delta\'s derive.open_stretch must be above 0 in every band')
+    for key in NOT_FOR_HATS_RULE:
+        if base.get(key) is not None:
+            raise DeltaError(f'{name}: the hats-voice rule derives hi-hats of one bank; its base {file} has a {key} block')
+    n, shared, hihat = base.get('n_modes'), base.get('shared'), base.get('hihat')
+    if not isinstance(n, int) or not isinstance(shared, dict) or not isinstance(hihat, dict):
+        raise DeltaError(f'{name}: the hats-voice rule needs its base {file}\'s n_modes, shared and hihat block')
+    for key, v in shared.items():
+        if key not in HATS_VOICE_SHARED and v is not None:
+            raise DeltaError(f'{name}: the hats-voice rule bakes the hats again; its base {file} has shared.{key}, which it '
+                             'would not make')
+    if hihat.get('format') != 'cymbalis-hihat-1' or hihat.get('bands') != HATS_BANDS or not isinstance(hihat.get('knots'), list):
+        raise DeltaError(f'{name}: the hats-voice rule needs its base {file}\'s hi-hat block (cymbalis-hihat-1, {HATS_BANDS} bands, knots)')
+
+    def array(v, where, rank):
+        if not isinstance(v, dict) or not isinstance(v.get('shape'), list) or not isinstance(v.get('data'), list):
+            raise DeltaError(f'{name}: the hats-voice rule needs {file}\'s {where}')
+        if len(v['shape']) != rank or math.prod(v['shape']) != len(v['data']):
+            raise DeltaError(f'{name}: {file}\'s {where} does not match its shape')
+        if v.get('fnv1a64') != fnv([float(x) for x in v['data']]):
+            raise DeltaError(f'{name}: {file}\'s {where} does not match its checksum')
+        return v
+
+    def rows_of(v, where):
+        a = array(v, where, 2)
+        nb, frames = a['shape']
+        if nb != HATS_BANDS or frames < 1:
+            raise DeltaError(f'{name}: {file}\'s {where} has not {HATS_BANDS} bands')
+        return [[float(x) for x in a['data'][b * frames:(b + 1) * frames]] for b in range(nb)]
+
+    def weights_of(v, where):
+        w = [float(x) for x in array(v, where, 1)['data']]
+        if len(w) != n:
+            raise DeltaError(f'{name}: {file}\'s {where} has not its {n} modes')
+        return w
+    f = [float(x) for x in array(shared.get('freq_hz'), 'shared.freq_hz', 1)['data']]
+    bandv = array(hihat.get('mode_band'), 'hihat.mode_band', 1)['data']
+    if len(f) != n or len(bandv) != n or any(isinstance(b, bool) or b != int(b) or not 0 <= b < HATS_BANDS for b in bandv):
+        raise DeltaError(f'{name}: {file}\'s hihat.mode_band must give each of its {n} modes a band 0 .. {HATS_BANDS - 1}')
+    band = [int(b) for b in bandv]
+    edges = [11404.0 * 2.0 ** ((j - 21) / 3.0) for j in range(HATS_BANDS + 1)]
+    centres = [e * 2.0 ** (1.0 / 6.0) for e in edges[:HATS_BANDS]]
+    centres[0] = 100.0
+    main = [k for k in hihat['knots'] if isinstance(k, dict) and k.get('articulation') != 'splash']
+    splash = [k for k in hihat['knots'] if isinstance(k, dict) and k.get('articulation') == 'splash']
+    if not main or len(main) + len(splash) != len(hihat['knots']):
+        raise DeltaError(f'{name}: {file}\'s hihat knots must be objects')
+    for k in hihat['knots']:
+        if k.get('raw') is None:
+            raise DeltaError(f'{name}: the hats-voice rule needs every knot\'s raw envelope; {file}\'s knot {k.get("id")} '
+                             'has none (bake it with tools/bake_hihat.py --raw-all)')
+    W = [weights_of(k.get('weights'), f'hihat knot {k.get("id")} weights') for k in main]
+    # 1. Fewer overtones.
+    keep = [True] * n
+    for b in range(HATS_BANDS):
+        idx = [i for i in range(n) if band[i] == b]
+        if not idx or centres[b] < vals['keep_from_hz']:
+            continue
+        mean = {}
+        for i in idx:
+            acc = 0.0
+            for w in W:
+                acc += w[i]
+            mean[i] = acc / len(W)
+        m = max(1, int(round(len(idx) * vals['keep_fraction'])))
+        for i in sorted(idx, key=lambda i: -mean[i])[m:]:
+            keep[i] = False
+    kept = [i for i in range(n) if keep[i]]
+    nk = len(kept)
+    p = vals['weight_exponent']
+    f2 = [f[i] * vals['freq_scale'] for i in kept]
+    band2 = []
+    for x in f2:
+        b = 0
+        while b < HATS_BANDS and edges[b + 1] <= x:
+            b += 1
+        band2.append(min(b, HATS_BANDS - 1))
+
+    def weights(w):
+        v = [w[i] ** p for i in kept]                          # 2.
+        for b in range(HATS_BANDS):
+            sel = [j for j, i in enumerate(kept) if band[i] == b]
+            nm = hv_norm([v[j] for j in sel])
+            if sel and nm > 0:
+                for j in sel:
+                    v[j] = v[j] / nm
+        for b in range(HATS_BANDS):                            # 5.
+            sel = [j for j in range(nk) if band2[j] == b]
+            nm = hv_norm([v[j] for j in sel])
+            for j in sel:
+                v[j] = v[j] / nm if nm > 0 else 1.0 / math.sqrt(len(sel))
+        return v
+    g1 = [10.0 ** (x / 20.0) for x in arrays['voice_gains_db']]
+    g2 = [10.0 ** (x / 20.0) for x in arrays['final_gains_db']]
+    lf = [math.log(c) for c in centres]
+    q = [math.log(c / vals['freq_scale']) for c in centres]
+
+    def envelope(rows, is_open):
+        rows = [[x * g1[b] for x in r] for b, r in enumerate(rows)]                           # 3. voice
+        if is_open:
+            rows = hv_timewarp(rows, arrays['open_stretch'], keep_frames, -60.0)               # 3. clang
+        frames = len(rows[0])
+        moved = [[0.0] * frames for _ in range(HATS_BANDS)]                                    # 5. size
+        for k in range(frames):
+            col = [math.log(max(rows[b][k], 1e-12)) for b in range(HATS_BANDS)]
+            for b in range(HATS_BANDS):
+                moved[b][k] = math.exp(hv_interp(q[b], lf, col))
+        r = vals['ring_open'] if is_open else vals['ring_closed']                              # 6. heavier
+        if r != 1.0:
+            moved = hv_timewarp(moved, [r] * HATS_BANDS, keep_frames, None)
+        return [[x * g2[b] for x in row] for b, row in enumerate(moved)]                     # 7.
+    look = int(hihat['stick_firing']['look_frames'])
+    max_db = float(hihat['stick_firing']['max_db'])
+    frame_s = float(hihat['frame_s'])
+    raw, wts, free = {}, {}, None
+    for k in main:
+        kid = k.get('id')
+        raw[kid] = envelope(rows_of(k['raw'], f'hihat knot {kid} raw'), k.get('openness', 0) > 0)
+        wts[kid] = weights(weights_of(k.get('weights'), f'hihat knot {kid} weights'))
+        if k.get('weights_free') is not None:
+            free = (kid, weights(weights_of(k['weights_free'], f'hihat knot {kid} weights_free')))
+    sraw, swts = {}, {}
+    for k in splash:
+        kid = k.get('id')
+        sraw[kid] = envelope(rows_of(k['raw'], f'hihat knot {kid} raw'), True)
+        swts[kid] = weights(weights_of(k.get('weights'), f'hihat knot {kid} weights'))
+    bell = hihat.get('bell')
+    if not isinstance(bell, dict):
+        raise DeltaError(f'{name}: the hats-voice rule needs {file}\'s hihat.bell')
+    bg = array(bell.get('gains'), 'hihat.bell.gains', 2)
+    nr = bg['shape'][0]
+    if bg['shape'][1] != n:
+        raise DeltaError(f'{name}: {file}\'s hihat.bell.gains has not its {n} modes')
+    gain = 10.0 ** (vals['bell_gain_db'] / 20.0)
+    bell_out = []
+    for r in range(nr):                                                                        # 4.
+        g0 = [float(bg['data'][r * n + i]) for i in kept]
+        g = [x * (f[i] / 1000.0) ** vals['bell_tilt'] for x, i in zip(g0, kept)]
+        sc = hv_norm(g0) / max(hv_norm(g), 1e-30)
+        bell_out.extend(x * sc * gain for x in g)
+    rk = hihat['rate_knots']
+    rk_ids = rk['ids']
+    rk_open = [float(x) for x in array(rk.get('openness'), 'hihat.rate_knots.openness', 1)['data']]
+    if 1.0 not in rk_open or any(kid not in raw for kid in rk_ids):
+        raise DeltaError(f'{name}: {file}\'s hihat.rate_knots must name its knots, one fully open')
+    rates = [hv_band_rate(raw[kid], frame_s) for kid in rk_ids]
+    full_open = rk_ids[rk_open.index(1.0)]
+    open_rate = rates[rk_open.index(1.0)]
+    t60 = [LOG1000_HV / open_rate[b] for b in band2]
+    sr = float(base['sample_rate'])
+    import numpy as np  # numpy's PCG64 draws, as tools/bake_hihat.py makes them
+    pick = np.random.default_rng(int(base['rng']['streams']['pick']['seed']))
+    pick_l = pick.uniform(0.6, 1.0, nk) * pick.choice([-1., 1.], nk)
+    pick_r = pick.uniform(0.6, 1.0, nk) * pick.choice([-1., 1.], nk)
+    wander = np.random.default_rng(int(base['rng']['streams']['wander']['seed']))
+    lfo_rate = wander.uniform(0.7, 1.3, nk) * float(base['slots'][0]['effective']['wander_rate_hz'])
+    lfo_phase = wander.uniform(0., 2. * np.pi, nk)
+    step_re, step_im = [], []
+    for j in range(nk):
+        th = 2.0 * math.pi * f2[j] / sr
+        a = math.exp(-LOG1000_HV / (t60[j] * sr))
+        step_re.append(math.cos(th) * a)
+        step_im.append(math.sin(th) * a)
+
+    def one(v, integer=False):
+        data = [int(x) for x in v] if integer else [float(x) for x in v]
+        return array_value([len(data)], data) if not integer else {
+            'shape': [len(data)], 'fnv1a64': fnv([float(x) for x in data]), 'data': data}
+
+    def two(rows):
+        return array_value([len(rows), len(rows[0])], [x for r in rows for x in r])
+    out = json.loads(json.dumps(base))
+    out['n_modes'] = nk
+    sh = out['shared']
+    sh['freq_hz'], sh['t60_s'], sh['drift_hz'] = one(f2), one(t60), one([0.0] * nk)
+    sh['exc_norm'], sh['edge_weight'], sh['bell_weight'] = one(wts[full_open]), one([1.0] * nk), one([1.0] * nk)
+    sh['pick_l'], sh['pick_r'] = one(list(pick_l)), one(list(pick_r))
+    sh['lfo_rate_hz'], sh['lfo_phase'] = one(list(lfo_rate)), one(list(lfo_phase))
+    sh['mode_step_re'], sh['mode_step_im'] = one(step_re), one(step_im)
+    out['rng']['render_phase_uniform']['per_strike'] = nk
+    hh = out['hihat']
+    hh['mode_band'] = one(band2, True)
+    knots = []
+    for k in main:
+        kid = k['id']
+        e = raw[kid]
+        st = hv_impulsive(e, look, max_db)
+        d = {'id': kid, 'capture': k['capture'], 'articulation': k['articulation'], 'openness': k['openness'],
+             'velocity': k['velocity'], 'frames': len(e[0]), 'stick': two(st), 'raw': two(e), 'weights': one(wts[kid]),
+             'level_db': one(hv_level(e))}
+        if free is not None and free[0] == kid:
+            d['stick_free'] = two(hv_free_envelope(st))
+            d['weights_free'] = one(free[1])
+        knots.append(d)
+    for k in splash:
+        kid = k['id']
+        e = sraw[kid]
+        knots.append({'id': kid, 'capture': k['capture'], 'articulation': 'splash', 'openness': k['openness'],
+                      'velocity': k['velocity'], 'frames': len(e[0]), 'stick': two(e), 'raw': two(e),
+                      'weights': one(swts[kid]), 'level_db': one(hv_level(e))})
+    hh['knots'] = knots
+    hh['rate_knots']['rates'] = two(rates)
+    hh['bell']['gains'] = array_value([nr, nk], bell_out)
+    return out
+
+
 def derive(base, rule, name, file):
     """base derived by the delta's rule (chime-size, splash, china or hats): a new tree."""
     which = rule.get('rule') if isinstance(rule, dict) else None
@@ -1129,8 +1583,10 @@ def derive(base, rule, name, file):
         return derive_china(base, rule, name, file)
     if which == HATS_RULE:
         return derive_hats(base, rule, name, file)
+    if which == HATS_VOICE_RULE:
+        return derive_hats_voice(base, rule, name, file)
     raise DeltaError(f'{name}: the part delta\'s derive.rule is {which!r}; this tool knows the rules {CHIME_RULE!r}, '
-                     f'{SPLASH_RULE!r}, {CHINA_RULE!r} and {HATS_RULE!r}')
+                     f'{SPLASH_RULE!r}, {CHINA_RULE!r}, {HATS_RULE!r} and {HATS_VOICE_RULE!r}')
 
 
 def resolve(delta, base, name):
@@ -1224,6 +1680,7 @@ def make(full, base, file, derive_block=None, carry=None):
     rule = derive_block.get('rule') if derive_block is not None else None
     whole = rule in WHOLE_PRESET_RULES  # a whole preset (the splash, china and hats rules)
     base_file_name, base_checksum, base_lock = file, freq_checksum(base), bake_lock.lock(base)
+    base_modes = base['n_modes']  # the base's, before a rule (the hats-voice rule removes modes)
     if derive_block is not None:
         base = derive(base, derive_block, 'the delta', file)
     loose = Loose(rule) if derive_block is not None else None
@@ -1283,7 +1740,7 @@ def make(full, base, file, derive_block=None, carry=None):
                        'the values below in place of its own. Resolving it gives back the full part bake it was made '
                        'from, value for value.',
         'generator': 'tools/make_part_delta.py',
-        'base': {'file': base_file_name, 'n_modes': base['n_modes'], 'freq_hz_fnv1a64': base_checksum},
+        'base': {'file': base_file_name, 'n_modes': base_modes, 'freq_hz_fnv1a64': base_checksum},
     }
     if rule == CHIME_RULE:
         delta['description'] = (f'A part delta (plugin/dsp/PartDelta.h; docs/BUILDS.md, "Part deltas"): the bake {file} '
@@ -1330,6 +1787,9 @@ def main():
     rules.add_argument('--derive-hats', metavar='RULE.json',
                        help='FULL is a pair of hi-hats made from BASE by the hats rule with this rule data file: the '
                             'delta carries the rule and a lock on BASE')
+    rules.add_argument('--derive-hats-voice', metavar='RULE.json',
+                       help='FULL is a pair of hi-hats made and baked again from BASE by the hats-voice rule with this '
+                            'rule data file: the delta carries the rule and a lock on BASE')
     args = ap.parse_args()
 
     if os.path.dirname(os.path.abspath(args.out)) != os.path.dirname(os.path.abspath(args.base)):
@@ -1342,12 +1802,13 @@ def main():
         derive_block = None
         if args.derive_chime is not None:
             derive_block = chime_rule(args.derive_chime)
-        elif args.derive_splash is not None or args.derive_china is not None or args.derive_hats is not None:
-            rule_path = next(p for p in (args.derive_splash, args.derive_china, args.derive_hats) if p is not None)
+        elif any(p is not None for p in (args.derive_splash, args.derive_china, args.derive_hats, args.derive_hats_voice)):
+            rule_path = next(p for p in (args.derive_splash, args.derive_china, args.derive_hats, args.derive_hats_voice)
+                             if p is not None)
             path = os.path.abspath(rule_path)
             source = os.path.relpath(path, REPO) if path.startswith(REPO + os.sep) else os.path.basename(path)
             make_rule = (splash_rule if args.derive_splash is not None else china_rule if args.derive_china is not None
-                         else hats_rule)
+                         else hats_rule if args.derive_hats is not None else hats_voice_rule)
             derive_block = make_rule(read_json(rule_path), source)
         delta = make(full, base, file, derive_block)
         text = dump_json(delta) + '\n'
@@ -1368,6 +1829,9 @@ def main():
           'value for value' + (f' (the rule\'s arrays to within {loose.max_ulps} units in the last place)' if loose else ''))
     if derive_block is not None and derive_block['rule'] == CHIME_RULE:
         print(f'  derive: the chime rule, {derive_block["diameter_in"]:g}" from {derive_block["reference_diameter_in"]:g}"')
+    elif derive_block is not None and derive_block['rule'] == HATS_VOICE_RULE:
+        print(f'  derive: the hats-voice rule, {delta["base"]["n_modes"]} modes to {back["n_modes"]}, f x '
+              f'{derive_block["freq_scale"]!r}; base lock {delta["base"]["lock_fnv1a64"]}')
     elif derive_block is not None and derive_block['rule'] == HATS_RULE:
         print(f'  derive: the hats rule, weights ^ {derive_block["flatten_exponent"]!r} from '
               f'{derive_block["flatten_from_hz"]:g} to {derive_block["flatten_to_hz"]:g} Hz; base lock {delta["base"]["lock_fnv1a64"]}')
