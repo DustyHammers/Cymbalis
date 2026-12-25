@@ -35,7 +35,7 @@ constexpr float kChannelLabelRight = 1384.0f; // MIDI CHANNEL ends here, on the 
 // left column; the rows column right of x 1188; the knob row below y 757.
 // Each at its frame origin, the place on the reference page it is drawn for.
 const juce::Rectangle<int> kCymbalArea (400, 40, CymbalView::designWidth, CymbalView::designHeight);
-const juce::Rectangle<int> kPedalArea (48, 594, HiHatPedal::designWidth, HiHatPedal::designHeight);
+const juce::Rectangle<int> kPedalArea (59, HiHatPedal::kFrameTop, HiHatPedal::designWidth, HiHatPedal::designHeight);
 const juce::Rectangle<int> kRowsArea (1192, 88, RowsColumn::designWidth, RowsColumn::designHeight);
 const juce::Rectangle<int> kKnobRowArea (344, 760, KnobRow::designWidth, KnobRow::designHeight);
 const juce::Rectangle<int> kJingleArea (44, 584, JinglePanel::designWidth, JinglePanel::designHeight);
