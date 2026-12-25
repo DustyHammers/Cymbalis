@@ -27,17 +27,20 @@
 //   azcrash   click the CYMBAL box, then 16" THIN CRASH (the eighth)       -> preset azcrash
 //   crash18   click the CYMBAL box, then 18" MEDIUM-THIN CRASH (the ninth)        -> preset crash18
 //   hihat     click the CYMBAL box, then 14" HI HATS (the tenth)            -> preset hihat
-//   splash10  click the CYMBAL box, then 10" SPLASH (the fifteenth)     -> preset splash_10
-//   splash8   click the CYMBAL box, then 8" SPLASH (the sixteenth)      -> preset splash_8
-//   splash6   click the CYMBAL box, then 6" SPLASH (the seventeenth)    -> preset splash_6
-//   china     click the CYMBAL box, the wheel down over its list (seventeen rows in view), then 18" CHINA LOW
-//             (the eighteenth, scrolled into view)                    -> preset china_18_low
-//   thindark  click the CYMBAL box, the wheel down over its list, then 18" THIN DARK CRASH (the nineteenth, the last,
+//   splash10  click the CYMBAL box, then 10" SPLASH (the sixteenth)     -> preset splash_10
+//   splash8   click the CYMBAL box, then 8" SPLASH (the seventeenth, the last row in view) -> preset splash_8
+//   splash6   click the CYMBAL box, the wheel down over its list (seventeen rows in view), then 6" SPLASH
+//             (the eighteenth, scrolled into view)                    -> preset splash_6
+//   china     click the CYMBAL box, the wheel down over its list, then 18" CHINA LOW
+//             (the nineteenth, scrolled into view)                    -> preset china_18_low
+//   thindark  click the CYMBAL box, the wheel down over its list, then 18" THIN DARK CRASH (the twentieth, the last,
 //             scrolled into view)                                     -> preset thin_dark_crash_18
 //   earthride click the CYMBAL box (its list opening scrolled), the wheel up over it, then 20" HEAVY EARTH RIDE
 //             (the fourth, with the other 20" rides)                  -> preset heavy_earth_ride
 //   ravenhats click the CYMBAL box, the wheel up over its list (it stays at the top), then 15" RAVEN HIHATS
 //             (the eleventh)                                          -> preset raven_hihats_15
+//   darkhats  click the CYMBAL box, then 14" THIN DARK HI HATS (the twelfth, after 15" RAVEN HIHATS)
+//                                                                     -> preset thin_dark_hihats_14
 //   hihatplay (on 14" HI HATS) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
 //             the pedal open, 46 must ring on long after a closed one has gone; the pedal
@@ -2768,21 +2771,36 @@ private:
             s.key = "preset";
             s.expected = "crash18";
         }
-        else if (name == "splash10" || name == "splash8" || name == "splash6")
+        else if (name == "splash10" || name == "splash8")
         {
-            // The same list; 10" SPLASH, 8" SPLASH and 6" SPLASH are its fifteenth, sixteenth and seventeenth rows
-            // (thirteenth to fifteenth until 15" RAVEN HIHATS, 2026-12-19; one row up until 20" HEAVY EARTH RIDE joined
-            // the 20" rides, 2026-12-22): 6" SPLASH the last row in view.
-            const float row = name == "splash10" ? 14.0f : name == "splash8" ? 15.0f : 16.0f;
+            // The same list; 10" SPLASH and 8" SPLASH are its sixteenth and seventeenth rows (thirteenth and fourteenth
+            // until 15" RAVEN HIHATS, 2026-12-19; one row up until 20" HEAVY EARTH RIDE joined the 20" rides, 2026-12-22,
+            // and another until 14" THIN DARK HI HATS joined the hi-hats, 2026-12-25): 8" SPLASH the last row in view. The
+            // list opens at the top (the current preset, 14" HI HATS or 10" SPLASH, in the first seventeen rows).
+            const float row = name == "splash10" ? 15.0f : 16.0f;
             s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + row * 32.0f + 16.0f), wait };
             s.key = "preset";
-            s.expected = name == "splash10" ? "splash_10" : name == "splash8" ? "splash_8" : "splash_6";
+            s.expected = name == "splash10" ? "splash_10" : "splash_8";
+        }
+        else if (name == "splash6")
+        {
+            // The same list; 6" SPLASH is its eighteenth row since 14" THIN DARK HI HATS joined the hi-hats (2026-12-25;
+            // the seventeenth, the last in view, until then), below the seventeen in view: the list opens at the top (8"
+            // SPLASH current, or 20" THIN FLAT RIDE the second time), the wheel scrolls it down (four steps; it stops
+            // three rows down, the twenty rows' last three in view), and 6" SPLASH is the fifteenth row in view.
+            s.actions = { click (199.0f, 402.0f), wait,
+                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { -1, -1, -1, -1 }); },
+                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 14.0f * 32.0f + 16.0f), wait };
+            s.key = "preset";
+            s.expected = "splash_6";
+            s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
         }
         else if (name == "china")
         {
-            // The same list; 18" CHINA LOW is its eighteenth row (since 2026-12-22; the seventeenth, the last in view, until
-            // then): opening at the top (6" SPLASH current), the wheel scrolls the list down (four steps; it stops two rows
-            // down), and it is the sixteenth row in view.
+            // The same list; 18" CHINA LOW is its nineteenth row (since 2026-12-25; the eighteenth from 2026-12-22, the
+            // seventeenth, the last in view, until then): opening one row down (6" SPLASH, the eighteenth, current, the
+            // last row in view), the wheel scrolls the list down (four steps; it stops three rows down), and it is the
+            // sixteenth row in view (as it was two rows down with nineteen rows).
             s.actions = { click (199.0f, 402.0f), wait,
                           [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { -1, -1, -1, -1 }); },
                           wait, click (199.0f, 433.0f + 4.0f + 8.0f + 15.0f * 32.0f + 16.0f), wait };
@@ -2792,9 +2810,10 @@ private:
         }
         else if (name == "thindark")
         {
-            // The same list; 18" THIN DARK CRASH is its nineteenth row, the last (since 2026-12-22; the eighteenth until
-            // then): seventeen rows are in view (since 2026-12-19), so the wheel scrolls the list down (four steps; it
-            // stops two rows down; opening one row down, 18" CHINA LOW current), and it is the last row in view.
+            // The same list; 18" THIN DARK CRASH is its twentieth row, the last (since 2026-12-25; the nineteenth from
+            // 2026-12-22, the eighteenth until then): seventeen rows are in view (since 2026-12-19), so the wheel scrolls
+            // the list down (four steps; it stops three rows down; opening two rows down, 18" CHINA LOW current), and it
+            // is the last row in view.
             s.actions = { click (199.0f, 402.0f), wait,
                           [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { -1, -1, -1, -1 }); },
                           wait, click (199.0f, 433.0f + 4.0f + 8.0f + 16.0f * 32.0f + 16.0f), wait };
@@ -2804,8 +2823,9 @@ private:
         }
         else if (name == "earthride")
         {
-            // The same list, opening scrolled two rows down (18" THIN DARK CRASH, the current preset, in view): the wheel
-            // scrolls it back up (four steps; it stops at the top), and 20" HEAVY EARTH RIDE is its fourth row, with the
+            // The same list, opening scrolled three rows down (two until 2026-12-25; 18" THIN DARK CRASH, the current
+            // preset, in view): the wheel scrolls it back up (four steps; it stops at the top), and 20" HEAVY EARTH RIDE is
+            // its fourth row, with the
             // other 20" rides (since 2026-12-22; the last row until then).
             s.actions = { click (199.0f, 402.0f), wait,
                           [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { 1, 1, 1, 1 }); },
@@ -2825,6 +2845,14 @@ private:
             s.key = "preset";
             s.expected = "raven_hihats_15";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
+        }
+        else if (name == "darkhats")
+        {
+            // The same list, opening at the top (15" RAVEN HIHATS current): 14" THIN DARK HI HATS is its twelfth row,
+            // after the other hi-hats (since 2026-12-25).
+            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 11.0f * 32.0f + 16.0f), wait };
+            s.key = "preset";
+            s.expected = "thin_dark_hihats_14";
         }
         else
         {

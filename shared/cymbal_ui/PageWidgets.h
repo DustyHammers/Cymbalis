@@ -158,7 +158,8 @@ private:
 // row by row. It closes on a choice or on a click anywhere else. A list (one column) of more than
 // `visibleRows` rows (0: no limit) shows that many and scrolls, with a scroll bar in the note menu's
 // colours in its right padding (since 2026-12-19, the CYMBAL list: 15" RAVEN HIHATS made it eighteen
-// names, 20" HEAVY EARTH RIDE nineteen on 2026-12-22); the chosen item is in view when it opens.
+// names, 20" HEAVY EARTH RIDE nineteen on 2026-12-22, 14" THIN DARK HI HATS twenty on 2026-12-25); the chosen item is
+// in view when it opens.
 class PopupPanel final : public juce::Component
 {
 public:

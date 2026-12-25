@@ -83,7 +83,7 @@ constexpr int presetAt (const char* id)
     }
     return -1;
 }
-constexpr int kHats = presetAt ("hihat"), kRavenHats = presetAt ("raven_hihats_15");
+constexpr int kHats = presetAt ("hihat"), kRavenHats = presetAt ("raven_hihats_15"), kDarkHats = presetAt ("thin_dark_hihats_14");
 
 void check (bool ok, const std::string& what)
 {
@@ -412,6 +412,17 @@ void noteChecks (const std::shared_ptr<const PresetLibrary>& library)
         m.setSlotNote (kHats, 2, 46);
         check (apart && noteSet (kRavenHats) == 2,
                "15\" RAVEN HIHATS has notes of its own too, 14\" HI HATS' defaults, apart from 14\" HI HATS' (EDGE 46 kept when theirs moves)");
+    }
+    {
+        // 14" THIN DARK HI HATS (2026-12-25): note set 3, 14" HI HATS' defaults, apart from both other hi-hats'.
+        const int before = m.slotNote (kDarkHats, 2);
+        m.setSlotNote (kHats, 2, 44);
+        m.setSlotNote (kRavenHats, 2, 45);
+        const bool apart = m.slotNote (kDarkHats, 2) == before && before == 46 && m.slotNote (kDarkHats, 1) == 42 && m.slotNote (kDarkHats, 0) == 53;
+        m.setSlotNote (kHats, 2, 46);
+        m.setSlotNote (kRavenHats, 2, 46);
+        check (apart && noteSet (kDarkHats) == 3 && kNumNoteSets == 4,
+               "14\" THIN DARK HI HATS has notes of its own (set 3), 14\" HI HATS' defaults, apart from the other hi-hats' (EDGE 46 kept when theirs move)");
     }
     for (int i = 0; i < 40; ++i)
         hitsOf ([&] { m.controlChange (1, 127, 0); });
@@ -763,7 +774,7 @@ void categoryChecks()
         { "raven", CymbalCategory::ride },            { "paperthin", CymbalCategory::ride },
         { "azcrash", CymbalCategory::crash },         { "crash18", CymbalCategory::crash },
         { "hihat", CymbalCategory::hiHat },           { "raven_hihats_15", CymbalCategory::hiHat },
-        { "primal_stack", CymbalCategory::multi },
+        { "thin_dark_hihats_14", CymbalCategory::hiHat }, { "primal_stack", CymbalCategory::multi },
         { "chime_stack_9_6", CymbalCategory::multi }, { "chime_stack_10_7", CymbalCategory::multi },
         { "splash_10", CymbalCategory::splash },      { "splash_8", CymbalCategory::splash },
         { "splash_6", CymbalCategory::splash },       { "china_18_low", CymbalCategory::china },
@@ -772,7 +783,7 @@ void categoryChecks()
     bool every = (int) std::size (want) == kNumPresets;
     for (const auto& [id, category] : want)
         every = every && presetIndex (id) >= 0 && presetCategory (presetIndex (id)) == category;
-    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH, 20\" HEAVY EARTH RIDE a RIDE)");
+    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH, 20\" HEAVY EARTH RIDE a RIDE, 14\" THIN DARK HI HATS a HI HAT)");
     check (presetCategory (-1) == CymbalCategory::ride && presetCategory (kNumPresets) == CymbalCategory::ride,
            "an index out of range is a RIDE, as Modalis's");
 }
@@ -2281,7 +2292,7 @@ void chokeChecks (const std::shared_ptr<const PresetLibrary>& library)
         for (int k = 0; k < kNumPresets; ++k)
             if (! presetHasChoke (k))
                 without += std::string (kPresets[(std::size_t) k].id) + " ";
-        check (without == "hihat primal_stack raven_hihats_15 " || without == "hihat raven_hihats_15 primal_stack ",
+        check (without == "hihat raven_hihats_15 thin_dark_hihats_14 primal_stack ",
                "a CHOKE row on every preset but the hi-hats and PRIMAL STACK (without: " + without + ")");
     }
     // An EDGE hit at 0.6, then the CC (on MIDI channel 3, not the notes' 16) at `cc` from block 60 (0.32 s) to `lift`.

@@ -66,7 +66,7 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
 `NoteMap` turns MIDI into rows of one instrument, the way Cymbalis does it:
 
 - **Channel.** Notes are read only on the MIDI channel (default 16).
-- **Notes.** The notes are kept per note set. The cymbals share theirs; each preset with notes of its own, the hi-hats (14" HI HATS, and since 2026-12-19 15" RAVEN HIHATS), keeps its own set, apart from the cymbals' and from each other's (`noteSet`: 0 the shared set, then 1, 2, … in `kPresets`'s order; `kNumNoteSets`, `defaultNote`). Several rows on one note all strike, in row order.
+- **Notes.** The notes are kept per note set. The cymbals share theirs; each preset with notes of its own, the hi-hats (14" HI HATS, since 2026-12-19 15" RAVEN HIHATS and since 2026-12-25 14" THIN DARK HI HATS), keeps its own set, apart from the cymbals' and from each other's (`noteSet`: 0 the shared set, then 1, 2, … in `kPresets`'s order; `kNumNoteSets`, `defaultNote`). Several rows on one note all strike, in row order.
 - **MIDI learn.** The next note-on on the channel goes to the learning row of the chosen preset.
 - **Pedal CC.** The hi-hat's pedal CC is read on every channel (default CC 4, `kDefaultPedalCc`, since 2026-12-22; CC 1, the mod wheel, until then).
 - **Choke CC** (since 2026-12-21). The CHOKE's CC (`chokeCc`, `setChokeCc`, 1–127; default `kDefaultChokeCc`, CC 1) is read on every channel too and goes to `setChoke`. The pedal's default moved to CC 4 on 2026-12-22 so that the two don't share a controller; a session saved before keeps its pedal on CC 1.

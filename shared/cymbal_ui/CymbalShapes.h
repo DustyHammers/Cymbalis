@@ -828,6 +828,34 @@ inline constexpr CymbalShape kRavenHiHatTopShape = [] {
     return s;
 }();
 
+// 14" THIN DARK HI HATS (2026-12-25, approved by the owner from the project session's mockup, option B): 14" HI HATS'
+// shape (its profile, size, place and scale, the top cymbal rising with the pedal on the clutch and rod, the bottom one
+// bell down) in 18" CHINA LOW's finish: lathed all over in an even light gold (lathe lines every 0.014 R, the paper-thin
+// photo's brightness, as 18" CHINA LOW), no rings, no hammering.
+inline constexpr CymbalShape thinDarkHiHat (const char* key, bool top, const CymbalShape* lower)
+{
+    CymbalShape s = kHiHatShapeBase;
+    s.key = key;
+    s.gold = { { { 0.0, 1.0, 1.0 } } };
+    s.numGold = 1;
+    s.zoneEdges = false;
+    s.goldStep = 0.014;
+    s.hasEdgeLines = true; // edge_lines []: no rings at all
+    s.numEdgeLines = 0;
+    s.photoLum = &kPaperThinPhotoLum;
+    s.dented = false;
+    s.inverted = ! top;
+    if (top)
+    {
+        s.lower = { { lower } };
+        s.numLower = 1;
+        s.hardware = Hardware::clutch;
+    }
+    return s;
+}
+inline constexpr CymbalShape kThinDarkHiHatBottomShape = thinDarkHiHat ("thin_dark_hh_bottom", false, nullptr);
+inline constexpr CymbalShape kThinDarkHiHatTopShape = thinDarkHiHat ("thin_dark_hh_top", true, &kThinDarkHiHatBottomShape);
+
 // 20" 13" 9" PRIMAL STACK (2026-12-12, approved by the owner from the project session's mockups
 // STACK_drawing_mockup.png, STACK_20in_B_page.png and STACK_hits_mockup.mp4; the reference's
 // stack_draw): four pieces on one stand (five since 2026-12-21: a 22" china upside down under the 20", its
