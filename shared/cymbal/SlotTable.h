@@ -155,7 +155,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 19;
+constexpr int kNumPresets = 20;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -281,10 +281,22 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
         kNoRow,
     }}, "BELL", true, true, true },
-    // 15" RAVEN HIHATS (2026-12-19; docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a pair of 15" hats made from 14" HI HATS'
-    // sound by the hats rule, its bake a delta of 14" HI HATS' (raven_hihats_15.bake.json) with its own tuning. 14" HI
-    // HATS' rows, notes, pedal and Blend Position controls; its own wireframe, the pair of 15" hats.
+    // 15" RAVEN HIHATS (2026-12-19; docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a pair of 15" hats, since 2026-12-25 a
+    // delta of 14" THIN DARK HI HATS' bake by the hats-voice rule (raven_hihats_15.bake.json, 1471 modes, derived at
+    // load); until then from 14" HI HATS' sound by the hats rule, a delta of 14" HI HATS' bake. 14" HI HATS' rows, notes, pedal and Blend Position controls; its own wireframe, the pair of 15" hats.
     { "raven_hihats_15", "15\" RAVEN HIHATS", "raven_hihats_15.bake.json", &ui::kRavenHiHatTopShape, {{
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
+        kNoRow,
+    }}, "BELL", true, true, true },
+    // 14" THIN DARK HI HATS (2026-12-25; docs/PORT_MAP.md, "14\" THIN DARK HI HATS"): a pair of 14" thin dark hats
+    // made from the owner's recordings of them, a full hi-hat bake of its own (thin_dark_hihats_14.bake.json, from
+    // presets/thin_dark_hihats_14/ by tools/bake_hihat.py, 2042 modes). 14" HI HATS' rows, notes, pedal and Blend Position
+    // controls, notes of its own (note set 3); its own wireframe, the pair of 14" hats in 18" CHINA LOW's light gold.
+    { "thin_dark_hihats_14", "14\" THIN DARK HI HATS", "thin_dark_hihats_14.bake.json", &ui::kThinDarkHiHatTopShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },
@@ -440,6 +452,7 @@ constexpr std::array<PresetCategoryLine, kNumPresets> kPresetCategories { {
     { "crash18", CymbalCategory::crash },            // 18" MEDIUM-THIN CRASH
     { "hihat", CymbalCategory::hiHat },              // 14" HI HATS
     { "raven_hihats_15", CymbalCategory::hiHat },    // 15" RAVEN HIHATS
+    { "thin_dark_hihats_14", CymbalCategory::hiHat }, // 14" THIN DARK HI HATS
     { "primal_stack", CymbalCategory::multi },       // 20" 13" 9" PRIMAL STACK
     { "chime_stack_9_6", CymbalCategory::multi },    // 9" 6" CHIME STACK
     { "chime_stack_10_7", CymbalCategory::multi },   // 10" 7" CHIME STACK
@@ -526,7 +539,8 @@ inline int defaultNote (int preset, int slot) noexcept
 }
 
 // The note set a preset plays: 0 the notes the cymbals share; each preset with notes of its own (the
-// hi-hats: 14" HI HATS, and since 2026-12-19 15" RAVEN HIHATS) its own set, 1, 2, ... in kPresets's order.
+// hi-hats: 14" HI HATS, since 2026-12-19 15" RAVEN HIHATS and since 2026-12-25 14" THIN DARK HI HATS) its own set, 1, 2,
+// ... in kPresets's order.
 constexpr int kOwnNotePresets = [] {
     int count = 0;
     for (const auto& p : kPresets)
@@ -557,8 +571,9 @@ constexpr int presetIndexOfId (const char* id) noexcept
     }
     return -1;
 }
-static_assert (kNumNoteSets == 3 && noteSet (presetIndexOfId ("hihat")) == 1 && noteSet (presetIndexOfId ("raven_hihats_15")) == 2,
-               "14\" HI HATS plays note set 1, 15\" RAVEN HIHATS set 2");
+static_assert (kNumNoteSets == 4 && noteSet (presetIndexOfId ("hihat")) == 1 && noteSet (presetIndexOfId ("raven_hihats_15")) == 2
+                   && noteSet (presetIndexOfId ("thin_dark_hihats_14")) == 3,
+               "14\" HI HATS plays note set 1, 15\" RAVEN HIHATS set 2, 14\" THIN DARK HI HATS set 3");
 
 // Whether a row offers a TIP / SHOULDER choice in a preset; that choice is saved with the
 // session, per preset.

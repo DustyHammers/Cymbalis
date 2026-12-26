@@ -28,7 +28,7 @@
 //   * the entries' tunable values and loudness tables (version 1: only stack_row and skip_threshold);
 //   * base.lock_fnv1a64, the lock (lock() below): resolve() computes the base's lock and refuses the delta when it
 //     differs, so a refit or re-bake of the base stops the build instead of silently changing what is built on it;
-//   * the splash, china and hats rules.
+//   * the splash, china, hats and hats-voice rules.
 //
 // `derive` (optional) names a rule that makes the base's bank another cymbal's before the values are put in:
 //   * "chime-size" (docs/PORT_MAP.md, "CHIME STACKS", "The derivation") moves the base chime's modes to another
@@ -64,6 +64,17 @@
 //     the order of operations of tools/make_part_delta.py's derive_hats, to within the last bits of the maths library's
 //     exp, log10 and pow. A base without a hi-hat block, or with added modes, doublets, an edge tail or a sizzle chain,
 //     is refused for the rule.
+//   * "hats-voice" (docs/PORT_MAP.md, "15\" RAVEN HIHATS from 14\" THIN DARK HI HATS") makes a pair of larger, heavier
+//     hi-hats from the base's hi-hat block and bakes them again: in the upper bands only each band's strongest modes kept
+//     (the derived bake has fewer modes than its base; the delta's base.n_modes is the base's), the weights sharpened,
+//     every knot's raw envelope voiced, the open ring stretched in the middle bands, every mode moved down by freq_scale
+//     with the envelopes, the ring longer, voiced again, the bell tilted; then the stick envelopes, levels, band rates,
+//     ring times, FREE RING envelope, pick vectors and LFO tables (numpy's draws from the base's own streams, for the
+//     modes kept) made as tools/bake_hihat.py makes them. The delta carries the rule's nine values and its three 22-band
+//     arrays; resolve() computes every array in the order of operations of tools/make_part_delta.py's
+//     derive_hats_voice, to within the last bits of the maths library's log, exp, pow, log10, cos and sin. A base
+//     without every knot's raw envelope (tools/bake_hihat.py --raw-all), without a hi-hat block, or with added modes,
+//     doublets, an edge tail, a sizzle chain or a shared array the rule would not make is refused for the rule.
 #pragma once
 
 #include "Json.h"

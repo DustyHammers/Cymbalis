@@ -249,8 +249,8 @@ jobs:
       # noise layer and without it (--no-noise), and 9" 6" CHIME STACK and 10" 7" CHIME STACK, each its two parts,
       # its rows in turn on eighth notes (--stack --preset), at 44.1, 48 and 96 kHz / 256; then 10" SPLASH, 8" SPLASH
       # and 6" SPLASH, each a part delta of 16" THIN CRASH's bake (resolved against it in the same folder), 18" CHINA
-      # LOW, a part delta of 22" SWISH's, 18" THIN DARK CRASH and 15" RAVEN HIHATS, a part delta of 14" HI HATS', at 44.1,
-      # 48 and 96 kHz / 256; then every preset with
+      # LOW, a part delta of 22" SWISH's, 18" THIN DARK CRASH, 15" RAVEN HIHATS, a part delta of 14" THIN DARK
+      # HI HATS', and 14" THIN DARK HI HATS, at 44.1, 48 and 96 kHz / 256; then every preset with
       # an edge with EDGE SWELL on, BLEND POSITION 2 at 1 on every strike (--swell), at 44.1, 48 and 96 kHz / 256.
       # Printed to the log and the job summary only; nothing is uploaded.
       - name: CPU benchmark (fast engine, all slots playing)
@@ -346,11 +346,17 @@ jobs:
             echo "#### thin_dark_crash_18"
             echo
             "$BENCH" --bake resources/presets/thin_dark_crash_18.bake.json --seconds 60 --block 256 --sample-rate 44100 --sample-rate 48000 --sample-rate 96000
-            # 15" RAVEN HIHATS: 683 modes and its hi-hat block, as 14" HI HATS (a part delta of hihat).
+            # 15" RAVEN HIHATS: since 2026-12-25 a part delta of thin_dark_hihats_14 by the hats-voice rule, 1471 modes
+            # (a part delta of hihat, 683, until then).
             echo
-            echo "#### raven_hihats_15 (a part delta of hihat)"
+            echo "#### raven_hihats_15"
             echo
             "$BENCH" --bake resources/presets/raven_hihats_15.bake.json --seconds 60 --block 256 --sample-rate 44100 --sample-rate 48000 --sample-rate 96000
+            # 14" THIN DARK HI HATS (2026-12-25): its own hi-hat bake, 2042 modes (three times 14" HI HATS').
+            echo
+            echo "#### thin_dark_hihats_14"
+            echo
+            "$BENCH" --bake resources/presets/thin_dark_hihats_14.bake.json --seconds 60 --block 256 --sample-rate 44100 --sample-rate 48000 --sample-rate 96000
             # 20" HEAVY EARTH RIDE: RAVEN's bank re-voiced (data only), no sizzle chain.
             echo
             echo "#### heavy_earth_ride"
@@ -594,14 +600,15 @@ jobs:
       # 101 again without DARK CRASH 18"'s step and with its old session's (2026-12-05); 113 with the SPLASHES' (2026-12-15);
       # 114 with VELOCITY RANGE's (set on NOVA's first articulation, saved and loaded back); 115 with 18" CHINA LOW's;
       # 116 with 18" THIN DARK CRASH's; 117 with 15" RAVEN HIHATS' (2026-12-19: the list's tenth row; seventeen rows in view,
-      # the wheel scrolling it down to 18" THIN DARK CRASH, the eighteenth, and back up).
+      # the wheel scrolling it down to 18" THIN DARK CRASH, the eighteenth, and back up); 119 with 14" THIN DARK HI HATS'
+      # (2026-12-25: the list's twelfth row of twenty; 6" SPLASH, the eighteenth, now scrolled into view).
       # On request only (full_tests) or on a v* tag.
       - name: Editor mouse test (AU and VST3)
         if: (github.event_name == 'workflow_dispatch' && inputs.full_tests) || startsWith(github.ref, 'refs/tags/v')
         timeout-minutes: 14
         run: |
           UITEST="build/CymbalisUiTest_artefacts/${BUILD_TYPE}/CymbalisUiTest.app/Contents/MacOS/CymbalisUiTest"
-          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendshown hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation hitscatter fixedphases spacedstereo velrange swellamount savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues hitscatter spacedstereo hihatopen hihatsplash hhprofile savetuning loadtuning splash10 voice savetuning loadtuning splash8 splash6 china thindark earthride ravenhats tuningpreset tuningclose stinerim splash6 blendswell tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
+          STEPS="opensize edge sticks channel drag reset none edgereset list stick preset shoulder swish raven paperthin azcrash crash18 hihat blendshown hihatplay hihatpedal hihatswing pedalchannel pedalcc hihatrows hihatlearn hihatsession azcrash blendshown wheel arcs tuning wheeltuning voice raven voice swish voice profile paperthin voice ptprofile doubletrows savetuning loadtuning azcrash voice azprofile savetuning loadtuning crash18 voice c18profile nodoublets savetuning loadtuning preset voice doubletrows stine stinerows smokesession darkcrashsession voice doubletrows doubletset savetuning loadtuning doubletold chain chainvalues savetuning loadtuning chainsession nova noprofile nodoublets nohihatvalues clickweights hitvariation hitscatter fixedphases spacedstereo velrange swellamount savetuning loadtuning hihat hihattuning nodoublets nochain hihatvalues hitscatter spacedstereo hihatopen hihatsplash hhprofile savetuning loadtuning splash10 voice savetuning loadtuning splash8 splash6 china thindark earthride ravenhats darkhats tuningpreset tuningclose stinerim splash6 blendswell tuning tuningclose dragsize tuning tuningresize savedpage savedsize"
           echo "--- VST3 ---"
           "$UITEST" "$PWD/$VST3" $STEPS
           echo "--- AU ---"
