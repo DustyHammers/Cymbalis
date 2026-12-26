@@ -54,16 +54,17 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v4
 
-      # The cymbal page (shared/cymbal_ui, docs/CYMBAL_PAGE.md) is shared with Modalis, so it must not
-      # include or name anything of Cymbalis's shell: its processor, its editor, its page model, its
-      # assets or its binary data. Every run, before the build.
-      - name: Cymbal page independent of Cymbalis's shell
+      # The cymbal page (shared/cymbal_ui, docs/CYMBAL_PAGE.md) and the tuning files (shared/cymbal_tuning,
+      # docs/TUNING.md) are shared with Modalis, so they must not include or name anything of Cymbalis's
+      # shell: its processor, its editor, its page model, its assets or its binary data. Every run, before
+      # the build.
+      - name: Cymbal page and tuning files independent of Cymbalis's shell
         run: |
-          if grep -rnE 'PluginProcessor|CymbalisProcessor|PluginEditor|CymbalisEditor|CymbalisPageModel|UiAssets|BinaryData' shared/cymbal_ui; then
-            echo "::error::shared/cymbal_ui includes or names Cymbalis's shell (the lines above)"
+          if grep -rnE 'PluginProcessor|CymbalisProcessor|PluginEditor|CymbalisEditor|CymbalisPageModel|UiAssets|BinaryData' shared/cymbal_ui shared/cymbal_tuning; then
+            echo "::error::shared/cymbal_ui or shared/cymbal_tuning includes or names Cymbalis's shell (the lines above)"
             exit 1
           fi
-          echo "shared/cymbal_ui names nothing of Cymbalis's shell."
+          echo "shared/cymbal_ui and shared/cymbal_tuning name nothing of Cymbalis's shell."
 
       - name: Select Xcode ${{ env.XCODE_VERSION }}
         run: |
@@ -568,10 +569,15 @@ jobs:
       # Contents/Resources/presets holds exactly the build's packs, byte for byte, and the plugin, hosted as a DAW
       # hosts it, plays its first preset from them; the VST3 again on its x86_64 slice under Rosetta. Then each
       # bundle's size, its code's and its packs', to the job summary. Every build.
-      - name: Bundles play from their packed presets
+      - name: Bundles play from their packed presets, and a tuning file in the bundle
         run: |
           CHECK="build/CymbalisBundleCheck_artefacts/${BUILD_TYPE}/CymbalisBundleCheck"
-          "$CHECK" --packs build/presets "$VST3" "$AU" | tee bundlecheck.txt
+          "$CHECK" --packs build/presets "$AU" | tee bundlecheck.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          # The VST3 with the tuning file test (docs/TUNING.md, "Tuning files in the bundle"): a copy of it with a
+          # tuning file in its tuning folder plays it, and a refused one leaves the bake. The VST3 only: an AU is
+          # found by its registered component, not by its path, so a copy can't be told from the installed one.
+          "$CHECK" --packs build/presets --tuning-test "$VST3" | tee -a bundlecheck.txt
           test "${PIPESTATUS[0]}" -eq 0
           echo "--- x86_64 slice under Rosetta ---"
           arch -x86_64 "$CHECK" --packs build/presets "$VST3" | tee -a bundlecheck.txt

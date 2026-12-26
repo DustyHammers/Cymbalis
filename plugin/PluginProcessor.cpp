@@ -26,6 +26,31 @@ std::string packFolder()
 #endif
 }
 
+#if CYMBALIS_TUNING
+// The folder of the tuning files that override the bakes (docs/TUNING.md, "Tuning files in the bundle"):
+// Contents/Resources/tuning in the plugin bundle. A tool that compiles the processor in reads none (an empty folder),
+// so it plays the bakes as they are.
+std::string tuningFolder()
+{
+ #ifdef CYMBALIS_TOOL_PACK_DIR
+    return {};
+ #else
+    const std::string resources = dhbundle::resourcesFolderOf (&bundleAnchor);
+    return resources.empty() ? std::string() : resources + "/" + cymbalis::bundle_tuning::kFolderName;
+ #endif
+}
+
+// Every preset's tuning file in that folder, read against the library (BundleTuning.h).
+cymbalis::bundle_tuning::Set readBundleTuning (const cymbalis::PresetLibrary& library)
+{
+    const std::string folder = tuningFolder();
+    if (folder.empty())
+        return {};
+    dhbundle::FileFolder files (folder);
+    return cymbalis::bundle_tuning::read ([&files] (const std::string& name, std::size_t& size) { return files.find (name, size); }, library);
+}
+#endif
+
 // Every preset, parsed from its packed bake in that folder. A pack that is missing (or a folder that is) leaves
 // its preset silent, with its error, as a damaged one does; the others load.
 std::shared_ptr<const cymbalis::PresetLibrary> loadPresets()
@@ -111,6 +136,9 @@ CymbalisProcessor::CymbalisProcessor()
     pan = apvts.getRawParameterValue (paramPan);
 #if CYMBALIS_TUNING
     instrument->setStrikeObserver (&hitMeterStart);
+    // The bundle's tuning files: every preset with one plays its tuning from the start (a session may set its own).
+    bundleTuning = readBundleTuning (*library);
+    cymbalis::bundle_tuning::applyTo (bundleTuning, *instrument);
 #endif
     loader = std::make_unique<Loader> (*this);
     loader->startThread();
@@ -326,6 +354,8 @@ void CymbalisProcessor::setStateInformation (const void* data, int sizeInBytes)
         auto settings = cymbalis::session::fromAttributes (attributes);
 #if CYMBALIS_TUNING
         readTuningState (*session, *library, settings);
+        // A preset the session has no tuning for takes its bundle tuning file's, if it has one, not its bake's.
+        cymbalis::bundle_tuning::fillMissing (bundleTuning, settings);
 #endif
         cymbalis::session::apply (settings, *instrument, *noteMap);
         setEditorSize (session->getIntAttribute ("editorWidth", 0), session->getIntAttribute ("editorHeight", 0));
