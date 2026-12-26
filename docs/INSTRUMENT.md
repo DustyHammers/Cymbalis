@@ -14,7 +14,7 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
 | File | What it is |
 |---|---|
 | `SlotTable.h` | The presets (`kPresets`), the rows (`kSlots`), their default notes and sticks, the note sets, the hi-hat's own notes, each preset's category (section 1.6). Moved from `plugin/`; the editor and the tools include it from here. |
-| `BakeUnpack.h` | A packed bake (format 1, `docs/BUILDS.md`, "The compiled-in presets") unpacked with the system zlib: the same JSON tree, and for damaged data the same error text, as the JUCE unpack in `plugin/PackedBake.h`. |
+| `BakeUnpack.h` | A packed bake (format 1, `docs/BUILDS.md`, "The presets") unpacked with the system zlib: the same JSON tree, and for damaged data the same error text, as the JUCE unpack in `plugin/PackedBake.h`. |
 | `PresetLibrary.h` | Every preset parsed once, then only read (section 1.1); a preset made of parts, each part's bake (section 1.5). |
 | `CymbalInstrument.h` | One cymbal playing one preset of a library (section 1.2): one engine, or one per part (section 1.5). |
 | `NoteMap.h` | Cymbalis's note map: MIDI channel, notes per row, MIDI learn, pedal CC, sticks (section 1.3). |
@@ -32,7 +32,7 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
 - it builds the twin bake when the bake has doublets;
 - it keeps the error text of a preset that fails. That preset plays nothing, and `load` does not throw.
 
-**The packed bytes come from the owner.** `lookup` is a callback: given a packed name (`nova_ride.bake.pack`), it returns the bytes and their size, or null when the owner has none. It is also asked for a part delta's base bake by name (section 1.5). Cymbalis's callback looks in its binary data. The bytes need only stay valid until `load` returns.
+**The packed bytes come from the owner.** `lookup` is a callback: given a packed name (`nova_ride.bake.pack`), it returns the bytes and their size, or null when the owner has none. It is also asked for a part delta's base bake by name (section 1.5). Cymbalis's callback reads the packs from its bundle's resources folder, `Contents/Resources/presets`, through a `dhbundle::FileFolder` kept until `load` returns (since 2026-12-26; until then it looked in its binary data; `shared/dhbundle/README-bundle.md`, `docs/BUILDS.md`, "Packed presets in the bundle"). The bytes need only stay valid until `load` returns.
 
 **One library, many cymbals.** The library is held as `std::shared_ptr<const PresetLibrary>` and nothing in it changes after `load`. Any number of instruments may share it, on any threads; a kit of ten cymbals holds one copy of each bake. `load` allocates and takes a few hundred milliseconds: never on an audio thread.
 
@@ -222,7 +222,7 @@ Cymbalis's processor keeps what is JUCE's or the plugin's own:
   - When no cymbal plays a block, the shell clears its buffer before `endBlock`, as the processor always did. JUCE then marks the buffer clear and skips the gain (section 9).
 - **The TUNING meters.** `meterBlock`, `startHitMeter` (fed by the instrument's strike observer) and `readMeters`.
 - **The loader thread.** A `juce::Thread` calling `loaderTick` every 10 ms.
-- **The resources.** The lookup of the packed bakes in the binary data.
+- **The resources.** The lookup of the packed bakes: files in the plugin bundle's resources folder since 2026-12-26 (`shared/dhbundle`, which Modalis can use for its own bundles), in the binary data until then.
 - **The editor.** Its size and page, and `createEditor`.
 - **The session XML.** The `Session` element's attributes from `toAttributes`, then `editorWidth`, `editorHeight` and `editorPage`, the `Tuning` children (tuning files' JSON, only where a preset differs from its bake), the parameters' state, and the missing-Pan fix for old sessions.
 - **The public methods.** Every method the editor and the TUNING page call stays, as a forward to the instrument, the note map or the library.

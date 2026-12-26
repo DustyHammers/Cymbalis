@@ -25,6 +25,9 @@ option(CYMBALIS_WITH_TUNING "Build Cymbalis with the TUNING page" ON)
 add_subdirectory(shared/dhpool)
 # velmap: the VELOCITY MAP's maths, shared by the drums (Modalis) and the cymbals (docs/VELOCITY_MAP.md)
 add_subdirectory(shared/velmap)
+# dhbundle: data files kept once in a plugin bundle's resources folder, shared with Modalis
+# (shared/dhbundle/README-bundle.md): the packed presets since 2026-12-26
+add_subdirectory(shared/dhbundle)
 add_subdirectory(plugin/dsp)
 # cymbalis_instrument: the cymbal instrument layer, free of JUCE (docs/INSTRUMENT.md)
 add_subdirectory(shared/cymbal)
@@ -88,7 +91,9 @@ juce_add_plugin(Cymbalis
 # Packed presets. The JSON bakes in resources/presets/ (nl_amount 0, written by
 # tools/bake_preset.py; the hi-hat's by tools/bake_hihat.py; 20" 13" 9" PRIMAL STACK's three parts' by
 # tools/add_stack_rows.py and tools/merge_stack_part.py) are the source; at build time tools/pack_bake
-# packs each into the compact form the plugin embeds (plugin/PackedBake.h, docs/BUILDS.md).
+# packs each into the compact form the plugin reads (plugin/PackedBake.h, docs/BUILDS.md). Since 2026-12-26
+# the packs are files in each plugin bundle's resources, Contents/Resources/presets, once for every
+# architecture (docs/BUILDS.md, "Packed presets in the bundle"); until then they were compiled into the code.
 # ---------------------------------------------------------------------------
 juce_add_console_app(CymbalisPackBake PRODUCT_NAME "cymbalis_pack_bake")
 target_sources(CymbalisPackBake PRIVATE tools/pack_bake/main.cpp plugin/PackedBake.cpp)
@@ -145,9 +150,14 @@ foreach(preset nova_ride stine_flat_ride hammered_thin_ride swish raven paperthi
         VERBATIM)
     list(APPEND CYMBALIS_PACKED_PRESETS "${packed}")
 endforeach()
+# Every pack, made by building this target (the plugin's formats and the tools below depend on it).
+add_custom_target(CymbalisPacks DEPENDS ${CYMBALIS_PACKED_PRESETS})
+# The tools that compile the processor in (not in a plugin bundle) read the packs from the build's folder:
+# CYMBALIS_TOOL_PACK_DIR (plugin/PluginProcessor.cpp). Never set for the plugin.
+set(CYMBALIS_TOOL_DEFINITIONS CYMBALIS_TOOL_PACK_DIR="${CMAKE_CURRENT_BINARY_DIR}/presets")
 
 # ---------------------------------------------------------------------------
-# Compiled-in resources: the packed presets, and the UI artwork and fonts. The presets' photos
+# Compiled-in resources: the UI artwork and fonts (the packed presets until 2026-12-26). The presets' photos
 # in resources/ui/ are references only: the editor draws a wireframe cymbal instead
 # (docs/UI_SPEC.md section 11). Calibri Light is used when resources/ui/calibril.ttf exists;
 # Carlito Regular stands in until then. Pinyon Script draws the DHammers logo (UI_SPEC
@@ -155,7 +165,6 @@ endforeach()
 # to them in resources/ui/; docs/BUILDS.md).
 # ---------------------------------------------------------------------------
 set(CYMBALIS_RESOURCES
-    ${CYMBALIS_PACKED_PRESETS}
     resources/ui/CYMBALIS_Background_logo.png
     resources/ui/Carlito-Regular.ttf
     resources/ui/PinyonScript-Regular.ttf
@@ -212,6 +221,7 @@ target_link_libraries(Cymbalis
         cymbalis_cymbal_ui # the cymbal page's sources (shared/cymbal_ui), before the instrument layer it needs
         cymbalis_instrument # before cymbalis_fast, which it links: one copy on the link line
         cymbalis_fast
+        dhbundle
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_dsp
@@ -219,6 +229,56 @@ target_link_libraries(Cymbalis
     PUBLIC
         juce::juce_recommended_config_flags
         juce::juce_recommended_lto_flags
+        juce::juce_recommended_warning_flags
+)
+
+# ---------------------------------------------------------------------------
+# The packed presets in each format's bundle (docs/BUILDS.md, "Packed presets in the bundle"):
+# <bundle>/Contents/Resources/presets/<preset>.bake.pack, one copy for every architecture, beside the code
+# (<bundle>/Contents/MacOS on macOS, Contents/<arch>-linux on Linux). Each format's copy step runs before its
+# plugin target, so its ad-hoc signature (JUCE's, and CI's) covers them, and again whenever a pack changes; the
+# folder is emptied first, so a pack no longer built doesn't stay.
+# ---------------------------------------------------------------------------
+foreach(format IN LISTS CYMBALIS_FORMATS)
+    set(plugin_target Cymbalis_${format})
+    set(dest "$<TARGET_FILE_DIR:${plugin_target}>/../Resources/presets")
+    set(stamp "${CMAKE_CURRENT_BINARY_DIR}/presets/${format}.copied")
+    add_custom_command(OUTPUT "${stamp}"
+        COMMAND "${CMAKE_COMMAND}" -E rm -rf "${dest}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${dest}"
+        COMMAND "${CMAKE_COMMAND}" -E copy ${CYMBALIS_PACKED_PRESETS} "${dest}"
+        COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
+        DEPENDS ${CYMBALIS_PACKED_PRESETS}
+        COMMENT "Copying the packed presets into the ${format} bundle"
+        VERBATIM)
+    add_custom_target(${plugin_target}_Presets DEPENDS "${stamp}")
+    add_dependencies(${plugin_target} ${plugin_target}_Presets)
+endforeach()
+
+# ---------------------------------------------------------------------------
+# cymbalis_bundlecheck: a built bundle carries the build's packs and every preset plays from them, the bundle
+# hosted with JUCE's plugin hosting (tools/cymbalis_bundlecheck/main.cpp; docs/BUILDS.md, "Packed presets in the
+# bundle"). CI runs it on both formats of every build.
+# ---------------------------------------------------------------------------
+juce_add_console_app(CymbalisBundleCheck PRODUCT_NAME "cymbalis_bundlecheck")
+target_sources(CymbalisBundleCheck PRIVATE tools/cymbalis_bundlecheck/main.cpp)
+target_include_directories(CymbalisBundleCheck PRIVATE shared/cymbal)
+target_compile_definitions(CymbalisBundleCheck PRIVATE
+    JUCE_PLUGINHOST_VST3=1
+    JUCE_PLUGINHOST_AU=1
+    JUCE_WEB_BROWSER=0
+    JUCE_USE_CURL=0
+)
+if(APPLE)
+    target_compile_options(CymbalisBundleCheck PRIVATE -Xarch_x86_64 -msse4.1)
+endif()
+target_link_libraries(CymbalisBundleCheck
+    PRIVATE
+        cymbalis_instrument
+        juce::juce_audio_processors
+        juce::juce_audio_utils
+    PUBLIC
+        juce::juce_recommended_config_flags
         juce::juce_recommended_warning_flags
 )
 
@@ -233,7 +293,9 @@ target_compile_definitions(CymbalisSnapshot PRIVATE
     JucePlugin_Name="Cymbalis"
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
+    ${CYMBALIS_TOOL_DEFINITIONS}
 )
+add_dependencies(CymbalisSnapshot CymbalisPacks)
 if(APPLE)
     target_compile_options(CymbalisSnapshot PRIVATE -Xarch_x86_64 -msse4.1)
 endif()
@@ -243,6 +305,7 @@ target_link_libraries(CymbalisSnapshot
         cymbalis_cymbal_ui
         cymbalis_instrument
         cymbalis_fast
+        dhbundle
         juce::juce_audio_utils
         juce::juce_audio_processors
         juce::juce_opengl
@@ -289,7 +352,9 @@ if(CYMBALIS_WITH_TUNING)
         JucePlugin_Name="Cymbalis"
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
+        ${CYMBALIS_TOOL_DEFINITIONS}
     )
+    add_dependencies(CymbalisChainOff CymbalisPacks)
     if(APPLE)
         target_compile_options(CymbalisChainOff PRIVATE -Xarch_x86_64 -msse4.1)
     endif()
@@ -299,6 +364,7 @@ if(CYMBALIS_WITH_TUNING)
             cymbalis_cymbal_ui
             cymbalis_instrument
             cymbalis_fast
+            dhbundle
             juce::juce_audio_utils
             juce::juce_audio_processors
             juce::juce_dsp
@@ -331,7 +397,9 @@ if(APPLE)
         JUCE_PLUGINHOST_AU=1
         JUCE_WEB_BROWSER=0
         JUCE_USE_CURL=0
+        ${CYMBALIS_TOOL_DEFINITIONS} # its "hits" mode's processor; the plugins it hosts read their own bundles
     )
+    add_dependencies(CymbalisUiTest CymbalisPacks)
     target_compile_options(CymbalisUiTest PRIVATE -Xarch_x86_64 -msse4.1)
     target_link_libraries(CymbalisUiTest
         PRIVATE
@@ -339,6 +407,7 @@ if(APPLE)
             cymbalis_cymbal_ui
             cymbalis_instrument
             cymbalis_fast
+            dhbundle
             juce::juce_audio_utils
             juce::juce_audio_processors
             juce::juce_dsp
