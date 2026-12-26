@@ -58,6 +58,14 @@ FetchContent_MakeAvailable(JUCE)
 # (docs/CYMBAL_PAGE.md); an INTERFACE library whose sources the editor's targets compile in.
 add_subdirectory(shared/cymbal_ui)
 
+# cymbalis_tuning_files: the tuning file format and the tuning files in the plugin bundle (docs/TUNING.md, "Tuning
+# files in the bundle"); shared so Modalis reads a tuning file by the same rules. Tuning code only.
+set(CYMBALIS_TUNING_LIBS)
+if(CYMBALIS_WITH_TUNING)
+    add_subdirectory(shared/cymbal_tuning)
+    set(CYMBALIS_TUNING_LIBS cymbalis_tuning_files)
+endif()
+
 # ---------------------------------------------------------------------------
 # Plugin identity
 #   Codes are 4 characters. AU rules: manufacturer code needs an upper-case
@@ -188,7 +196,6 @@ set(CYMBALIS_PLUGIN_SOURCES
 set(CYMBALIS_INCLUDE_DIRS plugin)
 if(CYMBALIS_WITH_TUNING)
     list(APPEND CYMBALIS_PLUGIN_SOURCES
-        plugin/tuning/TuningFields.cpp
         plugin/tuning/TuningProcessor.cpp
         plugin/tuning/TuningWindow.cpp
     )
@@ -219,6 +226,7 @@ target_link_libraries(Cymbalis
     PRIVATE
         CymbalisBinaryData
         cymbalis_cymbal_ui # the cymbal page's sources (shared/cymbal_ui), before the instrument layer it needs
+        ${CYMBALIS_TUNING_LIBS} # the tuning file format and the bundle's tuning files (shared/cymbal_tuning)
         cymbalis_instrument # before cymbalis_fast, which it links: one copy on the link line
         cymbalis_fast
         dhbundle
@@ -237,15 +245,19 @@ target_link_libraries(Cymbalis
 # <bundle>/Contents/Resources/presets/<preset>.bake.pack, one copy for every architecture, beside the code
 # (<bundle>/Contents/MacOS on macOS, Contents/<arch>-linux on Linux). Each format's copy step runs before its
 # plugin target, so its ad-hoc signature (JUCE's, and CI's) covers them, and again whenever a pack changes; the
-# folder is emptied first, so a pack no longer built doesn't stay.
+# folder is emptied first, so a pack no longer built doesn't stay. The same step makes the bundle's empty tuning
+# folder, Contents/Resources/tuning (docs/TUNING.md, "Tuning files in the bundle"), where the owner puts a tuning
+# file to override a preset's bake; nothing is copied into it and it is never emptied.
 # ---------------------------------------------------------------------------
 foreach(format IN LISTS CYMBALIS_FORMATS)
     set(plugin_target Cymbalis_${format})
     set(dest "$<TARGET_FILE_DIR:${plugin_target}>/../Resources/presets")
+    set(tuning_dest "$<TARGET_FILE_DIR:${plugin_target}>/../Resources/tuning")
     set(stamp "${CMAKE_CURRENT_BINARY_DIR}/presets/${format}.copied")
     add_custom_command(OUTPUT "${stamp}"
         COMMAND "${CMAKE_COMMAND}" -E rm -rf "${dest}"
         COMMAND "${CMAKE_COMMAND}" -E make_directory "${dest}"
+        COMMAND "${CMAKE_COMMAND}" -E make_directory "${tuning_dest}"
         COMMAND "${CMAKE_COMMAND}" -E copy ${CYMBALIS_PACKED_PRESETS} "${dest}"
         COMMAND "${CMAKE_COMMAND}" -E touch "${stamp}"
         DEPENDS ${CYMBALIS_PACKED_PRESETS}
@@ -303,6 +315,7 @@ target_link_libraries(CymbalisSnapshot
     PRIVATE
         CymbalisBinaryData
         cymbalis_cymbal_ui
+        ${CYMBALIS_TUNING_LIBS}
         cymbalis_instrument
         cymbalis_fast
         dhbundle
@@ -362,6 +375,7 @@ if(CYMBALIS_WITH_TUNING)
         PRIVATE
             CymbalisBinaryData
             cymbalis_cymbal_ui
+            ${CYMBALIS_TUNING_LIBS}
             cymbalis_instrument
             cymbalis_fast
             dhbundle
@@ -405,6 +419,7 @@ if(APPLE)
         PRIVATE
             CymbalisBinaryData
             cymbalis_cymbal_ui
+            ${CYMBALIS_TUNING_LIBS}
             cymbalis_instrument
             cymbalis_fast
             dhbundle
