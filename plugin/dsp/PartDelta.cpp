@@ -1,6 +1,7 @@
 #include "PartDelta.h"
 
 #include "Bake.h"
+#include "Pcg64.h"
 
 #include <algorithm>
 #include <cmath>
@@ -72,6 +73,16 @@ const char* const kHatsKeys[] = { "rule", "description", "flatten_exponent", "fl
 const char* const kNotForHatsRule[] = { "added_modes", "doublets", "edge_tail", "chain" };
 // The hi-hat block's bands (the engine's one-third-octave bands).
 constexpr size_t kHatsBands = 22;
+// The hats-voice rule (tools/make_part_delta.py's HATS_VOICE_*): its values, those above 0, its keys; the shared arrays
+// it makes (every other shared value of its base must be null).
+const char* const kHatsVoiceValues[] = { "keep_from_hz", "keep_fraction", "weight_exponent", "bell_tilt", "bell_gain_db", "freq_scale",
+                                         "ring_open", "ring_closed", "keep_frames" };
+const char* const kHatsVoicePositive[] = { "keep_fraction", "weight_exponent", "freq_scale", "ring_open", "ring_closed" };
+const char* const kHatsVoiceKeys[] = { "rule", "description", "keep_from_hz", "keep_fraction", "weight_exponent", "bell_tilt",
+                                       "bell_gain_db", "freq_scale", "ring_open", "ring_closed", "keep_frames", "voice_gains_db",
+                                       "open_stretch", "final_gains_db" };
+const char* const kHatsVoiceShared[] = { "freq_hz", "t60_s", "drift_hz", "exc_norm", "edge_weight", "bell_weight", "pick_l", "pick_r",
+                                         "lfo_rate_hz", "lfo_phase", "mode_step_re", "mode_step_im" };
 // The lock's walk skips these top-level values (a delta replaces them, or they only record how the bake was made) and,
 // in each entry, the values an entry of a delta may carry (kEntry).
 const char* const kLockSkippedTopLevel[] = { "generator", "created_utc", "python", "preset", "notes", "geometry", "stack", "tuning" };
@@ -165,6 +176,8 @@ std::string needsVersion2 (const json::Value& delta)
                 return "the china rule";
             if (rule->string() == "hats")
                 return "the hats rule";
+            if (rule->string() == "hats-voice")
+                return "the hats-voice rule";
         }
     if (const auto* replace = member (delta, "replace"))
         for (const auto& [key, value] : replace->object())
@@ -1404,6 +1417,713 @@ Members deriveHats (const json::Value& base, const json::Value& rule, const std:
     return root;
 }
 
+// ---------------------------------------------------------------------------------------------------------------
+// The hats-voice rule (`derive`, rule "hats-voice"; docs/PORT_MAP.md, "15\" RAVEN HIHATS from 14\" THIN DARK HI
+// HATS"): a pair of hi-hats made from the base's hi-hat block, every knot's raw envelope in it, and baked again as
+// tools/bake_hihat.py bakes, in the order of operations of tools/make_part_delta.py's derive_hats_voice (its
+// derive.description says each step). Its log, exp, pow, log10, cos and sin, the sums through interpolation, the
+// band rates' fits and the bell's norms make every array it computes, to within the last bits of the maths library.
+
+// np.interp at one x (xp rising): fp[0] below, fp[n - 1] (or `right`, when `hasRight`) above (tools/make_part_delta.py,
+// hv_interp).
+double hvInterp (double x, const std::vector<double>& xp, const std::vector<double>& fp, bool hasRight = false, double right = 0.0)
+{
+    const size_t n = xp.size();
+    if (x < xp[0])
+        return fp[0];
+    if (x > xp[n - 1])
+        return hasRight ? right : fp[n - 1];
+    if (x == xp[n - 1])
+        return fp[n - 1];
+    size_t lo = 0, hi = n - 1;
+    while (hi - lo > 1)
+    {
+        const size_t mid = (lo + hi) / 2;
+        if (xp[mid] <= x)
+            lo = mid;
+        else
+            hi = mid;
+    }
+    const double slope = (fp[lo + 1] - fp[lo]) / (xp[lo + 1] - xp[lo]);
+    return slope * (x - xp[lo]) + fp[lo];
+}
+
+double hvNorm (const std::vector<double>& v)
+{
+    double s = 0.0;
+    for (double x : v)
+        s += x * x;
+    return std::sqrt (s);
+}
+
+using Rows = std::vector<std::vector<double>>; // bands x frames
+
+// Each band after `keep` frames played scale[b] x as long, in log amplitude (floor 1e-12), interpolated; past its end
+// log `right` (hasRight) or the last value held (hv_timewarp).
+Rows hvTimewarp (const Rows& rows, const std::vector<double>& scale, size_t keep, bool hasRight, double right)
+{
+    const size_t frames = rows[0].size();
+    const double most = *std::max_element (scale.begin(), scale.end());
+    const size_t total = keep + static_cast<size_t> (std::ceil (double (frames - keep) * most));
+    std::vector<double> xp (frames);
+    for (size_t k = 0; k < frames; ++k)
+        xp[k] = double (k);
+    Rows out;
+    for (size_t b = 0; b < rows.size(); ++b)
+    {
+        const double s = scale[b];
+        std::vector<double> le (frames), o (total);
+        for (size_t k = 0; k < frames; ++k)
+            le[k] = std::log (std::max (rows[b][k], 1e-12));
+        for (size_t k = 0; k < total; ++k)
+        {
+            const double tn = double (k);
+            o[k] = std::exp (hvInterp (tn < double (keep) ? tn : double (keep) + (tn - double (keep)) / s, xp, le, hasRight, right));
+        }
+        out.push_back (std::move (o));
+    }
+    return out;
+}
+
+// docs/hihat_reference.py _impulsive: each band's rise replaced by its decay after its peak, at most max_db.
+Rows hvImpulsive (const Rows& rows, size_t look, double maxDb)
+{
+    Rows out;
+    for (const auto& x : rows)
+    {
+        std::vector<double> o = x;
+        if (*std::max_element (x.begin(), x.end()) > 0.0)
+        {
+            size_t p = 0;
+            for (size_t k = 1; k < std::min (look, x.size()); ++k)
+                if (x[k] > x[p])
+                    p = k;
+            const size_t q = std::min (x.size() - 1, p + 3);
+            double slope = x[q] > 0.0 && x[p] > 0.0 ? (20.0 * std::log10 (x[q] / x[p])) / double (q - p) : -1.0;
+            slope = std::min (slope, 0.0);
+            for (size_t k = 0; k <= p; ++k)
+                o[k] = x[p] * std::pow (10.0, std::min (-slope * double (p - k), maxDb) / 20.0);
+        }
+        out.push_back (std::move (o));
+    }
+    return out;
+}
+
+size_t hvPeakFrame (const Rows& rows)
+{
+    double best = -1.0;
+    size_t p = 0;
+    for (size_t k = 0; k < rows[0].size(); ++k)
+    {
+        double s = 0.0;
+        for (const auto& row : rows)
+            s += row[k] * row[k];
+        if (s > best)
+        {
+            best = s;
+            p = k;
+        }
+    }
+    return p;
+}
+
+// docs/hihat_reference.py _lvl100: each band's mean square over the 10 frames from the peak frame, in dB.
+std::vector<double> hvLevel (const Rows& rows)
+{
+    const size_t p = hvPeakFrame (rows);
+    std::vector<double> out;
+    for (const auto& row : rows)
+    {
+        const size_t end = std::min (row.size(), p + 10);
+        double s = 0.0;
+        for (size_t k = p; k < end; ++k)
+            s += row[k] * row[k];
+        out.push_back (10.0 * std::log10 (s / double (end - p) + 1e-20));
+    }
+    return out;
+}
+
+// docs/hihat_reference.py _band_rate: each band's decay rate after the peak frame, the slope of a least-squares line
+// over 0.05-1.5 s above -60 dB (more than 5 points, else 20 dB/s), at least 2 dB/s, in 1/s.
+std::vector<double> hvBandRate (const Rows& rows, double frameS)
+{
+    const size_t p = hvPeakFrame (rows);
+    std::vector<double> out;
+    for (const auto& row : rows)
+    {
+        std::vector<double> en;
+        for (size_t k = p; k < row.size(); ++k)
+            en.push_back (row[k] * row[k]);
+        const double top = std::max (*std::max_element (en.begin(), en.end()), 1e-30);
+        std::vector<double> xs, ys;
+        for (size_t k = 0; k < en.size(); ++k)
+        {
+            const double y = 10.0 * std::log10 (en[k] / top + 1e-15);
+            const double x = double (k) * frameS;
+            if (x > 0.05 && x < 1.5 && y > -60.0)
+            {
+                xs.push_back (x);
+                ys.push_back (y);
+            }
+        }
+        double k = -20.0;
+        if (xs.size() > 5)
+        {
+            double sx = 0.0, sy = 0.0;
+            for (double x : xs)
+                sx += x;
+            for (double y : ys)
+                sy += y;
+            const double xm = sx / double (xs.size()), ym = sy / double (ys.size());
+            double sxy = 0.0, sxx = 0.0;
+            for (size_t i = 0; i < xs.size(); ++i)
+            {
+                sxy += (xs[i] - xm) * (ys[i] - ym);
+                sxx += (xs[i] - xm) * (xs[i] - xm);
+            }
+            k = sxy / sxx;
+        }
+        out.push_back (std::max (-k, 2.0) / 8.686);
+    }
+    return out;
+}
+
+// docs/hihat_reference.py free_envelope: FREE RING's envelope of the fully open knot (75th percentile over 31 frames,
+// the first 5 kept, never rising, below 1.5e-9 nothing).
+Rows hvFreeEnvelope (const Rows& rows)
+{
+    constexpr size_t span = 31, keep = 5, rank = 23, h = span / 2; // rank: int(31 x 75 / 100)
+    constexpr double floor = 1.5e-9;
+    Rows out;
+    for (const auto& e : rows)
+    {
+        const size_t n = e.size();
+        std::vector<double> L (n), F (n), w (span), o (n);
+        for (size_t k = 0; k < n; ++k)
+            L[k] = std::log (std::max (e[k], 1e-9));
+        for (size_t k = 0; k < n; ++k)
+        {
+            for (size_t j = 0; j < span; ++j)
+                w[j] = L[size_t (std::min (std::max (long (k) + long (j) - long (h), 0L), long (n) - 1))];
+            std::sort (w.begin(), w.end());
+            F[k] = w[rank];
+        }
+        for (size_t k = 0; k < std::min (keep, n); ++k)
+            F[k] = L[k];
+        for (size_t k = keep; k < n; ++k)
+            F[k] = std::min (F[k], F[k - 1]);
+        for (size_t k = 0; k < n; ++k)
+            o[k] = std::exp (F[k]);
+        for (size_t k = 0; k < std::min (keep, n); ++k)
+            o[k] = e[k];
+        for (size_t k = keep; k < n; ++k)
+            o[k] = std::min (o[k], o[k - 1]);
+        for (size_t k = keep; k < n; ++k)
+            if (o[k] < floor)
+                o[k] = 0.0;
+        out.push_back (std::move (o));
+    }
+    return out;
+}
+
+uint64_t hvHex64 (const std::string& s, size_t from)
+{
+    uint64_t v = 0;
+    for (size_t i = from; i < from + 16; ++i)
+    {
+        const char c = s[i];
+        const int d = c >= '0' && c <= '9' ? c - '0' : c >= 'a' && c <= 'f' ? c - 'a' + 10 : c >= 'A' && c <= 'F' ? c - 'A' + 10 : -1;
+        if (d < 0)
+            throw BakeError ("the hats-voice rule: a bad hex digit in a PCG64 state");
+        v = (v << 4) | uint64_t (d);
+    }
+    return v;
+}
+
+// A numpy PCG64 stream from the base's rng block (its post-seeding state and increment).
+Pcg64 hvStream (const json::Value& base, const char* which, const std::string& name, const std::string& file)
+{
+    const auto* rng = member (base, "rng");
+    const auto* streams = rng != nullptr ? member (*rng, "streams") : nullptr;
+    const auto* s = streams != nullptr ? member (*streams, which) : nullptr;
+    const auto* state = s != nullptr ? member (*s, "state") : nullptr;
+    const auto* inc = s != nullptr ? member (*s, "inc") : nullptr;
+    if (state == nullptr || inc == nullptr || ! state->isString() || ! inc->isString() || state->string().size() != 34
+        || inc->string().size() != 34)
+        throw BakeError (name + ": the hats-voice rule needs " + file + "'s rng stream " + which);
+    return Pcg64 (Pcg64::make128 (hvHex64 (state->string(), 2), hvHex64 (state->string(), 18)),
+                  Pcg64::make128 (hvHex64 (inc->string(), 2), hvHex64 (inc->string(), 18)));
+}
+
+// numpy's uniform(low, high), fused into one FMA or not as numpy was compiled (Bake.cpp checks either form).
+double hvUniform (bool fused, double low, double range, double u)
+{
+    return fused ? std::fma (range, u, low) : low + range * u;
+}
+
+// The pick vectors (uniform(0.6, 1.0, n) x choice([-1, 1], n), L then R) and the LFO tables (uniform(0.7, 1.3, n) x
+// the wander rate, then uniform(0, 2 pi, n)) for n modes, as tools/bake_hihat.py draws them.
+std::vector<double> hvPicks (Pcg64 g, size_t n, bool fused)
+{
+    std::vector<double> out (2 * n), mag (n);
+    for (int side = 0; side < 2; ++side)
+    {
+        for (size_t i = 0; i < n; ++i)
+            mag[i] = hvUniform (fused, 0.6, 1.0 - 0.6, g.nextDouble());
+        for (size_t i = 0; i < n; ++i)
+            out[size_t (side) * n + i] = mag[i] * (g.choiceIndex2() == 0 ? -1.0 : 1.0);
+    }
+    return out;
+}
+
+std::vector<double> hvLfo (Pcg64 g, size_t n, bool fused, double rateHz)
+{
+    std::vector<double> out (2 * n);
+    for (size_t i = 0; i < n; ++i)
+        out[i] = hvUniform (fused, 0.7, 1.3 - 0.7, g.nextDouble()) * rateHz;
+    const double twoPi = 2.0 * 3.141592653589793;
+    for (size_t i = 0; i < n; ++i)
+        out[n + i] = hvUniform (fused, 0.0, twoPi - 0.0, g.nextDouble());
+    return out;
+}
+
+Members deriveHatsVoice (const json::Value& base, const json::Value& rule, const std::string& name, const std::string& file)
+{
+    checkObject (&rule, "derive", kHatsVoiceKeys, name);
+    const auto* ruleName = member (rule, "rule");
+    if (ruleName == nullptr || ! ruleName->isString() || ruleName->string() != "hats-voice")
+        throw BakeError (name + ": the part delta's derive.rule is " + text (ruleName) + ", not the hats-voice rule \"hats-voice\"");
+    const auto value = [&] (const char* key) {
+        const auto* v = member (rule, key);
+        const bool above = among (key, kHatsVoicePositive);
+        if (v == nullptr || ! v->isNumber() || ! std::isfinite (v->number()) || (above && ! (v->number() > 0.0)))
+            throw BakeError (name + ": the part delta's derive." + key + " must be a number" + (above ? " above 0" : ""));
+        return v->number();
+    };
+    for (const char* key : kHatsVoiceValues)
+        value (key);
+    const double keepFramesV = value ("keep_frames");
+    if (keepFramesV != std::floor (keepFramesV) || keepFramesV < 0.0 || value ("keep_fraction") > 1.0)
+        throw BakeError (name + ": the part delta's derive.keep_frames must be a whole number 0 or above and its keep_fraction at most 1");
+    const size_t keepFrames = static_cast<size_t> (keepFramesV);
+    const auto bands = [&] (const char* key) {
+        std::vector<double> g;
+        const auto* v = member (rule, key);
+        if (v != nullptr && v->isArray())
+            for (const auto& x : v->array())
+                g.push_back (x.isNumber() && std::isfinite (x.number()) ? x.number() : std::nan (""));
+        if (g.size() != kHatsBands || std::any_of (g.begin(), g.end(), [] (double x) { return std::isnan (x); }))
+            throw BakeError (name + ": the part delta's derive." + key + " must be " + std::to_string (kHatsBands) + " numbers");
+        return g;
+    };
+    const std::vector<double> voiceDb = bands ("voice_gains_db"), stretch = bands ("open_stretch"), finalDb = bands ("final_gains_db");
+    if (std::any_of (stretch.begin(), stretch.end(), [] (double x) { return ! (x > 0.0); }))
+        throw BakeError (name + ": the part delta's derive.open_stretch must be above 0 in every band");
+    for (const char* key : kNotForHatsRule)
+        if (const auto* v = member (base, key); v != nullptr && ! v->isNull())
+            throw BakeError (name + ": the hats-voice rule derives hi-hats of one bank; its base " + file + " has a " + key + " block");
+    const auto* nModes = member (base, "n_modes");
+    const auto* sharedV = member (base, "shared");
+    const auto* hihatV = member (base, "hihat");
+    const auto* srV = member (base, "sample_rate");
+    if (nModes == nullptr || ! nModes->isNumber() || sharedV == nullptr || ! sharedV->isObject() || hihatV == nullptr || ! hihatV->isObject()
+        || srV == nullptr || ! srV->isNumber())
+        throw BakeError (name + ": the hats-voice rule needs its base " + file + "'s n_modes, sample_rate, shared and hihat block");
+    for (const auto& [key, v] : sharedV->object())
+        if (! among (key, kHatsVoiceShared) && ! v.isNull())
+            throw BakeError (name + ": the hats-voice rule bakes the hats again; its base " + file + " has shared." + key
+                             + ", which it would not make");
+    const auto* hhFormat = member (*hihatV, "format");
+    const auto* hhBands = member (*hihatV, "bands");
+    const auto* knotsV = member (*hihatV, "knots");
+    if (hhFormat == nullptr || ! hhFormat->isString() || hhFormat->string() != "cymbalis-hihat-1" || hhBands == nullptr
+        || ! hhBands->isNumber() || hhBands->number() != double (kHatsBands) || knotsV == nullptr || ! knotsV->isArray())
+        throw BakeError (name + ": the hats-voice rule needs its base " + file + "'s hi-hat block (cymbalis-hihat-1, 22 bands, knots)");
+    const size_t n = static_cast<size_t> (nModes->number());
+    const std::string owner = file + "'s";
+    const char* rn = "hats-voice";
+    const Array fA = arrayAt (member (*sharedV, "freq_hz"), "shared.freq_hz", 1, name, owner, rn);
+    const Array bandA = arrayAt (member (*hihatV, "mode_band"), "hihat.mode_band", 1, name, owner, rn);
+    if (fA.data.size() != n || bandA.data.size() != n)
+        throw BakeError (name + ": " + file + "'s hihat.mode_band must give each of its " + std::to_string (n) + " modes a band");
+    const std::vector<double>& f = fA.data;
+    std::vector<size_t> band (n);
+    for (size_t i = 0; i < n; ++i)
+    {
+        const double b = bandA.data[i];
+        if (! (b >= 0.0 && b < double (kHatsBands)) || b != std::floor (b))
+            throw BakeError (name + ": " + file + "'s hihat.mode_band must give each of its modes a band 0 .. 21");
+        band[i] = static_cast<size_t> (b);
+    }
+    std::vector<double> edges (kHatsBands + 1), centres (kHatsBands);
+    for (size_t j = 0; j <= kHatsBands; ++j)
+        edges[j] = 11404.0 * std::pow (2.0, (double (j) - 21.0) / 3.0);
+    for (size_t j = 0; j < kHatsBands; ++j)
+        centres[j] = edges[j] * std::pow (2.0, 1.0 / 6.0);
+    centres[0] = 100.0;
+
+    struct Knot
+    {
+        const json::Value* v;
+        std::string id;
+        bool open;
+    };
+    std::vector<Knot> mainKnots, splashKnots;
+    for (const auto& kv : knotsV->array())
+    {
+        if (! kv.isObject())
+            throw BakeError (name + ": " + file + "'s hihat knots must be objects");
+        const auto* idV = member (kv, "id");
+        const auto* art = member (kv, "articulation");
+        const auto* op = member (kv, "openness");
+        const std::string kid = idV != nullptr && idV->isString() ? idV->string() : std::string ("?");
+        if (art == nullptr || ! art->isString() || op == nullptr || ! op->isNumber())
+            throw BakeError (name + ": " + file + "'s hihat knot " + kid + " needs its articulation and openness");
+        const auto* raw = member (kv, "raw");
+        if (raw == nullptr || raw->isNull())
+            throw BakeError (name + ": the hats-voice rule needs every knot's raw envelope; " + file + "'s knot " + kid
+                             + " has none (bake it with tools/bake_hihat.py --raw-all)");
+        (art->string() == "splash" ? splashKnots : mainKnots).push_back ({ &kv, kid, op->number() > 0.0 });
+    }
+    if (mainKnots.empty())
+        throw BakeError (name + ": " + file + "'s hihat block has no knots");
+    const auto rowsOf = [&] (const Knot& k, const char* key) {
+        const Array e = arrayAt (member (*k.v, key), "hihat knot " + k.id + " " + key, 2, name, owner, rn);
+        const size_t rows = e.shape[0], frames = e.shape[1];
+        if (rows != kHatsBands || frames < 1)
+            throw BakeError (name + ": " + file + "'s hihat knot " + k.id + " " + key + " has not 22 bands");
+        Rows out (rows);
+        for (size_t b = 0; b < rows; ++b)
+            out[b].assign (e.data.begin() + long (b * frames), e.data.begin() + long ((b + 1) * frames));
+        return out;
+    };
+    const auto weightsOf = [&] (const Knot& k, const char* key) {
+        Array w = arrayAt (member (*k.v, key), "hihat knot " + k.id + " " + key, 1, name, owner, rn);
+        if (w.data.size() != n)
+            throw BakeError (name + ": " + file + "'s hihat knot " + k.id + " " + key + " has not its " + std::to_string (n) + " modes");
+        return w.data;
+    };
+
+    // 1. Fewer overtones.
+    std::vector<std::vector<double>> W;
+    for (const auto& k : mainKnots)
+        W.push_back (weightsOf (k, "weights"));
+    std::vector<bool> keep (n, true);
+    const double keepFrom = value ("keep_from_hz"), keepFraction = value ("keep_fraction");
+    for (size_t b = 0; b < kHatsBands; ++b)
+    {
+        std::vector<size_t> idx;
+        for (size_t i = 0; i < n; ++i)
+            if (band[i] == b)
+                idx.push_back (i);
+        if (idx.empty() || centres[b] < keepFrom)
+            continue;
+        std::vector<double> mean (n, 0.0);
+        for (size_t i : idx)
+        {
+            double acc = 0.0;
+            for (const auto& w : W)
+                acc += w[i];
+            mean[i] = acc / double (W.size());
+        }
+        const size_t m = std::max<size_t> (1, static_cast<size_t> (std::nearbyint (double (idx.size()) * keepFraction)));
+        std::stable_sort (idx.begin(), idx.end(), [&] (size_t x, size_t y) { return -mean[x] < -mean[y]; });
+        for (size_t j = m; j < idx.size(); ++j)
+            keep[idx[j]] = false;
+    }
+    std::vector<size_t> kept;
+    for (size_t i = 0; i < n; ++i)
+        if (keep[i])
+            kept.push_back (i);
+    const size_t nk = kept.size();
+    const double p = value ("weight_exponent"), fs = value ("freq_scale");
+    std::vector<double> f2 (nk);
+    std::vector<size_t> band2 (nk);
+    for (size_t j = 0; j < nk; ++j)
+    {
+        f2[j] = f[kept[j]] * fs;
+        size_t b = 0;
+        while (b < kHatsBands && edges[b + 1] <= f2[j])
+            ++b;
+        band2[j] = std::min (b, kHatsBands - 1);
+    }
+    const auto weights = [&] (const std::vector<double>& w) {
+        std::vector<double> v (nk);
+        for (size_t j = 0; j < nk; ++j)
+            v[j] = std::pow (w[kept[j]], p); // 2.
+        for (size_t b = 0; b < kHatsBands; ++b)
+        {
+            std::vector<size_t> sel;
+            std::vector<double> vals;
+            for (size_t j = 0; j < nk; ++j)
+                if (band[kept[j]] == b)
+                {
+                    sel.push_back (j);
+                    vals.push_back (v[j]);
+                }
+            const double nm = hvNorm (vals);
+            if (! sel.empty() && nm > 0.0)
+                for (size_t j : sel)
+                    v[j] = v[j] / nm;
+        }
+        for (size_t b = 0; b < kHatsBands; ++b) // 5.
+        {
+            std::vector<size_t> sel;
+            std::vector<double> vals;
+            for (size_t j = 0; j < nk; ++j)
+                if (band2[j] == b)
+                {
+                    sel.push_back (j);
+                    vals.push_back (v[j]);
+                }
+            const double nm = hvNorm (vals);
+            for (size_t j : sel)
+                v[j] = nm > 0.0 ? v[j] / nm : 1.0 / std::sqrt (double (sel.size()));
+        }
+        return v;
+    };
+    std::vector<double> g1 (kHatsBands), g2 (kHatsBands), lf (kHatsBands), q (kHatsBands);
+    for (size_t b = 0; b < kHatsBands; ++b)
+    {
+        g1[b] = std::pow (10.0, voiceDb[b] / 20.0);
+        g2[b] = std::pow (10.0, finalDb[b] / 20.0);
+        lf[b] = std::log (centres[b]);
+        q[b] = std::log (centres[b] / fs);
+    }
+    const double ringOpen = value ("ring_open"), ringClosed = value ("ring_closed");
+    const auto envelope = [&] (Rows rows, bool open) {
+        for (size_t b = 0; b < kHatsBands; ++b) // 3. voice
+            for (double& x : rows[b])
+                x = x * g1[b];
+        if (open)
+            rows = hvTimewarp (rows, stretch, keepFrames, true, -60.0); // 3. clang
+        const size_t frames = rows[0].size();
+        Rows moved (kHatsBands, std::vector<double> (frames)); // 5. size
+        std::vector<double> col (kHatsBands);
+        for (size_t k = 0; k < frames; ++k)
+        {
+            for (size_t b = 0; b < kHatsBands; ++b)
+                col[b] = std::log (std::max (rows[b][k], 1e-12));
+            for (size_t b = 0; b < kHatsBands; ++b)
+                moved[b][k] = std::exp (hvInterp (q[b], lf, col));
+        }
+        const double r = open ? ringOpen : ringClosed; // 6. heavier
+        if (r != 1.0)
+            moved = hvTimewarp (moved, std::vector<double> (kHatsBands, r), keepFrames, false, 0.0);
+        for (size_t b = 0; b < kHatsBands; ++b) // 7.
+            for (double& x : moved[b])
+                x = x * g2[b];
+        return moved;
+    };
+    const auto* firing = member (*hihatV, "stick_firing");
+    const auto* lookV = firing != nullptr ? member (*firing, "look_frames") : nullptr;
+    const auto* maxDbV = firing != nullptr ? member (*firing, "max_db") : nullptr;
+    const auto* frameSV = member (*hihatV, "frame_s");
+    if (lookV == nullptr || ! lookV->isNumber() || maxDbV == nullptr || ! maxDbV->isNumber() || frameSV == nullptr || ! frameSV->isNumber())
+        throw BakeError (name + ": the hats-voice rule needs " + file + "'s hihat.stick_firing and frame_s");
+    const size_t look = static_cast<size_t> (lookV->number());
+    const double maxDb = maxDbV->number(), frameS = frameSV->number();
+    std::vector<Rows> raw;
+    std::vector<std::vector<double>> wts;
+    int freeKnot = -1;
+    std::vector<double> freeWeights;
+    for (size_t i = 0; i < mainKnots.size(); ++i)
+    {
+        const auto& k = mainKnots[i];
+        raw.push_back (envelope (rowsOf (k, "raw"), k.open));
+        wts.push_back (weights (weightsOf (k, "weights")));
+        if (const auto* wf = member (*k.v, "weights_free"); wf != nullptr && ! wf->isNull())
+        {
+            freeKnot = int (i);
+            freeWeights = weights (weightsOf (k, "weights_free"));
+        }
+    }
+    std::vector<Rows> sraw;
+    std::vector<std::vector<double>> swts;
+    for (const auto& k : splashKnots)
+    {
+        sraw.push_back (envelope (rowsOf (k, "raw"), true));
+        swts.push_back (weights (weightsOf (k, "weights")));
+    }
+    // 4. The bell.
+    const auto* bellV = member (*hihatV, "bell");
+    if (bellV == nullptr || ! bellV->isObject())
+        throw BakeError (name + ": the hats-voice rule needs " + file + "'s hihat.bell");
+    const Array bg = arrayAt (member (*bellV, "gains"), "hihat.bell.gains", 2, name, owner, rn);
+    const size_t nr = bg.shape[0];
+    if (bg.shape[1] != n)
+        throw BakeError (name + ": " + file + "'s hihat.bell.gains has not its " + std::to_string (n) + " modes");
+    const double bellGain = std::pow (10.0, value ("bell_gain_db") / 20.0), tilt = value ("bell_tilt");
+    Array bellOut { { nr, nk }, {} };
+    for (size_t r = 0; r < nr; ++r)
+    {
+        std::vector<double> g0 (nk), g (nk);
+        for (size_t j = 0; j < nk; ++j)
+        {
+            g0[j] = bg.data[r * n + kept[j]];
+            g[j] = g0[j] * std::pow (f[kept[j]] / 1000.0, tilt);
+        }
+        const double sc = hvNorm (g0) / std::max (hvNorm (g), 1e-30);
+        for (size_t j = 0; j < nk; ++j)
+            bellOut.data.push_back (g[j] * sc * bellGain);
+    }
+    // The bake again.
+    const auto* rk = member (*hihatV, "rate_knots");
+    const auto* rkIds = rk != nullptr ? member (*rk, "ids") : nullptr;
+    if (rkIds == nullptr || ! rkIds->isArray())
+        throw BakeError (name + ": the hats-voice rule needs " + file + "'s hihat.rate_knots");
+    const Array rkOpen = arrayAt (member (*rk, "openness"), "hihat.rate_knots.openness", 1, name, owner, rn);
+    if (rkOpen.data.size() != rkIds->array().size())
+        throw BakeError (name + ": " + file + "'s hihat.rate_knots must give each knot its openness");
+    std::vector<size_t> rkKnot;
+    for (const auto& id : rkIds->array())
+    {
+        size_t at = mainKnots.size();
+        for (size_t i = 0; i < mainKnots.size(); ++i)
+            if (id.isString() && mainKnots[i].id == id.string())
+                at = i;
+        if (at == mainKnots.size())
+            throw BakeError (name + ": " + file + "'s hihat.rate_knots names a knot it has not");
+        rkKnot.push_back (at);
+    }
+    const auto fullOpenAt = std::find (rkOpen.data.begin(), rkOpen.data.end(), 1.0);
+    if (fullOpenAt == rkOpen.data.end())
+        throw BakeError (name + ": " + file + "'s hihat.rate_knots has no fully open knot");
+    const size_t fullOpen = size_t (fullOpenAt - rkOpen.data.begin());
+    Array rates { { rkKnot.size(), kHatsBands }, {} };
+    std::vector<double> openRate;
+    for (size_t r = 0; r < rkKnot.size(); ++r)
+    {
+        const auto rr = hvBandRate (raw[rkKnot[r]], frameS);
+        rates.data.insert (rates.data.end(), rr.begin(), rr.end());
+        if (r == fullOpen)
+            openRate = rr;
+    }
+    const double log1000 = std::log (1000.0), sr = srV->number();
+    std::vector<double> t60 (nk), stepRe (nk), stepIm (nk);
+    for (size_t j = 0; j < nk; ++j)
+    {
+        t60[j] = log1000 / openRate[band2[j]];
+        const double th = 2.0 * 3.141592653589793 * f2[j] / sr;
+        const double a = std::exp (-log1000 / (t60[j] * sr));
+        stepRe[j] = std::cos (th) * a;
+        stepIm[j] = std::sin (th) * a;
+    }
+    // The pick vectors and LFO tables for the kept count, in the form of numpy's uniform that made the base's.
+    const Pcg64 pick = hvStream (base, "pick", name, file), wander = hvStream (base, "wander", name, file);
+    const auto* slotsV = member (base, "slots");
+    const auto* eff = slotsV != nullptr && slotsV->isArray() && ! slotsV->array().empty() ? member (slotsV->array()[0], "effective") : nullptr;
+    const auto* rateV = eff != nullptr ? member (*eff, "wander_rate_hz") : nullptr;
+    if (rateV == nullptr || ! rateV->isNumber())
+        throw BakeError (name + ": the hats-voice rule needs " + file + "'s first entry's wander_rate_hz");
+    const double rateHz = rateV->number();
+    const auto pair = [&] (const char* a, const char* b) {
+        std::vector<double> out = arrayAt (member (*sharedV, a), std::string ("shared.") + a, 1, name, owner, rn).data;
+        const auto second = arrayAt (member (*sharedV, b), std::string ("shared.") + b, 1, name, owner, rn).data;
+        out.insert (out.end(), second.begin(), second.end());
+        return out;
+    };
+    const auto basePicks = pair ("pick_l", "pick_r"), baseLfo = pair ("lfo_rate_hz", "lfo_phase");
+    int pickForm = -1, lfoForm = -1;
+    for (int fused = 0; fused < 2; ++fused)
+    {
+        if (pickForm < 0 && hvPicks (pick, n, fused != 0) == basePicks)
+            pickForm = fused;
+        if (lfoForm < 0 && hvLfo (wander, n, fused != 0, rateHz) == baseLfo)
+            lfoForm = fused;
+    }
+    if (pickForm < 0 || lfoForm < 0)
+        throw BakeError (name + ": " + file + "'s pick vectors or LFO tables are not numpy's draws from its rng block");
+    const auto picks = hvPicks (pick, nk, pickForm != 0), lfo = hvLfo (wander, nk, lfoForm != 0, rateHz);
+    const auto one = [] (std::vector<double> v) { return arrayValue (Array { { v.size() }, std::move (v) }); };
+    const auto two = [] (const Rows& rows) {
+        Array a { { rows.size(), rows[0].size() }, {} };
+        for (const auto& r : rows)
+            a.data.insert (a.data.end(), r.begin(), r.end());
+        return arrayValue (a);
+    };
+
+    Members shared = sharedV->object();
+    put (shared, "freq_hz", one (f2));
+    put (shared, "t60_s", one (t60));
+    put (shared, "drift_hz", one (std::vector<double> (nk, 0.0)));
+    put (shared, "exc_norm", one (wts[rkKnot[fullOpen]]));
+    put (shared, "edge_weight", one (std::vector<double> (nk, 1.0)));
+    put (shared, "bell_weight", one (std::vector<double> (nk, 1.0)));
+    put (shared, "pick_l", one (std::vector<double> (picks.begin(), picks.begin() + long (nk))));
+    put (shared, "pick_r", one (std::vector<double> (picks.begin() + long (nk), picks.end())));
+    put (shared, "lfo_rate_hz", one (std::vector<double> (lfo.begin(), lfo.begin() + long (nk))));
+    put (shared, "lfo_phase", one (std::vector<double> (lfo.begin() + long (nk), lfo.end())));
+    put (shared, "mode_step_re", one (stepRe));
+    put (shared, "mode_step_im", one (stepIm));
+
+    const auto knotHead = [] (const Knot& k, size_t frames) {
+        Members d;
+        for (const char* key : { "id", "capture", "articulation", "openness", "velocity" })
+            if (const auto* v = member (*k.v, key))
+                d.emplace_back (key, *v);
+        d.emplace_back ("frames", json::Value::makeNumber (double (frames)));
+        return d;
+    };
+    std::vector<json::Value> knots;
+    for (size_t i = 0; i < mainKnots.size(); ++i)
+    {
+        const Rows& e = raw[i];
+        const Rows st = hvImpulsive (e, look, maxDb);
+        Members d = knotHead (mainKnots[i], e[0].size());
+        d.emplace_back ("stick", two (st));
+        d.emplace_back ("raw", two (e));
+        d.emplace_back ("weights", one (wts[i]));
+        d.emplace_back ("level_db", one (hvLevel (e)));
+        if (int (i) == freeKnot)
+        {
+            d.emplace_back ("stick_free", two (hvFreeEnvelope (st)));
+            d.emplace_back ("weights_free", one (freeWeights));
+        }
+        knots.push_back (json::Value::makeObject (std::move (d)));
+    }
+    for (size_t i = 0; i < splashKnots.size(); ++i)
+    {
+        const Rows& e = sraw[i];
+        Members d = knotHead (splashKnots[i], e[0].size());
+        d.emplace_back ("stick", two (e));
+        d.emplace_back ("raw", two (e));
+        d.emplace_back ("weights", one (swts[i]));
+        d.emplace_back ("level_db", one (hvLevel (e)));
+        knots.push_back (json::Value::makeObject (std::move (d)));
+    }
+    std::vector<double> modeBand (nk);
+    for (size_t j = 0; j < nk; ++j)
+        modeBand[j] = double (band2[j]);
+    Members hihat = hihatV->object();
+    put (hihat, "mode_band", one (modeBand));
+    put (hihat, "knots", json::Value::makeArray (std::move (knots)));
+    Members rkM = rk->object();
+    put (rkM, "rates", arrayValue (rates));
+    put (hihat, "rate_knots", json::Value::makeObject (std::move (rkM)));
+    Members bell = bellV->object();
+    put (bell, "gains", arrayValue (bellOut));
+    put (hihat, "bell", json::Value::makeObject (std::move (bell)));
+
+    Members root = base.object();
+    put (root, "n_modes", json::Value::makeNumber (double (nk)));
+    put (root, "shared", json::Value::makeObject (std::move (shared)));
+    if (const auto* rngV = member (base, "rng"); rngV != nullptr && rngV->isObject())
+    {
+        Members rng = rngV->object();
+        for (auto& [key, v] : rng)
+            if (key == "render_phase_uniform" && v.isObject())
+            {
+                Members u = v.object();
+                put (u, "per_strike", json::Value::makeNumber (double (nk)));
+                v = json::Value::makeObject (std::move (u));
+            }
+        put (root, "rng", json::Value::makeObject (std::move (rng)));
+    }
+    put (root, "hihat", json::Value::makeObject (std::move (hihat)));
+    return root;
+}
+
 // The base's tree derived by the delta's rule.
 Members derive (const json::Value& base, const json::Value& rule, const std::string& name, const std::string& file)
 {
@@ -1416,8 +2136,10 @@ Members derive (const json::Value& base, const json::Value& rule, const std::str
         return deriveChina (base, rule, name, file);
     if (which != nullptr && which->isString() && which->string() == "hats")
         return deriveHats (base, rule, name, file);
+    if (which != nullptr && which->isString() && which->string() == "hats-voice")
+        return deriveHatsVoice (base, rule, name, file);
     throw BakeError (name + ": the part delta's derive.rule is " + text (which)
-                     + "; this plugin knows the rules \"chime-size\", \"splash\", \"china\" and \"hats\"");
+                     + "; this plugin knows the rules \"chime-size\", \"splash\", \"china\", \"hats\" and \"hats-voice\"");
 }
 } // namespace
 

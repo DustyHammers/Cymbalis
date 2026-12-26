@@ -116,6 +116,10 @@ const Named kShapes[] = {
 #ifndef WIRE_REF_WITHOUT_HEAVY_EARTH_RIDE // REF from before 20" HEAVY EARTH RIDE (2026-12-22; wire.sh): new, last
     { &kHeavyEarthRideShape, "20\" HEAVY EARTH RIDE", false, false, false, false, "2026-12-22", true },
 #endif
+#ifndef WIRE_REF_WITHOUT_THIN_DARK_HIHATS14 // REF from before 14" THIN DARK HI HATS (2026-12-25; wire.sh): new, last
+    { &kThinDarkHiHatTopShape, "14\" THIN DARK HI HATS top" },
+    { &kThinDarkHiHatBottomShape, "14\" THIN DARK HI HATS bottom" },
+#endif
 };
 
 // The shape's roseK, or 1 where the model has none.

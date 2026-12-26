@@ -419,8 +419,9 @@ HitTiming::HitTiming (std::function<void (int)> f) : finished (std::move (f))
     // rod, the pedal moving), 20" 13" 9" PRIMAL STACK (four dented pieces, one wobble), 9" 6" CHIME STACK and
     // 10" 7" CHIME STACK (two dented chimes each), 10" SPLASH, 8" SPLASH and 6" SPLASH (dented, small), 18" CHINA
     // LOW (lathed, no rings), 18" THIN DARK CRASH (dented along a spiral and in zones, dark dents), 15" RAVEN HIHATS
-    // (two cymbals dented along a spiral, its clutch and rod, the pedal moving) and 20" HEAVY EARTH RIDE (raw: patina
-    // patches and mottling on the plain mesh, the bell worn bright).
+    // (two cymbals dented along a spiral, its clutch and rod, the pedal moving), 20" HEAVY EARTH RIDE (raw: patina
+    // patches and mottling on the plain mesh, the bell worn bright) and 14" THIN DARK HI HATS (two cymbals lathed all
+    // over, no rings, its clutch and rod, the pedal moving).
     for (const auto* shape : { &cymbalis::ui::kHammeredShape, &cymbalis::ui::kSwishShape, &cymbalis::ui::kRavenShape,
                                &cymbalis::ui::kPaperThinShape, &cymbalis::ui::kAzCrashShape,
                                &cymbalis::ui::kCrash18Shape, &cymbalis::ui::kStineShape, &cymbalis::ui::kHiHatTopShape,
@@ -429,7 +430,7 @@ HitTiming::HitTiming (std::function<void (int)> f) : finished (std::move (f))
                                &cymbalis::ui::kChimeStack107Shape, &cymbalis::ui::kSplash10Shape,
                                &cymbalis::ui::kSplash8Shape, &cymbalis::ui::kSplash6Shape,
                                &cymbalis::ui::kChina18LowShape, &cymbalis::ui::kThinDarkCrash18Shape,
-                               &cymbalis::ui::kHeavyEarthRideShape })
+                               &cymbalis::ui::kHeavyEarthRideShape, &cymbalis::ui::kThinDarkHiHatTopShape })
         for (int p = 0; p < cymbalis::kNumPresets; ++p)
             if (cymbalis::kPresets[(size_t) p].shape == shape)
                 for (const auto e : { Editor::none, Editor::idle, Editor::hits })

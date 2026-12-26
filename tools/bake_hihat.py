@@ -40,6 +40,10 @@ re-baking drops them.
 
 Usage:
     python tools/bake_hihat.py --out resources/presets/hihat.bake.json
+    python tools/bake_hihat.py --preset-dir presets/thin_dark_hihats_14 --out resources/presets/thin_dark_hihats_14.bake.json
+
+--preset-dir (2026-12-25, 14" THIN DARK HI HATS): any folder of the hi-hat format (HiHat_A60.json and data/ with the
+same five files), its mode count its own; presets/hihat by default, whose bake is unchanged by it.
 """
 import argparse
 import json
@@ -62,11 +66,24 @@ LOG1000 = float(np.log(1000.0))
 SEED = 14                      # the pick vectors' and LFO tables' seed (any fixed value)
 WANDER_RATE_HZ = 1.5
 TAU_REF_MS = 0.2               # unused: the hi-hat's strikes do not take the hertz velocity law
-PRESET_DIR = 'presets/hihat'
-SOURCES = ['presets/hihat/HiHat_A60.json', 'presets/hihat/data/hihat_envelopes.json',
-           'presets/hihat/data/hihat_weights.json', 'docs/hihat_reference.py',
-           'presets/hihat/data/hihat_weights_free.json', 'presets/hihat/data/hihat_splash.json',
-           'presets/hihat/data/hihat_bell.json']
+PRESET_DIR = 'presets/hihat'   # set by --preset-dir (use_preset_dir)
+RAW_ALL = False                # set by --raw-all
+SOURCES = []
+BELL_FILE = ''
+
+
+def use_preset_dir(preset_dir):
+    """The preset folder (relative to the repo) the bake reads, and its source files, in the order they always had."""
+    global PRESET_DIR, SOURCES, BELL_FILE
+    d = preset_dir.rstrip('/')
+    PRESET_DIR = d
+    SOURCES = [f'{d}/HiHat_A60.json', f'{d}/data/hihat_envelopes.json', f'{d}/data/hihat_weights.json',
+               'docs/hihat_reference.py', f'{d}/data/hihat_weights_free.json', f'{d}/data/hihat_splash.json',
+               f'{d}/data/hihat_bell.json']
+    BELL_FILE = f'{d}/data/hihat_bell.json'
+
+
+use_preset_dir('presets/hihat')
 # The stick click per articulation (Kris, 2026-11-20): gain, band (Hz), length and decay (ms).
 # The gains are set so that on a closed hit at velocity 1.0 the click's first-3 ms RMS is 3 dB
 # under the cymbal's own (mean power over 256 hits, measured with FastEngine; docs/PORT_MAP.md,
@@ -86,9 +103,8 @@ STICK_CLICK = {
 ENTRIES = [('TIP', 'tip', 0.5, 'tip', None), ('EDGE', 'edge', 0.0, 'edge', None), ('FOOT', 'foot', 0.0, 'foot', None),
            ('SPLASH', 'splash', 0.0, 'splash', None), ('BELL', 'bell', 1.0, 'tip', None),
            ('BELL_SHOULDER', 'bell_shoulder', 1.0, 'tip', 'BELL'), ('BOW_SHOULDER', 'bow_shoulder', 0.5, 'tip', 'TIP')]
-# The inferred bell's gains (presets/hihat/data/hihat_bell.json): one row per knot of the TIP path,
-# in this order (the plugin picks the row as the TIP path picks its weights).
-BELL_FILE = 'presets/hihat/data/hihat_bell.json'
+# The bell's gains (<preset dir>/data/hihat_bell.json: 14" HI HATS' inferred, 14" THIN DARK HI HATS' from its bell
+# recordings): one row per knot of the TIP path, in this order (the plugin picks the row as the TIP path picks its weights).
 BELL_KNOTS = ['tip_closed_v1', 'tip_closed_v2', 'tip_closed_v3', 'edge_open_25', 'edge_open_50', 'edge_open_75',
               'edge_open_100']
 
@@ -178,7 +194,9 @@ def bake():
             'openness': float(k['openness']), 'velocity': float(k['velocity']),
             'frames': int(h.raw[kid].shape[1]),
             'stick': enc(h.stick[kid]),                       # bands x frames
-            'raw': enc(h.raw[kid]) if closed_edge else None,  # FOOT plays the closed EDGE's own rise
+            # FOOT plays the closed EDGE's own rise; --raw-all (2026-12-25) writes every knot's, for a part delta's
+            # rule that bakes its hats again from them (the hats-voice rule, plugin/dsp/PartDelta.h)
+            'raw': enc(h.raw[kid]) if closed_edge or RAW_ALL else None,
             'weights': enc(h.w[kid]),
             'level_db': enc(h.lvl[kid]),
             # FREE RING (a Tuning window option): the fully open knot as a single free cymbal.
@@ -271,7 +289,7 @@ def bake():
         'slots': slots,
         'sources': provenance(),
         'hihat': hihat,
-        'notes': ['Not a V19 preset: the strike model of docs/hihat_reference.py (Kris, 2026-11-20), '
+        'notes': ['Not a V19 preset: the strike model of docs/hihat_reference.py (the owner, 2026-11-20), '
                   'interpolated per strike by FastEngine.',
                   'T60 of each mode: ln(1000) / the fully open knot\'s decay rate of its band; exc_norm: the fully '
                   'open knot\'s mode weights. Position weights 1, no drift.'],
@@ -286,7 +304,13 @@ def bake():
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--out', required=True, help='output bake JSON path')
+    ap.add_argument('--preset-dir', default='presets/hihat', help='the hi-hat preset folder, relative to the repo')
+    ap.add_argument('--raw-all', action='store_true',
+                    help="every knot's raw envelope in the bake (the hats-voice rule's base; default: the closed EDGE's only)")
     args = ap.parse_args()
+    use_preset_dir(args.preset_dir)
+    global RAW_ALL
+    RAW_ALL = args.raw_all
     data = bake()
     os.makedirs(os.path.dirname(os.path.abspath(args.out)), exist_ok=True)
     with open(args.out, 'w') as f:
