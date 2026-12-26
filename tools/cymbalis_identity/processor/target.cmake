@@ -21,6 +21,14 @@ target_compile_definitions(CymbalisProcessorIdentity PRIVATE
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
 )
+# A tree whose processor reads its packed presets from files (since 2026-12-26: from the plugin bundle, and in
+# a tool from the build's folder) says how; a tree before that compiles them in (CymbalisBinaryData).
+if(DEFINED CYMBALIS_TOOL_DEFINITIONS)
+    target_compile_definitions(CymbalisProcessorIdentity PRIVATE ${CYMBALIS_TOOL_DEFINITIONS})
+endif()
+if(TARGET CymbalisPacks)
+    add_dependencies(CymbalisProcessorIdentity CymbalisPacks)
+endif()
 if(APPLE)
     target_compile_options(CymbalisProcessorIdentity PRIVATE -Xarch_x86_64 -msse4.1)
 endif()
@@ -32,6 +40,9 @@ if(TARGET cymbalis_instrument) # the cymbal instrument layer (shared/cymbal), in
     list(APPEND CYMBALIS_PROCESSOR_IDENTITY_LIBS cymbalis_instrument)
 endif()
 list(APPEND CYMBALIS_PROCESSOR_IDENTITY_LIBS cymbalis_fast)
+if(TARGET dhbundle) # the bundle reader (shared/dhbundle), in trees that read their packs from files
+    list(APPEND CYMBALIS_PROCESSOR_IDENTITY_LIBS dhbundle)
+endif()
 target_link_libraries(CymbalisProcessorIdentity
     PRIVATE
         ${CYMBALIS_PROCESSOR_IDENTITY_LIBS}

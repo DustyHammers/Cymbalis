@@ -114,7 +114,7 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick cymbalis_brightness dhpool_selftest CymbalisChainOff CymbalisUnpackCheck CymbalPageTest --parallel 2>&1 | tee build.log; then
+          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick cymbalis_brightness dhpool_selftest dhbundle_selftest CymbalisChainOff CymbalisUnpackCheck CymbalPageTest CymbalisBundleCheck --parallel 2>&1 | tee build.log; then
             .github/scripts/annotate_errors.sh build.log Build
             exit 1
           fi
@@ -155,6 +155,19 @@ jobs:
       # workgroup hook change must reach every worker; prepare / release must leave no thread
       # behind. Log only; a failed check fails the job.
       # On request only (full_tests) or on a v* tag, as the other long tests below.
+      # The bundle reader (shared/dhbundle/README-bundle.md): the bundle rule on paths, a library copied into a
+      # fake VST3 bundle and loaded finding that bundle's resources folder from its own code (its x86_64 slice
+      # under Rosetta too where the runner has it), the file reading. Well under a second. Every build.
+      - name: Bundle reader self-test (dhbundle)
+        run: |
+          build/shared/dhbundle/dhbundle_selftest
+          if arch -x86_64 /usr/bin/true 2>/dev/null; then
+            echo "--- x86_64 slice under Rosetta ---"
+            arch -x86_64 build/shared/dhbundle/dhbundle_selftest
+          else
+            echo "(Rosetta is not installed yet: the x86_64 slice is checked in the bundle check, after auval installs it)"
+          fi
+
       - name: Job pool self-test (dhpool)
         if: (github.event_name == 'workflow_dispatch' && inputs.full_tests) || startsWith(github.ref, 'refs/tags/v')
         timeout-minutes: 5
@@ -550,6 +563,28 @@ jobs:
           fi
           echo "--- x86_64 slice under Rosetta ---"
           arch -x86_64 auval -strict -v $AU_TYPE $AU_SUBTYPE $AU_MANUFACTURER
+
+      # The packed presets in the bundles (docs/BUILDS.md, "Packed presets in the bundle"): each signed bundle's
+      # Contents/Resources/presets holds exactly the build's packs, byte for byte, and the plugin, hosted as a DAW
+      # hosts it, plays its first preset from them; the VST3 again on its x86_64 slice under Rosetta. Then each
+      # bundle's size, its code's and its packs', to the job summary. Every build.
+      - name: Bundles play from their packed presets
+        run: |
+          CHECK="build/CymbalisBundleCheck_artefacts/${BUILD_TYPE}/CymbalisBundleCheck"
+          "$CHECK" --packs build/presets "$VST3" "$AU" | tee bundlecheck.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          echo "--- x86_64 slice under Rosetta ---"
+          arch -x86_64 "$CHECK" --packs build/presets "$VST3" | tee -a bundlecheck.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          {
+            echo "### Bundles and their packed presets"
+            echo '```'
+            cat bundlecheck.txt
+            for B in "$VST3" "$AU"; do
+              echo "$(basename "$B"): $(du -sk "$B" | cut -f1) KB in all; code $(du -sk "$B/Contents/MacOS" | cut -f1) KB; packs $(du -sk "$B/Contents/Resources/presets" | cut -f1) KB"
+            done
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
       # Real mouse events through the AU and VST3 wrappers: a new instance's editor at its opening size
       # (1104 x 736, smaller on a small display such as the runner's; docs/UI_SPEC.md section 2), EDGE's default note (64) and the

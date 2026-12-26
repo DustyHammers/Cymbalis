@@ -1,7 +1,7 @@
 #include "PluginProcessor.h"
 #include "PluginEditor.h"
 
-#include <BinaryData.h>
+#include "DhBundle.h"
 
 #include <cmath>
 #include <string>
@@ -9,22 +9,29 @@
 
 namespace
 {
-const char* findResource (const char* originalFilename, int& size)
+// Any object of the plugin's own code: where dhbundle looks for the bundle that holds it.
+const char bundleAnchor = 0;
+
+// The folder of the packed presets (tools/pack_bake; docs/BUILDS.md, "Packed presets in the bundle"): kept once
+// in the plugin bundle's resources, Contents/Resources/presets, since 2026-12-26 (compiled into the code until
+// then, once per architecture), found from the plugin's own code. A tool that compiles the processor in, not in
+// a plugin bundle, reads the build's folder (CYMBALIS_TOOL_PACK_DIR, set by CMake for those tools only).
+std::string packFolder()
 {
-    for (int i = 0; i < BinaryData::namedResourceListSize; ++i)
-        if (juce::String (BinaryData::originalFilenames[i]) == originalFilename)
-            return BinaryData::getNamedResource (BinaryData::namedResourceList[i], size);
-    size = 0;
-    return nullptr;
+#ifdef CYMBALIS_TOOL_PACK_DIR
+    return CYMBALIS_TOOL_PACK_DIR;
+#else
+    const std::string resources = dhbundle::resourcesFolderOf (&bundleAnchor);
+    return resources.empty() ? std::string() : resources + "/presets";
+#endif
 }
 
-// A preset's packed bake (tools/pack_bake), compiled in, for the preset library.
-const void* findPackedBake (const std::string& packName, std::size_t& size)
+// Every preset, parsed from its packed bake in that folder. A pack that is missing (or a folder that is) leaves
+// its preset silent, with its error, as a damaged one does; the others load.
+std::shared_ptr<const cymbalis::PresetLibrary> loadPresets()
 {
-    int n = 0;
-    const char* data = findResource (packName.c_str(), n);
-    size = data != nullptr ? (std::size_t) n : 0;
-    return data;
+    dhbundle::FileFolder folder (packFolder());
+    return cymbalis::PresetLibrary::load ([&folder] (const std::string& packName, std::size_t& size) { return folder.find (packName, size); });
 }
 
 juce::String percentText (float v) { return juce::String (juce::roundToInt (v * 100.0f)) + "%"; }
@@ -88,9 +95,9 @@ private:
 CymbalisProcessor::CymbalisProcessor()
     : AudioProcessor (BusesProperties().withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
       apvts (*this, nullptr, "CymbalisParameters", createParameterLayout()),
-      // The baked presets are compiled in and parsed here: they are data. A preset that cannot be
-      // loaded stays silent and the editor shows its error.
-      library (cymbalis::PresetLibrary::load (findPackedBake)),
+      // The baked presets are packed files in the plugin bundle, parsed here: they are data. A preset that
+      // cannot be loaded stays silent and the editor shows its error.
+      library (loadPresets()),
       // The cymbal: one engine, loaded with the first preset. Its clock starts here and carries over
       // to every preset loaded later; each preset's strike-phase sequence starts from its own seed
       // when it is loaded.
