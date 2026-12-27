@@ -1,18 +1,20 @@
 #pragma once
 
-// The cymbal VELOCITY MAP (docs/VELOCITY_MAP.md, "The cymbal map"): per preset, curves over the incoming
-// velocity (and, on the hi-hat, the pedal CC), saved with the session, not host parameters. Built on the
-// shared map's maths (shared/velmap: evalVelCurve, Range, sanitiseCurve), with the cymbal's own lanes:
+// The cymbal VELOCITY MAP (docs/VELOCITY_MAP.md, "The cymbal map"): per preset (per cymbal), curves over the incoming
+// velocity (and, on the hi-hats, the pedal CC), saved with the session, not host parameters. Built on the shared
+// map's maths (shared/velmap: evalVelCurve, Range, sanitiseCurve), with the cymbal's own lanes. Since 2026-12-27 each
+// row has its own (the owner: "we have multiple articulations and it doesn't seem like all are covered in the map"):
 //
-//   HIT STRENGTH     the velocity the cymbal is struck with, before Velocity Sensitivity (the drums' lane).
-//                    Standard: y = x.                                                  Every preset.
+//   HIT STRENGTH     per row: the velocity the row is struck with, before Velocity Sensitivity (the drums' lane).
+//                    Standard: y = x.                                                  Every row of every preset.
 //   BELL 1, BELL 2   an offset to BLEND POSITION 1 for the BELL row (BELL 1) and the BELL2 row (BELL 2), each its
 //                    own curve, in the knob's units (-1 .. 1; the sum stays 0 .. 1: BELL 1.0 .. BOW 0.5).
 //                    Standard: flat at 0.                                              Presets with blend knobs,
 //                                                                                      for each row they play.
-//   EDGE SWELL       the share a bow hit hands to the edge (0 BOW .. 1 EDGE), x BLEND POSITION 2. Standard
-//                    (not edited): the preset's tuned swell, as the engine plays it.  Presets with the swell.
-//   PEDAL            the pedal CC (0 .. 127) -> the opening's CC. Standard: y = x.      14" HI HATS.
+//   EDGE SWELL       per bow row (BOW, BOW2): the share a hit on it hands to the edge (0 BOW .. 1 EDGE), x BLEND
+//                    POSITION 2. Standard (not edited): the row's tuned swell, as the engine plays it.
+//                                                                                      Presets with the swell.
+//   PEDAL            the pedal CC (0 .. 127) -> the opening's CC. Standard: y = x.      The hi-hats.
 //
 // A standard lane plays bit for bit as before the map existed: the instrument skips it.
 //
@@ -21,6 +23,7 @@
 #include "../velmap/VelocityMap.h"
 #include "SlotTable.h"
 
+#include <array>
 #include <string>
 #include <vector>
 
@@ -33,33 +36,54 @@ struct CymbalVelocityMap
     static constexpr velmap::Range kBellRange { 1.0f, 127.0f, -1.0f, 1.0f };
     static constexpr velmap::Range kSwellRange { 1.0f, 127.0f, 0.0f, 1.0f };
     static constexpr velmap::Range kPedalRange { 0.0f, 127.0f, 0.0f, 127.0f };
+    // The bow rows that carry EDGE SWELL (BOW, BOW2), and a row's index into swell / swellEdited (-1: none).
+    static constexpr int kSwellSlots[2] = { 1, 4 };
+    static constexpr int swellIndex (int slot) noexcept { return slot == kSwellSlots[0] ? 0 : slot == kSwellSlots[1] ? 1 : -1; }
 
-    std::vector<velmap::VelPoint> strength { { 1.0f, 1.0f }, { 127.0f, 127.0f } };
-    std::vector<velmap::VelPoint> bell1 { { 1.0f, 0.0f }, { 127.0f, 0.0f } }; // the BELL row
-    std::vector<velmap::VelPoint> bell2 { { 1.0f, 0.0f }, { 127.0f, 0.0f } }; // the BELL2 row
-    bool swellEdited = false; // false: the tuned swell (the curve below is not used)
-    std::vector<velmap::VelPoint> swell { { 1.0f, 0.0f }, { 127.0f, 0.0f } };
-    std::vector<velmap::VelPoint> pedal { { 0.0f, 0.0f }, { 127.0f, 127.0f } };
+    using Curve = std::vector<velmap::VelPoint>;
+    static Curve identity() { return { { 1.0f, 1.0f }, { 127.0f, 127.0f } }; }
+    static Curve flat() { return { { 1.0f, 0.0f }, { 127.0f, 0.0f } }; }
 
-    bool strengthIsStandard() const noexcept { return velmap::isIdentity (strength); }
+    std::array<Curve, kNumSlots> strength { identity(), identity(), identity(), identity(), identity(), identity() }; // per row
+    Curve bell1 = flat(); // the BELL row
+    Curve bell2 = flat(); // the BELL2 row
+    std::array<bool, 2> swellEdited { false, false }; // per bow row; false: its tuned swell (its curve is not used)
+    std::array<Curve, 2> swell { flat(), flat() };
+    Curve pedal { { 0.0f, 0.0f }, { 127.0f, 127.0f } };
+
+    bool strengthIsStandard (int slot) const noexcept { return velmap::isIdentity (strength[(size_t) slot]); }
+    bool strengthIsStandard() const noexcept
+    {
+        for (int s = 0; s < kNumSlots; ++s)
+            if (! strengthIsStandard (s))
+                return false;
+        return true;
+    }
     bool bell1IsFlat() const noexcept { return velmap::isFlat (bell1, 0.0f); }
     bool bell2IsFlat() const noexcept { return velmap::isFlat (bell2, 0.0f); }
     bool pedalIsStandard() const noexcept { return velmap::isIdentity (pedal); }
-    bool isStandard() const noexcept { return strengthIsStandard() && bell1IsFlat() && bell2IsFlat() && ! swellEdited && pedalIsStandard(); }
+    bool isStandard() const noexcept
+    {
+        return strengthIsStandard() && bell1IsFlat() && bell2IsFlat() && ! swellEdited[0] && ! swellEdited[1] && pedalIsStandard();
+    }
 
     bool operator== (const CymbalVelocityMap& o) const noexcept
     {
-        return strength == o.strength && bell1 == o.bell1 && bell2 == o.bell2 && swellEdited == o.swellEdited && (! swellEdited || swell == o.swell)
-               && pedal == o.pedal;
+        for (size_t i = 0; i < 2; ++i)
+            if (swellEdited[i] != o.swellEdited[i] || (swellEdited[i] && swell[i] != o.swell[i]))
+                return false;
+        return strength == o.strength && bell1 == o.bell1 && bell2 == o.bell2 && pedal == o.pedal;
     }
     bool operator!= (const CymbalVelocityMap& o) const noexcept { return ! (*this == o); }
 
     void sanitise()
     {
-        velmap::sanitiseCurve (strength, kStrengthRange, 1.0f, 127.0f);
+        for (auto& c : strength)
+            velmap::sanitiseCurve (c, kStrengthRange, 1.0f, 127.0f);
         velmap::sanitiseCurve (bell1, kBellRange, 0.0f, 0.0f);
         velmap::sanitiseCurve (bell2, kBellRange, 0.0f, 0.0f);
-        velmap::sanitiseCurve (swell, kSwellRange, 0.0f, 0.0f);
+        for (auto& c : swell)
+            velmap::sanitiseCurve (c, kSwellRange, 0.0f, 0.0f);
         velmap::sanitiseCurve (pedal, kPedalRange, 0.0f, 127.0f);
     }
 };
@@ -78,6 +102,11 @@ inline bool mapHasBell1 (int preset) noexcept { return bellLaneMoves (preset, kB
 inline bool mapHasBell2 (int preset) noexcept { return bellLaneMoves (preset, kBell2MapSlot); }
 inline bool mapHasSwell (int preset) noexcept { return swellKnob (preset); }
 inline bool mapHasPedal (int preset) noexcept { return kPresets[(size_t) preset].pedal; }
+// A row's EDGE SWELL lane: a bow row (BOW, BOW2) the preset plays, on a preset with the swell.
+inline bool mapHasSwell (int preset, int slot) noexcept
+{
+    return mapHasSwell (preset) && CymbalVelocityMap::swellIndex (slot) >= 0 && rowPlays (preset, slot);
+}
 
 namespace velocitymap
 {
@@ -86,8 +115,11 @@ namespace velocitymap
 std::string curveText (const std::vector<velmap::VelPoint>& pts);
 std::vector<velmap::VelPoint> parseCurve (const std::string& text);
 
-// A preset's map as one saved value ("strength=1:1 127:127;bell1=...;bell2=...;swell=...;pedal=..."), only the lanes
-// that aren't standard; and back (a lane not named is standard). Empty for a standard map.
+// A preset's map as one saved value ("strength_2=1:1 127:127;bell1=...;bell2=...;swell_1=...;pedal=..."), only the
+// lanes that aren't standard; and back (a lane not named is standard). Empty for a standard map. A row's lane is named
+// with its slot (strength_<slot>, swell_<slot>, slot 0 .. 5, as SlotTable.h's rows). Read too: the names before
+// 2026-12-27, when one HIT STRENGTH and one EDGE SWELL served every row ("strength=", "swell="): each is given to
+// every row it served (every row; BOW and BOW2), so a session saved then plays as it did.
 std::string toText (const CymbalVelocityMap& map);
 CymbalVelocityMap fromText (const std::string& text);
 } // namespace velocitymap

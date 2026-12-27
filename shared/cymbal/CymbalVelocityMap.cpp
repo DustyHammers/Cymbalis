@@ -58,6 +58,19 @@ bool readNumber (const std::string& t, size_t& i, float& out)
 }
 
 const char* const kLaneNames[] = { "strength", "bell1", "bell2", "swell", "pedal" };
+
+// A row's lane name: "strength_2".
+std::string rowLane (const char* lane, int slot) { return std::string (lane) + "_" + std::to_string (slot); }
+
+// "strength_2" -> 2 for lane "strength"; -1 when the name isn't that lane's with a slot.
+int rowOf (const std::string& name, const char* lane)
+{
+    const std::string prefix = std::string (lane) + "_";
+    if (name.size() != prefix.size() + 1 || name.compare (0, prefix.size(), prefix) != 0)
+        return -1;
+    const int slot = name.back() - '0';
+    return slot >= 0 && slot < kNumSlots ? slot : -1;
+}
 } // namespace
 
 std::string curveText (const std::vector<velmap::VelPoint>& pts)
@@ -94,19 +107,21 @@ std::vector<velmap::VelPoint> parseCurve (const std::string& text)
 std::string toText (const CymbalVelocityMap& map)
 {
     std::string s;
-    auto add = [&s] (const char* name, const std::vector<velmap::VelPoint>& pts) {
+    auto add = [&s] (const std::string& name, const std::vector<velmap::VelPoint>& pts) {
         if (! s.empty())
             s += ';';
-        s += std::string (name) + "=" + curveText (pts);
+        s += name + "=" + curveText (pts);
     };
-    if (! map.strengthIsStandard())
-        add (kLaneNames[0], map.strength);
+    for (int slot = 0; slot < kNumSlots; ++slot)
+        if (! map.strengthIsStandard (slot))
+            add (rowLane (kLaneNames[0], slot), map.strength[(size_t) slot]);
     if (! map.bell1IsFlat())
         add (kLaneNames[1], map.bell1);
     if (! map.bell2IsFlat())
         add (kLaneNames[2], map.bell2);
-    if (map.swellEdited)
-        add (kLaneNames[3], map.swell);
+    for (int i = 0; i < 2; ++i)
+        if (map.swellEdited[(size_t) i])
+            add (rowLane (kLaneNames[3], CymbalVelocityMap::kSwellSlots[i]), map.swell[(size_t) i]);
     if (! map.pedalIsStandard())
         add (kLaneNames[4], map.pedal);
     return s;
@@ -127,16 +142,23 @@ CymbalVelocityMap fromText (const std::string& text)
         {
             const std::string name = part.substr (0, eq);
             auto pts = parseCurve (part.substr (eq + 1));
-            if (name == kLaneNames[0])
-                map.strength = std::move (pts);
+            if (name == kLaneNames[0]) // before 2026-12-27: one curve for every row
+                map.strength.fill (pts);
+            else if (const int row = rowOf (name, kLaneNames[0]); row >= 0)
+                map.strength[(size_t) row] = std::move (pts);
             else if (name == kLaneNames[1])
                 map.bell1 = std::move (pts);
             else if (name == kLaneNames[2])
                 map.bell2 = std::move (pts);
-            else if (name == kLaneNames[3])
+            else if (name == kLaneNames[3]) // before 2026-12-27: one curve for both bow rows
             {
-                map.swell = std::move (pts);
-                map.swellEdited = true;
+                map.swell.fill (pts);
+                map.swellEdited.fill (true);
+            }
+            else if (const int bow = CymbalVelocityMap::swellIndex (rowOf (name, kLaneNames[3])); bow >= 0)
+            {
+                map.swell[(size_t) bow] = std::move (pts);
+                map.swellEdited[(size_t) bow] = true;
             }
             else if (name == kLaneNames[4])
                 map.pedal = std::move (pts);

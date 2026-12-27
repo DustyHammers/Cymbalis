@@ -71,6 +71,8 @@ public:
     void resized() override { layout(); }
 
     static constexpr float kPlotX = 85.0f, kPlotW = 530.0f;
+    // The tabs fit in the header from here (right of VELOCITY MAP); otherwise they take a line of their own.
+    static constexpr float kTabsLeft = 250.0f;
     // VELOCITY SENSITIVITY's row (window units): its top (the label's ink 4 below it), the slider's right end, the
     // value box and the reset arrow's centre, as Modalis's TUNING rows place theirs.
     static constexpr float kSensTop = 576.0f, kSensX0 = 34.0f, kSensTrackRight = 524.0f, kSensResetX = 646.0f;
@@ -128,7 +130,7 @@ private:
     void editSwell(); // the standard EDGE SWELL lane becomes points that follow it
     void push();
     juce::Rectangle<int> closeArea() const { return { getWidth() - 56, 21, 32, 32 }; }
-    juce::Rectangle<int> resetArea() const { return { (int) (kPlotX + kPlotW) - 58, 74, 58, 20 }; }
+    juce::Rectangle<int> resetArea() const { return { (int) (kPlotX + kPlotW) - 58, 74 + (int) shift, 58, 20 }; }
     juce::Rectangle<int> sensBox() const { return { 540, (int) kSensTop - 3, 72, 24 }; }
     juce::Rectangle<float> sensResetArea() const { return { kSensResetX - 13.0f, kSensTop - 5.0f, 26.0f, 28.0f }; }
     float sensTrackLeft() const;
@@ -143,11 +145,19 @@ private:
     CymbalVelocityMap map;
     std::vector<Lane> lanes;
     std::vector<juce::Rectangle<float>> areas;
-    // The lower lane's choices (presets with more than one besides HIT STRENGTH): BELL 1, BELL 2 and EDGE SWELL, as
-    // tabs in the header. The choice is kept while the window is open.
-    std::vector<int> tabs;
+    // The tabs (since 2026-12-27): one per row the preset plays, by its label, then PEDAL on the hi-hats. A row's tab
+    // shows its HIT STRENGTH and the lane that belongs to it (BELL: STRIKE POSITION, BELL 1; BELL2: BELL 2; BOW, BOW2:
+    // EDGE SWELL); PEDAL its lane alone. In the header right of the title, or, where they don't fit (the stacks' two-
+    // word rows), on a line of their own under it, the lanes 30 lower. The choice is kept while the window is open.
+    std::vector<juce::String> tabNames;
+    std::vector<int> tabSlot; // the row's slot, -1 for PEDAL
     std::vector<juce::Rectangle<int>> tabAreas;
     int tab = 0, tabOver = -1;
+    bool tabLine = false;
+    float shift = 0.0f;
+    int slot() const noexcept { return tab >= 0 && tab < (int) tabSlot.size() ? tabSlot[(size_t) tab] : -1; }
+    int bow() const noexcept { return CymbalVelocityMap::swellIndex (slot()); } // the row's EDGE SWELL, -1: none
+    bool swellEdited() const noexcept { return bow() >= 0 && map.swellEdited[(size_t) bow()]; }
     Sel sel;
     Drag drag = Drag::none;
     std::vector<LitHit> lit;

@@ -97,6 +97,13 @@ public:
     virtual CymbalVelocityMap velocityMap() const { return {}; }
     virtual void setVelocityMap (const CymbalVelocityMap&) {}
     virtual CymbalInstrument::StandardSwell standardSwell() const { return {}; }
+    // The tuned swell of a bow row (slot 1 BOW, 4 BOW2), each with its own EDGE SWELL lane since 2026-12-27. Not
+    // pure: by default the BOW row's (standardSwell) for either, as before; Cymbalis gives each row its own.
+    virtual CymbalInstrument::StandardSwell rowStandardSwell (int slot) const
+    {
+        juce::ignoreUnused (slot);
+        return standardSwell();
+    }
 };
 
 } // namespace cymbalis::ui

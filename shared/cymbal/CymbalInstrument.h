@@ -198,11 +198,14 @@ public:
     void setVelocityMap (int preset, const CymbalVelocityMap& map);
     // The preset's tuned EDGE SWELL on its BOW row (amount in %, from velocity), as the standard EDGE SWELL
     // lane shows it: the bake's, then the TUNING page's (CYMBALIS_TUNING). Amount 0 where it has none.
+    // standardSwell (preset, slot): the same for a bow row (slot 1 BOW, 4 BOW2; its tip's articulation), since each
+    // bow row has its own EDGE SWELL lane (2026-12-27); any other row has none.
     struct StandardSwell
     {
         double amountPct = 0.0, from = 0.4;
     };
     StandardSwell standardSwell (int preset) const noexcept;
+    StandardSwell standardSwell (int preset, int slot) const noexcept;
 
 #if CYMBALIS_TUNING
     // ---- tuning (CYMBALIS_TUNING, docs/TUNING.md), off the audio thread
@@ -294,13 +297,17 @@ private:
     // swell share; the pedal's CC 0 .. 127).
     struct MapTables
     {
-        std::atomic<bool> strengthStandard { true }, bell1Flat { true }, bell2Flat { true }, swellEdited { false }, pedalStandard { true };
-        std::array<std::atomic<float>, 128> strength, bell1, bell2, swell, pedal;
+        std::array<std::atomic<bool>, kNumSlots> strengthStandard; // per row
+        std::atomic<bool> bell1Flat { true }, bell2Flat { true }, pedalStandard { true };
+        std::array<std::atomic<bool>, 2> swellEdited;              // per bow row (CymbalVelocityMap::swellIndex)
+        std::array<std::array<std::atomic<float>, 128>, kNumSlots> strength;
+        std::array<std::array<std::atomic<float>, 128>, 2> swell;
+        std::array<std::atomic<float>, 128> bell1, bell2, pedal;
     };
     std::unique_ptr<std::array<MapTables, kNumPresets>> mapTables;
     mutable std::mutex mapLock; // the maps below, message thread
     std::array<CymbalVelocityMap, kNumPresets> maps;
-    std::array<std::atomic<double>, kNumPresets> swellAmount, swellFrom; // standardSwell
+    std::array<std::array<std::atomic<double>, 2>, kNumPresets> swellAmount, swellFrom; // standardSwell, per bow row
     void noteSwellTuning (int preset, const Tuning& t) noexcept;
     std::atomic<float> pedalShown { 0.0f }; // written by the audio thread (pedalOpenness)
 

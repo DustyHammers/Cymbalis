@@ -2199,12 +2199,20 @@ void velocityMapChecks (const std::shared_ptr<const PresetLibrary>& library)
         ok = ok && same (render (hihat, nullptr, Strike { 1, 0.7, 0.0, 0.0, 64 }), render (hihat, &standard, Strike { 1, 0.7, 0.0, 0.0, 64 }));
         check (ok, "a standard map plays bit for bit as no map (BELL, BELL2 with BLEND POSITION 1, a swelling BOW, the hats with the pedal)");
     }
-    // HIT STRENGTH: every velocity struck as 127 = a strike at 1.0.
+    // HIT STRENGTH: every velocity struck as 127 = a strike at 1.0; each row its own (since 2026-12-27).
     {
         CymbalVelocityMap m;
-        m.strength = { { 1.0f, 127.0f }, { 127.0f, 127.0f } };
+        m.strength[1] = { { 1.0f, 127.0f }, { 127.0f, 127.0f } };
         check (same (render (nova, &m, Strike { 1, 10.0 / 127.0 }), render (nova, nullptr, Strike { 1, 1.0 })),
-               "HIT STRENGTH flat at 127: velocity 10 plays bit for bit as velocity 127");
+               "the BOW row's HIT STRENGTH flat at 127: velocity 10 plays bit for bit as velocity 127");
+        check (same (render (nova, &m, Strike { 2, 10.0 / 127.0 }), render (nova, nullptr, Strike { 2, 10.0 / 127.0 }))
+                   && same (render (nova, &m, Strike { 0, 10.0 / 127.0 }), render (nova, nullptr, Strike { 0, 10.0 / 127.0 })),
+               "the BOW row's HIT STRENGTH leaves the EDGE and BELL rows as they are, bit for bit");
+        CymbalVelocityMap edge;
+        edge.strength[2] = { { 1.0f, 127.0f }, { 127.0f, 127.0f } };
+        check (same (render (nova, &edge, Strike { 2, 10.0 / 127.0 }), render (nova, nullptr, Strike { 2, 1.0 }))
+                   && same (render (nova, &edge, Strike { 1, 10.0 / 127.0 }), render (nova, nullptr, Strike { 1, 10.0 / 127.0 })),
+               "the EDGE row's HIT STRENGTH plays EDGE at velocity 10 as 127, and leaves BOW as it is");
         render (nova, &m, Strike { 1, 10.0 / 127.0 });
         check (! lastHits.empty() && std::abs (lastHits.back().velocityIn - 10.0f / 127.0f) < 1e-6f
                    && std::abs (lastHits.back().velocity - 1.0f) < 1e-6f,
@@ -2224,11 +2232,11 @@ void velocityMapChecks (const std::shared_ptr<const PresetLibrary>& library)
         check (same (render (nova, &one, Strike { 1, 0.7, 0.0 }), render (nova, nullptr, Strike { 1, 0.7, 0.0 })),
                "the bell lanes leave the BOW row as it is");
     }
-    // EDGE SWELL edited: the share itself, x BLEND POSITION 2.
+    // EDGE SWELL edited: the share itself, x BLEND POSITION 2; each bow row its own (since 2026-12-27).
     {
         CymbalVelocityMap m;
-        m.swellEdited = true;
-        m.swell = { { 1.0f, 0.5f }, { 127.0f, 0.5f } };
+        m.swellEdited[0] = true;
+        m.swell[0] = { { 1.0f, 0.5f }, { 127.0f, 0.5f } };
         const auto edited = render (tdc, &m, Strike { 1, 0.3, 0.0, 1.0 });
         const float share = lastHits.empty() ? -1.0f : lastHits.back().share;
         const auto plain = render (tdc, nullptr, Strike { 1, 0.3, 0.0, 1.0 }); // 0.3 < from: no swell as tuned
@@ -2236,8 +2244,10 @@ void velocityMapChecks (const std::shared_ptr<const PresetLibrary>& library)
                "EDGE SWELL edited to 50 % swells a BOW hit at 0.3 (below the tuned from), with the share 0.5");
         const auto off = render (tdc, &m, Strike { 1, 0.3, 0.0, 0.0 });
         check (same (off, render (tdc, nullptr, Strike { 1, 0.3 })), "with BLEND POSITION 2 at 0 the edited lane does nothing, bit for bit");
+        check (same (render (tdc, &m, Strike { 4, 0.3, 0.0, 1.0 }), render (tdc, nullptr, Strike { 4, 0.3, 0.0, 1.0 })),
+               "the BOW row's edited EDGE SWELL leaves the BOW2 row on its tuned swell, bit for bit");
         CymbalVelocityMap zero;
-        zero.swellEdited = true; // flat at 0
+        zero.swellEdited[0] = true; // flat at 0
         check (same (render (tdc, &zero, Strike { 1, 1.0, 0.0, 1.0 }), render (tdc, nullptr, Strike { 1, 1.0 })),
                "EDGE SWELL edited flat at 0: a BOW hit at 1.0 plays without the swell, bit for bit");
     }
@@ -2251,16 +2261,25 @@ void velocityMapChecks (const std::shared_ptr<const PresetLibrary>& library)
     // The saved text, and the session.
     {
         CymbalVelocityMap m;
-        m.strength = { { 1.0f, 6.0f }, { 48.0f, 70.25f }, { 127.0f, 127.0f } };
+        m.strength[0] = { { 1.0f, 6.0f }, { 48.0f, 70.25f }, { 127.0f, 127.0f } };
+        m.strength[2] = { { 1.0f, 1.0f }, { 72.0f, 50.0f }, { 127.0f, 127.0f } };
         m.bell1 = { { 1.0f, -0.25f }, { 127.0f, 0.5f } };
         m.bell2 = { { 1.0f, 0.0f }, { 64.0f, 0.125f }, { 127.0f, 0.25f } };
-        m.swellEdited = true;
-        m.swell = { { 1.0f, 0.0f }, { 76.0f, 0.3f }, { 127.0f, 1.0f } };
+        m.swellEdited[1] = true;
+        m.swell[1] = { { 1.0f, 0.0f }, { 76.0f, 0.3f }, { 127.0f, 1.0f } };
         m.pedal = { { 0.0f, 0.0f }, { 96.0f, 88.9f }, { 127.0f, 127.0f } };
         m.sanitise();
         const auto text = velocitymap::toText (m);
         check (velocitymap::fromText (text) == m, "a map through its saved text comes back the same: " + text);
         check (velocitymap::toText (CymbalVelocityMap {}).empty(), "a standard map saves nothing");
+        // A map saved before 2026-12-27 (one HIT STRENGTH and one EDGE SWELL for every row): each given to every row
+        // it served, so the session plays as it did.
+        const auto old = velocitymap::fromText ("strength=1:6 48:70.25 127:127;swell=1:0 76:0.3 127:1");
+        bool everyRow = old.swellEdited[0] && old.swellEdited[1] && old.swell[0] == old.swell[1] && old.bell1IsFlat();
+        for (int s = 0; s < kNumSlots; ++s)
+            everyRow = everyRow && old.strength[(std::size_t) s] == m.strength[0];
+        check (everyRow, "a map saved with one HIT STRENGTH and one EDGE SWELL reads back with them on every row and both bow rows");
+
         SessionState st;
         st.velocityMaps[(std::size_t) nova] = m;
         const auto attrs = session::toAttributes (st);
