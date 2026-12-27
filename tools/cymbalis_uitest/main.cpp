@@ -83,6 +83,8 @@
 //             and the value it shows, and a double-click puts it back at 0 -> 1 hidden, 2 shown and moved
 //   wheel     the scroll wheel over the two knobs, the two Blend Position controls, a note box, a stick box, the CYMBAL and
 //             MIDI CHANNEL boxes                                     -> state and parameters unchanged
+//   panwidth  (on the CYMBAL page) a drag up 75 design units from PAN's centre, then a double-click there
+//             -> the session's width 1.50 and Pan unchanged, then no width saved (100 %)
 //   arcs      (on the CYMBAL page) for each of the two knobs and the two Blend Position controls: drag it 40
 //             design units (a control along its travel), double-click it, automate its parameter through the
 //             host, and back to its default; and
@@ -630,19 +632,22 @@ public:
 // Since 2026-12-19 Blend Position 1 and 2 are the knob row's cross-section of the cymbal (blend 0 and 1; KnobRow.cpp):
 // each a slider over its travel, whose place follows the preset's shape (blendPoint), dragged sideways; BLEND
 // POSITION 1 rises to the left (out from the bell to the bow), 2 to the right (out from the bow to the edge).
+// Since 2026-12-27 PAN's inside carries WIDTH (docs/UI_SPEC.md section 9): a press within 50 of its centre drags WIDTH,
+// so Pan is pressed 58 below its centre, in the knob's square and outside its rings (the panwidth step checks WIDTH).
 struct ArcKnob
 {
     const char* name; // the parameter's name
     juce::Point<float> centre;
     bool inMap = false;
     int blend = -1;
+    float pressDy = 0.0f; // where it is pressed and read, below its centre
 };
 constexpr float kSensX0 = 715.0f, kSensX1 = 990.0f, kSensY = 689.0f;
 const ArcKnob kArcKnobs[] = { { "Velocity Sensitivity", { 0.5f * (kSensX0 + kSensX1), kSensY }, true },
                               { "Volume", { 1349.0f, 670.0f } },
                               { "Blend Position 1", {}, false, 0 },
                               { "Blend Position 2", {}, false, 1 },
-                              { "Pan", { 1350.0f, 881.0f } } };
+                              { "Pan", { 1350.0f, 881.0f }, false, -1, 58.0f } };
 
 // The middle of Blend Position control i's travel on the cross-section (KnobRow::travel), for preset `id`: the
 // section's centre at x 768, the cymbal's radius 385 wide either side, the strike's radius as the hit display places
@@ -1291,7 +1296,7 @@ private:
                             a.param = p;
                     if (a.param == nullptr)
                         return;
-                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre;
+                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre.translated (0.0f, c.pressDy);
                     a.def = a.param->getDefaultValue();
                     a.start = a.param->getValue();
                     a.textStart = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
@@ -1309,13 +1314,13 @@ private:
                         return;
                     }
                     const float dy = a.down ? 40.0f : -40.0f; // design units: 40 / 300 of the knob's range
-                    cymbalis::uitest::drag (*editor, at (c.centre.x, c.centre.y), at (c.centre.x, c.centre.y + dy));
+                    cymbalis::uitest::drag (*editor, at (pt.x, pt.y), at (pt.x, pt.y + dy));
                 });
                 s.actions.push_back ([this, checks, k, c] {
                     auto& a = (*checks)[k];
                     if (a.param == nullptr)
                         return;
-                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre;
+                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre.translated (0.0f, c.pressDy);
                     a.dragged = a.param->getValue();
                     a.textDragged = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
                     cymbalis::uitest::doubleClick (*editor, at (pt.x, pt.y));
@@ -1324,7 +1329,7 @@ private:
                     auto& a = (*checks)[k];
                     if (a.param == nullptr)
                         return;
-                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre;
+                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre.translated (0.0f, c.pressDy);
                     a.reset = a.param->getValue();
                     a.textReset = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
                     a.target = a.def > 0.5f ? 0.25f : 0.75f;
@@ -1334,7 +1339,7 @@ private:
                     auto& a = (*checks)[k];
                     if (a.param == nullptr)
                         return;
-                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre;
+                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre.translated (0.0f, c.pressDy);
                     a.automated = a.param->getValue();
                     a.textAutomated = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
                     a.param->setValueNotifyingHost (a.def);
@@ -1343,7 +1348,7 @@ private:
                     auto& a = (*checks)[k];
                     if (a.param == nullptr)
                         return;
-                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre;
+                    const auto pt = c.blend >= 0 ? blendPoint (attribute (sessionNow(), "preset"), c.blend) : c.centre.translated (0.0f, c.pressDy);
                     a.restored = a.param->getValue();
                     a.textRestored = cymbalis::uitest::sliderText (*editor, at (pt.x, pt.y));
                 });
@@ -1386,6 +1391,47 @@ private:
                         wrong << " " << knob << ": the automation back to its default did not move it back;";
                 }
                 return wrong.isEmpty() ? juce::String ("followed") : "not followed:" + wrong;
+            };
+        }
+        else if (name == "panwidth")
+        {
+            // WIDTH inside PAN (docs/UI_SPEC.md section 9, "WIDTH"; since 2026-12-27), on the CYMBAL page: a drag up 75
+            // design units from PAN's centre sets WIDTH 150 % (300 units the whole 0 .. 200 %), saved in the session as
+            // width="1.50", and leaves Pan; a double-click there puts it back at 100 % (no width saved). Pan's own drag
+            // and double-click, outside the rings, are the arcs step's.
+            struct WidthCheck
+            {
+                juce::String before, dragged, reset;
+                float panBefore = -1.0f, panAfter = -2.0f;
+            };
+            auto r = std::make_shared<WidthCheck>();
+            auto panValue = [this] {
+                for (auto* p : plugin->getParameters())
+                    if (p->getName (64) == "Pan")
+                        return p->getValue();
+                return -1.0f;
+            };
+            s.actions.push_back ([this, r, panValue] {
+                r->before = attribute (sessionNow(), "width");
+                r->panBefore = panValue();
+                cymbalis::uitest::drag (*editor, at (1350.0f, 881.0f), at (1350.0f, 806.0f));
+            });
+            s.actions.push_back ([this, r, panValue] {
+                r->dragged = attribute (sessionNow(), "width");
+                r->panAfter = panValue();
+                cymbalis::uitest::doubleClick (*editor, at (1350.0f, 881.0f));
+            });
+            s.actions.push_back ([this, r] { r->reset = attribute (sessionNow(), "width"); });
+            s.key = "WIDTH inside PAN";
+            s.expected = "150 %, Pan left, back to 100 %";
+            s.probe = [r] {
+                std::printf ("      width saved: before \"%s\", after the drag \"%s\", after the double-click \"%s\"; Pan %.3f -> %.3f\n",
+                             r->before.toRawUTF8(), r->dragged.toRawUTF8(), r->reset.toRawUTF8(), (double) r->panBefore, (double) r->panAfter);
+                const bool ok = r->before.isEmpty() && r->dragged == "1.50" && std::abs (r->panAfter - r->panBefore) < 1.0e-6f
+                                && r->reset.isEmpty();
+                return ok ? juce::String ("150 %, Pan left, back to 100 %")
+                          : "width \"" + r->before + "\" -> \"" + r->dragged + "\" -> \"" + r->reset + "\", Pan "
+                                + juce::String (r->panBefore, 3) + " -> " + juce::String (r->panAfter, 3);
             };
         }
         else if (name == "wheeltuning")
