@@ -3,6 +3,9 @@
 #include <juce_audio_processors/juce_audio_processors.h>
 
 #include "CymbalInstrument.h"
+#if CYMBALIS_TUNING
+ #include "BundleTuning.h"
+#endif
 #include "NoteMap.h"
 #include "PresetLibrary.h"
 #include "SessionState.h"
@@ -248,6 +251,9 @@ private:
     long hitLeft = 0;      // samples of its 500 ms still to measure
     long hitCount = 0;     // samples measured
     double hitSum = 0.0, hitMax = 0.0;
+    // The tuning files in the plugin bundle (shared/cymbal_tuning/BundleTuning.h; docs/TUNING.md, "Tuning files in
+    // the bundle"), read once here: each preset's tuning in a new instance and in a session without its own.
+    cymbalis::bundle_tuning::Set bundleTuning;
     // The tuning of every preset that differs from its bake, as tuning files (Tuning elements), and
     // back: the session's tuning per preset (none: its bake's values).
     void writeTuningState (juce::XmlElement& session, const cymbalis::SessionState& state) const;

@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Compute NOVA SHOULDER PROFILE: Nova Ride's shoulder-minus-tip difference per band.
 
-    python tools/shoulder_profile.py            # write plugin/tuning/ShoulderProfiles.h
+    python tools/shoulder_profile.py            # write shared/cymbal_tuning/ShoulderProfiles.h
     python tools/shoulder_profile.py --check    # fail if the header is not what this computes
 
 The Tuning window's NOVA SHOULDER PROFILE button (docs/TUNING.md) fills a shoulder
@@ -41,7 +41,7 @@ import sys
 
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 BAKE = os.path.join(REPO, 'resources', 'presets', 'nova_ride.bake.json')
-HEADER = os.path.join(REPO, 'plugin', 'tuning', 'ShoulderProfiles.h')
+HEADER = os.path.join(REPO, 'shared', 'cymbal_tuning', 'ShoulderProfiles.h')
 N_BANDS = 22
 VELOCITY = 0.9
 MIN_MODES = 5

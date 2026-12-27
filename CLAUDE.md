@@ -27,6 +27,7 @@ Cymbalis is a physically modelled cymbal instrument (macOS VST3 + AU, JUCE 7.0.1
 | `shared/cymbal_ui/` | The cymbal page as shared components, `cymbalis_cymbal_ui` (JUCE): the cymbal area, hi-hat pedal, rows column and knob row, bound to the selected cymbal through `CymbalPageModel` (`docs/CYMBAL_PAGE.md`) |
 | `shared/dhpool/` | dhpool, the real-time job pool shared with Tympanis (`shared/dhpool/README-pool.md`) |
 | `shared/dhbundle/` | The bundle reader, `dhbundle`, no JUCE: finds a plugin bundle's resources folder from its own code and reads its files; the packed presets live in each bundle's `Contents/Resources/presets` since 2026-12-26; shared with Modalis (`shared/dhbundle/README-bundle.md`) |
+| `shared/cymbal_tuning/` | The tuning files, `cymbalis_tuning_files` (JUCE, tuning code only): the tuning file format (`TuningFields`, `ShoulderProfiles.h`) and the tuning files in the plugin bundle (`BundleTuning`, `Contents/Resources/tuning`); shared with Modalis (`docs/TUNING.md`, "Tuning files in the bundle") |
 | `shared/velmap/` | The VELOCITY MAP's maths, `velmap`, header-only, no JUCE: the drums' map from Modalis bit for bit, with each curve's ranges as settings, for the cymbal map; its test against Modalis's copy (`docs/VELOCITY_MAP.md`) |
 | `prototype/` | Python engine V19 (`engine/`), `load_preset.py`, `render_nova.py` — reference only |
 | `presets/nova/` | Nova Ride preset: `Nova_Baseline19.json`, `articulations/`, `data/` |

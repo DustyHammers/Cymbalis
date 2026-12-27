@@ -36,6 +36,9 @@ set(CYMBALIS_PROCESSOR_IDENTITY_LIBS CymbalisBinaryData)
 if(TARGET cymbalis_cymbal_ui) # the cymbal page's sources (shared/cymbal_ui), in trees that have it
     list(APPEND CYMBALIS_PROCESSOR_IDENTITY_LIBS cymbalis_cymbal_ui)
 endif()
+if(TARGET cymbalis_tuning_files) # the tuning file format (shared/cymbal_tuning), in trees that have it
+    list(APPEND CYMBALIS_PROCESSOR_IDENTITY_LIBS cymbalis_tuning_files)
+endif()
 if(TARGET cymbalis_instrument) # the cymbal instrument layer (shared/cymbal), in trees that have it
     list(APPEND CYMBALIS_PROCESSOR_IDENTITY_LIBS cymbalis_instrument)
 endif()

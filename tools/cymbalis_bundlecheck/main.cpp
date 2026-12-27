@@ -2,7 +2,12 @@
 // (docs/BUILDS.md, "Packed presets in the bundle"). For each bundle given (a .vst3, or on macOS a .component):
 //   - its Contents/Resources/presets holds exactly the build's packs (--packs DIR), byte for byte;
 //   - hosted with JUCE's plugin hosting at 48 kHz / 512, it plays: its first preset struck on every note from 24
-//     to 96 sounds (a plugin that cannot find its packs is silent).
+//     to 96 sounds (a plugin that cannot find its packs is silent);
+//   - it has its empty tuning folder, Contents/Resources/tuning (docs/TUNING.md, "Tuning files in the bundle").
+// With --tuning-test, for each bundle also: a copy of it with a tuning file for its first preset in that folder
+// (OUTPUT GAIN -40 dB) plays that preset at least 20 dB quieter, hosted in a process of its own (two bundles of one
+// plugin in one process could share one loaded binary). On macOS a copy that won't load as it is is re-signed
+// (ad-hoc), and the check says which it needed: the owner's case of a file dropped into an installed bundle.
 // Exit status 1 on a failure. CI runs it on both formats of every build, after signing.
 #include <juce_audio_processors/juce_audio_processors.h>
 #include <juce_events/juce_events.h>
@@ -11,6 +16,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <string>
 
 namespace
@@ -61,7 +67,7 @@ void checkPacks (const juce::File& bundle, const juce::File& packs)
 // opens on) struck on every note from 24 to 96, on every channel. The packs are read when the plugin is made,
 // from one folder, so a silent strike means the plugin found no packs; the check above shows every pack is
 // there, and the instrument test and the unpack check that every one loads.
-void checkPlays (juce::AudioPluginInstance& plugin)
+float firstPresetPeak (juce::AudioPluginInstance& plugin)
 {
     constexpr double sr = 48000.0;
     constexpr int block = 512;
@@ -70,7 +76,15 @@ void checkPlays (juce::AudioPluginInstance& plugin)
     juce::AudioBuffer<float> buffer (2, block);
     juce::MidiBuffer midi;
     float peak = 0.0f;
-    // The first preset is built on the plugin's loader thread: silence until it is, then the strike.
+    // The first preset is built on the plugin's loader thread: silence until it is, then the strike. Half a
+    // second of silence played first, so that the cymbal has taken its tuning (a tuned output gain is smoothed
+    // from the bake's over its first 20 ms).
+    for (int b = 0; b < 47; ++b)
+    {
+        buffer.clear();
+        midi.clear();
+        plugin.processBlock (buffer, midi);
+    }
     for (int attempt = 0; attempt < 12 && peak < 1.0e-5f; ++attempt)
     {
         juce::Thread::sleep (250);
@@ -86,9 +100,107 @@ void checkPlays (juce::AudioPluginInstance& plugin)
             peak = std::max (peak, buffer.getMagnitude (0, block));
         }
     }
+    plugin.releaseResources();
+    return peak;
+}
+
+void checkPlays (juce::AudioPluginInstance& plugin)
+{
+    const float peak = firstPresetPeak (plugin);
     check (peak >= 1.0e-5f, "its first preset (" + juce::String (cymbalis::kPresets[0].name) + ") plays from the bundle's packs: peak "
                                 + juce::String (peak, 4));
-    plugin.releaseResources();
+}
+
+std::unique_ptr<juce::AudioPluginInstance> load (juce::AudioPluginFormatManager& formats, const juce::String& path, juce::String& error)
+{
+    juce::OwnedArray<juce::PluginDescription> found;
+    for (auto* f : formats.getFormats())
+        if (f->fileMightContainThisPluginType (path))
+            f->findAllTypesForFile (found, path);
+    if (found.isEmpty())
+    {
+        error = "no plugin found in " + path;
+        return nullptr;
+    }
+    return formats.createPluginInstance (*found[0], 48000.0, 512, error);
+}
+
+// The bundle's tuning folder: there, and what it holds.
+void checkTuningFolder (const juce::File& bundle)
+{
+    const auto folder = bundle.getChildFile ("Contents/Resources/tuning");
+    const auto files = folder.findChildFiles (juce::File::findFiles, false, "*");
+    check (folder.isDirectory(), "its tuning folder " + folder.getFullPathName() + (folder.isDirectory() ? " (" + juce::String (files.size()) + " files)" : juce::String (" is missing")));
+}
+
+// Hosts `path` in a process of its own (this program with --peak) and returns the first preset's peak, or a
+// negative value when it would not load.
+float peakInOwnProcess (const juce::String& path, juce::String& output)
+{
+    juce::ChildProcess child;
+    const auto self = juce::File::getSpecialLocation (juce::File::currentExecutableFile).getFullPathName();
+    if (! child.start (juce::StringArray { self, "--peak", path }))
+        return -1.0f;
+    output = child.readAllProcessOutput().trim();
+    child.waitForProcessToFinish (60000);
+    if (child.getExitCode() != 0 || ! output.startsWith ("peak "))
+        return -1.0f;
+    return output.fromFirstOccurrenceOf ("peak ", false, false).getFloatValue();
+}
+
+// A copy of the bundle with a tuning file for the first preset (its OUTPUT GAIN at -40 dB, about 29 dB under its
+// bake's) plays it at least 20 dB quieter than the bundle as built.
+void checkTuningFile (const juce::File& bundle, float builtPeak)
+{
+    const auto temp = juce::File::getSpecialLocation (juce::File::tempDirectory).getChildFile ("cymbalis_bundlecheck_tuning")
+                          .getNonexistentChildFile ("run", "", false);
+    const auto copy = temp.getChildFile (bundle.getFileName());
+    if (! temp.createDirectory() || ! bundle.copyDirectoryTo (copy))
+    {
+        check (false, "a copy of the bundle in " + temp.getFullPathName());
+        return;
+    }
+    const auto& first = cymbalis::kPresets[0];
+    const auto file = copy.getChildFile ("Contents/Resources/tuning").getChildFile (juce::String (first.id) + ".tuning.json");
+    file.getParentDirectory().createDirectory();
+    file.replaceWithText (juce::String ("{\"format\": \"cymbalis-tuning\", \"version\": 1, \"preset\": \"") + first.id
+                          + "\", \"bake_format_version\": 1, \"producer\": \"cymbalis_bundlecheck\", \"cymbal\": "
+                            "{\"output_gain_db\": -40.0, \"fixed_phases\": true, \"spaced_stereo\": true}}\n");
+    juce::String output;
+    float peak = peakInOwnProcess (copy.getFullPathName(), output);
+    juce::String how = "as it is";
+#if JUCE_MAC
+    if (peak < 0.0f)
+    {
+        juce::ChildProcess sign;
+        if (sign.start (juce::StringArray { "codesign", "--force", "--deep", "-s", "-", copy.getFullPathName() }))
+            sign.waitForProcessToFinish (60000);
+        peak = peakInOwnProcess (copy.getFullPathName(), output);
+        how = "after re-signing";
+    }
+#endif
+    const bool quieter = peak >= 0.0f && builtPeak > 0.0f && peak <= builtPeak * std::pow (10.0f, -20.0f / 20.0f);
+    check (quieter, "with " + file.getFileName() + " in its tuning folder (OUTPUT GAIN -40 dB), loaded " + how + ", its first preset plays "
+                        + (peak >= 0.0f ? juce::String (20.0f * std::log10 (std::max (peak, 1.0e-9f) / builtPeak), 1) + " dB against the bundle as built"
+                                        : juce::String ("nothing (it would not load: ") + output + ")"));
+    // A file the plugin refuses (here one naming another preset, under this preset's name) leaves the preset on its
+    // bake: it plays as built, within 1 dB.
+    if (quieter)
+    {
+        file.replaceWithText (juce::String ("{\"format\": \"cymbalis-tuning\", \"version\": 1, \"preset\": \"") + cymbalis::kPresets[1].id
+                              + "\", \"bake_format_version\": 1, \"producer\": \"cymbalis_bundlecheck\", \"cymbal\": "
+                                "{\"output_gain_db\": -40.0, \"fixed_phases\": true, \"spaced_stereo\": true}}\n");
+#if JUCE_MAC
+        juce::ChildProcess sign;
+        if (how != "as it is" && sign.start (juce::StringArray { "codesign", "--force", "--deep", "-s", "-", copy.getFullPathName() }))
+            sign.waitForProcessToFinish (60000);
+#endif
+        const float refused = peakInOwnProcess (copy.getFullPathName(), output);
+        const float db = refused > 0.0f ? 20.0f * std::log10 (refused / builtPeak) : -999.0f;
+        check (refused > 0.0f && std::abs (db) <= 1.0f, "with a refused file there (another preset's), it plays as built: "
+                                                            + juce::String (db, 1) + " dB");
+    }
+    temp.deleteRecursively();
 }
 } // namespace
 
@@ -97,39 +209,56 @@ int main (int argc, char** argv)
     juce::ScopedJuceInitialiser_GUI juce;
     juce::File packs;
     juce::StringArray bundles;
+    bool tuningTest = false;
+    juce::AudioPluginFormatManager formats;
+    formats.addDefaultFormats();
+    if (argc == 3 && juce::String (argv[1]) == "--peak") // the child of --tuning-test: one bundle's first preset
+    {
+        juce::String error;
+        auto plugin = load (formats, juce::File::getCurrentWorkingDirectory().getChildFile (argv[2]).getFullPathName(), error);
+        if (plugin == nullptr)
+        {
+            std::printf ("%s\n", error.toRawUTF8());
+            return 1;
+        }
+        std::printf ("peak %.9g\n", (double) firstPresetPeak (*plugin));
+        return 0;
+    }
     for (int i = 1; i < argc; ++i)
     {
         const juce::String a (argv[i]);
         if (a == "--packs" && i + 1 < argc)
             packs = juce::File (juce::File::getCurrentWorkingDirectory().getChildFile (argv[++i]));
+        else if (a == "--tuning-test")
+            tuningTest = true;
         else
             bundles.add (juce::File::getCurrentWorkingDirectory().getChildFile (a).getFullPathName());
     }
     if (bundles.isEmpty() || ! packs.isDirectory())
     {
-        std::printf ("usage: cymbalis_bundlecheck --packs BUILD/presets BUNDLE...\n");
+        std::printf ("usage: cymbalis_bundlecheck --packs BUILD/presets [--tuning-test] BUNDLE...\n");
         return 2;
     }
-    juce::AudioPluginFormatManager formats;
-    formats.addDefaultFormats();
     for (const auto& path : bundles)
     {
         std::printf ("%s\n", path.toRawUTF8());
         checkPacks (juce::File (path), packs);
-        juce::OwnedArray<juce::PluginDescription> found;
-        for (auto* f : formats.getFormats())
-            if (f->fileMightContainThisPluginType (path))
-                f->findAllTypesForFile (found, path);
-        if (found.isEmpty())
+        checkTuningFolder (juce::File (path));
+        juce::String error;
+        auto plugin = load (formats, path, error);
+        check (plugin != nullptr, "loads" + (plugin == nullptr ? ": " + error : " (" + plugin->getPluginDescription().pluginFormatName + ")"));
+        if (plugin == nullptr)
+            continue;
+        if (! tuningTest)
         {
-            check (false, "no plugin found in " + path);
+            checkPlays (*plugin);
             continue;
         }
-        juce::String error;
-        auto plugin = formats.createPluginInstance (*found[0], 48000.0, 512, error);
-        check (plugin != nullptr, "loads (" + found[0]->pluginFormatName + ")" + (plugin == nullptr ? ": " + error : juce::String()));
-        if (plugin != nullptr)
-            checkPlays (*plugin);
+        const float peak = firstPresetPeak (*plugin);
+        check (peak >= 1.0e-5f, "its first preset (" + juce::String (cymbalis::kPresets[0].name) + ") plays from the bundle's packs: peak "
+                                    + juce::String (peak, 4));
+        plugin.reset();
+        checkTuningFile (juce::File (path), peak);
     }
     std::printf (failures == 0 ? "bundle check: every check passed\n" : "bundle check: %d FAILED\n", failures);
     return failures == 0 ? 0 : 1;

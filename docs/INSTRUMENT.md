@@ -59,7 +59,7 @@ The layer moved out of Cymbalis's processor unchanged (2026-12-08): every preset
   - `tuning (preset)` and `setTuning (preset, t)` hold a `Tuning` per preset. `setTuning` does its work off the audio thread: the excitation gains, stereo gains, SPACED STEREO's half angles, the EDGE VOICE FROM BOW table and the per-band decay coefficients. It hands them to the audio thread through a triple buffer, which the next block takes.
   - `onsetPeaks` gives when each band of an entry's last strike peaked.
   - On a preset made of parts each of these is per part (section 1.5).
-  - The tuning file's text (`tuning::toJson` / `fromJson`) stays in Cymbalis's tuning code, which uses JUCE: the layer exchanges `Tuning` structs only.
+  - The tuning file's text (`tuning::toJson` / `fromJson`) is JUCE code, outside the layer: the layer exchanges `Tuning` structs only. Since 2026-12-26 it is shared, in `shared/cymbal_tuning` (`cymbalis_tuning_files`, JUCE, tuning builds only), with the tuning files in the plugin bundle (`BundleTuning.h`; `docs/TUNING.md`, "Tuning files in the bundle"). An owner that wants them: `bundle_tuning::read` once after the library (from its bundle's `Contents/Resources/tuning`, e.g. a `dhbundle::FileFolder`), `applyTo` each instrument it makes, and `fillMissing` on each session's state before `session::apply`, so that a session without a preset's tuning plays the file's, not the bake's (`apply` takes every preset not given back to its bake).
 
 ### 1.3 Cymbalis's note map
 
