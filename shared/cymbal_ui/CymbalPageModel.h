@@ -84,6 +84,13 @@ public:
     };
     virtual juce::RangedAudioParameter& knobParameter (KnobId knob) = 0;
 
+    // WIDTH inside the PAN knob (docs/UI_SPEC.md section 9; docs/CYMBAL_PAGE.md): the cymbal's stereo image before
+    // Pan, 0 (mono) .. 1 (as it plays, the default) .. 2, session state, not a host parameter. Not pure: an owner
+    // without it (Modalis until its pin move takes it) keeps hasPanWidth false, and the PAN knob is as before.
+    virtual bool hasPanWidth() const { return false; }
+    virtual float panWidth() const { return 1.0f; }
+    virtual void setPanWidth (float) {}
+
     // Where the page's popups open (the note menu, the TIP / SHOULDER popup, the PEDAL grid): a
     // layer the owner provides over its window, which closes the popup on a click outside it and
     // then calls onClose. `bounds` is in `from`'s coordinates. closePopup closes the open one.

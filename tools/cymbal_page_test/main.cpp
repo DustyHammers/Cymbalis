@@ -154,6 +154,17 @@ public:
             f();
     }
 
+    // WIDTH inside PAN (session state, not a parameter)
+    bool hasPanWidth() const override { return true; }
+    float panWidth() const override { return width; }
+    void setPanWidth (float w) override
+    {
+        width = w;
+        ++widthSets;
+    }
+    float width = 1.0f;
+    int widthSets = 0;
+
     juce::AudioParameterFloat velocity { juce::ParameterID { "vel", 1 }, "Velocity", 0.0f, 1.0f, 0.5f };
     juce::AudioParameterFloat volume { juce::ParameterID { "vol", 1 }, "Volume", -60.0f, 6.0f, 0.0f };
     juce::AudioParameterFloat pan { juce::ParameterID { "pan", 1 }, "Pan", -1.0f, 1.0f, 0.0f };
@@ -167,6 +178,16 @@ private:
 };
 
 int failures = 0;
+
+// A mouse event on `c` at `p` (its coordinates), pressed at `down`.
+juce::MouseEvent mouseAt (juce::Component& c, juce::Point<float> p, juce::Point<float> down, int clicks = 1)
+{
+    const auto now = juce::Time::getCurrentTime();
+    return juce::MouseEvent (juce::Desktop::getInstance().getMainMouseSource(), p, {}, juce::MouseInputSource::defaultPressure,
+                             juce::MouseInputSource::defaultOrientation, juce::MouseInputSource::defaultRotation,
+                             juce::MouseInputSource::defaultTiltX, juce::MouseInputSource::defaultTiltY, &c, &c, now, down, now, clicks,
+                             p != down);
+}
 
 void check (bool ok, const juce::String& what)
 {
@@ -417,6 +438,45 @@ int run (const juce::File& fontFile)
             check (std::abs (knob->getValue() - (double) param.convertFrom0to1 (0.75f)) < 1.0e-9 && ! same (before, draw (*knob)),
                    "the " + param.getName (32) + " control follows its parameter");
         }
+    }
+    {
+        // WIDTH inside PAN (docs/UI_SPEC.md section 9): the wedge follows the model's width; a drag inside the rings sets
+        // it, not Pan, and PAN's header reads WIDTH n% meanwhile; a double-click there resets it to 100 %; a drag
+        // outside the rings leaves it.
+        auto& panKnob = rows.knob (1);
+        auto& pan = model.knobParameter (CymbalPageModel::KnobId::pan);
+        pan.setValueNotifyingHost (0.5f);
+        check (panKnob.hasWidth() && ! rows.knob (0).hasWidth(), "PAN carries WIDTH, LEVEL does not");
+        model.width = 1.0f;
+        const auto at100 = draw (panKnob);
+        model.width = 2.0f;
+        const auto at200 = draw (panKnob);
+        model.width = 0.0f;
+        const auto at0 = draw (panKnob);
+        check (! same (at100, at200) && ! same (at100, at0) && ! same (at0, at200), "the wedge is drawn from panWidth (0 %, 100 %, 200 %)");
+        model.width = 1.0f;
+        const auto c = panKnob.getLocalBounds().toFloat().getCentre();
+        const float panBefore = pan.getValue();
+        const auto rowsIdle = draw (rows);
+        panKnob.mouseDown (mouseAt (panKnob, c, c));
+        panKnob.mouseDrag (mouseAt (panKnob, c.translated (0.0f, -75.0f), c));
+        const auto rowsDragging = draw (rows);
+        check (std::abs (model.width - 1.5f) < 1.0e-6f && juce::exactlyEqual (pan.getValue(), panBefore),
+               "a drag up 75 inside the rings sets WIDTH 150 % (300 units the range) and leaves Pan");
+        panKnob.mouseDrag (mouseAt (panKnob, c.translated (0.0f, 400.0f), c));
+        check (juce::exactlyEqual (model.width, 0.0f), "WIDTH stops at 0 %");
+        panKnob.mouseUp (mouseAt (panKnob, c.translated (0.0f, 400.0f), c));
+        const auto rowsAfter = draw (rows);
+        check (! same (rowsIdle, rowsDragging) && ! same (rowsDragging, rowsAfter), "PAN's header reads WIDTH while it is dragged, PAN after");
+        panKnob.mouseDoubleClick (mouseAt (panKnob, c.translated (10.0f, 10.0f), c.translated (10.0f, 10.0f), 2));
+        check (juce::exactlyEqual (model.width, 1.0f), "a double-click inside the rings resets WIDTH to 100 %");
+        const int setsBefore = model.widthSets;
+        const auto outside = c.translated (0.0f, 58.0f); // in the knob's square, outside the rings
+        panKnob.mouseDown (mouseAt (panKnob, outside, outside));
+        panKnob.mouseDrag (mouseAt (panKnob, outside.translated (0.0f, -40.0f), outside));
+        panKnob.mouseUp (mouseAt (panKnob, outside.translated (0.0f, -40.0f), outside));
+        check (model.widthSets == setsBefore && juce::exactlyEqual (model.width, 1.0f), "a drag outside the rings leaves WIDTH");
+        pan.setValueNotifyingHost (pan.getDefaultValue());
     }
     {
         // The VELOCITY MAP window's VELOCITY SENSITIVITY slider follows its parameter, and moves it.

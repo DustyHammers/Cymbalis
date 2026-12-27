@@ -115,7 +115,7 @@ jobs:
       - name: Build
         run: |
           set -o pipefail
-          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick cymbalis_brightness dhpool_selftest dhbundle_selftest CymbalisChainOff CymbalisUnpackCheck CymbalPageTest CymbalisBundleCheck --parallel 2>&1 | tee build.log; then
+          if ! cmake --build build --target ${PRODUCT}_VST3 ${PRODUCT}_AU CymbalisUiTest cymbalis_bench cymbalis_bench_profile cymbalis_trims cymbalis_edgering cymbalis_edgeclick cymbalis_brightness dhpool_selftest dhbundle_selftest CymbalisChainOff CymbalisWidthCheck CymbalisUnpackCheck CymbalPageTest CymbalisBundleCheck --parallel 2>&1 | tee build.log; then
             .github/scripts/annotate_errors.sh build.log Build
             exit 1
           fi
@@ -251,6 +251,18 @@ jobs:
           "$OFF" --quiet | tee chainoff.txt
           test "${PIPESTATUS[0]}" -eq 0
           { echo "### Sizzle chain off (reduced set)"; echo; cat chainoff.txt; } >> "$GITHUB_STEP_SUMMARY"
+
+      # WIDTH, the stereo image before Pan (tools/cymbalis_width_check/main.cpp; docs/UI_SPEC.md section 9): the
+      # processor at 0, 50, 160 and 200 % against one at 100 %, sample by sample, 100 % the same bits, a move while it
+      # plays, and the session value; 20" MEDIUM NOVA RIDE and 14" HI HATS, in memory (about 20 s on the Linux build
+      # machine). Every run; a failed check fails the job.
+      - name: Width
+        timeout-minutes: 4
+        run: |
+          WIDTH="build/CymbalisWidthCheck_artefacts/${BUILD_TYPE}/CymbalisWidthCheck"
+          "$WIDTH" | tee widthcheck.txt
+          test "${PIPESTATUS[0]}" -eq 0
+          { echo "### Width"; echo; cat widthcheck.txt; } >> "$GITHUB_STEP_SUMMARY"
 
       # CPU cost of the real-time engine on this runner (Apple Silicon), every slot playing (on
       # 14" HI HATS with the pedal moving: cymbalis_bench), then the six presets with a sizzle chain

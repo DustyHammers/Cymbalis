@@ -217,6 +217,13 @@ void CymbalisProcessor::prepareToPlay (double sampleRate, int)
     gain.setCurrentAndTargetValue (juce::Decibels::decibelsToGain (volumeDb->load(), -1000.0f));
     panPosition.reset (sampleRate, 0.02); // as the volume
     panPosition.setCurrentAndTargetValue (pan->load());
+    widthAmount.reset (sampleRate, 0.02);
+    widthAmount.setCurrentAndTargetValue (width.load());
+}
+
+void CymbalisProcessor::setPanWidth (float w) noexcept
+{
+    width.store (juce::jlimit (0.0f, 2.0f, (float) juce::roundToInt (w * 100.0f) / 100.0f));
 }
 
 void CymbalisProcessor::releaseResources() {}
@@ -284,6 +291,23 @@ void CymbalisProcessor::processBlock (juce::AudioBuffer<float>& buffer, juce::Mi
         buffer.applyGain (1, 0, n, gain.getTargetValue());
     }
 
+    // WIDTH, before Pan places the cymbal (docs/UI_SPEC.md section 9): the middle (L + R) / 2 as it is, the side
+    // (L - R) / 2 times the width, smoothed like the pan. At 1 it does nothing (the same bits as before it); at 0 the
+    // two channels are the same bits.
+    widthAmount.setTargetValue (width.load());
+    if (widthAmount.isSmoothing() || ! juce::exactlyEqual (widthAmount.getTargetValue(), kDefaultWidth))
+    {
+        const bool smoothing = widthAmount.isSmoothing();
+        const float steady = widthAmount.getTargetValue();
+        for (int i = 0; i < n; ++i)
+        {
+            const float w = smoothing ? widthAmount.getNextValue() : steady;
+            const float mid = (left[i] + right[i]) * 0.5f, side = (left[i] - right[i]) * 0.5f * w;
+            left[i] = mid + side;
+            right[i] = mid - side;
+        }
+    }
+
     // Pan, the last stage, smoothed like the volume. At centre it does nothing.
     panPosition.setTargetValue (pan->load());
     if (panPosition.isSmoothing() || ! juce::exactlyEqual (panPosition.getTargetValue(), 0.0f))
@@ -327,6 +351,8 @@ void CymbalisProcessor::getStateInformation (juce::MemoryBlock& destData)
     const auto settings = cymbalis::session::capture (*instrument, *noteMap);
     for (const auto& a : cymbalis::session::toAttributes (settings))
         session->setAttribute (juce::Identifier (a.name.c_str()), juce::String (a.value.c_str()));
+    if (! juce::exactlyEqual (width.load(), kDefaultWidth))
+        session->setAttribute ("width", juce::String (width.load(), 2)); // WIDTH, only when not 100 %
     session->setAttribute ("editorWidth", editorWidth.load());
     session->setAttribute ("editorHeight", editorHeight.load());
 #if CYMBALIS_TUNING
@@ -342,6 +368,9 @@ void CymbalisProcessor::setStateInformation (const void* data, int sizeInBytes)
     std::unique_ptr<juce::XmlElement> xml (getXmlFromBinary (data, sizeInBytes));
     if (xml == nullptr || ! xml->hasTagName (apvts.state.getType()))
         return;
+    // WIDTH: a session without it (from before it, or at 100 %) loads at 100 %.
+    const auto* savedSession = xml->getChildByName ("Session");
+    setPanWidth (savedSession != nullptr ? (float) savedSession->getDoubleAttribute ("width", kDefaultWidth) : kDefaultWidth);
     if (auto* session = xml->getChildByName ("Session"))
     {
         // The instrument's settings, with their fall-backs (cymbalis::session::fromAttributes: a

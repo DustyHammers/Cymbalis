@@ -22,18 +22,41 @@ namespace cymbalis::ui
 // (UI_SPEC section 6): from 7 o'clock for a unipolar knob, from 12 o'clock to either side for a bipolar one
 // (Pan). The component is the knob's 128 x 128 square plus a margin that holds the arc and the dot's glow
 // (14 since 2026-12-19, 4 until then); only the knob's square takes the mouse.
+//
+// WIDTH inside PAN (UI_SPEC section 9, "WIDTH"; Modalis's design, its PR #124, mockup WIDTH_in_PAN E; the owner,
+// 2026-12-27): with setWidth, a wedge inside the rings shows the width, and a drag that starts within kWidthReach + 2
+// of the centre sets it (300 units the whole range, the knob's own sensitivity), a double-click there resets it to
+// 100 %; outside the rings the knob is as ever.
 class Knob final : public juce::Slider
 {
 public:
     explicit Knob (bool bipolar);
     void paint (juce::Graphics& g) override;
     bool hitTest (int x, int y) override;
+    void mouseDown (const juce::MouseEvent& e) override;
+    void mouseDrag (const juce::MouseEvent& e) override;
+    void mouseUp (const juce::MouseEvent& e) override;
+    void mouseDoubleClick (const juce::MouseEvent& e) override;
 
     static constexpr int margin = 14;             // around the knob's square, for the arc and the dot's glow (to 77 from the centre)
     static constexpr int size = 128 + 2 * margin; // the component's width and height
+    static constexpr float kWidthReach = 48.0f;   // the wedge's radius, the rings' edge (the outer ring 47)
+    static constexpr float kWidthMax = 2.0f, kWidthDefault = 1.0f;
+
+    // The width the wedge shows and a drag inside sets (0 .. 2): `get` reads it, `set` sets it, `dragging` says when
+    // a drag inside starts and ends. Without it the knob has no wedge.
+    void setWidth (std::function<float()> get, std::function<void (float)> set, std::function<void (bool)> dragging);
+    bool hasWidth() const noexcept { return widthGet != nullptr; }
+    float shownWidth() const noexcept { return widthShown; } // the width last drawn
 
 private:
+    bool insideRings (juce::Point<float> p) const;
     const bool bipolar;
+    std::function<float()> widthGet;
+    std::function<void (float)> widthSet;
+    std::function<void (bool)> widthDragging;
+    bool widthDrag = false;
+    float widthFrom = kWidthDefault, pressY = 0.0f, widthShown = kWidthDefault;
 };
 
 // The MIDI NOTE box of one slot: vertical drag changes the note; a click opens the
@@ -268,6 +291,11 @@ private:
     std::vector<std::unique_ptr<Knob>> knobs;
     std::vector<std::unique_ptr<juce::SliderParameterAttachment>> attachments;
     int draggingKnob = -1;
+    bool draggingWidth = false; // the dragged knob's drag is its WIDTH (PAN's header reads WIDTH n%)
+
+public:
+    // PAN's wedge redrawn if the model's width moved (the session loaded, the owner set it): from the owner's refresh.
+    void refreshWidth();
 };
 
 // A short two-position slide in the style of Modalis's SNARES switch (its TUNING page's TuneRow, Format::onOff;

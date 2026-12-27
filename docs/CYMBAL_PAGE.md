@@ -41,6 +41,7 @@ What the page reads and changes, and nothing else. The hosting plugin implements
 | The jingle ring | `presetHasJingles`, `jinglesOn (preset, ring)`, `setJinglesOn (preset, ring, on)`, `jingleShake` | Whether a preset carries jingle rings, whether each is on, the JINGLES panel's switches (since 2026-12-21), and each ring's pairs' shakes (0 at rest, about 1 on a full hit) for the jingles' motion (`docs/UI_SPEC.md` section 11, "Jingle ring"). Not pure: an owner without rings (Modalis, until it takes them) draws none. |
 | Hits | `popHit`, `clearHits` | The oldest hit (false when none is left); drop them all. |
 | The knobs | `knobParameter (KnobId)` | The five controls' `juce::RangedAudioParameter`: Velocity Sensitivity (the VELOCITY MAP window's slider since 2026-12-19), Volume, Pan, Blend Position 1 and 2. |
+| WIDTH inside PAN | `hasPanWidth`, `panWidth`, `setPanWidth` | Since 2026-12-27: the cymbal's stereo image before Pan, 0 .. 2 (100 % the default), session state, not a parameter (`docs/UI_SPEC.md` section 9, "WIDTH"). Not pure: an owner that leaves `hasPanWidth` false has PAN as before, with no wedge and no drag inside it. The page reads `panWidth` to draw the wedge and at each refresh, and calls `setPanWidth` while it is dragged (message thread); the owner applies it to its output. |
 | Popups | `showPopup`, `closePopup` | Open a popup (the note menu, the TIP / SHOULDER popup, the PEDAL grid, the CHOKE grid) in the hosting plugin's popup layer; close the open one (section 4). |
 | The VELOCITY MAP | `velocityMap`, `setVelocityMap`, `standardSwell` | The current preset's map and its tuned swell (`docs/VELOCITY_MAP.md` section 8). Not pure: an owner without the map keeps a standard one. |
 
@@ -141,6 +142,7 @@ Each group is a component laid out in design units (the 1536 × 1024 reference p
   - every group draws (the knob row where the preset has a Blend Position knob, since 2026-12-19), and the pedal and each Blend Position knob show or hide with the preset (Blend Position 1 with `blendKnobs`, Blend Position 2 with `swellKnob`, checked one by one since 2026-12-17; in the knob row since the knob swap, the same day), and LEVEL and Pan show on every preset;
   - each group holds its controls: the knob row's blend 0 and 1 are Blend Position 1 and 2 (the cross-section's controls since 2026-12-19; knobs, with Velocity Sensitivity first, from 2026-12-17), the rows column's knobs 0 and 1 Volume, its header LEVEL, and Pan (since 2026-12-17);
   - `VelocityMapWindow` has the VELOCITY SENSITIVITY slider, which follows its parameter and moves it (since 2026-12-19);
+  - WIDTH inside PAN (since 2026-12-27): PAN carries it and LEVEL doesn't, the wedge is drawn from `panWidth`, a drag inside the rings sets it (and not Pan) and stops at 0 %, PAN's header reads WIDTH while it is dragged, a double-click inside resets it to 100 %, and a drag outside leaves it;
   - the model's values reach the drawing: a note, a stick, the pedal's CC and opening, the sizzle chain, each knob's parameter;
   - a hit is read through `popHit`, handed to the cymbal and lights its row;
   - each menu opens in the layer, inside the page, and draws;
