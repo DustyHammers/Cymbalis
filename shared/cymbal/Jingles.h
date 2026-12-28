@@ -2,7 +2,8 @@
 
 // The jingle ring's parts (docs/PORT_MAP.md, live-engine decision 45; docs/INSTRUMENT.md section 1.8; approved by the
 // owner on 2026-12-20): a 5" steel ring with five pairs of jingles resting around the bell of 20" 13" 9" PRIMAL STACK's
-// china and hats; not its chime, and no other preset (the owner, 2026-12-21: the stack only for now). Each part's ring
+// china and hats; not its chime (the owner, 2026-12-21: the stack only for now); and since 2026-12-28 one on each china of
+// 18" 14" CHINA STACK. Each part's ring
 // is given to its bake when the preset library loads it (BakeData::jingle), not written into the bake, so that no bake
 // and no part delta's lock changes. Any part can carry one: an entry in kJingleParts is all it takes (a hi-hat's ring
 // takes its drive from the band envelopes, so the pedal chokes it); kJingleSpares keeps the measured entries of parts
@@ -31,9 +32,13 @@ struct JinglePart
     JingleSpec spec;
 };
 
-inline constexpr std::array<JinglePart, 2> kJingleParts { {
+inline constexpr std::array<JinglePart, 4> kJingleParts { {
     { "primal_stack", "china", { true, 0.0917141, 0.052854, 0x4a494e474c454348ULL } },
     { "primal_stack", "hats", { true, 0.212654, 0.122086, 0x4a494e474c454854ULL } },
+    // 18" 14" CHINA STACK's two chinas (the owner, 2026-12-28: "jingle will be available"), measured as above on
+    // 2026-12-28; not its bell.
+    { "china_stack_18_14", "bottom", { true, 0.0655404, 0.0958546, 0x4a494e474c533138ULL } },
+    { "china_stack_18_14", "top", { true, 0.0425451, 0.0630274, 0x4a494e474c533134ULL } },
 } };
 
 // Measured, given to no bake: the two hi-hats' rings (on PR #134 until the owner took them off, 2026-12-21). Moving an

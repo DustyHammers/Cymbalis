@@ -1,0 +1,29 @@
+{
+  "format": "cymbalis-stack-choke-rule-data",
+  "format_version": 1,
+  "description": "18\" 14\" CHINA STACK's 18\" bottom china from 20\" 13\" 9\" PRIMAL STACK's china, approved by the owner on 2026-12-28 (the project session's China_Stack_18_14_Settings.md). EDGE's choke refitted on PRIMAL STACK's china after its shorter EDGE tail (PR #146) to the envelopes approved before it; TIP's as approved. band_gains_db: -6 dB per octave above 1500 Hz by each band's centre at the part's PITCH (-2).",
+  "base_preset": "20\" 13\" 9\" PRIMAL STACK (china)",
+  "base_file": "primal_stack_china.bake.json",
+  "chokes": [
+    {
+      "entry": "EDGE",
+      "from_s": 0.5,
+      "full_s": 0.7,
+      "late_scale": 0.8
+    },
+    {
+      "entry": "TIP",
+      "from_s": 0.5,
+      "full_s": 1.2,
+      "late_scale": 0.33
+    }
+  ],
+  "band_gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-0.559033,-2.559039,-4.559039,-6.559033,-8.559027,-10.559027,-12.559033,-14.559033,-16.559033,-18.559033,-20.559033],
+  "copies": [
+    {
+      "from": "TIP",
+      "name": "BOW_SHOULDER",
+      "gain_db": 0.0
+    }
+  ]
+}

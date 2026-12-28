@@ -730,8 +730,12 @@ void TuningPanel::rebuild()
             for (const auto& r : pieceRows (preset, piece, bakes))
             {
                 const juce::String name = rowLabel (preset, r.slot);
-                const bool tip = info.slots[(size_t) r.slot].stick == StickDisplay::tip;
-                shown.push_back ({ r.part, r.entry, name, "ARTICULATION  " + name + (tip ? "  (bow, tip)" : "  (edge, shoulder)") });
+                const auto stick = info.slots[(size_t) r.slot].stick;
+                // A row with a stick choice (18" 14" CHINA STACK): its entry's name, the second strikes' too.
+                const juce::String what = stick == StickDisplay::tip        ? "  (bow, tip)"
+                                          : stick == StickDisplay::shoulder ? "  (edge, shoulder)"
+                                                                            : "  (" + juce::String (bakes[(size_t) r.part]->slots[r.entry].name).toLowerCase() + ")";
+                shown.push_back ({ r.part, r.entry, name, "ARTICULATION  " + name + what });
             }
         else
             for (size_t e = 0; e < bake->slots.size(); ++e)

@@ -111,6 +111,15 @@ std::shared_ptr<const PresetLibrary> PresetLibrary::load (const PackedLookup& lo
                 const auto& bake = *preset.parts[(std::size_t) rowPart ((int) k, (int) s)].bake;
                 preset.entry[s][0] = entryFor (bake, info.slots[s].tipEntry, info.slots[s].mayBeMissing);
                 preset.entry[s][1] = entryFor (bake, info.slots[s].shoulderEntry, info.slots[s].mayBeMissing);
+                const int also = info.slots[s].alsoPart;
+                if (also >= 0)
+                {
+                    if (also >= numParts)
+                        throw BakeError (std::string ("the ") + info.name + " preset's row " + std::to_string (s) + " strikes a part it lacks");
+                    const auto& alsoBake = *preset.parts[(std::size_t) also].bake;
+                    preset.alsoEntry[s][0] = entryFor (alsoBake, info.slots[s].alsoTipEntry, false);
+                    preset.alsoEntry[s][1] = entryFor (alsoBake, info.slots[s].alsoShoulderEntry, false);
+                }
             }
             preset.bake = preset.parts[0].bake;
             preset.twinBake = preset.parts[0].twinBake;

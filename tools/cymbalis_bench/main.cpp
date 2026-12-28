@@ -40,7 +40,7 @@
 //   cymbalis_bench --stack DIR [--preset ID] [--sample-rate SR ...] [--block N ...] [--seconds S] [--no-noise] [--velocity V]
 //
 // A preset made of parts from its part bakes in DIR (20" 13" 9" PRIMAL STACK unless --preset names another,
-// chime_stack_9_6 or chime_stack_10_7): per part and for the whole preset, on a dense pattern at 100 BPM
+// chime_stack_9_6, chime_stack_10_7 or china_stack_18_14): per part and for the whole preset, on a dense pattern at 100 BPM
 // (Stack.cpp).
 //
 //   cymbalis_bench --kit [options]

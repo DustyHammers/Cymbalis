@@ -36,7 +36,7 @@ The panel uses plain JUCE controls in the editor's palette and font:
 
 Everything acts on the current preset; choosing another preset in the CYMBAL box shows its values. Each preset keeps its own tuning while you switch.
 
-On a preset made of parts (20" 13" 9" PRIMAL STACK, 9" 6" CHIME STACK and 10" 7" CHIME STACK) the page shows one piece at a time, with WHOLE CHINA (HATS, CHIME; WHOLE 9" CHIME and so on for the chime stacks) in place of WHOLE CYMBAL: "Presets made of parts" below.
+On a preset made of parts (20" 13" 9" PRIMAL STACK, 9" 6" CHIME STACK, 10" 7" CHIME STACK and 18" 14" CHINA STACK) the page shows one piece at a time, with WHOLE CHINA (HATS, CHIME; WHOLE 9" CHIME and so on for the chime stacks) in place of WHOLE CYMBAL: "Presets made of parts" below.
 
 ## The values
 
@@ -321,7 +321,7 @@ In the panel, the **BANDS** section below the articulations works like a graphic
 
 | Group | Value | Key | Range | Presets | Notes |
 |---|---|---|---|---|---|
-| Piece | PITCH | `pitch_semitones` | −12 to +12 semitones, 0.1 steps | 20" 13" 9" PRIMAL STACK, per piece; 9" 6" CHIME STACK and 10" 7" CHIME STACK, per chime | Every mode of the piece, the envelopes with them (`docs/PORT_MAP.md`, live-engine decision 40). The bakes: CHINA −6, HATS and CHIME 0, every chime of the chime stacks 0. Rebuilds the piece's parts when released. See "Presets made of parts" below |
+| Piece | PITCH | `pitch_semitones` | −12 to +12 semitones, 0.1 steps | 20" 13" 9" PRIMAL STACK, per piece; 9" 6" CHIME STACK and 10" 7" CHIME STACK, per chime; 18" 14" CHINA STACK's chinas (its bakes: 18" CHINA −2, 14" CHINA +5; not its bell, a bake without a `stack` block) | Every mode of the piece, the envelopes with them (`docs/PORT_MAP.md`, live-engine decision 40). The bakes: CHINA −6, HATS and CHIME 0, every chime of the chime stacks 0. Rebuilds the piece's parts when released. See "Presets made of parts" below |
 | | NOISE LEVEL | `noise_level_db` | −24 to +6 dB | 20" 13" 9" PRIMAL STACK: CHINA and HATS | The level of the noise layer, the short, noisy share of each strike (decision 39). Default 0 dB. From the next strike |
 | Cymbal | ZERO START (test) | `zero_start` | on/off | all | **A test, pending the owner's decision.** Each new strike starts every mode where its output is zero (its polarity still random), so a strike never makes the output jump. Off: exactly as before. Default off. From the next strike. See "Zero start (test)" below |
 | | MERGE FADE (test) | `merge_fade` | on/off | all but 14" HI HATS | **A test, pending the owner's decision.** When 24 strikes ring and two that still follow their envelopes must be merged, their level moves to the merged level over one control block instead of at once, so the ring doesn't jump. Off: exactly as before. Default off. See "Merge fade (test)" below |
@@ -855,6 +855,16 @@ Since 2026-12-13 9" 6" CHIME STACK (`chime_stack_9_6`) and 10" 7" CHIME STACK (`
 | | 7" CHIME (`chime_7`) | `chime_7` | 7" TIP, 7" EDGE (`7"_tip`, `7"_edge`) | 0 | no |
 
 Everything below holds for them as for PRIMAL STACK, with their own names: the piece bar shows **9" CHIME | 6" CHIME** (**10" CHIME | 7" CHIME**) and opens on the larger chime; WHOLE 9" CHIME ("affects both 9" chime articulations") holds the PIECE group with PITCH only; their files are `chime_stack_9_6.tuning.json` and `chime_stack_10_7.tuning.json`, with the pieces above and the row ids above (in JSON `"9\"_tip"`). Nothing was added for them: no new value, no new code on the page or in the tools.
+
+Since 2026-12-28 18" 14" CHINA STACK (`china_stack_18_14`) is made of parts too (`docs/PORT_MAP.md`, "18" 14" CHINA STACK"): three pieces, one part each. Its rows have a TIP / SHOULDER choice and second strikes on another part (`PresetSlot::alsoPart`), so a piece lists each row's entry at the stick it starts with, then the second strikes' entries on that piece, under their rows' names, an entry two rows play once (`pieceRows`); a row with a choice is headed by its entry's name (`ARTICULATION  BOW2  (bow_shoulder)`):
+
+| Piece (id) | Part | Rows (entry) | PITCH (bake) | NOISE LEVEL |
+|---|---|---|---|---|
+| 18" CHINA (`bottom`) | `bottom` | BOW (`TIP`), EDGE (`EDGE`), BOW2 (`BOW_SHOULDER`) | −2 | yes |
+| 14" CHINA (`top`) | `top` | the second strikes: BELL (`BELL_BODY`), BOW (`TIP`), EDGE (`EDGE`), BOW2 (`BOW_SHOULDER`) | +5 | yes |
+| 14" BELL (`bell`) | `bell` | BELL (`BELL`), BELL2 (`BELL_SHOULDER`) | none (its bake has no `stack` block) | no |
+
+NOVA SHOULDER PROFILE (above) shows on each BOW2 and BELL2 (the shoulder entries), not applied (the owner, 2026-12-28). The stick a row is set to on the cymbal page does not change the list. Every other stack lists exactly as before (its rows have one entry for both sticks). Its file is `china_stack_18_14.tuning.json`, with the pieces and row ids above.
 
 Each part has every tuning value of its own, but the TUNING page and tuning files work per **piece**: a piece's whole values are one set, written to each of its parts, and each of its rows has its articulation values, in its part's entry. The approved mockups are the project session's (`STACK_Tuning_Pieces.png`, `STACK_Tuning_Page_China.png`, 2026-12-12); they are not in the repo.
 

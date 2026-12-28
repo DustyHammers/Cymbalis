@@ -1,5 +1,6 @@
-// cymbalis_bench --stack (Stack.h): the CPU cost of a preset made of parts, 20" 13" 9" PRIMAL STACK or a CHIME
-// STACK (docs/PORT_MAP.md, "PRIMAL STACK" and "CHIME STACKS"), per part and for the whole preset, on a dense pattern.
+// cymbalis_bench --stack (Stack.h): the CPU cost of a preset made of parts, 20" 13" 9" PRIMAL STACK, a CHIME STACK or
+// 18" 14" CHINA STACK (docs/PORT_MAP.md, "PRIMAL STACK", "CHIME STACKS" and "18\" 14\" CHINA STACK"), per part and for
+// the whole preset, on a dense pattern.
 
 #include "Stack.h"
 
@@ -69,6 +70,12 @@ int runStack(int argc, char** argv)
         throw std::runtime_error(presetId + ": not a preset made of parts");
     const auto& info = cymbalis::kPresets[size_t(preset)];
     const bool primal = presetId == "primal_stack";
+    // A preset whose rows strike a second part with the same hit (PresetSlot::alsoPart, 18" 14" CHINA STACK): its rows
+    // are taken from SlotTable.h (its part, its entry at the row's default stick, the second strike's), not by their
+    // stack labels (both its chinas' bakes carry the same ones), and a part need not have a stack block (its bell).
+    bool secondStrikes = false;
+    for (int slot = 0; slot < cymbalis::kNumSlots; ++slot)
+        secondStrikes = secondStrikes || (cymbalis::rowPlays(preset, slot) && info.slots[size_t(slot)].alsoPart >= 0);
     const int numParts = info.numParts;
     std::vector<const char*> partIds;
     for (int p = 0; p < numParts; ++p)
@@ -81,9 +88,9 @@ int runStack(int argc, char** argv)
     for (int p = 0; p < numParts; ++p)
     {
         auto b = cymbalis::loadBake(dir + "/" + info.parts[size_t(p)].bakeFile);
-        if (! b->stack.present)
+        if (! b->stack.present && ! secondStrikes)
             throw std::runtime_error(std::string(partIds[size_t(p)]) + ": the bake has no stack block");
-        if (noNoise)
+        if (noNoise && b->stack.present)
         {
             auto copy = std::make_shared<cymbalis::BakeData>(*b);
             copy->stack.noise = false;
@@ -96,7 +103,40 @@ int runStack(int argc, char** argv)
     }
     // Every row the preset plays, by its label in SlotTable.h, in its part's bake.
     std::vector<std::string> playedRows;
-    for (int slot = 0; slot < cymbalis::kNumSlots; ++slot)
+    // With second strikes: each row's strike and its second, by part and entry.
+    struct RowStrikes
+    {
+        int part, slot;
+        double position;
+        int alsoPart, alsoSlot;
+        double alsoVelocity, alsoPosition;
+    };
+    std::vector<RowStrikes> rowStrikes;
+    auto entryIn = [&](int part, const char* name) {
+        const int s = bakes[size_t(part)]->slotIndex(name);
+        if (s < 0)
+            throw std::runtime_error(std::string(partIds[size_t(part)]) + ": no entry " + name);
+        return s;
+    };
+    for (int slot = 0; secondStrikes && slot < cymbalis::kNumSlots; ++slot)
+    {
+        if (! cymbalis::rowPlays(preset, slot))
+            continue;
+        const auto& row = info.slots[size_t(slot)];
+        const bool shoulder = row.stick == cymbalis::StickDisplay::shoulder
+                              || (row.stick == cymbalis::StickDisplay::choice && row.defaultStick == cymbalis::Stick::shoulder);
+        RowStrikes r {};
+        r.part = row.part;
+        r.slot = entryIn(row.part, shoulder ? row.shoulderEntry : row.tipEntry);
+        r.position = row.position >= 0.0 ? row.position : bakes[size_t(row.part)]->slots[size_t(r.slot)].position;
+        r.alsoPart = row.alsoPart;
+        r.alsoSlot = row.alsoPart >= 0 ? entryIn(row.alsoPart, shoulder ? row.alsoShoulderEntry : row.alsoTipEntry) : -1;
+        r.alsoVelocity = row.alsoVelocity;
+        r.alsoPosition = row.alsoPosition;
+        rowStrikes.push_back(r);
+        playedRows.push_back(std::string(cymbalis::rowLabel(preset, slot)) + (shoulder ? " (shoulder)" : ""));
+    }
+    for (int slot = 0; ! secondStrikes && slot < cymbalis::kNumSlots; ++slot)
     {
         if (! cymbalis::rowPlays(preset, slot))
             continue;
@@ -128,8 +168,8 @@ int runStack(int argc, char** argv)
         std::string order;
         for (const auto& label : playedRows)
             order += (order.empty() ? "" : ", ") + label;
-        std::printf("%s, the dense pattern at 100 BPM (%.0f s): eighth notes on its rows in turn (%s). %s %s\n\n", info.name,
-                    seconds, order.c_str(), velocities.c_str(), noiseNote);
+        std::printf("%s, the dense pattern at 100 BPM (%.0f s): eighth notes on its rows in turn (%s)%s. %s %s\n\n", info.name,
+                    seconds, order.c_str(), secondStrikes ? ", each with its second strike" : "", velocities.c_str(), noiseNote);
     }
     std::printf("| Sample rate | Host block | Strikes | Whole preset (%% of one core) |");
     for (const char* p : partIds) std::printf(" %s |", p);
@@ -161,6 +201,15 @@ int runStack(int argc, char** argv)
             for (int e = 0; double(e) * eighth < seconds; ++e, ++k)
             {
                 const double t = double(e) * eighth;
+                if (secondStrikes)
+                {
+                    const auto& r = rowStrikes[size_t(e) % rowStrikes.size()];
+                    const double v = fixedVelocity >= 0.0 ? fixedVelocity : vel[k % 7];
+                    hits.push_back({static_cast<int64_t>(t * sr), r.part, r.slot, v, r.position});
+                    if (r.alsoPart >= 0)
+                        hits.push_back({static_cast<int64_t>(t * sr), r.alsoPart, r.alsoSlot, v * r.alsoVelocity, r.alsoPosition});
+                    continue;
+                }
                 if (! primal)
                 {
                     add(t, playedRows[size_t(e) % playedRows.size()].c_str(), k);

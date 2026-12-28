@@ -184,7 +184,9 @@ struct PieceRow
     size_t entry;
 };
 // A piece's rows in the preset's order, the TIP rows before the EDGE rows' (the table's order),
-// those whose part's bake is missing or lacks the entry left out.
+// those whose part's bake is missing or lacks the entry left out. Each row's entry is the one it plays at the stick it
+// starts with; then come the second strikes' entries on the piece (PresetSlot::alsoPart, 18" 14" CHINA STACK), under
+// their rows' names; an entry two rows play is listed once, under the first.
 std::vector<PieceRow> pieceRows (int preset, int piece, const PartBakes& bakes);
 // The piece's parts, in the preset's order.
 std::vector<int> pieceParts (int preset, int piece);

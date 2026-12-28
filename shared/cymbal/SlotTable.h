@@ -95,6 +95,15 @@ struct PresetSlot
     // or the blend knobs' where they move it). A preset made of parts strikes each row where its data was
     // fitted, which need not be its slot's base position.
     double position = -1.0;
+    // A second strike on another part with the same hit (18" 14" CHINA STACK, 2026-12-28: BOW and EDGE ring both
+    // chinas, BELL the bell and the 14" china it sits on): its part (-1: none), its entries for TIP and SHOULDER (the
+    // row's stick choice), at alsoVelocity x the row's velocity (before the Velocity Sensitivity law, after the
+    // VELOCITY MAP's HIT STRENGTH), at alsoPosition. Its level is its entry's (a copy's stack row gains).
+    int alsoPart = -1;
+    const char* alsoTipEntry = "";
+    const char* alsoShoulderEntry = "";
+    double alsoVelocity = 1.0;
+    double alsoPosition = 0.0;
 };
 
 // The row a preset doesn't have (every preset's sixth but 20" THIN FLAT RIDE's).
@@ -155,7 +164,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 20;
+constexpr int kNumPresets = 21;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -415,6 +424,27 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
         kNoRow,
     }} },
+    // 18" 14" CHINA STACK (docs/PORT_MAP.md, "18\" 14\" CHINA STACK"; the owner, 2026-12-28): an 18" china with a 14"
+    // china on it, the 14"'s bell the only bell. Three parts, each a part delta (docs/BUILDS.md, "Part deltas"): the
+    // 18" bottom and 14" top, PRIMAL STACK's china by the stack-choke rule (choked, darkened, at their PITCH), and the
+    // 14"'s bell, 22" SWISH's bake by the china rule (as 18" CHINA LOW's, a size further). The five rows: BOW and EDGE
+    // strike the bottom china with the top china as their second strike (PresetSlot::alsoPart); BELL strikes the bell
+    // with the top china's BELL_BODY (its TIP with +10 dB on its captures) at 0.6 x the velocity. BOW2 and BELL2 are
+    // the shoulder rows, their entries copies of BOW's and BELL's (BOW_SHOULDER, BELL_SHOULDER), NOVA SHOULDER
+    // PROFILE available on the TUNING page, not applied. No blend knobs, no pedal, no sizzle chain; a jingle ring on
+    // each china. Its wireframe: the 14" china bell up with the 18" upside down under it (mockup A, 2026-12-28).
+    { "china_stack_18_14", "18\" 14\" CHINA STACK", nullptr, &ui::kChinaStack1814Shape, {{
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, kRowNote, false, 2, -1.0, 1, "BELL_BODY", "BELL_BODY", 0.6, 0.0 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, kRowNote, false, 0, 0.0, 1, "TIP", "BOW_SHOULDER", 1.0, 0.0 },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, kRowNote, false, 0, 0.0, 1, "EDGE", "EDGE", 1.0, 0.0 },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, kRowNote, false, 2, -1.0, 1, "BELL_BODY", "BELL_BODY", 0.6, 0.0 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, kRowNote, false, 0, 0.0, 1, "TIP", "BOW_SHOULDER", 1.0, 0.0 },
+        kNoRow,
+    }}, "BELL", false, false, false, 3, {{
+        { "bottom", "china_stack_18_14_bottom.bake.json", 0 },
+        { "top", "china_stack_18_14_top.bake.json", 1 },
+        { "bell", "china_stack_18_14_bell.bake.json", 2 },
+    }}, 3, {{ { "bottom", "18\" CHINA" }, { "top", "14\" CHINA" }, { "bell", "14\" BELL" } }} },
 }};
 
 // The cymbal categories (moved here from Modalis's kit, plugin/KitCymbals.h, on 2026-12-17, so every preset
@@ -461,6 +491,7 @@ constexpr std::array<PresetCategoryLine, kNumPresets> kPresetCategories { {
     { "splash_6", CymbalCategory::splash },          // 6" SPLASH
     { "china_18_low", CymbalCategory::china },       // 18" CHINA LOW
     { "thin_dark_crash_18", CymbalCategory::crash }, // 18" THIN DARK CRASH
+    { "china_stack_18_14", CymbalCategory::multi },  // 18" 14" CHINA STACK
 } };
 static_assert ([] {
     for (size_t k = 0; k < kPresets.size(); ++k)

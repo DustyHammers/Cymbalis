@@ -28,7 +28,7 @@
 //   * the entries' tunable values and loudness tables (version 1: only stack_row and skip_threshold);
 //   * base.lock_fnv1a64, the lock (lock() below): resolve() computes the base's lock and refuses the delta when it
 //     differs, so a refit or re-bake of the base stops the build instead of silently changing what is built on it;
-//   * the splash, china, hats and hats-voice rules.
+//   * the splash, china, hats, hats-voice and stack-choke rules.
 //
 // `derive` (optional) names a rule that makes the base's bank another cymbal's before the values are put in:
 //   * "chime-size" (docs/PORT_MAP.md, "CHIME STACKS", "The derivation") moves the base chime's modes to another
@@ -75,6 +75,15 @@
 //     derive_hats_voice, to within the last bits of the maths library's log, exp, pow, log10, cos and sin. A base
 //     without every knot's raw envelope (tools/bake_hihat.py --raw-all), without a hi-hat block, or with added modes,
 //     doublets, an edge tail, a sizzle chain or a shared array the rule would not make is refused for the rule.
+//   * "stack-choke" (docs/PORT_MAP.md, "18\" 14\" CHINA STACK", "The stack-choke rule") chokes a stack part: per choke
+//     {entry, from_s, full_s, late_scale}, the entry's band envelopes (its own envelope_npz, or edge_npz for the entry at
+//     0.0, once) and its stack_row captures' noise_rms envelopes read as they are up to from_s after each band's peak,
+//     then faster, 1 / late_scale times as fast from full_s on (a smoothstep between), past the data's end along its
+//     last second's slope; then 22 band gains added (darker), and copies of entries made with a gain on their captures.
+//     The delta carries the chokes, band_gains_db and copies; resolve() computes the envelopes in the order of operations
+//     of tools/make_part_delta.py's derive_stack_choke, to within the last bits of the maths library's log10 and pow. A
+//     base without a stack block, or with added modes, doublets, a hi-hat block or a sizzle chain, is refused for the
+//     rule.
 #pragma once
 
 #include "Json.h"

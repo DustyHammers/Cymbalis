@@ -648,3 +648,23 @@ The data of 15" RAVEN HIHATS since 2026-12-25: a delta of 14" THIN DARK HI HATS'
   - closed tip: 0.03/0.07/0.13/0.21 s, against the reference's closed hits 0.04/0.07/0.13/0.20 s;
   - open edge: 0.04/0.40/1.00/2.5 s, against 0.10/0.36/0.92/1.9 s.
 - **Approval.** The owner chose SMV in round 2 ("fairly close"), had R3E put into the plugin to try, then asked for it to be a true derivative of the dark hats with a tuning of its own (2026-12-25).
+
+# 18" 14" CHINA STACK (2026-12-28)
+
+The base data of 18" 14" CHINA STACK (`china_stack_18_14`): three parts, an 18" china and a 14" china made from 20" 13" 9" PRIMAL STACK's china bake (`resources/presets/primal_stack_china.bake.json` at `main` `6910eb6`, MD5 `cc8d3e0391c707feda33be1d3d39f277`, its EDGE's shorter tail in it) by the stack-choke rule, and the 14"'s bell made from 22" SWISH's bake (MD5 `ac8b3f5d5b8ffe84e592710061e4fe95`) by the china rule (`docs/PORT_MAP.md`, "18" 14" CHINA STACK"). Made in the project session (2026-12-28; its builders are not in this repo). The folder holds each part's full bake (`base/`), the sound the owner approved, and its rule data (`data/`). The full bakes are in the plugin's bake format (version 1) but were built outside the repo, so `tools/bake_preset.py` cannot remake them: they are locked source data, as the preset files above are. The compiled-in parts are deltas that carry the rules and are derived at load (`docs/BUILDS.md`, "18" 14" CHINA STACK"). Added only: no existing file changes. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+
+| File | What it is | MD5 |
+|---|---|---|
+| `presets/china_stack_18_14/base/china_stack_18_14_bottom.bake.json` | the 18" china's full bake (3,708,289 bytes) | `5380dc901d3f16c8d753da5390723060` |
+| `presets/china_stack_18_14/base/china_stack_18_14_top.bake.json` | the 14" china's full bake (4,806,203 bytes) | `faf9bceebe471f5151fde9c65e682925` |
+| `presets/china_stack_18_14/base/china_stack_18_14_bell.bake.json` | the 14"'s bell's full bake (3,738,772 bytes) | `6c9404d0b50cd9f561d2ff9f511855cf` |
+| `presets/china_stack_18_14/data/china_stack_18_14_bottom_rule.json` | its stack-choke rule data (format `cymbalis-stack-choke-rule-data`, version 1): EDGE from 0.50 s, full 0.70 s, late scale 0.80; TIP 0.50 s, 1.20 s, 0.33; −6 dB/oct above 1500 Hz; TIP copied as BOW_SHOULDER | `4ba252f8a80fe42e11641a81a44b1dae` |
+| `presets/china_stack_18_14/data/china_stack_18_14_top_rule.json` | its stack-choke rule data: EDGE 0.20 s, 0.40 s, 0.60; TIP 0.30 s, 0.80 s, 0.25; −6 dB/oct above 2000 Hz; TIP copied as BOW_SHOULDER and, +10 dB, as BELL_BODY | `1bd639ac7d0f8ad745cefebdf03edc7e` |
+| `presets/china_stack_18_14/data/china_stack_18_14_bell_rule.json` | its china rule data (format `cymbalis-china-rule-data`, version 1): 18" CHINA LOW's with `f_ratio` and the explosive edge's `band_f_scale` 22/14, `t_ratio` 3.2, voicing −4 dB at 300–900 Hz and −5 dB at 2.5–20 kHz; its scatter and detuning as drawn for 18" CHINA LOW | `c30250679701c3d10c850d63ab5d5e88` |
+
+## Notes
+
+- **The chinas' full bakes.** PRIMAL STACK's china bake choked by the rule data, with their own `preset`, `notes`, geometry (18 and 14), `stack` blocks (the preset and part, the piece), tuning blocks (PITCH −2 and +5, OUTPUT GAIN −11 and −14 dB, NOISE LEVEL +4 dB each) and the copies, then their skip thresholds and loudness tables measured with the plugin's tools. The bands are taken at each part's PITCH.
+- **The bell's full bake.** SWISH's bake derived by the china rule, without SWISH's sizzle chain block, with its own `preset` (`china_stack_18_14_bell`), `notes`, geometry (14) and tuning block (`output_gain_db` −5.7196 dB: 18" CHINA LOW's −12.21 dB plus +6.4904 dB, the bell's level heard in the stack; EDGE's VELOCITY RANGE +9 dB, as 18" CHINA LOW's; no EDGE SWELL values), then its skip thresholds and loudness tables measured.
+- **The EDGE refit.** The EDGE envelopes the owner approved were made on PRIMAL STACK's china before its shorter tail; the EDGE chokes were fitted again on it as it is now, to within about 2.7 dB rms of them. TIP is exactly as approved.
+- **Approval.** The sound by ear by the owner from the project session's ladders (2026-12-28): the chinas "quick yet dark" with their noise and a little longer, the bell integrated with the stack's hit and its tail 20–30 % shorter; the rows, the jingles, the drawing (mockup A) and the name.

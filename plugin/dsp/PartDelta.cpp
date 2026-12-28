@@ -83,6 +83,13 @@ const char* const kHatsVoiceKeys[] = { "rule", "description", "keep_from_hz", "k
                                        "open_stretch", "final_gains_db" };
 const char* const kHatsVoiceShared[] = { "freq_hz", "t60_s", "drift_hz", "exc_norm", "edge_weight", "bell_weight", "pick_l", "pick_r",
                                          "lfo_rate_hz", "lfo_phase", "mode_step_re", "mode_step_im" };
+// The stack-choke rule (tools/make_part_delta.py's STACK_CHOKE_*): its keys, a choke's and a copy's; the bands of the
+// envelopes it chokes (the engine's 22 excitation bands); a base it cannot derive from.
+const char* const kStackChokeKeys[] = { "rule", "description", "chokes", "band_gains_db", "copies" };
+const char* const kStackChokeChokeKeys[] = { "entry", "from_s", "full_s", "late_scale" };
+const char* const kStackChokeCopyKeys[] = { "from", "name", "gain_db" };
+constexpr size_t kStackChokeBands = 22;
+const char* const kNotForStackChokeRule[] = { "added_modes", "doublets", "hihat", "chain" };
 // The lock's walk skips these top-level values (a delta replaces them, or they only record how the bake was made) and,
 // in each entry, the values an entry of a delta may carry (kEntry).
 const char* const kLockSkippedTopLevel[] = { "generator", "created_utc", "python", "preset", "notes", "geometry", "stack", "tuning" };
@@ -178,6 +185,8 @@ std::string needsVersion2 (const json::Value& delta)
                 return "the hats rule";
             if (rule->string() == "hats-voice")
                 return "the hats-voice rule";
+            if (rule->string() == "stack-choke")
+                return "the stack-choke rule";
         }
     if (const auto* replace = member (delta, "replace"))
         for (const auto& [key, value] : replace->object())
@@ -2124,6 +2133,221 @@ Members deriveHatsVoice (const json::Value& base, const json::Value& rule, const
     return root;
 }
 
+
+// The stack-choke rule (`derive`, rule "stack-choke"; docs/PORT_MAP.md, "18\" 14\" CHINA STACK"): a stack part's
+// envelopes choked and darkened, then entries copied, in the order of operations of tools/make_part_delta.py's
+// derive_stack_choke (its log10 and pow to within the last bits of the maths library).
+
+struct StackChoke
+{
+    std::string entry;
+    double fromS = 0.0, fullS = 0.0, lateScale = 1.0;
+};
+
+double finiteMember (const json::Value& v, const char* key, const std::string& what, const std::string& name)
+{
+    const auto* x = member (v, key);
+    if (x == nullptr || ! x->isNumber() || ! std::isfinite (x->number()))
+        throw BakeError (name + ": the part delta's " + what + "." + key + " must be a number");
+    return x->number();
+}
+
+// Step (1) on one array (frames x bands, or rows x frames x bands), in place of `where` in `owner`.
+json::Value chokeRows (const json::Value* arrayV, double frame, const StackChoke& c, const std::vector<double>& gains,
+                       const std::string& where, const std::string& name, const std::string& file)
+{
+    const auto* shapeV = arrayV == nullptr ? nullptr : member (*arrayV, "shape");
+    const size_t rank = shapeV != nullptr && shapeV->isArray() ? shapeV->array().size() : 0;
+    if (rank != 2 && rank != 3)
+        throw BakeError (name + ": " + file + "'s " + where + " must be frames x bands or rows x frames x bands");
+    Array a = arrayAt (arrayV, where, rank, name, file + "'s", "stack-choke");
+    const size_t rows = rank == 3 ? a.shape[0] : 1, n = a.shape[rank - 2], nb = a.shape[rank - 1];
+    if (nb != kStackChokeBands)
+        throw BakeError (name + ": the stack-choke rule needs " + std::to_string (kStackChokeBands) + " bands in " + where);
+    if (! (frame > 0.0) || ! std::isfinite (frame))
+        throw BakeError (name + ": " + where + "'s frame_dur_s must be above 0");
+    const double tailD = std::nearbyint (1.0 / frame); // Python's round: half to even
+    if (! (tailD >= 1.0) || tailD >= static_cast<double> (n))
+        throw BakeError (name + ": " + where + " needs more than a second of frames");
+    const auto tail = static_cast<size_t> (tailD);
+    if (! (c.fromS >= 0.0 && c.fullS > c.fromS && c.lateScale > 0.0))
+        throw BakeError (name + ": a choke needs 0 <= from_s < full_s and late_scale above 0");
+    std::vector<double> out = a.data, col (n), d (n);
+    for (size_t r = 0; r < rows; ++r)
+        for (size_t k = 0; k < nb; ++k)
+        {
+            for (size_t i = 0; i < n; ++i)
+            {
+                col[i] = a.data[(r * n + i) * nb + k];
+                d[i] = 20.0 * std::log10 (std::max (col[i], 1e-12));
+            }
+            size_t p = 0;
+            for (size_t i = 1; i < n; ++i)
+                if (d[i] > d[p])
+                    p = i;
+            const double slope = std::min ((d[n - 1] - d[n - 1 - tail]) / static_cast<double> (tail), 0.0);
+            double src = 0.0;
+            for (size_t i = 0; i < n; ++i)
+            {
+                double x;
+                if (i <= p)
+                    x = static_cast<double> (i);
+                else
+                {
+                    const double u = smoothstep ((static_cast<double> (i - p) * frame - c.fromS) / (c.fullS - c.fromS));
+                    src += 1.0 + (1.0 / c.lateScale - 1.0) * u;
+                    x = static_cast<double> (p) + src;
+                }
+                double v;
+                if (x <= static_cast<double> (n - 1))
+                {
+                    const size_t j = std::min (static_cast<size_t> (std::floor (x)), n - 2);
+                    v = (d[j + 1] - d[j]) * (x - static_cast<double> (j)) + d[j];
+                }
+                else
+                    v = d[n - 1] + slope / c.lateScale * (x - static_cast<double> (n - 1));
+                out[(r * n + i) * nb + k] = col[i] == 0.0 ? 0.0 : std::pow (10.0, (v + gains[k]) / 20.0);
+            }
+        }
+    a.data = std::move (out);
+    return arrayValue (a);
+}
+
+// The object `v` with member `key` set to `value` (put), as a new value.
+json::Value withMember (const json::Value& v, const std::string& key, const json::Value& value)
+{
+    Members m = v.object();
+    put (m, key, value);
+    return json::Value::makeObject (std::move (m));
+}
+
+Members deriveStackChoke (const json::Value& base, const json::Value& rule, const std::string& name, const std::string& file)
+{
+    checkObject (&rule, "derive", kStackChokeKeys, name);
+    const auto* stack = member (base, "stack");
+    if (stack == nullptr || ! stack->isObject())
+        throw BakeError (name + ": the stack-choke rule needs a stack part's bake (" + file + " has no stack block)");
+    for (const char* key : kNotForStackChokeRule)
+        if (const auto* x = member (base, key); x != nullptr && ! x->isNull())
+            throw BakeError (name + ": the stack-choke rule cannot derive from " + file + ": it has " + key);
+    const auto* gainsV = member (rule, "band_gains_db");
+    if (gainsV == nullptr || ! gainsV->isArray() || gainsV->array().size() != kStackChokeBands)
+        throw BakeError (name + ": the part delta's derive.band_gains_db must be " + std::to_string (kStackChokeBands) + " numbers");
+    std::vector<double> gains;
+    for (const auto& g : gainsV->array())
+    {
+        if (! g.isNumber() || ! std::isfinite (g.number()))
+            throw BakeError (name + ": the part delta's derive.band_gains_db must be numbers");
+        gains.push_back (g.number());
+    }
+    Members root = base.object();
+    const auto slotsAt = std::find_if (root.begin(), root.end(), [] (const auto& m) { return m.first == "slots"; });
+    if (slotsAt == root.end() || ! slotsAt->second.isArray())
+        throw BakeError (name + ": its base " + file + " has no entries (slots)");
+    std::vector<json::Value> slots = slotsAt->second.array();
+    const auto find = [&] (const std::string& entry) -> json::Value* {
+        for (auto& s : slots)
+            if (const auto* nm = member (s, "name"); nm != nullptr && nm->isString() && nm->string() == entry)
+                return &s;
+        return nullptr;
+    };
+    bool edgeUsed = false;
+    std::vector<std::string> seen;
+    const auto* chokes = member (rule, "chokes");
+    if (chokes == nullptr || ! chokes->isArray())
+        throw BakeError (name + ": the part delta's derive.chokes must be a list");
+    for (const auto& cv : chokes->array())
+    {
+        checkObject (&cv, "derive.chokes[]", kStackChokeChokeKeys, name);
+        const auto* entryV = member (cv, "entry");
+        if (entryV == nullptr || ! entryV->isString())
+            throw BakeError (name + ": a choke names no entry");
+        StackChoke c { entryV->string(), finiteMember (cv, "from_s", "derive.chokes[]", name),
+                       finiteMember (cv, "full_s", "derive.chokes[]", name), finiteMember (cv, "late_scale", "derive.chokes[]", name) };
+        json::Value* slot = find (c.entry);
+        if (slot == nullptr || std::find (seen.begin(), seen.end(), c.entry) != seen.end())
+            throw BakeError (name + ": a choke names entry " + c.entry + ", which " + file + " lacks or another choke names");
+        seen.push_back (c.entry);
+        const std::string own = "slots[" + c.entry + "].envelope_npz";
+        if (const auto* z = member (*slot, "envelope_npz"); z != nullptr && z->isObject())
+        {
+            const double frame = finiteMember (*z, "frame_dur_s", own, name);
+            *slot = withMember (*slot, "envelope_npz",
+                                withMember (*z, "envelopes", chokeRows (member (*z, "envelopes"), frame, c, gains, own + ".envelopes", name, file)));
+        }
+        else
+        {
+            const auto* pos = member (*slot, "position");
+            auto edgeAt = std::find_if (root.begin(), root.end(), [] (const auto& m) { return m.first == "edge_npz"; });
+            if (pos == nullptr || ! pos->isNumber() || pos->number() != 0.0 || edgeAt == root.end() || ! edgeAt->second.isObject() || edgeUsed)
+                throw BakeError (name + ": choked entry " + c.entry + " has no envelope data of its own (edge_npz: an entry at 0.0, once)");
+            edgeUsed = true;
+            const double frame = finiteMember (edgeAt->second, "frame_dur_s", "edge_npz", name);
+            edgeAt->second = withMember (edgeAt->second, "envelopes",
+                                         chokeRows (member (edgeAt->second, "envelopes"), frame, c, gains, "edge_npz.envelopes", name, file));
+        }
+        if (const auto* row = member (*slot, "stack_row"); row != nullptr && row->isObject())
+            if (const auto* caps = member (*row, "captures"); caps != nullptr && caps->isArray())
+            {
+                std::vector<json::Value> out;
+                for (size_t i = 0; i < caps->array().size(); ++i)
+                {
+                    const json::Value& cap = caps->array()[i];
+                    const auto* nr = member (cap, "noise_rms");
+                    if (nr != nullptr && nr->isObject())
+                    {
+                        const std::string where = "slots[" + c.entry + "].stack_row.captures[" + std::to_string (i) + "].noise_rms";
+                        const double frame = finiteMember (*nr, "frame_dur_s", where, name);
+                        out.push_back (withMember (cap, "noise_rms",
+                                                   withMember (*nr, "data", chokeRows (member (*nr, "data"), frame, c, gains, where, name, file))));
+                    }
+                    else
+                        out.push_back (cap);
+                }
+                *slot = withMember (*slot, "stack_row", withMember (*row, "captures", json::Value::makeArray (std::move (out))));
+            }
+    }
+    if (const auto* copies = member (rule, "copies"); copies != nullptr)
+    {
+        if (! copies->isArray())
+            throw BakeError (name + ": the part delta's derive.copies must be a list");
+        for (const auto& cv : copies->array())
+        {
+            checkObject (&cv, "derive.copies[]", kStackChokeCopyKeys, name);
+            const auto* fromV = member (cv, "from");
+            const auto* nameV = member (cv, "name");
+            if (fromV == nullptr || ! fromV->isString() || nameV == nullptr || ! nameV->isString() || nameV->string().empty())
+                throw BakeError (name + ": a copy needs from and name");
+            const double gain = finiteMember (cv, "gain_db", "derive.copies[]", name);
+            const json::Value* src = find (fromV->string());
+            if (src == nullptr || find (nameV->string()) != nullptr)
+                throw BakeError (name + ": a copy of " + fromV->string() + " as " + nameV->string() + ": " + file
+                                 + " lacks it or already has that name");
+            Members m = src->object();
+            put (m, "name", json::Value::makeString (nameV->string()));
+            erase (m, "articulation");
+            put (m, "copy_of", json::Value::makeString (fromV->string()));
+            for (auto& [key, v] : m)
+                if (key == "stack_row" && v.isObject())
+                {
+                    const auto* caps = member (v, "captures");
+                    if (caps != nullptr && caps->isArray() && ! caps->array().empty())
+                    {
+                        std::vector<json::Value> out;
+                        for (const auto& cap : caps->array())
+                            out.push_back (withMember (cap, "gain_db", json::Value::makeNumber (finiteMember (cap, "gain_db", "a capture", name) + gain)));
+                        v = withMember (v, "captures", json::Value::makeArray (std::move (out)));
+                    }
+                    else
+                        v = withMember (v, "gain_db", json::Value::makeNumber (finiteMember (v, "gain_db", "stack_row", name) + gain));
+                }
+            slots.push_back (json::Value::makeObject (std::move (m)));
+        }
+    }
+    slotsAt->second = json::Value::makeArray (std::move (slots));
+    return root;
+}
+
 // The base's tree derived by the delta's rule.
 Members derive (const json::Value& base, const json::Value& rule, const std::string& name, const std::string& file)
 {
@@ -2138,8 +2362,10 @@ Members derive (const json::Value& base, const json::Value& rule, const std::str
         return deriveHats (base, rule, name, file);
     if (which != nullptr && which->isString() && which->string() == "hats-voice")
         return deriveHatsVoice (base, rule, name, file);
+    if (which != nullptr && which->isString() && which->string() == "stack-choke")
+        return deriveStackChoke (base, rule, name, file);
     throw BakeError (name + ": the part delta's derive.rule is " + text (which)
-                     + "; this plugin knows the rules \"chime-size\", \"splash\", \"china\", \"hats\" and \"hats-voice\"");
+                     + "; this plugin knows the rules \"chime-size\", \"splash\", \"china\", \"hats\", \"hats-voice\" and \"stack-choke\"");
 }
 } // namespace
 

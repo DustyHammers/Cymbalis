@@ -446,6 +446,69 @@ struct StackObserver : StrikeObserver
     }
 };
 
+// 18" 14" CHINA STACK (docs/PORT_MAP.md, "18\" 14\" CHINA STACK"): each of its five rows, at each stick it offers, strikes
+// its part's entry and its second strike's (PresetSlot::alsoPart) in the same sample, BELL's second at 0.6 x the
+// velocity; the sixth row is silent.
+void chinaStackPlayChecks (const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("china stack playing\n");
+    const int k = presetIndexOfId ("china_stack_18_14");
+    const auto& info = kPresets[(std::size_t) k];
+    const auto& preset = library->preset (k);
+    check (k == kNumPresets - 1 && preset.error.empty() && info.numParts == 3 && preset.parts[2].bake != nullptr && info.parts[0].piece == 0
+               && info.parts[1].piece == 1 && info.parts[2].piece == 2 && std::string (info.pieces[2].name) == "14\" BELL",
+           "18\" 14\" CHINA STACK: the last preset, loads without an error; three parts, one per piece (18\" CHINA, 14\" CHINA, 14\" BELL)");
+    if (! preset.error.empty())
+        return;
+    CymbalInstrument c (library);
+    StackObserver o;
+    o.reports.reserve (32);
+    c.setStrikeObserver (&o);
+    c.setPreset (k);
+    c.prepare (48000.0);
+    std::vector<float> l (512), r (512);
+    float peak = 0.0f;
+    struct Struck
+    {
+        int row;
+        Stick stick;
+    };
+    std::vector<Struck> struck;
+    for (int row = 0; row < kNumSlots; ++row)
+        for (const Stick stick : { Stick::tip, Stick::shoulder })
+        {
+            if (stick == Stick::shoulder && ! hasStickChoice (k, row))
+                continue;
+            c.loaderTick();
+            c.beginBlock (l.data(), r.data(), 512, {});
+            c.strikeRow (row, stick, 0.9, 100);
+            c.endBlock();
+            HitEvent e;
+            while (c.popHit (e)) {}
+            for (int i = 0; i < 512; ++i)
+                peak = std::max ({ peak, std::abs (l[(std::size_t) i]), std::abs (r[(std::size_t) i]) });
+            if (rowPlays (k, row))
+                struck.push_back ({ row, stick });
+        }
+    bool ok = struck.size() == 9 && o.reports.size() == 2 * struck.size(); // four rows with a stick choice, EDGE without
+    for (std::size_t i = 0; ok && i < struck.size(); ++i)
+    {
+        const auto& slot = info.slots[(std::size_t) struck[i].row];
+        const bool tip = struck[i].stick == Stick::tip || ! hasStickChoice (k, struck[i].row);
+        const auto& also = o.reports[2 * i]; // reported before the row's own strike (CymbalInstrument::strikeRow)
+        const auto& main = o.reports[2 * i + 1];
+        const auto& mainBake = preset.parts[(std::size_t) slot.part].bake;
+        const auto& alsoBake = preset.parts[(std::size_t) slot.alsoPart].bake;
+        ok = slot.alsoPart >= 0 && main.row == struck[i].row && main.part == slot.part
+             && main.entry == mainBake->slotIndex (tip ? slot.tipEntry : slot.shoulderEntry) && also.row == main.row
+             && also.part == slot.alsoPart && also.entry == alsoBake->slotIndex (tip ? slot.alsoTipEntry : slot.alsoShoulderEntry)
+             && also.entry >= 0 && also.sample == main.sample && also.velocity > 0.0
+             && (slot.alsoVelocity < 1.0 ? also.velocity < main.velocity : true);
+    }
+    check (ok && peak > 0.01f && peak < 4.0f, "18\" 14\" CHINA STACK: BELL, BOW, EDGE, BELL2 and BOW2 strike their part's entry and their "
+                                              "second strike's in the same sample, BELL's softer (peak " + std::to_string (peak) + ")");
+}
+
 void stackChecks (const std::shared_ptr<const PresetLibrary>& library)
 {
     std::printf ("stack\n");
@@ -780,11 +843,12 @@ void categoryChecks()
         { "splash_10", CymbalCategory::splash },      { "splash_8", CymbalCategory::splash },
         { "splash_6", CymbalCategory::splash },       { "china_18_low", CymbalCategory::china },
         { "thin_dark_crash_18", CymbalCategory::crash }, { "heavy_earth_ride", CymbalCategory::ride },
+        { "china_stack_18_14", CymbalCategory::multi },
     };
     bool every = (int) std::size (want) == kNumPresets;
     for (const auto& [id, category] : want)
         every = every && presetIndex (id) >= 0 && presetCategory (presetIndex (id)) == category;
-    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH, 20\" HEAVY EARTH RIDE a RIDE, 14\" THIN DARK HI HATS a HI HAT)");
+    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH, 20\" HEAVY EARTH RIDE a RIDE, 14\" THIN DARK HI HATS a HI HAT, 18\" 14\" CHINA STACK a MULTI)");
     check (presetCategory (-1) == CymbalCategory::ride && presetCategory (kNumPresets) == CymbalCategory::ride,
            "an index out of range is a RIDE, as Modalis's");
 }
@@ -1165,7 +1229,12 @@ std::string splashCompare (const json::Value& a, const json::Value& b, const std
                 return true;
         return false;
     };
-    if ((std::find (std::begin (loose), std::end (loose), where) != std::end (loose) || knotArray()) && a.isObject() && b.isObject())
+    // The stack-choke rule's (18" 14" CHINA STACK): an entry's own envelopes and its captures' noise.
+    const auto endsWith = [&] (const char* k) {
+        return where.size() >= std::strlen (k) && where.compare (where.size() - std::strlen (k), std::string::npos, k) == 0;
+    };
+    const bool chokeArray = where.rfind ("slots[", 0) == 0 && (endsWith (".envelope_npz.envelopes") || endsWith (".noise_rms.data"));
+    if ((std::find (std::begin (loose), std::end (loose), where) != std::end (loose) || knotArray() || chokeArray) && a.isObject() && b.isObject())
     {
         const auto& x = a.at ("data").array();
         const auto& y = b.at ("data").array();
@@ -1629,6 +1698,72 @@ std::string hatsVoiceCompare (const json::Value& a, const json::Value& b, const 
         return {};
     }
     return json::equal (a, b) ? std::string() : where;
+}
+
+// 18" 14" CHINA STACK (docs/PORT_MAP.md, "18\" 14\" CHINA STACK"): three parts, each a part delta: the 18" bottom
+// and 14" top chinas of PRIMAL STACK's china by the stack-choke rule, the 14"'s bell of 22" SWISH's by the china rule. Each
+// resolves to its full bake (presets/china_stack_18_14/base/, locked), the rules' arrays within 64 units in the last place.
+void chinaStackDeltaChecks (const std::string& dir)
+{
+    std::printf ("china stack\n");
+    for (const char* part : { "bottom", "top", "bell" })
+    {
+        const std::string file = std::string ("china_stack_18_14_") + part + ".bake.json";
+        const auto tree = json::parseFile (dir + "/" + file);
+        const std::string baseFile = delta::baseFile (tree, file);
+        const auto baseTree = json::parseFile (dir + "/" + baseFile);
+        const auto* lock = tree.at ("base").find ("lock_fnv1a64");
+        const std::string ruleName = std::string (part) == "bell" ? "china" : "stack-choke";
+        check (tree.at ("format_version").number() == 2.0 && tree.at ("derive").at ("rule").string() == ruleName && lock != nullptr
+                   && lock->string() == delta::lock (baseTree)
+                   && baseFile == (std::string (part) == "bell" ? "swish.bake.json" : "primal_stack_china.bake.json"),
+               file + ": a part delta of " + baseFile + " (format_version 2) with the " + ruleName + " rule and its base's lock");
+        const auto resolved = delta::resolve (tree, baseTree, file);
+        const auto full = json::parseFile (dir + "/../../presets/china_stack_18_14/base/" + file);
+        long long worst = 0;
+        const auto diff = splashCompare (resolved, full, "", worst);
+        check (diff.empty(), file + ": resolves to presets/china_stack_18_14/base/" + file + ", the rule's arrays within "
+                                 + std::to_string (worst) + " units in the last place, every other value bit for bit"
+                                 + (diff.empty() ? "" : " (differs at " + diff + ")"));
+    }
+    // A choke on an entry the base lacks, and a copy onto a name it has, are refused.
+    const auto tree = json::parseFile (dir + "/china_stack_18_14_top.bake.json");
+    const auto baseTree = json::parseFile (dir + "/primal_stack_china.bake.json");
+    const auto refused = [&] (const char* what, const json::Value& d) {
+        try
+        {
+            (void) delta::resolve (d, baseTree, "test");
+            return false;
+        }
+        catch (const BakeError&)
+        {
+            return true;
+        }
+        (void) what;
+    };
+    auto withRule = [&] (const json::Value& rule) {
+        std::vector<std::pair<std::string, json::Value>> m = tree.object();
+        for (auto& [k, v] : m)
+            if (k == "derive")
+                v = rule;
+        return json::Value::makeObject (std::move (m));
+    };
+    auto ruleWith = [&] (const char* key, const json::Value& value) {
+        std::vector<std::pair<std::string, json::Value>> m = tree.at ("derive").object();
+        for (auto& [k, v] : m)
+            if (k == key)
+                v = value;
+        return json::Value::makeObject (std::move (m));
+    };
+    const auto badChoke = json::Value::makeArray ({ json::Value::makeObject ({ { "entry", json::Value::makeString ("NONE") },
+                                                                               { "from_s", json::Value::makeNumber (0.5) },
+                                                                               { "full_s", json::Value::makeNumber (1.0) },
+                                                                               { "late_scale", json::Value::makeNumber (0.5) } }) });
+    const auto badCopy = json::Value::makeArray ({ json::Value::makeObject ({ { "from", json::Value::makeString ("TIP") },
+                                                                              { "name", json::Value::makeString ("EDGE") },
+                                                                              { "gain_db", json::Value::makeNumber (0.0) } }) });
+    check (refused ("choke", withRule (ruleWith ("chokes", badChoke))) && refused ("copy", withRule (ruleWith ("copies", badCopy))),
+           "the stack-choke rule refuses a choke of an entry the base lacks and a copy onto a name it has");
 }
 
 void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const PresetLibrary>& library)
@@ -2329,8 +2464,13 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
         ok = ok && stack.parts[0].bake->jingle.present && stack.parts[1].bake->jingle.present && ! stack.parts[2].bake->jingle.present;
         ok = ok && jingleRing (kStack, 0) == 0 && jingleRing (kStack, 1) == 1 && jingleRing (kStack, 2) == -1 && jingleRingCount (kStack) == 2
              && jingleRing (hats, 0) == -1 && jingleRingCount (raven) == 0 && jingleSpecForBake ("hihat.bake.json").present;
-        check (ok && with == "primal_stack ",
-               "rings on PRIMAL STACK's china and hats only, none on its chime or the hi-hats (" + with + ")");
+        const int k1814 = presetIndex ("china_stack_18_14");
+        const auto& stack1814 = library->preset (k1814);
+        ok = ok && stack1814.parts[0].bake->jingle.present && stack1814.parts[1].bake->jingle.present && ! stack1814.parts[2].bake->jingle.present
+             && jingleRing (k1814, 0) == 0 && jingleRing (k1814, 1) == 1 && jingleRing (k1814, 2) == -1 && jingleRingCount (k1814) == 2;
+        check (ok && with == "primal_stack china_stack_18_14 ",
+               "rings on PRIMAL STACK's china and hats and 18\" 14\" CHINA STACK's two chinas only, none on a chime, a bell or the hi-hats ("
+                   + with + ")");
     }
     // A playing: the hats fully open (or the stack), EDGE hard, TIP soft, a roll; `on` the switch's state per block
     // (by block index), `values` new jingle values at block 12 while it is off.
@@ -2592,6 +2732,7 @@ int main (int argc, char** argv)
     severalChecks (library);
     noteChecks (library);
     stackChecks (library);
+    chinaStackPlayChecks (library);
     sessionChecks (library);
 #if CYMBALIS_TUNING
     velocityRangeChecks (library);
@@ -2600,6 +2741,7 @@ int main (int argc, char** argv)
     deriveChecks (dir, library);
     splashChecks (dir, library);
     chinaChecks (dir, library);
+    chinaStackDeltaChecks (dir);
     ravenHatsChecks (dir, library);
     swellChecks (library);
     categoryChecks();

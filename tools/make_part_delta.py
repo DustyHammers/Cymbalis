@@ -5,7 +5,7 @@ preset (the SPLASHES, 18" CHINA LOW, 15" RAVEN HIHATS).
 
     python3 tools/make_part_delta.py FULL BASE OUT [--derive-chime DIAMETER_IN | --derive-splash RULE.json |
                                                     --derive-china RULE.json | --derive-hats RULE.json |
-                                                    --derive-hats-voice RULE.json]
+                                                    --derive-hats-voice RULE.json | --derive-stack-choke RULE.json]
     python3 tools/make_part_delta.py build/chime_stack_parts/chime_stack_9_6_chime_9.bake.json \\
         resources/presets/primal_stack_chime.bake.json resources/presets/chime_stack_9_6_chime_9.bake.json
 
@@ -69,6 +69,14 @@ larger cymbal, the bell darkened, and the hats baked again from the result as to
 description says each step). As with the splash rule, the delta carries the rule (`derive`: its values and its three
 22-band arrays) and BASE's lock; every array the rule computes may differ by up to 4096 units in the last place (about
 1e-12 relative); replace and entries hold the same.
+
+--derive-stack-choke RULE.json: FULL is a stack part made from BASE (a stack part's bake: PRIMAL STACK's china) by the
+stack-choke rule with the rule data file RULE.json (presets/china_stack_18_14/data/, format
+cymbalis-stack-choke-rule-data; docs/PORT_MAP.md, "18\" 14\" CHINA STACK"): the envelopes and noise of the entries it
+names choked (read faster after a while) and darkened (band gains), then entries copied under new names (a gain on a
+copy's captures). As with the splash rule, the delta carries the rule (`derive`: its chokes, band gains and copies) and
+BASE's lock; the choked envelopes and noise go through log10 and pow and may differ by up to 64 units in the last place;
+replace and entries hold the same.
 
 The same rules as the loader's (plugin/dsp/PartDelta.cpp), for tools/apply_tuning.py, which reads and writes a
 part delta through load() and make() here.
@@ -143,6 +151,13 @@ HATS_BANDS = 22
 NOT_FOR_HATS_RULE = ('added_modes', 'doublets', 'edge_tail', 'chain')
 HATS_ENVELOPES = ('stick', 'raw', 'stick_free')
 HATS_WEIGHTS = ('weights', 'weights_free')
+STACK_CHOKE_RULE = 'stack-choke'
+STACK_CHOKE_FORMAT = 'cymbalis-stack-choke-rule-data'
+STACK_CHOKE_KEYS = ('rule', 'description', 'chokes', 'band_gains_db', 'copies')
+STACK_CHOKE_CHOKE_KEYS = ('entry', 'from_s', 'full_s', 'late_scale')
+STACK_CHOKE_COPY_KEYS = ('from', 'name', 'gain_db')
+STACK_CHOKE_BANDS = 22
+NOT_FOR_STACK_CHOKE_RULE = ('added_modes', 'doublets', 'hihat', 'chain')
 HATS_VOICE_RULE = 'hats-voice'
 HATS_VOICE_FORMAT = 'cymbalis-hats-voice-rule-data'
 HATS_VOICE_POSITIVE = ('keep_fraction', 'weight_exponent', 'freq_scale', 'ring_open', 'ring_closed')
@@ -159,7 +174,7 @@ LOG1000_HV = math.log(1000.0)
 # With the splash and china rules (a delta that is a whole preset) the delta's replace always holds these (the tuning
 # block as null where FULL has none).
 SPLASH_REPLACE = ('preset', 'notes', 'geometry', 'tuning')
-WHOLE_PRESET_RULES = (SPLASH_RULE, CHINA_RULE, HATS_RULE, HATS_VOICE_RULE)
+WHOLE_PRESET_RULES = (SPLASH_RULE, CHINA_RULE, HATS_RULE, HATS_VOICE_RULE, STACK_CHOKE_RULE)
 # The arrays each rule computes with the maths library (log, exp, pow, cos, sin), whose last bits depend on it: the
 # check against the full bake allows them up to the rule's units in the last place. Every other value bit for bit.
 LOOSE = {
@@ -177,6 +192,8 @@ LOOSE = {
                        'hihat.rate_knots.rates', 'hihat.bell.gains')
                       + tuple(f'].{k}' for k in HATS_ENVELOPES + HATS_WEIGHTS + ('level_db',)), 4096),
 }
+# The stack-choke rule's envelopes and noise go through log10 and pow.
+LOOSE[STACK_CHOKE_RULE] = (('edge_npz.envelopes', 'envelope_npz.envelopes', 'noise_rms.data'), 64)
 SUFFIX = '.bake.json'
 
 
@@ -297,6 +314,8 @@ def needs_version_2(delta):
         return 'the hats rule'
     if isinstance(delta.get('derive'), dict) and delta['derive'].get('rule') == HATS_VOICE_RULE:
         return 'the hats-voice rule'
+    if isinstance(delta.get('derive'), dict) and delta['derive'].get('rule') == STACK_CHOKE_RULE:
+        return 'the stack-choke rule'
     for key, value in (delta.get('replace') or {}).items():
         if value is None:
             return f'replace.{key} null'
@@ -965,6 +984,161 @@ def derive_china(base, rule, name, file):
     return out
 
 
+def stack_choke_rule(data, source):
+    """The derive block of the stack-choke rule from a rule data file's tree (presets/china_stack_18_14/data/
+    <part>_rule.json, format cymbalis-stack-choke-rule-data), named `source`: its chokes, band gains and copies."""
+    if not isinstance(data, dict) or data.get('format') != STACK_CHOKE_FORMAT or data.get('format_version') != 1:
+        raise DeltaError(f'{source}: not stack-choke rule data ({STACK_CHOKE_FORMAT}, version 1)')
+    rule = {
+        'rule': STACK_CHOKE_RULE,
+        'description': (
+            f'The stack-choke rule (docs/PORT_MAP.md, "18\\" 14\\" CHINA STACK") with the values of {source}: a stack '
+            'part\'s envelopes choked and darkened, as a china pressed against another in a stack, then entries copied. '
+            '(1) For each choke, its entry\'s envelope data (the entry\'s own envelope_npz, else the bake\'s edge_npz for '
+            'an entry at 0.0) and each of its stack_row captures\' noise_rms: per row and band, d = 20 log10(max(e, '
+            '1e-12)), p the first frame of its largest value, tail = round(1 / frame_dur_s) frames, slope = min((d[n-1] - '
+            'd[n-1-tail]) / tail, 0); frame k reads the old frame at k while k <= p, else at p + the sum over j = p+1 .. k '
+            'of r(j), r(j) = 1 + (1 / late_scale - 1) smoothstep(((j - p) frame_dur_s - from_s) / (full_s - from_s)), '
+            'linear between frames (numpy.interp), past the last at d[n-1] + slope / late_scale (x - (n-1)); then the '
+            'value 10^((d\' + band_gains_db[band]) / 20), and 0 where the old value was 0. (2) Each copy: entry `from` '
+            'copied whole as a new entry `name` at the end, its copy_of `from`, without an articulation key, each of '
+            'its stack_row captures\' gain_db + gain_db (the row\'s gain_db where it has no captures).'),
+    }
+    chokes = data.get('chokes')
+    if not isinstance(chokes, list) or not chokes:
+        raise DeltaError(f'{source}: chokes must be a non-empty list')
+    rule['chokes'] = []
+    for c in chokes:
+        if not isinstance(c, dict) or set(c) != set(STACK_CHOKE_CHOKE_KEYS) or not isinstance(c.get('entry'), str):
+            raise DeltaError(f'{source}: each choke is {{entry, from_s, full_s, late_scale}}')
+        out = {'entry': c['entry']}
+        for key in STACK_CHOKE_CHOKE_KEYS[1:]:
+            v = c[key]
+            if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
+                raise DeltaError(f'{source}: a choke\'s {key} must be a number')
+            out[key] = float(v)
+        rule['chokes'].append(out)
+    gains = data.get('band_gains_db')
+    if not isinstance(gains, list) or len(gains) != STACK_CHOKE_BANDS or any(
+            isinstance(g, bool) or not isinstance(g, (int, float)) or not math.isfinite(g) for g in gains):
+        raise DeltaError(f'{source}: band_gains_db must be {STACK_CHOKE_BANDS} numbers')
+    rule['band_gains_db'] = [float(g) for g in gains]
+    copies = data.get('copies', [])
+    if not isinstance(copies, list):
+        raise DeltaError(f'{source}: copies must be a list')
+    rule['copies'] = []
+    for c in copies:
+        if not isinstance(c, dict) or set(c) != set(STACK_CHOKE_COPY_KEYS) or not isinstance(c.get('from'), str) \
+                or not isinstance(c.get('name'), str) or isinstance(c.get('gain_db'), bool) \
+                or not isinstance(c.get('gain_db'), (int, float)) or not math.isfinite(c['gain_db']):
+            raise DeltaError(f'{source}: each copy is {{from, name, gain_db}}')
+        rule['copies'].append({'from': c['from'], 'name': c['name'], 'gain_db': float(c['gain_db'])})
+    return rule
+
+
+def choke_rows(arr, frame, choke, gains, name, where):
+    """The stack-choke rule's step (1) on a bake array of rows x frames x bands (or frames x bands): a new array value."""
+    shape = arr['shape']
+    data = arr['data']
+    if len(shape) == 2:
+        rows, n, nb = 1, shape[0], shape[1]
+    elif len(shape) == 3:
+        rows, n, nb = shape
+    else:
+        raise DeltaError(f'{name}: {where} must be frames x bands or rows x frames x bands')
+    if nb != STACK_CHOKE_BANDS:
+        raise DeltaError(f'{name}: the stack-choke rule needs {STACK_CHOKE_BANDS} bands in {where}')
+    if not (isinstance(frame, (int, float)) and frame > 0):
+        raise DeltaError(f'{name}: {where}\'s frame_dur_s must be above 0')
+    tail = int(round(1.0 / frame))
+    if not 1 <= tail < n:
+        raise DeltaError(f'{name}: {where} needs more than a second of frames')
+    a, b, late = choke['from_s'], choke['full_s'], choke['late_scale']
+    if not (a >= 0 and b > a and late > 0):
+        raise DeltaError(f'{name}: a choke needs 0 <= from_s < full_s and late_scale above 0')
+    out = list(data)
+    for r in range(rows):
+        for k in range(nb):
+            col = [data[(r * n + i) * nb + k] for i in range(n)]
+            d = [20.0 * math.log10(max(e, 1e-12)) for e in col]
+            p = max(range(n), key=lambda i: (d[i], -i))
+            slope = min((d[n - 1] - d[n - 1 - tail]) / tail, 0.0)
+            src = 0.0
+            for i in range(n):
+                if i <= p:
+                    x = float(i)
+                else:
+                    u = smoothstep(((i - p) * frame - a) / (b - a))
+                    src += 1.0 + (1.0 / late - 1.0) * u
+                    x = p + src
+                if x <= n - 1:
+                    j = min(int(math.floor(x)), n - 2)
+                    v = (d[j + 1] - d[j]) * (x - j) + d[j]
+                else:
+                    v = d[n - 1] + slope / late * (x - (n - 1))
+                out[(r * n + i) * nb + k] = 0.0 if col[i] == 0 else 10.0 ** ((v + gains[k]) / 20.0)
+    return array_value(shape, out)
+
+
+def derive_stack_choke(base, rule, name, file):
+    """base with the stack-choke rule applied (plugin/dsp/PartDelta.cpp, deriveStackChoke, in the same order of
+    operations): a new tree; base is not changed."""
+    check_object(rule, 'derive', STACK_CHOKE_KEYS, name)
+    if rule.get('rule') != STACK_CHOKE_RULE:
+        raise DeltaError(f'{name}: the part delta\'s derive.rule is {rule.get("rule")!r}, not {STACK_CHOKE_RULE!r}')
+    if not isinstance(base.get('stack'), dict):
+        raise DeltaError(f'{name}: the stack-choke rule needs a stack part\'s bake ({file} has no stack block)')
+    for key in NOT_FOR_STACK_CHOKE_RULE:
+        if base.get(key) is not None:
+            raise DeltaError(f'{name}: the stack-choke rule cannot derive from {file}: it has {key}')
+    gains = rule.get('band_gains_db')
+    if not isinstance(gains, list) or len(gains) != STACK_CHOKE_BANDS:
+        raise DeltaError(f'{name}: the part delta\'s derive.band_gains_db must be {STACK_CHOKE_BANDS} numbers')
+    out = json.loads(json.dumps(base))
+    slots = out.get('slots') or []
+    by_name = {s.get('name'): s for s in slots}
+    edge_used = False
+    seen = set()
+    for c in rule.get('chokes') or []:
+        entry = c.get('entry')
+        if entry not in by_name or entry in seen:
+            raise DeltaError(f'{name}: a choke names entry {entry!r}, which {file} lacks or another choke names')
+        seen.add(entry)
+        slot = by_name[entry]
+        if isinstance(slot.get('envelope_npz'), dict):
+            z, where = slot['envelope_npz'], f'slots[{entry}].envelope_npz'
+        else:
+            if slot.get('position') != 0.0 or not isinstance(out.get('edge_npz'), dict) or edge_used:
+                raise DeltaError(f'{name}: choked entry {entry} has no envelope data of its own (edge_npz: an entry at 0.0, once)')
+            z, where, edge_used = out['edge_npz'], 'edge_npz', True
+        z['envelopes'] = choke_rows(z['envelopes'], z['frame_dur_s'], c, gains, name, where + '.envelopes')
+        row = slot.get('stack_row')
+        if isinstance(row, dict):
+            for i, cap in enumerate(row.get('captures') or []):
+                nr = cap.get('noise_rms')
+                if isinstance(nr, dict):
+                    nr['data'] = choke_rows(nr['data'], nr['frame_dur_s'], c, gains, name,
+                                            f'slots[{entry}].stack_row.captures[{i}].noise_rms')
+    for c in rule.get('copies') or []:
+        src, new = c.get('from'), c.get('name')
+        if src not in by_name or not new or new in by_name:
+            raise DeltaError(f'{name}: a copy of {src!r} as {new!r}: {file} lacks it or already has that name')
+        copy = json.loads(json.dumps(by_name[src]))
+        copy['name'] = new
+        copy.pop('articulation', None)
+        copy['copy_of'] = src
+        row = copy.get('stack_row')
+        if isinstance(row, dict):
+            if row.get('captures'):
+                for cap in row['captures']:
+                    cap['gain_db'] = cap['gain_db'] + c['gain_db']
+            else:
+                row['gain_db'] = row['gain_db'] + c['gain_db']
+        slots.append(copy)
+        by_name[new] = copy
+    return out
+
+
 def hats_rule(data, source):
     """The derive block of the hats rule from a rule data file's tree (presets/raven_hihats_15/data/<preset>_rule.json,
     format cymbalis-hats-rule-data): its values and its band gains as given."""
@@ -1585,8 +1759,10 @@ def derive(base, rule, name, file):
         return derive_hats(base, rule, name, file)
     if which == HATS_VOICE_RULE:
         return derive_hats_voice(base, rule, name, file)
+    if which == STACK_CHOKE_RULE:
+        return derive_stack_choke(base, rule, name, file)
     raise DeltaError(f'{name}: the part delta\'s derive.rule is {which!r}; this tool knows the rules {CHIME_RULE!r}, '
-                     f'{SPLASH_RULE!r}, {CHINA_RULE!r}, {HATS_RULE!r} and {HATS_VOICE_RULE!r}')
+                     f'{SPLASH_RULE!r}, {CHINA_RULE!r}, {HATS_RULE!r}, {HATS_VOICE_RULE!r} and {STACK_CHOKE_RULE!r}')
 
 
 def resolve(delta, base, name):
@@ -1790,6 +1966,9 @@ def main():
     rules.add_argument('--derive-hats-voice', metavar='RULE.json',
                        help='FULL is a pair of hi-hats made and baked again from BASE by the hats-voice rule with this '
                             'rule data file: the delta carries the rule and a lock on BASE')
+    rules.add_argument('--derive-stack-choke', metavar='RULE.json',
+                       help='FULL is a stack part made from BASE (a stack part) by the stack-choke rule with this rule '
+                            'data file: the delta carries the rule and a lock on BASE')
     args = ap.parse_args()
 
     if os.path.dirname(os.path.abspath(args.out)) != os.path.dirname(os.path.abspath(args.base)):
@@ -1802,13 +1981,15 @@ def main():
         derive_block = None
         if args.derive_chime is not None:
             derive_block = chime_rule(args.derive_chime)
-        elif any(p is not None for p in (args.derive_splash, args.derive_china, args.derive_hats, args.derive_hats_voice)):
-            rule_path = next(p for p in (args.derive_splash, args.derive_china, args.derive_hats, args.derive_hats_voice)
-                             if p is not None)
+        elif any(p is not None for p in (args.derive_splash, args.derive_china, args.derive_hats, args.derive_hats_voice,
+                                         args.derive_stack_choke)):
+            rule_path = next(p for p in (args.derive_splash, args.derive_china, args.derive_hats, args.derive_hats_voice,
+                                         args.derive_stack_choke) if p is not None)
             path = os.path.abspath(rule_path)
             source = os.path.relpath(path, REPO) if path.startswith(REPO + os.sep) else os.path.basename(path)
             make_rule = (splash_rule if args.derive_splash is not None else china_rule if args.derive_china is not None
-                         else hats_rule if args.derive_hats is not None else hats_voice_rule)
+                         else hats_rule if args.derive_hats is not None
+                         else stack_choke_rule if args.derive_stack_choke is not None else hats_voice_rule)
             derive_block = make_rule(read_json(rule_path), source)
         delta = make(full, base, file, derive_block)
         text = dump_json(delta) + '\n'
@@ -1832,6 +2013,9 @@ def main():
     elif derive_block is not None and derive_block['rule'] == HATS_VOICE_RULE:
         print(f'  derive: the hats-voice rule, {delta["base"]["n_modes"]} modes to {back["n_modes"]}, f x '
               f'{derive_block["freq_scale"]!r}; base lock {delta["base"]["lock_fnv1a64"]}')
+    elif derive_block is not None and derive_block['rule'] == STACK_CHOKE_RULE:
+        print(f'  derive: the stack-choke rule, {len(derive_block["chokes"])} chokes, {len(derive_block["copies"])} copies; '
+              f'base lock {delta["base"]["lock_fnv1a64"]}')
     elif derive_block is not None and derive_block['rule'] == HATS_RULE:
         print(f'  derive: the hats rule, weights ^ {derive_block["flatten_exponent"]!r} from '
               f'{derive_block["flatten_from_hz"]:g} to {derive_block["flatten_to_hz"]:g} Hz; base lock {delta["base"]["lock_fnv1a64"]}')

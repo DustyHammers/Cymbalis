@@ -53,6 +53,9 @@ struct PresetData
     // Bake entry of each row for TIP [0] and SHOULDER [1], in the row's part (rowPart); -1 = the row is
     // silent (a row the preset doesn't have, or one its bake may lack, PresetSlot::mayBeMissing).
     std::array<std::array<int, 2>, kNumSlots> entry {};
+    // The entry of each row's second strike (PresetSlot::alsoPart) for TIP [0] and SHOULDER [1], in that part; -1 =
+    // none.
+    std::array<std::array<int, 2>, kNumSlots> alsoEntry { { { -1, -1 }, { -1, -1 }, { -1, -1 }, { -1, -1 }, { -1, -1 }, { -1, -1 } } };
     std::string error; // why it failed to load; empty when it loaded
 };
 

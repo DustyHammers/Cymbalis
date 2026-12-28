@@ -4516,3 +4516,103 @@ Reported, not changed:
 - **14" THIN DARK HI HATS' packed bake** is 137,499 bytes larger (its raw envelopes).
 - **About twice its former CPU** per voice (1471 modes against 683).
 - **Same id, rows, notes and drawing.** No engine, parameter or saved-state change.
+
+## 18" 14" CHINA STACK
+
+Added 2026-12-28. A preset made of parts: **18" 14" CHINA STACK** (id `china_stack_18_14`), a 14" china bell up on an 18" china turned over, quick and dark, the 14"'s bell the only bell. The owner chose the sound by ear from the project session's ladders (the two chinas, their noise, the bell, its place in the stack's hit and its tail), the rows ("bow 1 2 bell 1 2 articulation with Nova shoulder profile available for the 2nds, and edge articulation"), the jingles, the wing nut, the drawing (mockup A) and the name (2026-12-28). It is a derivative: every part is a part delta (`docs/BUILDS.md`, "Part deltas" and "18" 14" CHINA STACK").
+
+**The parts.** Three parts, one per piece (`SlotTable.h`):
+
+| Part | Piece | Delta of | Rule |
+|---|---|---|---|
+| `bottom` | 18" CHINA | `primal_stack_china.bake.json` (as since the china EDGE's shorter tail, "PRIMAL STACK" above) | `stack-choke` (below) |
+| `top` | 14" CHINA | the same | `stack-choke` |
+| `bell` | 14" BELL | `swish.bake.json` | `china` (as 18" CHINA LOW's, "18" CHINA LOW" above) |
+
+The two chinas keep PRIMAL STACK's china's bank, captures and noise layer and play at their own PITCH; the stack-choke rule makes each one's EDGE and TIP shorter after its first moments and darker. The bell is 18" CHINA LOW's rule data a size further (`f_ratio` 22/14 and the explosive edge's `band_f_scale` 22/14, `t_ratio` 3.2: its tail 20–30 % shorter than first heard, the owner; voicing −4 dB from 300 to 900 Hz and −5 dB from 2.5 to 20 kHz), at the bake's `output_gain_db` −5.7196 dB (18" CHINA LOW's −12.21 plus +6.4904 dB, the level heard in the stack).
+
+| | 18" (bottom) | 14" (top) |
+|---|---|---|
+| PITCH (`pitch_semitones`) | −2 | +5 |
+| OUTPUT GAIN | −11 dB | −14 dB |
+| NOISE LEVEL | +4 dB | +4 dB |
+| EDGE choke: from, full, late scale | 0.50 s, 0.70 s, 0.80 | 0.20 s, 0.40 s, 0.60 |
+| TIP choke | 0.50 s, 1.20 s, 0.33 | 0.30 s, 0.80 s, 0.25 |
+| Darker | −6 dB/oct above 1500 Hz | −6 dB/oct above 2000 Hz |
+| Copies | TIP → BOW_SHOULDER, 0 dB | TIP → BOW_SHOULDER, 0 dB; TIP → BELL_BODY, +10 dB |
+
+The bands are taken at each part's own pitch. The EDGE chokes were fitted again on PRIMAL STACK's china as it is since its shorter tail (#146): the EDGE envelopes the owner approved were made on the china before it, and the refit matches them within about 2.7 dB rms (the same 10 and 20 dB fall times; 6–22 % later at 30 dB, 2–8 % later at 40 dB, up to 13 % sooner at 50 dB). TIP is exactly as approved.
+
+### The stack-choke rule (`stack-choke`; `tools/make_part_delta.py`, `plugin/dsp/PartDelta.cpp`)
+
+For each choke `{entry, from_s, full_s, late_scale}`, on the entry's band envelopes (its own `envelope_npz`, or `edge_npz` for the entry at strike position 0.0, once) and on its `stack_row` captures' `noise_rms` envelopes, per row and band (22 bands):
+
+- d = 20·log10(max(e, 1e-12)) per frame; p the first frame of its maximum; tail = round(1 / frame); slope = min((d[n−1] − d[n−1−tail]) / tail, 0).
+- Up to p as it was. After it, the time read moves on by 1 + (1/late_scale − 1)·smoothstep(((i − p)·frame − from_s) / (full_s − from_s)) frames per frame: as before until `from_s` after the peak, then faster, 1/late_scale times as fast from `full_s` on.
+- Inside the data, linear interpolation (j = min(floor(x), n − 2)); past its end, d[n−1] + slope / late_scale · (x − (n − 1)).
+- Output 10^((v + band_gains_db[k]) / 20), the band's darkening gain added; 0 where the value was 0.
+
+Then the copies `{from, name, gain_db}`: the entry copied whole under the new name, its `articulation` key removed, `copy_of` set, and each capture's `gain_db` raised by the gain (or the row's `gain_db`, for a row without captures). The delta holds the chokes, the band gains and the copies; the loader computes the envelopes from the base's, the arrays to within 64 units in the last place of the full bake's (on the Linux build machine bit for bit), every other value bit for bit. Python and C++ make the same arrays to the last bit.
+
+### Rows, notes and second strikes
+
+Five rows in their slots (not in slot order), each playing its part and, with the same hit, a second strike on another part (`PresetSlot::alsoPart`, new):
+
+| Row | Plays | Second strike |
+|---|---|---|
+| BELL (TIP / SHOULDER, TIP by default) | the bell's BELL / BELL_SHOULDER at its slot's position | the 14" china's BELL_BODY (its TIP with +10 dB on its captures) at 0.6 × the velocity |
+| BOW (TIP / SHOULDER) | the 18"'s TIP / BOW_SHOULDER at 0.0 | the 14"'s TIP / BOW_SHOULDER, the same velocity |
+| EDGE (SHOULDER, fixed) | the 18"'s EDGE | the 14"'s EDGE |
+| BELL2, BOW2 | as BELL and BOW, SHOULDER by default | as BELL's and BOW's |
+
+The second strike takes the velocity after the VELOCITY MAP's HIT STRENGTH, times `alsoVelocity`, through the Velocity Sensitivity law, at `alsoPosition`; its level is its entry's. It is reported to a strike observer before the row's own strike. The shared notes (BELL 60, BOW 62, EDGE 64, BELL2 61, BOW2 63) and a CHOKE row (CC 1). The NOVA SHOULDER PROFILE button is on the TUNING page for the shoulder entries, not applied (the owner: "Button only"). No blend knobs, no EDGE SWELL, no pedal, no sizzle chain. A jingle ring on each china, not on the bell (`shared/cymbal/Jingles.h`; measured as PRIMAL STACK's: the 18"'s drive reference 0.0655404, level reference 0.0958546; the 14"'s 0.0425451 and 0.0630274), off until switched on. Its category is MULTI.
+
+### The drawing (`kChinaStack1814Shape`, `docs/UI_SPEC.md` section 11)
+
+Mockup A (2026-12-28): the 14" china bell up, brilliant lathed with less lathing and small hammering in its gold centre and a dark hammered flange; the 18" turned over under it, dark and hammered; the wing nut; the stack's cross-section (no sizzle). BELL, BELL2, BOW and BOW2 hit the 14", EDGE the 18"'s edge.
+
+### What changed besides the data
+
+`PresetSlot`'s five `also*` fields; `PresetData::alsoEntry` (`PresetLibrary`), each row's second-strike entry resolved when the preset loads (a missing one is its load error); the second strike in `CymbalInstrument::strikeRow`; the `stack-choke` rule; the `SlotTable.h` entry, last (index 20, `kNumPresets` 21); its category; two jingle parts; the packed list (`CMakeLists.txt`); `cymbalis_bench --stack` playing a row's second strike (a preset with second strikes takes its rows from `SlotTable.h`, as both chinas carry the same stack labels); the TUNING page's and tuning files' piece rows (`tuning::pieceRows`): each row's entry at the stick it starts with, then the second strikes' entries on the piece, an entry two rows play once, so that BOW2's and BELL2's shoulder entries, with their NOVA SHOULDER PROFILE buttons, and the 14" china's entries are on the page (`docs/TUNING.md`, "Presets made of parts"; every other stack lists as before); the checks.
+
+### Checks (2026-12-28; the Linux build machine, in memory)
+
+1. **The deltas:** Python and C++ resolve each of the three to its full bake under `presets/china_stack_18_14/base/` (the instrument test, "china stack"; `tools/make_part_delta.py`'s own check).
+2. **The playing:** each of the five rows, at each stick it offers, strikes its part's entry and its second strike's in the same sample, BELL's softer (instrument test, "china stack playing"); the jingle rings on the two chinas only; every other check as on `main`.
+3. **The TUNING page's rows** (a scratch build, in memory): the pieces list the rows in `docs/TUNING.md`'s table, NOVA SHOULDER PROFILE on each BOW2 and BELL2, and the preset's tuning file reads back without an error; PRIMAL STACK's pieces list their rows as before.
+4. **The page:** `CymbalisSnapshot` draws the preset as mockup A, with its five rows, its CHOKE row and the JINGLES panel's 18" CHINA and 14" CHINA switches; `CymbalPageTest` passes; every pack unpacks the same without JUCE.
+5. **Every other preset as on `main` (`6910eb6`):** the processor identity, reduced set, TUNING build: 132 cases bit for bit (output, editor reads, saved session).
+
+### Cost (`cymbalis_bench --stack resources/presets --preset china_stack_18_14`, 60 s, 256-sample blocks)
+
+Its five rows in turn on eighth notes at 100 BPM, each with its second strike (400 strikes), on the x86 Linux build machine, % of one core:
+
+| | 44.1 kHz | 48 kHz | 96 kHz |
+|---|---|---|---|
+| Whole preset | 27.07 % (3.7×) | 31.15 % (3.2×) | 58.33 % (1.7×) |
+| 20" 13" 9" PRIMAL STACK, its dense pattern | 17.37 % (5.8×) | 23.06 % (4.3×) | 37.93 % (2.6×) |
+
+About 1.4 times PRIMAL STACK's: every hit rings both chinas. Both are under 3× at 96 kHz on this machine; CI's CPU benchmark step runs it at 44.1, 48 and 96 kHz on the Mac.
+
+### Anything that looks wrong
+
+Reported, not changed:
+
+- **The EDGE's late tail** differs a little from what the owner approved (above): heard again in the real instrument's ladder.
+- **The 14" BELL piece has no PITCH** on the TUNING page: PITCH needs a bake with a `stack` block, and the bell's (made from 22" SWISH's) has none.
+- **The jingle rings are not drawn on the cymbal** (they play, and the JINGLES panel switches them): the cymbal view places a stack's rings by PRIMAL STACK's china's key. Drawing them on these chinas is UI work that needs a mockup first.
+- **Dense playing at 96 kHz** costs more than PRIMAL STACK's (every hit two chinas, their noise voices faded by the cap on the 14": 184 times in 60 s).
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule, Modalis gets:
+
+- **One more preset made of parts,** 18" 14" CHINA STACK, `china_stack_18_14`, a MULTI (`CymbalCategory::multi`), appended: index 20, `kNumPresets` 20 → 21; no other preset moves. Modalis's own category table needs a line for it.
+- **Three packs,** `china_stack_18_14_bottom`, `_top` and `_bell` (2,995, 3,047 and 24,991 bytes packed), deltas of PRIMAL STACK's china and 22" SWISH, whose packs Modalis already carries.
+- **`PresetSlot`'s new `also*` fields** and the second strike in `CymbalInstrument::strikeRow` (no change for any other preset: every other row has `alsoPart` −1); `PresetData::alsoEntry`; a strike observer sees two reports for such a row.
+- **The `stack-choke` delta rule** in `plugin/dsp/PartDelta.cpp`.
+- **`tuning::pieceRows`** (`shared/cymbal_tuning`, which Modalis builds): a row's entry at the stick it starts with and the second strikes' entries; the same rows as before for PRIMAL STACK and the chime stacks, whose rows have one entry for both sticks.
+- **Two jingle parts** (`kJingleParts` 2 → 4).
+- **UI:** the shared shapes gain `kChinaStack1814Shape` and `kChinaStack1814BottomShape`, drawn by the cymbal page and needed by the KIT page renderer too.
+- **CPU:** about 1.4 times PRIMAL STACK's in dense playing.
+- **Nothing else:** no engine change, no parameters, no saved-state format change, no dhpool change; every other cymbal plays bit for bit.

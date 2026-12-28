@@ -797,16 +797,36 @@ std::vector<PieceRow> pieceRows (int preset, int piece, const PartBakes& bakes)
     const auto& p = kPresets[(size_t) preset];
     if (p.numParts <= 0)
         return rows;
+    // A row's entry at the stick it starts with (a row with a TIP / SHOULDER choice starting on SHOULDER plays its
+    // shoulder entry: 18" 14" CHINA STACK's BELL2 and BOW2); every other stack's rows have one entry for both.
+    const auto startsOnShoulder = [&] (int slot) {
+        const auto& row = p.slots[(size_t) slot];
+        return row.stick == StickDisplay::shoulder || (row.stick == StickDisplay::choice && row.defaultStick == Stick::shoulder);
+    };
+    const auto add = [&] (int slot, int part, const char* name) {
+        if (p.parts[(size_t) part].piece != piece || bakes[(size_t) part] == nullptr)
+            return;
+        const int e = bakes[(size_t) part]->slotIndex (name);
+        if (e < 0)
+            return;
+        for (const auto& r : rows)
+            if (r.part == part && r.entry == (size_t) e)
+                return; // an entry two rows play is listed once, under the first
+        rows.push_back ({ slot, part, (size_t) e });
+    };
     for (int slot = 0; slot < kNumSlots; ++slot)
     {
         if (! rowPlays (preset, slot))
             continue;
-        const int part = rowPart (preset, slot);
-        if (p.parts[(size_t) part].piece != piece || bakes[(size_t) part] == nullptr)
-            continue;
-        const int e = bakes[(size_t) part]->slotIndex (p.slots[(size_t) slot].tipEntry);
-        if (e >= 0)
-            rows.push_back ({ slot, part, (size_t) e });
+        const auto& row = p.slots[(size_t) slot];
+        add (slot, rowPart (preset, slot), startsOnShoulder (slot) ? row.shoulderEntry : row.tipEntry);
+    }
+    // Then the second strikes' entries (PresetSlot::alsoPart) on this piece, under their rows' names.
+    for (int slot = 0; slot < kNumSlots; ++slot)
+    {
+        const auto& row = p.slots[(size_t) slot];
+        if (rowPlays (preset, slot) && row.alsoPart >= 0 && row.alsoPart < p.numParts)
+            add (slot, row.alsoPart, startsOnShoulder (slot) ? row.alsoShoulderEntry : row.alsoTipEntry);
     }
     return rows;
 }

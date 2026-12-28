@@ -347,10 +347,11 @@ jobs:
             echo "#### primal_stack (its three parts), the noise layer off"
             echo
             "$BENCH" --stack resources/presets --seconds 60 --block 256 --no-noise
-            # 9" 6" CHIME STACK and 10" 7" CHIME STACK: each its two parts' bakes, its four rows in turn at 100 BPM.
-            for PRESET in chime_stack_9_6 chime_stack_10_7; do
+            # 9" 6" CHIME STACK and 10" 7" CHIME STACK: each its two parts' bakes, its four rows in turn at 100 BPM;
+            # 18" 14" CHINA STACK: its three parts' bakes, its five rows in turn, each with its second strike.
+            for PRESET in chime_stack_9_6 chime_stack_10_7 china_stack_18_14; do
               echo
-              echo "#### ${PRESET} (its two parts)"
+              echo "#### ${PRESET} (its parts)"
               echo
               "$BENCH" --stack resources/presets --preset "$PRESET" --seconds 60 --block 256
             done

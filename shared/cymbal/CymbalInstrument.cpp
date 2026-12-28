@@ -608,6 +608,19 @@ bool CymbalInstrument::strikeRow (int row, Stick chosen, double velocity, int sa
     }
     else
         e->strike (entry, engineVelocity, position);
+    // The row's second strike on another part (PresetSlot::alsoPart; 18" 14" CHINA STACK), the same hit: its entry for
+    // the stick chosen, at alsoVelocity x the velocity after the HIT STRENGTH lane, through the Velocity Sensitivity law.
+    if (const int alsoPart = info.slots[s].alsoPart; alsoPart >= 0 && alsoPart < current->numParts)
+    {
+        const int alsoEntry = presets->preset (preset).alsoEntry[s][(std::size_t) stick];
+        if (FastEngine* const a = current->parts[(std::size_t) alsoPart].engine.get(); a != nullptr && alsoEntry >= 0)
+        {
+            const double alsoIn = vIn * info.slots[s].alsoVelocity;
+            a->strike (alsoEntry, kVelocityFloor + inputs.velocitySensitivity * (alsoIn - kVelocityFloor), info.slots[s].alsoPosition);
+            if (observer != nullptr)
+                observer->struck ({ row, alsoEntry, kVelocityFloor + inputs.velocitySensitivity * (alsoIn - kVelocityFloor), at, alsoPart });
+        }
+    }
     // Hit display: the stick as the row's box shows it, the chosen one or its fixed one. The rim zone for
     // the rim strike's row (a preset with one bake; a preset made of parts plays other rows there).
     const auto hitStick = choice || info.slots[s].stick != StickDisplay::shoulder ? (Stick) stick : Stick::shoulder;

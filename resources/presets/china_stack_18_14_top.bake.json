@@ -1,0 +1,243 @@
+{
+  "format": "cymbalis-part-delta",
+  "format_version": 2,
+  "description": "A delta that is a whole preset (plugin/dsp/PartDelta.h; docs/BUILDS.md, \"Part deltas\"): the bake primal_stack_china.bake.json derived by the stack-choke rule below, with the values below in place of its own: its preset, notes, geometry and tuning block, and every entry's skip threshold and tunable values (null: the entry has none), so that a re-tune of the base never reaches it. The lock on the base (base.lock_fnv1a64, tools/bake_lock.py) stops a refit or re-bake of the base from changing it. Resolving it gives back the full bake it was made from, value for value but for the last bits of the arrays the rule computes with log, exp and pow.",
+  "generator": "tools/make_part_delta.py",
+  "base": {
+    "file": "primal_stack_china.bake.json",
+    "n_modes": 1600,
+    "freq_hz_fnv1a64": "0x6d75ca4f04fbec53",
+    "lock_fnv1a64": "0xc1d8f7d33f156313"
+  },
+  "derive": {
+    "rule": "stack-choke",
+    "description": "The stack-choke rule (docs/PORT_MAP.md, \"18\\\" 14\\\" CHINA STACK\") with the values of presets/china_stack_18_14/data/china_stack_18_14_top_rule.json: a stack part's envelopes choked and darkened, as a china pressed against another in a stack, then entries copied. (1) For each choke, its entry's envelope data (the entry's own envelope_npz, else the bake's edge_npz for an entry at 0.0) and each of its stack_row captures' noise_rms: per row and band, d = 20 log10(max(e, 1e-12)), p the first frame of its largest value, tail = round(1 / frame_dur_s) frames, slope = min((d[n-1] - d[n-1-tail]) / tail, 0); frame k reads the old frame at k while k <= p, else at p + the sum over j = p+1 .. k of r(j), r(j) = 1 + (1 / late_scale - 1) smoothstep(((j - p) frame_dur_s - from_s) / (full_s - from_s)), linear between frames (numpy.interp), past the last at d[n-1] + slope / late_scale (x - (n-1)); then the value 10^((d' + band_gains_db[band]) / 20), and 0 where the old value was 0. (2) Each copy: entry `from` copied whole as a new entry `name` at the end, its copy_of `from`, without an articulation key, each of its stack_row captures' gain_db + gain_db (the row's gain_db where it has no captures).",
+    "chokes": [
+      {
+        "entry": "EDGE",
+        "from_s": 0.2,
+        "full_s": 0.4,
+        "late_scale": 0.6
+      },
+      {
+        "entry": "TIP",
+        "from_s": 0.3,
+        "full_s": 0.8,
+        "late_scale": 0.25
+      }
+    ],
+    "band_gains_db": [0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,0.0,-1.568808,-3.568814,-5.568814,-7.568808,-9.568802,-11.568802,-13.568808,-15.568808,-17.568808,-19.568808,-21.568808],
+    "copies": [
+      {
+        "from": "TIP",
+        "name": "BOW_SHOULDER",
+        "gain_db": 0.0
+      },
+      {
+        "from": "TIP",
+        "name": "BELL_BODY",
+        "gain_db": 10.0
+      }
+    ]
+  },
+  "replace": {
+    "preset": "china_stack_18_14_top",
+    "notes": "18\" 14\" CHINA STACK part top: PRIMAL STACK's china by the stack-choke rule (presets/china_stack_18_14/data/china_stack_18_14_top_rule.json); docs/BASELINE_MANIFEST.md, \"18\\\" 14\\\" CHINA STACK\"",
+    "tuning": {
+      "format": "cymbalis-tuning",
+      "version": 1,
+      "cymbal": {
+        "output_gain_db": -14.0,
+        "hit_variation": true,
+        "edge_frame_decay_restart": false,
+        "pitch_semitones": 5.0,
+        "noise_level_db": 4.0
+      },
+      "articulations": {
+        "bell": {
+          "vel_0.6_db": 4.437,
+          "vel_0.3_db": 10.458
+        },
+        "bow": {
+          "vel_0.6_db": 4.437,
+          "vel_0.3_db": 10.458
+        }
+      }
+    },
+    "geometry": {
+      "diameter_in": 14,
+      "set_by": "tools/set_geometry.py"
+    },
+    "stack": {
+      "format": "cymbalis-stack-part-1",
+      "description": "Live-engine decisions 38 to 40 (docs/PORT_MAP.md): one part of a preset made of parts. Its entries' stack_row blocks are the rows that play them: a round-robin row strikes one capture at a time (never the one it played last), at the capture's envelope velocity row, its output times 10^(gain_db/20) x the engine velocity, each band's envelope times the capture's mode share and, on a piece with noise, band noise from noise_rms; another row's output times 10^(gain_db/20). The share and noise data are at data_pitch_semitones; the noise data on the output after noise_output_gain_db.",
+      "preset": "china_stack_18_14",
+      "part": "top",
+      "piece": "top",
+      "data_pitch_semitones": -6.0,
+      "noise": true,
+      "noise_output_gain_db": -11.0,
+      "band_edges_hz": {
+        "shape": [23],
+        "fnv1a64": "0xc093be626716af8f",
+        "data": [89.09,112.25,141.43,178.19,224.5,282.86,356.38,449.0,565.71,712.75,898.01,1131.42,1425.5,1796.02,2262.84,2851.0,3592.03,4525.68,5702.0,7184.07,9051.36,11404.0,14368.14]
+      },
+      "source": {
+        "file": "presets/primal_stack/data/primal_stack_rows.json",
+        "md5": "ae462b6898cadcafe624af2abe76ab3b"
+      }
+    }
+  },
+  "entries": {
+    "BELL": {
+      "calib_scalar": 0.038096955827253774,
+      "skip_threshold": {
+        "rel": 2.027e-08,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": -13.86,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-112.647,-99.663,-92.069,-86.681,-82.502,-79.088,-76.201,-73.701,-71.495,-69.522],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "level_trim": null,
+      "excitation_band_gains_db": null,
+      "onset_shift": null,
+      "attack_band_gains": null
+    },
+    "BOW": {
+      "calib_scalar": 0.038096955827253774,
+      "skip_threshold": {
+        "rel": 5.713e-07,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": 15.14,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-84.513,-71.377,-63.698,-58.251,-54.027,-50.577,-47.66,-45.134,-42.906,-40.914],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "level_trim": null,
+      "excitation_band_gains_db": null,
+      "onset_shift": null,
+      "attack_band_gains": null
+    },
+    "EDGE": {
+      "calib_scalar": 0.038096955827253774,
+      "skip_threshold": {
+        "rel": 5.64e-07,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": 15.03,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-63.538,-57.517,-53.995,-51.497,-49.558,-47.975,-46.636,-45.476,-44.453,-43.538],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "level_trim": null,
+      "excitation_band_gains_db": null,
+      "onset_shift": null,
+      "attack_band_gains": null
+    },
+    "TIP": {
+      "calib_scalar": 0.03568386211968599,
+      "skip_threshold": {
+        "rel": 3.991e-07,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": 12.02,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-69.712,-63.691,-60.17,-57.671,-55.733,-54.149,-52.81,-51.65,-50.627,-49.712],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "level_trim": null,
+      "excitation_band_gains_db": null,
+      "onset_shift": null,
+      "attack_band_gains": null
+    },
+    "BOW_SHOULDER": {
+      "calib_scalar": 0.03568386211968599,
+      "skip_threshold": {
+        "rel": 3.991e-07,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": 12.02,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-69.712,-63.691,-60.17,-57.671,-55.733,-54.149,-52.81,-51.65,-50.627,-49.712],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "level_trim": null,
+      "excitation_band_gains_db": null,
+      "onset_shift": null,
+      "attack_band_gains": null
+    },
+    "BELL_BODY": {
+      "calib_scalar": 0.03568386211968599,
+      "skip_threshold": {
+        "rel": 1.262e-06,
+        "below_full_hit_db": 140.0,
+        "full_hit_peak_db_re_level": 22.02,
+        "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
+        "sample_rate": 44100,
+        "velocity": 1.0,
+        "peak_hits": 16,
+        "peak_statistic": "median",
+        "peak_window_s": 1.0
+      },
+      "loudness_db_by_velocity": {
+        "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
+        "db": [-59.712,-53.691,-50.17,-47.671,-45.733,-44.149,-42.81,-41.65,-40.627,-39.712],
+        "window_s": [0.2,1.5],
+        "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
+        "sample_rate": 44100
+      },
+      "level_trim": null,
+      "excitation_band_gains_db": null,
+      "onset_shift": null,
+      "attack_band_gains": null
+    }
+  }
+}

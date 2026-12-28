@@ -1126,6 +1126,73 @@ inline constexpr CymbalShape kChimeStack10Shape = chimeStackLarge (10.0, "cs_10"
 inline constexpr CymbalShape kChimeStack107Shape = chimeStackSmall (7.0, kChimeStack10Shape, "cs_7");
 
 
+// 18" 14" CHINA STACK (2026-12-28, approved by the owner from the project session's mockup A, CHINA_STACK_18_14_A.png,
+// after his photos of a small china on a larger one; no makers' names): the 14" top china ('cs1814_top') bell up,
+// lathed from the bell over the bow in a bright gold with few lathe lines (every 0.05 R) and small, light hammering, its
+// flange a dark hammered raw bronze; under it the 18" ('cs1814_bottom') upside down, its flange opposite the 14"'s, dark
+// raw hammered bronze all over, its highest point (its bow's lowest, flipped) a felt under the 14"'s lowest. Both
+// PRIMAL STACK's china profile (kStackChinaProfile18) at their radius, in its colour B, at true size, from the stack's
+// camera; the felt, washer and wing nut on the 14"'s bell.
+constexpr CymbalShape chinaStack1814 (bool top)
+{
+    CymbalShape s {};
+    s.key = top ? "cs1814_top" : "cs1814_bottom";
+    s.R = top ? 7.0 : 9.0;
+    s.bell = 0.16;
+    const double k = s.R / 9.0;
+    s.numProfile = (int) kStackChinaProfile18.size();
+    for (int i = 0; i < s.numProfile; ++i)
+        s.profile[(std::size_t) i] = { kStackChinaProfile18[(std::size_t) i].r * k, kStackChinaProfile18[(std::size_t) i].z * k };
+    if (top)
+    {
+        s.gold = { { { 0.0, 0.76, 1.0 } } };
+        s.numGold = 1;
+        s.goldStep = 0.05;
+        s.copper = { { { 0.78, 1.0, 0.42 } } };
+        s.numCopper = 1;
+        s.edgeLines = { { 0.16, 0.765, 0.985 } };
+        s.numEdgeLines = 3;
+        s.dents.zones = { { { 0.80, 0.98, 230, 0.022, 0.034, 0.5, 0.9, 1.1 },
+                            { 0.18, 0.74, 280, 0.013, 0.020, 0.5, 0.9, 1.0 } } };
+        s.dents.numZones = 2;
+    }
+    else
+    {
+        s.copper = { { { 0.0, 0.16, 0.30 }, { 0.16, 0.78, 0.34 }, { 0.78, 1.0, 0.46 } } };
+        s.numCopper = 3;
+        s.edgeLines = { { 0.16, 0.78, 0.985 } };
+        s.numEdgeLines = 3;
+        s.dents.zones = { { { 0.04, 0.15, 50, 0.016, 0.024, 0.6, 0.95, 1.0 },
+                            { 0.18, 0.77, 560, 0.018, 0.028, 0.5, 0.9, 1.1 },
+                            { 0.80, 0.98, 200, 0.020, 0.030, 0.45, 0.8, 0.9 } } };
+        s.dents.numZones = 3;
+    }
+    s.copperK = 0.35;
+    s.dents.ringStep = 5;
+    s.dents.depth = 1.6;
+    s.dents.contrast = 8.0;
+    s.inverted = ! top;
+    s.z = top ? 0.0 : (kStackChinaLow * 7.0 / 9.0 - kStackGap + kStackChinaLow) / s.R;
+    return stackPiece (s);
+}
+inline constexpr CymbalShape kChinaStack1814BottomShape = chinaStack1814 (false);
+// The preset's shape: the 14" with the 18" under it; each row on its piece (0 the 14", 1 the 18"): BELL and BELL2 on the
+// 14"'s bell, BOW and BOW2 on its bow, EDGE at the 18"'s edge, with PRIMAL STACK's CHIME TIP, CHINA TIP and CHINA EDGE
+// wobble for the whole stack.
+inline constexpr CymbalShape kChinaStack1814Shape = [] {
+    CymbalShape s = chinaStack1814 (true);
+    s.lower = { { &kChinaStack1814BottomShape } };
+    s.numLower = 1;
+    s.hasStackRows = true;
+    s.stackRows = { { { 0, false, 0.08, 0.001, 0.3, 2.4, 0.0 },     // BELL
+                      { 0, false, 0.55, 0.003, 0.4, 2.0, 0.0 },     // BOW
+                      { 1, true, 0.97, 0.010, 0.9, 1.4, 0.05 },     // EDGE (the 18")
+                      { 0, false, 0.08, 0.001, 0.3, 2.4, 0.0 },     // BELL2
+                      { 0, false, 0.55, 0.003, 0.4, 2.0, 0.0 },     // BOW2
+                      {} } };
+    return s;
+}();
+
 // 18" CHINA LOW (MOCKUP C1, 2026-12-15): fully lathed in an even light gold; a short, squared-off bell sloping into the
 // bow; a narrow profile, the bow lower over the lip than 22" SWISH's, the lip turned up to 0.58" at the rim; no rings.
 inline constexpr CymbalShape kChina18LowShape = [] {
