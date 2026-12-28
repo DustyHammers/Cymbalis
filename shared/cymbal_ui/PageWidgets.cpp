@@ -129,6 +129,92 @@ void Knob::paint (juce::Graphics& g)
                   [&gold] (float a) { return gold ((a + kArcSweep) / (2.0f * kArcSweep)); });
     // the dot at the knob's position, on the arc (12 o'clock at Pan's centre)
     paintDot (g, c, -kArcSweep + 2.0f * kArcSweep * p);
+
+    // WIDTH (mockup WIDTH_in_PAN E, Modalis's): a wedge from the centre to the rings' edge, centred where the knob
+    // stands, its half-angle 45 degrees x the width (100 %: a quarter of the circle; 200 %: a half moon); filled from
+    // 5 % at the centre to 42 % at its edge in the arc's bright gold, outlined at 55 %; at 0 % (mono) a line.
+    if (widthGet == nullptr)
+        return;
+    widthShown = juce::jlimit (0.0f, kWidthMax, widthGet());
+    const float towards = -kArcSweep + 2.0f * kArcSweep * p, half = 45.0f * widthShown;
+    if (half < 1.0f)
+    {
+        g.setColour (palette::arcBright.withAlpha (0.85f));
+        g.drawLine (juce::Line<float> (c, onCircle (c, kWidthReach, towards)), 2.0f);
+        return;
+    }
+    juce::Path wedge;
+    wedge.startNewSubPath (c);
+    wedge.addCentredArc (c.x, c.y, kWidthReach, kWidthReach, 0.0f, juce::degreesToRadians (towards - half),
+                         juce::degreesToRadians (towards + half), false);
+    wedge.closeSubPath();
+    g.setGradientFill (juce::ColourGradient (palette::arcBright.withAlpha (0.05f), c, palette::arcBright.withAlpha (0.42f),
+                                             c.translated (kWidthReach, 0.0f), true));
+    g.fillPath (wedge);
+    g.setColour (palette::arcBright.withAlpha (0.55f));
+    g.strokePath (wedge, juce::PathStrokeType (1.0f, juce::PathStrokeType::mitered));
+}
+
+void Knob::setWidth (std::function<float()> get, std::function<void (float)> set, std::function<void (bool)> dragging)
+{
+    widthGet = std::move (get);
+    widthSet = std::move (set);
+    widthDragging = std::move (dragging);
+    repaint();
+}
+
+bool Knob::insideRings (juce::Point<float> p) const
+{
+    return widthGet != nullptr && p.getDistanceFrom (getLocalBounds().toFloat().getCentre()) <= kWidthReach + 2.0f;
+}
+
+void Knob::mouseDown (const juce::MouseEvent& e)
+{
+    widthDrag = insideRings (e.position);
+    if (! widthDrag)
+    {
+        juce::Slider::mouseDown (e);
+        return;
+    }
+    widthFrom = juce::jlimit (0.0f, kWidthMax, widthGet());
+    pressY = e.position.y;
+    if (widthDragging)
+        widthDragging (true);
+}
+
+void Knob::mouseDrag (const juce::MouseEvent& e)
+{
+    if (! widthDrag)
+    {
+        juce::Slider::mouseDrag (e);
+        return;
+    }
+    widthSet (juce::jlimit (0.0f, kWidthMax, widthFrom + (pressY - e.position.y) / 300.0f * kWidthMax));
+    repaint();
+}
+
+void Knob::mouseUp (const juce::MouseEvent& e)
+{
+    if (! widthDrag)
+    {
+        juce::Slider::mouseUp (e);
+        return;
+    }
+    widthDrag = false;
+    if (widthDragging)
+        widthDragging (false);
+    repaint();
+}
+
+void Knob::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    if (! insideRings (e.position))
+    {
+        juce::Slider::mouseDoubleClick (e);
+        return;
+    }
+    widthSet (kWidthDefault);
+    repaint();
 }
 
 // =====================================================================================
@@ -605,9 +691,35 @@ KnobGroup::KnobGroup (CymbalPageModel& m, const Fonts& f, juce::Point<int> frame
         attachments.push_back (std::make_unique<juce::SliderParameterAttachment> (param, *knob, nullptr));
         knob->setDoubleClickReturnValue (true, param.convertFrom0to1 (param.getDefaultValue()));
         knob->addListener (this);
+        // PAN carries the cymbal's WIDTH where the owner has it (CymbalPageModel::hasPanWidth); its header reads
+        // WIDTH n% while it is dragged, as a dragged knob's reads its value.
+        if (spec.id == CymbalPageModel::KnobId::pan && model.hasPanWidth())
+        {
+            const auto index = (int) knobs.size();
+            knob->setWidth ([this] { return model.panWidth(); },
+                            [this, index] (float w)
+                            {
+                                model.setPanWidth (w);
+                                if (draggingKnob == index)
+                                    repaint (labelArea ((size_t) index));
+                            },
+                            [this, index] (bool on)
+                            {
+                                draggingKnob = on ? index : -1;
+                                draggingWidth = on;
+                                repaint (labelArea ((size_t) index));
+                            });
+        }
         addAndMakeVisible (*knob);
         knobs.push_back (std::move (knob));
     }
+}
+
+void KnobGroup::refreshWidth()
+{
+    for (auto& k : knobs)
+        if (k->hasWidth() && k->isVisible() && ! juce::exactlyEqual (k->shownWidth(), juce::jlimit (0.0f, Knob::kWidthMax, model.panWidth())))
+            k->repaint();
 }
 
 KnobGroup::~KnobGroup()
@@ -628,7 +740,8 @@ void KnobGroup::paintKnobHeaders (juce::Graphics& g) const
         if ((int) i == draggingKnob)
         {
             const auto lb = inkBounds (f, s.label);
-            const auto readout = model.knobParameter (s.id).getCurrentValueAsText();
+            const auto readout = draggingWidth ? "WIDTH " + juce::String (juce::roundToInt (model.panWidth() * 100.0f)) + "%"
+                                               : model.knobParameter (s.id).getCurrentValueAsText();
             drawInkTextCentred (g, f, readout, { s.labelInk.x + lb.getWidth() * 0.5f, s.labelInk.y + lb.getHeight() * 0.5f }, s.colour);
         }
         else

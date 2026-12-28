@@ -36,6 +36,7 @@ void CymbalPage::refresh()
     // the owner's refresh bring it up to date when it shows again.
     if (! shown)
         return;
+    rowsColumn.refreshWidth(); // PAN's WIDTH wedge, if the width moved
     for (int s = 0; s < kNumSlots; ++s)
     {
         const int n = model.slotNote (s);

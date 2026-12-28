@@ -131,6 +131,13 @@ public:
     void cancelMidiLearn() noexcept { noteMap->cancelMidiLearn(); }
     int midiLearnSlot() const noexcept { return noteMap->midiLearnSlot(); }
 
+    // WIDTH (docs/UI_SPEC.md section 9, "WIDTH"; the owner, 2026-12-27): the cymbal's stereo image before Pan places it,
+    // 0 (mono) .. 1 (as it plays: nothing is done) .. 2 (twice its side), in steps of 0.01. Saved with the session
+    // (width, written when not 1), not a host parameter. Any thread; the audio thread smooths it over 20 ms.
+    static constexpr float kDefaultWidth = 1.0f;
+    float panWidth() const noexcept { return width.load(); }
+    void setPanWidth (float w) noexcept;
+
     // Editor size saved with the session (0 x 0 = never set).
     juce::Point<int> editorSize() const noexcept { return { editorWidth.load(), editorHeight.load() }; }
     void setEditorSize (int w, int h) noexcept;
@@ -229,6 +236,8 @@ private:
 
     juce::SmoothedValue<float, juce::ValueSmoothingTypes::Multiplicative> gain { 1.0f };
     juce::SmoothedValue<float> panPosition { 0.0f }; // linear: it runs through 0 to negative values
+    std::atomic<float> width { kDefaultWidth };
+    juce::SmoothedValue<float> widthAmount { kDefaultWidth }; // linear, as the pan
 
 #if CYMBALIS_TUNING
     // Meters (written by the audio thread).

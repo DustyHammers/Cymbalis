@@ -64,6 +64,10 @@ public:
     cymbalis::CymbalInstrument::StandardSwell rowStandardSwell (int slot) const override { return processor.standardSwell (processor.presetIndex(), slot); }
     void clearHits() override { processor.clearHits(); }
 
+    bool hasPanWidth() const override { return true; }
+    float panWidth() const override { return processor.panWidth(); }
+    void setPanWidth (float w) override { processor.setPanWidth (w); }
+
     juce::RangedAudioParameter& knobParameter (KnobId knob) override;
 
     void showPopup (std::unique_ptr<juce::Component> popup, const juce::Component& from, juce::Rectangle<int> bounds,

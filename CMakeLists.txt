@@ -390,6 +390,43 @@ if(CYMBALIS_WITH_TUNING)
 endif()
 
 # ---------------------------------------------------------------------------
+# CymbalisWidthCheck: WIDTH, the stereo image before Pan, on the processor in memory against one at 100 %, sample by
+# sample, and its session value (tools/cymbalis_width_check/main.cpp; docs/UI_SPEC.md section 9). CI runs it on every
+# build. The processor is compiled in, as for CymbalisChainOff.
+# ---------------------------------------------------------------------------
+if(CYMBALIS_WITH_TUNING)
+    juce_add_console_app(CymbalisWidthCheck PRODUCT_NAME "cymbalis_width_check")
+    target_sources(CymbalisWidthCheck PRIVATE tools/cymbalis_width_check/main.cpp ${CYMBALIS_PLUGIN_SOURCES})
+    target_include_directories(CymbalisWidthCheck PRIVATE ${CYMBALIS_INCLUDE_DIRS})
+    target_compile_definitions(CymbalisWidthCheck PRIVATE
+        JucePlugin_Name="Cymbalis"
+        JUCE_WEB_BROWSER=0
+        JUCE_USE_CURL=0
+        ${CYMBALIS_TOOL_DEFINITIONS}
+    )
+    add_dependencies(CymbalisWidthCheck CymbalisPacks)
+    if(APPLE)
+        target_compile_options(CymbalisWidthCheck PRIVATE -Xarch_x86_64 -msse4.1)
+    endif()
+    target_link_libraries(CymbalisWidthCheck
+        PRIVATE
+            CymbalisBinaryData
+            cymbalis_cymbal_ui
+            ${CYMBALIS_TUNING_LIBS}
+            cymbalis_instrument
+            cymbalis_fast
+            dhbundle
+            juce::juce_audio_utils
+            juce::juce_audio_processors
+            juce::juce_dsp
+            juce::juce_opengl
+        PUBLIC
+            juce::juce_recommended_config_flags
+            juce::juce_recommended_warning_flags
+    )
+endif()
+
+# ---------------------------------------------------------------------------
 # CymbalisUiTest (macOS): hosts the built AU or VST3 with JUCE's hosting code,
 # posts real mouse events to its editor window and checks the result in the
 # plugin's saved state. CI runs it on both formats.
