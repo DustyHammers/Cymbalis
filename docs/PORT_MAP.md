@@ -3442,6 +3442,15 @@ Three engine copies, 4,713 modes in all, summed into one stereo output before Vo
   - The skip thresholds of `BELL`, `BOW` and `EDGE` are as before. `TIP`'s is measured on the EDGE part's bank: china 5.009·10⁻⁷ (before, 4.999·10⁻⁷), hats 5.284·10⁻⁷ (5.279·10⁻⁷).
   - `primal_stack_chime.bake.json` is byte for byte as before.
 
+### The china EDGE's tail, shorter (2026-12-28)
+
+The owner, playing the plugin: CHINA EDGE "rings too long in the tail"; "I'm only trying to change the tail making it shorter". Chosen by ear from scratch renders of the plugin's engine (velocity ladders): a 20 % shorter decay overall and two tails that started later or stopped faster were too long; this one was kept ("Will use this setting").
+
+- **What changed,** in `primal_stack_china.bake.json` only: the EDGE entry's band envelopes (`edge_npz.envelopes`, both capture rows) and both CHINA EDGE captures' noise envelopes (`stack_row.captures[].noise_rms`). Nothing else: CHINA TIP (its own envelope data), the mode share, the bank, the rows' gains and the other parts are as before.
+- **The rule,** per capture row and band, on the envelope in dB against time t after the band's peak frame: up to 1.0 s after the peak, unchanged; from there the old envelope is read faster, time running at r(t) = 1 + 2 · smoothstep((t − 1.0 s) / 0.6 s) times real time (1 at 1.0 s, 3 from 1.6 s on), so the late tail falls three times as fast; where that reads past the old data's end, the band falls at three times its last second's rate. Values to 6 significant figures, each array's checksum written again. The script that applies it is kept out of the repo with the stack's other builders; the rule here is what it does.
+- **What it gives** (the plugin's engine, CHINA EDGE alone, velocities 0.2, 0.5 and 1.0): the peak and the first second as before, sample for sample; 40 dB down at 1.75–1.80 s (2.62–2.77 s before), 50 dB at 2.17–2.46 s (3.87–4.74 s), 60 dB at 2.62–3.40 s (5.21–6.78 s).
+- **Measured again:** the skip thresholds come out as before (a full hit's peak is unchanged); the loudness tables (`loudness_db_by_velocity`, EDGE's moves by up to 0.01 dB; the stack plays no EDGE SWELL).
+
 ### The noise layer (decision 39)
 
 `plugin/dsp/StackNoise.*`, one per part with noise, inside the part's `FastEngine`.
