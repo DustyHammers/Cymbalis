@@ -192,8 +192,11 @@ LOOSE = {
                        'hihat.rate_knots.rates', 'hihat.bell.gains')
                       + tuple(f'].{k}' for k in HATS_ENVELOPES + HATS_WEIGHTS + ('level_db',)), 4096),
 }
-# The stack-choke rule's envelopes and noise go through log10 and pow.
-LOOSE[STACK_CHOKE_RULE] = (('edge_npz.envelopes', 'envelope_npz.envelopes', 'noise_rms.data'), 64)
+# The stack-choke rule's envelopes and noise go through log10 and pow, and the late tail past the data's end follows
+# the slope of two log10 values far out, which amplifies their last bits: 65536 units in the last place (about 1.5e-11
+# relative). macOS's libm gave more than 64 where Linux's gave 0; log10 and pow each a unit off at random gave up to
+# about 7,500 (2026-12-28).
+LOOSE[STACK_CHOKE_RULE] = (('edge_npz.envelopes', 'envelope_npz.envelopes', 'noise_rms.data'), 65536)
 SUFFIX = '.bake.json'
 
 

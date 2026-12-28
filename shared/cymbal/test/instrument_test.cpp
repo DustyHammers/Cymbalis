@@ -1215,7 +1215,8 @@ json::Value withoutSwell (const json::Value& bake)
 // to 64 units in the last place (their checksums then differ too),
 // and each entry's skip_threshold (measured after the full bake). The first difference's path, or empty; `worst`
 // gets the largest difference in the eight arrays.
-std::string splashCompare (const json::Value& a, const json::Value& b, const std::string& where, long long& worst)
+std::string splashCompare (const json::Value& a, const json::Value& b, const std::string& where, long long& worst,
+                           bool stackChoke = false)
 {
     static const char* const loose[] = { "shared.t60_s", "shared.exc_norm", "shared.edge_weight", "shared.bell_weight",
                                          "shared.mode_step_re", "shared.mode_step_im", "edge_npz.velw", "edge_npz.envelopes" };
@@ -1233,7 +1234,7 @@ std::string splashCompare (const json::Value& a, const json::Value& b, const std
     const auto endsWith = [&] (const char* k) {
         return where.size() >= std::strlen (k) && where.compare (where.size() - std::strlen (k), std::string::npos, k) == 0;
     };
-    const bool chokeArray = where.rfind ("slots[", 0) == 0 && (endsWith (".envelope_npz.envelopes") || endsWith (".noise_rms.data"));
+    const bool chokeArray = stackChoke && where.rfind ("slots[", 0) == 0 && (endsWith (".envelope_npz.envelopes") || endsWith (".noise_rms.data"));
     if ((std::find (std::begin (loose), std::end (loose), where) != std::end (loose) || knotArray() || chokeArray) && a.isObject() && b.isObject())
     {
         const auto& x = a.at ("data").array();
@@ -1241,8 +1242,10 @@ std::string splashCompare (const json::Value& a, const json::Value& b, const std
         if (! json::equal (a.at ("shape"), b.at ("shape")) || x.size() != y.size())
             return where + " (shape)";
         // The hats rule's knot arrays 4096 (about 1e-12 relative): its smoothing sums dozens of dB values and pow amplifies
-        // their last bits, most near a band's floor (macOS's libm gave 65 units there, Linux's 0); the others 64.
-        const long long limit = knotArray() ? 4096 : 64;
+        // their last bits, most near a band's floor (macOS's libm gave 65 units there, Linux's 0); the stack-choke rule's
+        // envelopes and noise 65536 (about 1.5e-11 relative; its late tail follows the slope of two log10 values far out:
+        // macOS's libm gave more than 64, Linux's 0; log10 and pow a unit off at random up to about 7,500); the others 64.
+        const long long limit = knotArray() ? 4096 : stackChoke ? 65536 : 64;
         for (std::size_t i = 0; i < x.size(); ++i)
         {
             const long long n = ulpsApart (x[i].number(), y[i].number());
@@ -1266,7 +1269,8 @@ std::string splashCompare (const json::Value& a, const json::Value& b, const std
                 return where + " (keys)";
             if (x[i].first == "skip_threshold" && where.rfind ("slots[", 0) == 0)
                 continue;
-            const auto d = splashCompare (x[i].second, y[i].second, where.empty() ? x[i].first : where + "." + x[i].first, worst);
+            const auto d = splashCompare (x[i].second, y[i].second, where.empty() ? x[i].first : where + "." + x[i].first, worst,
+                                          stackChoke);
             if (! d.empty())
                 return d;
         }
@@ -1280,7 +1284,7 @@ std::string splashCompare (const json::Value& a, const json::Value& b, const std
             return where + " (length)";
         for (std::size_t i = 0; i < x.size(); ++i)
         {
-            const auto d = splashCompare (x[i], y[i], where + "[" + std::to_string (i) + "]", worst);
+            const auto d = splashCompare (x[i], y[i], where + "[" + std::to_string (i) + "]", worst, stackChoke);
             if (! d.empty())
                 return d;
         }
@@ -1721,7 +1725,7 @@ void chinaStackDeltaChecks (const std::string& dir)
         const auto resolved = delta::resolve (tree, baseTree, file);
         const auto full = json::parseFile (dir + "/../../presets/china_stack_18_14/base/" + file);
         long long worst = 0;
-        const auto diff = splashCompare (resolved, full, "", worst);
+        const auto diff = splashCompare (resolved, full, "", worst, ruleName == "stack-choke");
         check (diff.empty(), file + ": resolves to presets/china_stack_18_14/base/" + file + ", the rule's arrays within "
                                  + std::to_string (worst) + " units in the last place, every other value bit for bit"
                                  + (diff.empty() ? "" : " (differs at " + diff + ")"));

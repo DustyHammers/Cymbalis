@@ -81,7 +81,8 @@
 //     then faster, 1 / late_scale times as fast from full_s on (a smoothstep between), past the data's end along its
 //     last second's slope; then 22 band gains added (darker), and copies of entries made with a gain on their captures.
 //     The delta carries the chokes, band_gains_db and copies; resolve() computes the envelopes in the order of operations
-//     of tools/make_part_delta.py's derive_stack_choke, to within the last bits of the maths library's log10 and pow. A
+//     of tools/make_part_delta.py's derive_stack_choke, to within the maths library's last bits of log10 and pow, which the
+//     late tail's slope amplifies (the check allows 65536 units in the last place, about 1.5e-11 relative). A
 //     base without a stack block, or with added modes, doublets, a hi-hat block or a sizzle chain, is refused for the
 //     rule.
 #pragma once

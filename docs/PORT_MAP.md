@@ -4552,7 +4552,7 @@ For each choke `{entry, from_s, full_s, late_scale}`, on the entry's band envelo
 - Inside the data, linear interpolation (j = min(floor(x), n − 2)); past its end, d[n−1] + slope / late_scale · (x − (n − 1)).
 - Output 10^((v + band_gains_db[k]) / 20), the band's darkening gain added; 0 where the value was 0.
 
-Then the copies `{from, name, gain_db}`: the entry copied whole under the new name, its `articulation` key removed, `copy_of` set, and each capture's `gain_db` raised by the gain (or the row's `gain_db`, for a row without captures). The delta holds the chokes, the band gains and the copies; the loader computes the envelopes from the base's, the arrays to within 64 units in the last place of the full bake's (on the Linux build machine bit for bit), every other value bit for bit. Python and C++ make the same arrays to the last bit.
+Then the copies `{from, name, gain_db}`: the entry copied whole under the new name, its `articulation` key removed, `copy_of` set, and each capture's `gain_db` raised by the gain (or the row's `gain_db`, for a row without captures). The delta holds the chokes, the band gains and the copies; the loader computes the envelopes from the base's, the arrays to within 65,536 units in the last place of the full bake's, about 1.5e-11 relative (on the Linux build machine bit for bit; on CI's Mac more than 64, from its maths library's last bits, which the late tail's slope amplifies; with log10 and pow each a unit off at random, up to about 7,500), every other value bit for bit. Python and C++ make the same arrays to the last bit.
 
 ### Rows, notes and second strikes
 
