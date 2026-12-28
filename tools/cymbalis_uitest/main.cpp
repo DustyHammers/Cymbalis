@@ -384,6 +384,13 @@ juce::String bakeDoubletArticulations (const juce::String& preset)
     return {};
 }
 
+// The wheel over the preset list: each wheel step scrolls it half a row (16 of its 32-unit rows), and it stops at its
+// ends, so eight steps always reach the end it scrolls toward while it can scroll at most four rows (twenty-one
+// presets with seventeen rows in view). Four steps (two rows) were enough while it could scroll at most two; with
+// twenty presets (since 2026-12-25) it scrolls three, and the clicks landed one row off.
+const std::initializer_list<int> kWheelDown { -1, -1, -1, -1, -1, -1, -1, -1 };
+const std::initializer_list<int> kWheelUp { 1, 1, 1, 1, 1, 1, 1, 1 };
+
 int doubletRows (const juce::String& preset)
 {
     const auto a = doubletArticulations (preset);
@@ -2832,10 +2839,10 @@ private:
         {
             // The same list; 6" SPLASH is its eighteenth row since 14" THIN DARK HI HATS joined the hi-hats (2026-12-25;
             // the seventeenth, the last in view, until then), below the seventeen in view: the list opens at the top (8"
-            // SPLASH current, or 20" THIN FLAT RIDE the second time), the wheel scrolls it down (four steps; it stops
+            // SPLASH current, or 20" THIN FLAT RIDE the second time), the wheel scrolls it down (kWheelDown; it stops
             // three rows down, the twenty rows' last three in view), and 6" SPLASH is the fifteenth row in view.
             s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { -1, -1, -1, -1 }); },
+                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
                           wait, click (199.0f, 433.0f + 4.0f + 8.0f + 14.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "splash_6";
@@ -2845,10 +2852,10 @@ private:
         {
             // The same list; 18" CHINA LOW is its nineteenth row (since 2026-12-25; the eighteenth from 2026-12-22, the
             // seventeenth, the last in view, until then): opening one row down (6" SPLASH, the eighteenth, current, the
-            // last row in view), the wheel scrolls the list down (four steps; it stops three rows down), and it is the
+            // last row in view), the wheel scrolls the list down (kWheelDown; it stops three rows down), and it is the
             // sixteenth row in view (as it was two rows down with nineteen rows).
             s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { -1, -1, -1, -1 }); },
+                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
                           wait, click (199.0f, 433.0f + 4.0f + 8.0f + 15.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "china_18_low";
@@ -2858,10 +2865,10 @@ private:
         {
             // The same list; 18" THIN DARK CRASH is its twentieth row, the last (since 2026-12-25; the nineteenth from
             // 2026-12-22, the eighteenth until then): seventeen rows are in view (since 2026-12-19), so the wheel scrolls
-            // the list down (four steps; it stops three rows down; opening two rows down, 18" CHINA LOW current), and it
+            // the list down (kWheelDown; it stops three rows down; opening two rows down, 18" CHINA LOW current), and it
             // is the last row in view.
             s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { -1, -1, -1, -1 }); },
+                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
                           wait, click (199.0f, 433.0f + 4.0f + 8.0f + 16.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "thin_dark_crash_18";
@@ -2870,11 +2877,11 @@ private:
         else if (name == "earthride")
         {
             // The same list, opening scrolled three rows down (two until 2026-12-25; 18" THIN DARK CRASH, the current
-            // preset, in view): the wheel scrolls it back up (four steps; it stops at the top), and 20" HEAVY EARTH RIDE is
+            // preset, in view): the wheel scrolls it back up (kWheelUp; it stops at the top), and 20" HEAVY EARTH RIDE is
             // its fourth row, with the
             // other 20" rides (since 2026-12-22; the last row until then).
             s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { 1, 1, 1, 1 }); },
+                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelUp); },
                           wait, click (199.0f, 433.0f + 4.0f + 8.0f + 3.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "heavy_earth_ride";
@@ -2883,10 +2890,10 @@ private:
         else if (name == "ravenhats")
         {
             // The same list, opening at the top (20" HEAVY EARTH RIDE current, since 2026-12-22; scrolled one row down,
-            // 18" THIN DARK CRASH current, until then): the wheel up (four steps) leaves it at the top, and 15" RAVEN
+            // 18" THIN DARK CRASH current, until then): the wheel up (kWheelUp) leaves it at the top, and 15" RAVEN
             // HIHATS is its eleventh row (tenth until 2026-12-22).
             s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), { 1, 1, 1, 1 }); },
+                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelUp); },
                           wait, click (199.0f, 433.0f + 4.0f + 8.0f + 10.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "raven_hihats_15";
