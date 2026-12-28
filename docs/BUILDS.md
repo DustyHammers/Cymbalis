@@ -385,6 +385,7 @@ done
 1. **Copy** the five base bakes: `presets/primal_stack/base/primal_stack_<part>.bake.json` to a work folder (they are intermediates: only the three bakes the build ends with are in `resources/presets/`).
 2. **The rows data:** `tools/add_stack_rows.py` with `presets/primal_stack/data/primal_stack_rows.json` and the five bakes, all in one run (below). It writes each part's `stack` block, each played entry's `stack_row` block (round-robin captures with their gains, mode share and noise, or a row gain) and the piece's `pitch_semitones` and `noise_level_db` into the tuning block. It checks the data and that nothing else in the bake changes, and refuses a bake that already has a `stack` block, so it runs once, on fresh copies.
 3. **One part per piece:** `tools/merge_stack_part.py` merges each piece's TIP part into its EDGE part (decision 42): `primal_stack_china` from `china_tip` and `china_edge`, `primal_stack_hats` from `hats_tip` and `hats_edge`. The output is the EDGE part's bake with one entry more, `TIP`, a copy of the TIP part's `EDGE` entry with that part's `edge_npz` as its own envelope data. It refuses parts whose mode banks are not index-aligned, whose whole tuning values differ, or that it has merged already (`docs/PORT_MAP.md`, "PRIMAL STACK", "The data"). The chime is one part already.
+3b. **The china EDGE's tail** (since 2026-12-28, the owner's): on `primal_stack_china.bake.json`, the EDGE entry's band envelopes and both CHINA EDGE captures' noise envelopes as before up to 1.0 s after each band's peak, then read up to three times as fast (`docs/PORT_MAP.md`, "PRIMAL STACK", "The china EDGE's tail, shorter", which gives the rule exactly; its script is kept out of the repo). Before the skip thresholds and the loudness tables.
 4. **No level trims.** The rows' gains carry the levels: the bakes have no `level_trim` (`docs/PORT_MAP.md`, live-engine decision 38). Never run `tools/set_level_trims.py` on them.
 5. **The skip thresholds**, measured as for any preset, with the rows data in place, on the three bakes (`cymbalis_trims --skip-thresholds`, then `tools/set_skip_thresholds.py`; every entry of each bake, the builder's BELL and BOW, which play nowhere, included).
 6. **The geometry block** as heard (`tools/set_geometry.py`): the china 18", the hats 14", the chime 8". SPACED STEREO uses them. The drawing's 20" / 13" / 9" (part 2) changes no sound.
@@ -404,6 +405,7 @@ python tools/merge_stack_part.py $W/primal_stack_china_tip.bake.json $W/primal_s
 python tools/merge_stack_part.py $W/primal_stack_hats_tip.bake.json $W/primal_stack_hats_edge.bake.json \
     resources/presets/primal_stack_hats.bake.json --piece hats
 cp $W/primal_stack_chime.bake.json resources/presets/
+# step 3b here: the china EDGE's tail on resources/presets/primal_stack_china.bake.json (PORT_MAP's rule)
 for p in china hats chime; do
   build/tools/cymbalis_trims/cymbalis_trims --bake resources/presets/primal_stack_$p.bake.json --skip-thresholds --json skip_$p.json
   python tools/set_skip_thresholds.py resources/presets/primal_stack_$p.bake.json skip_$p.json
