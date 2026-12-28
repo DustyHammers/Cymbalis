@@ -202,6 +202,10 @@ struct CymbalTuning : ChainSettings, JingleSettings
     // 50 .. 400) of it. From the next FOOT on.
     double hhSplashWindowMs = 150.0;
     double hhSplashReopen = 25.0;
+    // FOOT RE-ARM (since 2026-12-28): after a FOOT, the smoothed openness (%, 10 .. 80) the pedal has to reach
+    // before it can fire the next one, so a bounce of the foot after closing doesn't chick again. The bakes'
+    // hihat.foot.rearm_above was this value until then (15 %); from the next pedal move on.
+    double hhFootRearm = 15.0;
     // Energy cascade (FastEngine): while a band rings above the threshold, energy moves from
     // it into the bands above it. Amount 0: off. Bands are indices 0 .. 21 (as the band gains).
     double cascadeAmount = 0.0;        // 0 .. 1
@@ -307,6 +311,8 @@ constexpr double kHhTipModesMax = 20.0, kHhMaxOpenMin = 75.0, kHhMaxOpenMax = 10
 constexpr const char* kHhSplashWindowKey = "hh_splash_window_ms"; // SPLASH WINDOW, ms
 constexpr const char* kHhSplashReopenKey = "hh_splash_reopen";    // SPLASH REOPEN, %
 constexpr double kHhSplashWindowMin = 50.0, kHhSplashWindowMax = 400.0, kHhSplashReopenMin = 5.0, kHhSplashReopenMax = 80.0;
+constexpr const char* kHhFootRearmKey = "hh_foot_rearm"; // FOOT RE-ARM, %
+constexpr double kHhFootRearmMin = 10.0, kHhFootRearmMax = 80.0;
 // The bake's per-mode stereo gains, written by tools/apply_tuning.py (BakeData::gainL/gainR).
 constexpr const char* kStereoKey = "stereo";
 constexpr const char* kRehitWeightsKey = "rehit_damp_weights"; // {articulation id: weight}

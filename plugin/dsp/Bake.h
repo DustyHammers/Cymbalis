@@ -143,9 +143,11 @@ struct HiHatData
     std::vector<double> rateOpenness;   // openness of each row of `rates`, ascending from 0
     std::vector<double> rates;          // rateOpenness x bands: each band's decay rate (amplitude, 1/s)
     double chokeRate = 6.91 / 0.3;      // the pedal choke's rate when fully closed (1/s)
-    // FOOT: fires when the openness falls below footClosedBelow after it was at
-    // footRearmAbove or more since the last one; its velocity is the openness drop per second
-    // over footWindowS, / footFullSpeed, within footMinVelocity .. 1.
+    // FOOT: fires when the openness falls below footClosedBelow after it was at FOOT RE-ARM (the
+    // tuning's hh_foot_rearm since 2026-12-28; footRearmAbove, the bake's foot.rearm_above, until
+    // then, still read and checked) or more since the last one; its velocity is the openness drop per
+    // second from the highest openness in the last footWindowS (FastEngine::footStrike), / footFullSpeed,
+    // within footMinVelocity .. 1.
     double footClosedBelow = 0.05, footRearmAbove = 0.15, footWindowS = 0.05, footFullSpeed = 10.0,
            footMinVelocity = 0.1;
     double pedalSmoothS = 0.01;         // one-pole time constant of the pedal's openness

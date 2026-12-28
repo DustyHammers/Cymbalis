@@ -130,7 +130,7 @@ CYMBAL_KEYS = [
     'edge_band_env_onset_s', 'edge_voice_from_bow', 'hit_position_spread', 'hit_velocity_spread_pct',
     'hit_scatter_in', 'plate_thickness_mm', 'hit_brightness_spread_db',
     'hh_tip_open_level', 'hh_tip_open_tick_db', 'hh_ring_floor', 'hh_tip_modes_db', 'hh_max_open',
-    'hh_splash_window_ms', 'hh_splash_reopen',
+    'hh_splash_window_ms', 'hh_splash_reopen', 'hh_foot_rearm',
     'cascade_amount', 'cascade_threshold_db', 'cascade_speed_ms', 'cascade_release_ms',
     'cascade_spread', 'cascade_low_band', 'cascade_high_band',
     'loud_damp_amount', 'loud_damp_threshold_db', 'loud_damp_tilt',
@@ -157,6 +157,7 @@ PLUGIN_KEYS = {
     'hh_max_open': (100.0, (75.0, 100.0, False)),
     'hh_splash_window_ms': (150.0, (50.0, 400.0, False)),
     'hh_splash_reopen': (25.0, (5.0, 80.0, False)),
+    'hh_foot_rearm': (15.0, (10.0, 80.0, False)),
     'cascade_amount': (0.0, (0.0, 1.0, False)),
     'cascade_threshold_db': (-12.0, (-120.0, 40.0, False)),
     'cascade_speed_ms': (100.0, (0.1, 60000.0, False)),
@@ -213,10 +214,10 @@ ENGINE_ONLY_KEYS = {
     'stereo_width': 100.0,
 }
 # The hi-hat's own values (bakes with a hihat block only): TIP OPEN LEVEL, TIP OPEN TICK, RING FLOOR,
-# FREE RING (on / off; the bake's own: off), TIP MODES, MAX OPEN, SPLASH WINDOW (ms), SPLASH REOPEN (%).
+# FREE RING (on / off; the bake's own: off), TIP MODES, MAX OPEN, SPLASH WINDOW (ms), SPLASH REOPEN (%), FOOT RE-ARM (%).
 FREE_RING_KEY = 'hh_free_ring'
 HIHAT_KEYS = ('hh_tip_open_level', 'hh_tip_open_tick_db', 'hh_ring_floor', FREE_RING_KEY, 'hh_tip_modes_db', 'hh_max_open',
-              'hh_splash_window_ms', 'hh_splash_reopen')
+              'hh_splash_window_ms', 'hh_splash_reopen', 'hh_foot_rearm')
 # The sizzle chain's values (bakes with a chain block only: 20" MEDIUM NOVA RIDE, 20" THIN FLAT
 # RIDE, 20" PAPER-THIN RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE). Its on/off switch is
 # session state, not in tuning files.

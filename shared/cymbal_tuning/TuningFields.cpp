@@ -701,6 +701,8 @@ juce::String readValues (const juce::var& cymbal, const juce::var& articulations
     if (! (t.cymbal.hhSplashWindowMs >= kHhSplashWindowMin && t.cymbal.hhSplashWindowMs <= kHhSplashWindowMax)
         || ! (t.cymbal.hhSplashReopen >= kHhSplashReopenMin && t.cymbal.hhSplashReopen <= kHhSplashReopenMax))
         return "The tuning file's hh_splash_window_ms must lie in 50 to 400 ms and hh_splash_reopen in 5 to 80 %.";
+    if (! (t.cymbal.hhFootRearm >= kHhFootRearmMin && t.cymbal.hhFootRearm <= kHhFootRearmMax))
+        return "The tuning file's hh_foot_rearm must lie in 10 to 80 %.";
     if (! (t.cymbal.pitchSemitones >= kPitchMin && t.cymbal.pitchSemitones <= kPitchMax))
         return "The tuning file's pitch_semitones must lie in -12 to 12 semitones.";
     if (! (t.cymbal.noiseLevelDb >= kNoiseLevelMin && t.cymbal.noiseLevelDb <= kNoiseLevelMax))

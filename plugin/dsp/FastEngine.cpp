@@ -335,6 +335,7 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     hhMaxOpen_ = b.tuning.cymbal.hhMaxOpen * 0.01;
     hhSplashWindowS_ = b.tuning.cymbal.hhSplashWindowMs * 1e-3;
     hhSplashReopen_ = b.tuning.cymbal.hhSplashReopen * 0.01;
+    hhFootRearm_ = b.tuning.cymbal.hhFootRearm * 0.01;
     // The CHOKE (decision 46): every bake but a hi-hat's. Per mode the hand's grip against its nodal pattern (a fixed
     // phase per lane: sin^2 near 0 for a mode with a nodal line near the hand, which rings on quietly) and a slight
     // tilt to the highs; a bow strike's share, its residual modes (sin^2 < 0.25) a little less damped.
@@ -1124,7 +1125,7 @@ void FastEngine::process(float* left, float* right, int numSamples) noexcept
         {
             const double t = timeSeconds();
             const double o = pedalAt(t);
-            if (o >= h.footRearmAbove)
+            if (o >= hhFootRearm_)
                 footArmed_ = true;
             const PedalSegment& s = pedal_[size_t(pedalHead_)];
             if (footArmed_ && s.target < h.footClosedBelow)
@@ -1181,7 +1182,7 @@ void FastEngine::process(float* left, float* right, int numSamples) noexcept
         else if (splash)
             splashStrike();
     }
-    if (isPrepared() && pedalAt(timeSeconds()) >= h.footRearmAbove)
+    if (isPrepared() && pedalAt(timeSeconds()) >= hhFootRearm_)
         footArmed_ = true;
 }
 
@@ -5030,6 +5031,7 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
     hhTipModesDb_ = c.hhTipModesDb;
     hhSplashWindowS_ = c.hhSplashWindowMs * 1e-3; // SPLASH WINDOW and REOPEN from the next FOOT
     hhSplashReopen_ = c.hhSplashReopen * 0.01;
+    hhFootRearm_ = c.hhFootRearm * 0.01; // FOOT RE-ARM from the next pedal move
     if (c.hhMaxOpen * 0.01 != hhMaxOpen_)
     {
         // MAX OPEN: the pedal moves to where it asks for at the new scale.
@@ -7892,14 +7894,14 @@ void FastEngine::setPedal(double openness, bool immediate) noexcept
     const double t = timeSeconds();
     const double now = pedalAt(t);
     // Within a segment the openness moves monotonically, so it peaked at one of its ends.
-    if (now >= bake_->hihat.footRearmAbove)
+    if (now >= hhFootRearm_)
         footArmed_ = true;
     pedalHead_ = (pedalHead_ + 1) % kPedalSegments;
     pedalCount_ = std::min(pedalCount_ + 1, kPedalSegments);
     pedal_[size_t(pedalHead_)] = PedalSegment { t, immediate ? target : now, target };
     if (immediate)
     {
-        footArmed_ = target >= bake_->hihat.footRearmAbove;
+        footArmed_ = target >= hhFootRearm_;
         footTapLow_ = false;
         return;
     }

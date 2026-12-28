@@ -870,6 +870,7 @@ private:
     double hhTipModesDb_ = 0.0, hhMaxOpen_ = 1.0, pedalRaw_ = 0.0;
     // SPLASH WINDOW (s) and SPLASH REOPEN (openness), from the tuning; taken at each FOOT.
     double hhSplashWindowS_ = 0.15, hhSplashReopen_ = 0.25;
+    double hhFootRearm_ = 0.15; // FOOT RE-ARM: the openness that arms the next FOOT (tuning, since 2026-12-28)
     Pcg64 hitRng_;
     // PRIMAL STACK's round-robin rows (decision 38): the capture pick's stream (a copy of the render stream mixed
     // with constants of its own, as hitRng_; it draws only on a round-robin row with two captures or more), each
@@ -1110,7 +1111,7 @@ private:
     double hhRateMedianNow_ = 0.0;
     // The pedal: its smoothed openness as segments, from t0 going from o0 towards target with
     // the bake's time constant; a ring of the latest (the FOOT's closing speed looks back
-    // footWindowS). footArmed_: the openness was at footRearmAbove or more since the last FOOT.
+    // footWindowS). footArmed_: the openness was at hhFootRearm_ (FOOT RE-ARM) or more since the last FOOT.
     struct PedalSegment
     {
         double t0 = 0.0, o0 = 0.0, target = 0.0;
