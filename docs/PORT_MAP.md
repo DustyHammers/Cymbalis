@@ -4599,6 +4599,7 @@ About 1.4 times PRIMAL STACK's: every hit rings both chinas. Both are under 3× 
 Reported, not changed:
 
 - **The EDGE's late tail** differs a little from what the owner approved (above): heard again in the real instrument's ladder.
+- **The bell part's EDGE entry is never played** (BELL and BELL2 play its BELL and BELL_SHOULDER; the stack's EDGE row plays the chinas), so `cymbalis_edgering` skips it (`kEdgeNotPlayed`; the instrument test checks that no row strikes it). Played, its 12–22 kHz band falls 2.3 dB after a near-silent strike off the control grid (the frame restart rounding of PR #137; 18" CHINA LOW, the same rule a size smaller, 0.8 dB): its envelopes run 3.2 times as fast. With the frame restart off it still fell 1.3 dB, so it was left on, as the bell was heard.
 - **The 14" BELL piece has no PITCH** on the TUNING page: PITCH needs a bake with a `stack` block, and the bell's (made from 22" SWISH's) has none.
 - **Dense playing at 96 kHz** costs more than PRIMAL STACK's (every hit two chinas, their noise voices faded by the cap on the 14": 184 times in 60 s).
 

@@ -10,7 +10,9 @@
 // edge's level change in seven bands over 0.05-2 s after the second strike, and the difference
 // over the 4 ms after it. It fails if a band above the silence floor (below) falls by more than
 // 1 dB or the difference is above -30 dB re the edge alone. Bakes without NPZ edge data (the
-// hi-hat) are named and skipped. Exit status 1 if a case fails.
+// hi-hat) are named and skipped, and so is a part's bake whose EDGE no row of its preset plays
+// (kEdgeNotPlayed: 18" 14" CHINA STACK's bell, whose rows play its BELL and BELL_SHOULDER; the
+// instrument test checks that no row strikes its EDGE). Exit status 1 if a case fails.
 //
 // The check is about the envelope ring (the decision above), so it holds the cymbal-wide wander
 // scale: every strike sets it to 1 + velocity x edge fraction x edge_wander_depth (and the rate
@@ -38,6 +40,7 @@
 #include "EdgeRing.h"
 #include "FastEngine.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <exception>
 #include <memory>
@@ -56,6 +59,12 @@ std::string nameOf(const std::string& path)
     return s.substr(0, s.find('.'));
 }
 } // namespace
+
+// Parts' bakes whose EDGE entry no row plays: their EDGE ring is never heard, so not judged.
+// 18" 14" CHINA STACK's bell (2026-12-28): a delta of 22" SWISH by the china rule, its EDGE kept from
+// the rule's output; the stack's EDGE row plays the two chinas. Off the control grid its 12-22 kHz
+// band fell 2.3 dB (the frame restart rounding, PR #137's subject; 18" CHINA LOW 0.8 dB).
+const char* const kEdgeNotPlayed[] = { "china_stack_18_14_bell" };
 
 int main(int argc, char** argv)
 {
@@ -94,6 +103,12 @@ int main(int argc, char** argv)
             held->params.lfDepth = held->params.mfDepth = 0.0; // the LF and MF scales held at 1 (above)
             held->tuning.cymbal.lfDepth = held->tuning.cymbal.mfDepth = 0.0;
             bake = held;
+        }
+        if (std::find_if(std::begin(kEdgeNotPlayed), std::end(kEdgeNotPlayed),
+                         [&](const char* n) { return nameOf(argv[i]) == n; }) != std::end(kEdgeNotPlayed))
+        {
+            std::printf("| %s | (EDGE played by no row of its preset: skipped) | | | | | | | | | | |\n", nameOf(argv[i]).c_str());
+            continue;
         }
         const int edge = bake->slotIndex("EDGE");
         if (! bake->edgeNpz.present || edge < 0)

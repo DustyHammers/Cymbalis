@@ -507,6 +507,13 @@ void chinaStackPlayChecks (const std::shared_ptr<const PresetLibrary>& library)
     }
     check (ok && peak > 0.01f && peak < 4.0f, "18\" 14\" CHINA STACK: BELL, BOW, EDGE, BELL2 and BOW2 strike their part's entry and their "
                                               "second strike's in the same sample, BELL's softer (peak " + std::to_string (peak) + ")");
+    // The bell part's EDGE is never struck (cymbalis_edgering skips its EDGE ring for that reason, kEdgeNotPlayed).
+    const int bellEdge = preset.parts[2].bake->slotIndex ("EDGE");
+    bool bellEdgeStruck = false;
+    for (const auto& q : o.reports)
+        bellEdgeStruck = bellEdgeStruck || (q.part == 2 && q.entry == bellEdge);
+    check (bellEdge >= 0 && ! bellEdgeStruck, "18\" 14\" CHINA STACK: no row strikes the bell part's EDGE (its ring is not judged by "
+                                             "cymbalis_edgering)");
 }
 
 void stackChecks (const std::shared_ptr<const PresetLibrary>& library)
