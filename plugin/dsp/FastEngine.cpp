@@ -7915,13 +7915,35 @@ void FastEngine::setPedal(double openness, bool immediate) noexcept
     }
 }
 
-// FOOT, fired by the pedal (process): its velocity from how fast the pedal closed, the
-// openness drop per second over the last footWindowS, / footFullSpeed, within the bounds.
+// FOOT, fired by the pedal (process): its velocity from how fast the pedal closed, / footFullSpeed,
+// within the bounds: the openness drop per second from the highest smoothed openness in the last
+// footWindowS to now. Where the pedal closed from at least footWindowS ago (the highest at the window's
+// start), the drop over the whole window, as until 2026-12-28; where it opened within the window and
+// closed again (a quick lift and stomp), the drop since that highest point, over at least the pedal's
+// smoothing time (pedalSmoothS): until 2026-12-28 such a close read its start from before the lift and
+// came out slow (velocity 0.1 for a fast stomp).
 void FastEngine::footStrike() noexcept
 {
     const HiHatData& h = bake_->hihat;
     const double t = timeSeconds();
-    const double speed = std::max(0.0, (pedalAt(t - h.footWindowS) - pedalAt(t)) / h.footWindowS);
+    const double from = t - h.footWindowS;
+    double peak = pedalAt(from), peakT = from;
+    // The smoothed openness moves monotonically within a segment, so its highest in the window is at the
+    // window's start or at a segment's start in it.
+    int idx = pedalHead_;
+    for (int k = 0; k < pedalCount_; ++k, idx = (idx + kPedalSegments - 1) % kPedalSegments)
+    {
+        const PedalSegment& s = pedal_[size_t(idx)];
+        if (s.t0 <= from)
+            break;
+        if (s.t0 < t && s.o0 > peak)
+        {
+            peak = s.o0;
+            peakT = s.t0;
+        }
+    }
+    const double span = peakT > from ? std::max(t - peakT, h.pedalSmoothS) : h.footWindowS;
+    const double speed = std::max(0.0, (peak - pedalAt(t)) / span);
     const double v = std::min(std::max(speed / h.footFullSpeed, h.footMinVelocity), 1.0);
     footArmed_ = false;
     footTapLow_ = false;
