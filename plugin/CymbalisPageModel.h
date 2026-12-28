@@ -61,6 +61,7 @@ public:
     cymbalis::CymbalVelocityMap velocityMap() const override { return processor.velocityMap (processor.presetIndex()); }
     void setVelocityMap (const cymbalis::CymbalVelocityMap& m) override { processor.setVelocityMap (processor.presetIndex(), m); }
     cymbalis::CymbalInstrument::StandardSwell standardSwell() const override { return processor.standardSwell (processor.presetIndex()); }
+    cymbalis::CymbalInstrument::StandardSwell rowStandardSwell (int slot) const override { return processor.standardSwell (processor.presetIndex(), slot); }
     void clearHits() override { processor.clearHits(); }
 
     juce::RangedAudioParameter& knobParameter (KnobId knob) override;

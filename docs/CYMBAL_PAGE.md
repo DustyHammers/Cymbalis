@@ -42,7 +42,7 @@ What the page reads and changes, and nothing else. The hosting plugin implements
 | Hits | `popHit`, `clearHits` | The oldest hit (false when none is left); drop them all. |
 | The knobs | `knobParameter (KnobId)` | The five controls' `juce::RangedAudioParameter`: Velocity Sensitivity (the VELOCITY MAP window's slider since 2026-12-19), Volume, Pan, Blend Position 1 and 2. |
 | Popups | `showPopup`, `closePopup` | Open a popup (the note menu, the TIP / SHOULDER popup, the PEDAL grid, the CHOKE grid) in the hosting plugin's popup layer; close the open one (section 4). |
-| The VELOCITY MAP | `velocityMap`, `setVelocityMap`, `standardSwell` | The current preset's map and its tuned swell (`docs/VELOCITY_MAP.md` section 8). Not pure: an owner without the map keeps a standard one. |
+| The VELOCITY MAP | `velocityMap`, `setVelocityMap`, `standardSwell`, `rowStandardSwell` | The current preset's map and its bow rows' tuned swells (`rowStandardSwell (slot)`, BOW 1 or BOW2 4; it defaults to `standardSwell ()`, the BOW row's) (`docs/VELOCITY_MAP.md` section 8). Not pure: an owner without the map keeps a standard one. |
 
 ## 3. The groups
 

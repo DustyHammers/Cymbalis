@@ -97,40 +97,60 @@ CymbalInstrument::CymbalInstrument (std::shared_ptr<const PresetLibrary> library
     // The VELOCITY MAP: every preset standard; each preset's tuned swell from its bake.
     mapTables = std::make_unique<std::array<MapTables, kNumPresets>>();
     for (auto& t : *mapTables)
+    {
         for (int v = 0; v < 128; ++v)
         {
-            t.strength[(std::size_t) v].store ((float) v / 127.0f);
+            for (auto& row : t.strength)
+                row[(std::size_t) v].store ((float) v / 127.0f);
+            for (auto& bow : t.swell)
+                bow[(std::size_t) v].store (0.0f);
             t.bell1[(std::size_t) v].store (0.0f);
             t.bell2[(std::size_t) v].store (0.0f);
-            t.swell[(std::size_t) v].store (0.0f);
             t.pedal[(std::size_t) v].store ((float) v);
         }
+        for (auto& b : t.strengthStandard)
+            b.store (true);
+        for (auto& b : t.swellEdited)
+            b.store (false);
+    }
     for (int k = 0; k < kNumPresets; ++k)
     {
-        swellAmount[(std::size_t) k].store (0.0);
-        swellFrom[(std::size_t) k].store (0.4);
+        for (int i = 0; i < 2; ++i)
+        {
+            swellAmount[(std::size_t) k][(std::size_t) i].store (0.0);
+            swellFrom[(std::size_t) k][(std::size_t) i].store (0.4);
+        }
         if (const auto& bake = presets->preset (k).parts[0].bake)
             noteSwellTuning (k, bake->tuning);
     }
 }
 
-// The BOW row's swell values in a preset's tuning (standardSwell).
+// The bow rows' swell values in a preset's tuning (standardSwell): each row's tip's articulation.
 void CymbalInstrument::noteSwellTuning (int preset, const Tuning& t) noexcept
 {
     if (! mapHasSwell (preset))
         return;
-    const int entry = presets->preset (preset).entry[1][0]; // BOW, its tip
-    if (entry < 0 || entry >= t.numArticulations)
-        return;
-    swellAmount[(std::size_t) preset].store (t.articulations[(std::size_t) entry].swellAmountPct);
-    swellFrom[(std::size_t) preset].store (t.articulations[(std::size_t) entry].swellFrom);
+    for (int i = 0; i < 2; ++i)
+    {
+        const int entry = presets->preset (preset).entry[(std::size_t) CymbalVelocityMap::kSwellSlots[i]][0];
+        if (entry < 0 || entry >= t.numArticulations)
+            continue;
+        swellAmount[(std::size_t) preset][(std::size_t) i].store (t.articulations[(std::size_t) entry].swellAmountPct);
+        swellFrom[(std::size_t) preset][(std::size_t) i].store (t.articulations[(std::size_t) entry].swellFrom);
+    }
 }
 
 CymbalInstrument::StandardSwell CymbalInstrument::standardSwell (int preset) const noexcept
 {
-    if (preset < 0 || preset >= kNumPresets)
+    return standardSwell (preset, CymbalVelocityMap::kSwellSlots[0]);
+}
+
+CymbalInstrument::StandardSwell CymbalInstrument::standardSwell (int preset, int slot) const noexcept
+{
+    const int i = CymbalVelocityMap::swellIndex (slot);
+    if (preset < 0 || preset >= kNumPresets || i < 0)
         return {};
-    return { swellAmount[(std::size_t) preset].load(), swellFrom[(std::size_t) preset].load() };
+    return { swellAmount[(std::size_t) preset][(std::size_t) i].load(), swellFrom[(std::size_t) preset][(std::size_t) i].load() };
 }
 
 CymbalVelocityMap CymbalInstrument::velocityMap (int preset) const
@@ -151,17 +171,21 @@ void CymbalInstrument::setVelocityMap (int preset, const CymbalVelocityMap& map)
     for (int v = 1; v < 128; ++v)
     {
         const float x = (float) v;
-        t.strength[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.strength, x), 1.0f, 127.0f) / 127.0f);
+        for (int r = 0; r < kNumSlots; ++r)
+            t.strength[(std::size_t) r][(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.strength[(std::size_t) r], x), 1.0f, 127.0f) / 127.0f);
+        for (int i = 0; i < 2; ++i)
+            t.swell[(std::size_t) i][(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.swell[(std::size_t) i], x), 0.0f, 1.0f));
         t.bell1[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.bell1, x), -1.0f, 1.0f));
         t.bell2[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.bell2, x), -1.0f, 1.0f));
-        t.swell[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.swell, x), 0.0f, 1.0f));
     }
     for (int v = 0; v < 128; ++v)
         t.pedal[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.pedal, (float) v), 0.0f, 127.0f));
-    t.strengthStandard.store (m.strengthIsStandard());
+    for (int r = 0; r < kNumSlots; ++r)
+        t.strengthStandard[(std::size_t) r].store (m.strengthIsStandard (r));
+    for (int i = 0; i < 2; ++i)
+        t.swellEdited[(std::size_t) i].store (m.swellEdited[(std::size_t) i]);
     t.bell1Flat.store (m.bell1IsFlat());
     t.bell2Flat.store (m.bell2IsFlat());
-    t.swellEdited.store (m.swellEdited);
     t.pedalStandard.store (m.pedalIsStandard());
     const std::lock_guard<std::mutex> lock (mapLock);
     maps[(std::size_t) preset] = std::move (m);
@@ -547,14 +571,15 @@ bool CymbalInstrument::strikeRow (int row, Stick chosen, double velocity, int sa
         return false;
     const int at = clampToBlock (sample, blockSize);
     renderTo (at);
-    // The VELOCITY MAP (CymbalVelocityMap.h; docs/VELOCITY_MAP.md), at the incoming velocity's whole value: HIT
-    // STRENGTH before the Velocity Sensitivity law, the BELL 1 lane's offset to BLEND POSITION 1 on the BELL row and the BELL 2 lane's on the BELL2 row, the bow rows'
-    // EDGE SWELL share. A standard lane is skipped: the strike as before the map existed.
+    // The VELOCITY MAP (CymbalVelocityMap.h; docs/VELOCITY_MAP.md), at the incoming velocity's whole value: the row's
+    // HIT STRENGTH before the Velocity Sensitivity law, the BELL 1 lane's offset to BLEND POSITION 1 on the BELL row and
+    // the BELL 2 lane's on the BELL2 row, a bow row's own EDGE SWELL share. A standard lane is skipped: the strike as
+    // before the map existed.
     const auto& map = (*mapTables)[(std::size_t) preset];
     const auto vIdx = (std::size_t) std::clamp ((int) std::lround (velocity * 127.0), 1, 127);
     double vIn = velocity;
-    if (! map.strengthStandard.load (std::memory_order_relaxed))
-        vIn = map.strength[vIdx].load (std::memory_order_relaxed);
+    if (! map.strengthStandard[(std::size_t) row].load (std::memory_order_relaxed))
+        vIn = map.strength[(std::size_t) row][vIdx].load (std::memory_order_relaxed);
     const double engineVelocity = kVelocityFloor + inputs.velocitySensitivity * (vIn - kVelocityFloor);
     double blend1 = inputs.blend1;
     if (row == kBell1MapSlot && ! map.bell1Flat.load (std::memory_order_relaxed) && bellLaneMoves (preset, row))
@@ -567,9 +592,10 @@ bool CymbalInstrument::strikeRow (int row, Stick chosen, double velocity, int sa
     // gives the share itself, the knob scaling it.
     const double swell = rowSwell (preset, row, inputs.blend2);
     double share = 0.0;
-    if (swell > 0.0 && map.swellEdited.load (std::memory_order_relaxed))
+    const int bow = CymbalVelocityMap::swellIndex (row);
+    if (swell > 0.0 && bow >= 0 && map.swellEdited[(std::size_t) bow].load (std::memory_order_relaxed))
     {
-        share = swell * (double) map.swell[vIdx].load (std::memory_order_relaxed);
+        share = swell * (double) map.swell[(std::size_t) bow][vIdx].load (std::memory_order_relaxed);
         if (share > 0.0)
             e->strikeShare (entry, engineVelocity, position, share);
         else

@@ -229,7 +229,7 @@ Cymbalis's processor keeps what is JUCE's or the plugin's own:
 
 ## 6. The velocity map
 
-`CymbalInstrument::strikeRow` plays each preset's VELOCITY MAP (`CymbalVelocityMap.h`, built on the shared map `shared/velmap`) just before the Velocity Sensitivity law: HIT STRENGTH, the BELL 1 and BELL 2 offsets, an edited EDGE SWELL's share; `setPedal` plays the PEDAL lane. `velocityMap (preset)` and `setVelocityMap (preset, map)` (message thread; lock-free tables for the audio thread), `standardSwell (preset)` (the tuned swell the window draws); the session saves each map that isn't standard as `velmap_<preset id>` (`SessionState::velocityMaps`). A standard map plays bit for bit as before it existed. Details: `docs/VELOCITY_MAP.md` section 8.
+`CymbalInstrument::strikeRow` plays each preset's VELOCITY MAP (`CymbalVelocityMap.h`, built on the shared map `shared/velmap`) just before the Velocity Sensitivity law: the struck row's HIT STRENGTH, the BELL 1 and BELL 2 offsets, a bow row's edited EDGE SWELL share; `setPedal` plays the PEDAL lane. `velocityMap (preset)` and `setVelocityMap (preset, map)` (message thread; lock-free tables for the audio thread), `standardSwell (preset, slot)` (a bow row's tuned swell, which the window draws); the session saves each map that isn't standard as `velmap_<preset id>` (`SessionState::velocityMaps`). A standard map plays bit for bit as before it existed. Details: `docs/VELOCITY_MAP.md` section 8.
 
 ## 7. Building
 
