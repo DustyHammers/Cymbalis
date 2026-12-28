@@ -2466,11 +2466,11 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
              && jingleRing (hats, 0) == -1 && jingleRingCount (raven) == 0 && jingleSpecForBake ("hihat.bake.json").present;
         const int k1814 = presetIndex ("china_stack_18_14");
         const auto& stack1814 = library->preset (k1814);
-        ok = ok && stack1814.parts[0].bake->jingle.present && stack1814.parts[1].bake->jingle.present && ! stack1814.parts[2].bake->jingle.present
-             && jingleRing (k1814, 0) == 0 && jingleRing (k1814, 1) == 1 && jingleRing (k1814, 2) == -1 && jingleRingCount (k1814) == 2;
-        check (ok && with == "primal_stack china_stack_18_14 ",
-               "rings on PRIMAL STACK's china and hats and 18\" 14\" CHINA STACK's two chinas only, none on a chime, a bell or the hi-hats ("
-                   + with + ")");
+        ok = ok && ! stack1814.parts[0].bake->jingle.present && ! stack1814.parts[1].bake->jingle.present && jingleRingCount (k1814) == 0
+             && jingleSpecForBake ("china_stack_18_14_bottom.bake.json").present && jingleSpecForBake ("china_stack_18_14_top.bake.json").present;
+        check (ok && with == "primal_stack ",
+               "rings on PRIMAL STACK's china and hats only, none on its chime, 18\" 14\" CHINA STACK or the hi-hats (their measured rings "
+               "spares) (" + with + ")");
     }
     // A playing: the hats fully open (or the stack), EDGE hard, TIP soft, a roll; `on` the switch's state per block
     // (by block index), `values` new jingle values at block 12 while it is off.
