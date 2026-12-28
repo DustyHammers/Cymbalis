@@ -169,7 +169,8 @@ public:
     // (docs/UI_SPEC.md section 9). Pushes a hit event and reports the strike to the observer. Returns
     // whether it struck.
     bool strikeRow (int row, Stick chosen, double velocity, int sample) noexcept;
-    // The hi-hat's pedal (0 closed .. 127 open) from sample `sample` on (clamped to the block), after
+    // The hi-hat's pedal CC (127 closed .. 0 open, kPedalClosedCc; since 2026-12-28, as hi-hat controller pedals
+    // and trigger modules send it; 0 closed until then) from sample `sample` on (clamped to the block), after
     // rendering the block up to there; the engine smooths it. Kept for a cymbal that takes over (it
     // takes the pedal where it is); only the hi-hat plays it.
     void setPedal (int value, int sample) noexcept;
@@ -287,7 +288,7 @@ private:
     int fadePos = 0, fadeLength = 1;
     std::vector<float> fadeLeft, fadeRight; // allocated in prepare(); also the scratch of parts after the first
 
-    int pedalValue = 0;                     // audio thread: the pedal's last value (0 closed), for a new cymbal
+    int pedalValue = kPedalClosedCc;        // audio thread: the pedal's last CC value (127 closed), for a new cymbal
     int chokeValue = 0;                     // audio thread: the CHOKE's last CC value (0: no hand); 0 again on a switch to another preset
     void applyChoke() noexcept;             // the playing cymbal's parts to chokeValue
     double pedalOpening (int preset) const noexcept; // pedalValue through the preset's PEDAL lane, 0 .. 1

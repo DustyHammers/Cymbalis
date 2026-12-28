@@ -63,6 +63,16 @@
  #pragma clang diagnostic pop
 #endif
 
+// The pedal's closed CC value, for pedalCcValue below: SlotTable.h's where the tree has one, else this fallback (0).
+namespace cymbalis
+{
+namespace identity_fallback
+{
+constexpr int kPedalClosedCc = 0;
+}
+using namespace identity_fallback; // a qualified cymbalis::kPedalClosedCc finds SlotTable.h's first, where there is one
+} // namespace cymbalis
+
 namespace
 {
 using cymbalis::Stick;
@@ -435,6 +445,11 @@ void velocity (Script& s)
     s.run (t + 0.5);
 }
 
+// The hi-hat pedal's CC value for an opening given as 0 closed .. 127 open: as sent to a tree whose pedal reads 127
+// as closed (kPedalClosedCc, SlotTable.h, since 2026-12-28) mirrored, so the two trees play the same pedal and must
+// give the same bits; a tree without kPedalClosedCc (closed at 0) finds the fallback's 0 (above) and takes it as it is.
+constexpr int pedalCcValue (int closedAt0) { return cymbalis::kPedalClosedCc == 127 ? 127 - closedAt0 : closedAt0; }
+
 // 14" HI HATS: the pedal CC moving with strikes, FOOT, SPLASH, the pedal from another channel, another CC
 // ignored, then another pedal CC.
 void hihatPedal (Script& s)
@@ -464,7 +479,7 @@ void hihatPedal (Script& s)
     s.call (2.8, [] (CymbalisProcessor& q) { q.setPedalCc (4); });
     for (int k = 0; k <= 10; ++k)
     {
-        s.cc (2.85 + 0.02 * k, 3, 4, (k * 127) / 10);
+        s.cc (2.85 + 0.02 * k, 3, 4, pedalCcValue ((k * 127) / 10));
         s.cc (2.86 + 0.02 * k, ch, 1, 0); // the old pedal CC: ignored now
     }
     s.note (3.0, 46, 120);

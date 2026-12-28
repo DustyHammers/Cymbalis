@@ -43,11 +43,11 @@
 //                                                                     -> preset thin_dark_hihats_14
 //   hihatplay (on 14" HI HATS) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
-//             the pedal open, 46 must ring on long after a closed one has gone; the pedal
+//             the pedal open (CC 0; CC 127 closed since 2026-12-28), 46 must ring on long after a closed one has gone; the pedal
 //             closed again, FOOT must sound without a note       -> played
 //   hihatpedal (on 14" HI HATS, after hihatplay) the pedal CC through the host into the plugin at 0,
 //             64, 127 and 0 again, each held 1 s: the hats and the pedal drawing must show that
-//             opening (their accessibility descriptions, "open 0.504")
+//             opening, (127 - CC) / 127 (their accessibility descriptions, "open 0.496")
 //                                                                    -> followed
 //   hihatswing (on 14" HI HATS, after hihatplay) a BOW hit with the pedal closed, then one with it
 //             open: a tick after each, the hats' last frame must show the hit's wobble at 0.15 of
@@ -57,7 +57,7 @@
 //   pedalchannel (on 14" HI HATS, after hihatplay) MIDI CHANNEL set to 16 in its grid, then the pedal
 //             CC sent on channel 1 (as a keyboard's mod wheel), sweeping 0 -> 127 -> 0 in steps:
 //             after each, the hats and the pedal drawing must show its opening, and over the
-//             sweep the output must start one sound, FOOT, on the close    -> followed, 1 FOOT
+//             sweep the output must start one sound, FOOT, on the close to 127 -> followed, 1 FOOT
 //   pedalcc   (on 14" HI HATS) click the PEDAL box (below BOW2, y 510), then CC 7 in its grid (y 538 to
 //             938); then CC 4 (the default since 2026-12-22); then the state saved with CC 7 set again
 //             through the host                                       -> pedalCc 7 saved, 4 picked,
@@ -895,7 +895,8 @@ private:
         auto dB = [] (double ms) { return 10.0 * std::log10 (juce::jmax (ms, 1e-30)); };
         const auto tip = juce::MidiMessage::noteOn (ch, tipNote, (juce::uint8) 100);
         const auto edge = juce::MidiMessage::noteOn (ch, edgeNote, (juce::uint8) 100);
-        const auto open = juce::MidiMessage::controllerEvent (ch, cc, 127), shut = juce::MidiMessage::controllerEvent (ch, cc, 0);
+        // CC 0 open, CC 127 closed (since 2026-12-28)
+        const auto open = juce::MidiMessage::controllerEvent (ch, cc, 0), shut = juce::MidiMessage::controllerEvent (ch, cc, 127);
         render (0.5, &shut); // the plugin takes the HI-HAT cymbal its loader built; the pedal closed
         const double tipMs = render (0.3, &tip);
         render (2.5, nullptr);
@@ -2214,7 +2215,7 @@ private:
                     for (const auto& part : parts)
                     {
                         const auto t = part.trim();
-                        ok = ok && t.startsWith ("open ") && std::abs (t.fromFirstOccurrenceOf ("open ", false, false).getDoubleValue() - value / 127.0) <= 0.01;
+                        ok = ok && t.startsWith ("open ") && std::abs (t.fromFirstOccurrenceOf ("open ", false, false).getDoubleValue() - (127 - value) / 127.0) <= 0.01;
                     }
                     if (! ok)
                         wrong << " CC " << value << ": " << text << ";";
@@ -2233,9 +2234,9 @@ private:
                         actionError = f();
                 };
             };
-            s.actions = { act ([this] { return sendPedal (0); }), act ([this] { return playBow(); }), read,
-                          act ([this] { return sendPedal (127); }), act ([this] { return playBow(); }), read,
-                          act ([this] { return sendPedal (0); }), wait };
+            s.actions = { act ([this] { return sendPedal (127); }), act ([this] { return playBow(); }), read, // closed
+                          act ([this] { return sendPedal (0); }), act ([this] { return playBow(); }), read,   // open
+                          act ([this] { return sendPedal (127); }), wait };
             s.key = "hi-hat wobble";
             s.expected = "scaled";
             s.probe = [this, seen] {
@@ -2303,7 +2304,7 @@ private:
                     for (const auto& part : parts)
                     {
                         const auto t = part.trim();
-                        ok = ok && t.startsWith ("open ") && std::abs (t.fromFirstOccurrenceOf ("open ", false, false).getDoubleValue() - value / 127.0) <= 0.01;
+                        ok = ok && t.startsWith ("open ") && std::abs (t.fromFirstOccurrenceOf ("open ", false, false).getDoubleValue() - (127 - value) / 127.0) <= 0.01;
                     }
                     if (! ok)
                         wrong << " CC " << value << ": " << text << ";";
@@ -2311,8 +2312,8 @@ private:
                 juce::String at;
                 for (int step : onsets->steps)
                     at << " " << step;
-                std::printf ("      sounds started in sweep step(s):%s (8: the close to 0)\n", at.isEmpty() ? " none" : at.toRawUTF8());
-                if (onsets->steps.size() != 1 || onsets->steps[0] != 8)
+                std::printf ("      sounds started in sweep step(s):%s (4: the close to 127)\n", at.isEmpty() ? " none" : at.toRawUTF8());
+                if (onsets->steps.size() != 1 || onsets->steps[0] != 4)
                     wrong << " FOOT: " << (int) onsets->steps.size() << " sound(s), in step(s)" << (at.isEmpty() ? juce::String (" none") : at) << ";";
                 return wrong.isEmpty() ? juce::String ("followed, 1 FOOT") : "not as expected:" + wrong;
             };

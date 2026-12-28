@@ -426,10 +426,10 @@ void noteChecks (const std::shared_ptr<const PresetLibrary>& library)
                "14\" THIN DARK HI HATS has notes of its own (set 3), 14\" HI HATS' defaults, apart from the other hi-hats' (EDGE 46 kept when theirs move)");
     }
     for (int i = 0; i < 40; ++i)
-        hitsOf ([&] { m.controlChange (1, 127, 0); });
+        hitsOf ([&] { m.controlChange (1, 0, 0); }); // fully open (CC 0; CC 127 closed since 2026-12-28)
     const float open = c.pedalOpenness();
     for (int i = 0; i < 40; ++i)
-        hitsOf ([&] { m.controlChange (7, 0, 0); });
+        hitsOf ([&] { m.controlChange (7, kPedalClosedCc, 0); });
     check (open > 0.9f && c.pedalOpenness() >= open, "the pedal CC opens the hats; another CC does not close them");
 }
 
@@ -2251,12 +2251,16 @@ void velocityMapChecks (const std::shared_ptr<const PresetLibrary>& library)
         check (same (render (tdc, &zero, Strike { 1, 1.0, 0.0, 1.0 }), render (tdc, nullptr, Strike { 1, 1.0 })),
                "EDGE SWELL edited flat at 0: a BOW hit at 1.0 plays without the swell, bit for bit");
     }
-    // PEDAL: CC 64 read as 127 = the pedal at 127.
+    // PEDAL: CC 64 read as fully open = the pedal at CC 0 (since 2026-12-28 CC 127 is closed, 0 open).
     {
         CymbalVelocityMap m;
-        m.pedal = { { 0.0f, 0.0f }, { 64.0f, 127.0f }, { 127.0f, 127.0f } };
-        check (same (render (hihat, &m, Strike { 1, 0.7, 0.0, 0.0, 64 }), render (hihat, nullptr, Strike { 1, 0.7, 0.0, 0.0, 127 })),
-               "PEDAL: CC 64 mapped to 127 plays the hats as the pedal at 127");
+        m.pedal = { { 0.0f, 127.0f }, { 64.0f, 127.0f }, { 127.0f, 0.0f } };
+        check (same (render (hihat, &m, Strike { 1, 0.7, 0.0, 0.0, 64 }), render (hihat, nullptr, Strike { 1, 0.7, 0.0, 0.0, 0 })),
+               "PEDAL: CC 64 mapped fully open plays the hats as the pedal at CC 0 (open)");
+        CymbalVelocityMap s;
+        check (s.pedalIsStandard() && s.isStandard() && same (render (hihat, nullptr, Strike { 1, 0.7, 0.0, 0.0, kPedalClosedCc }),
+                                                            render (hihat, nullptr, Strike { 1, 0.7 })),
+               "PEDAL: the standard lane falls (CC 0 open, CC 127 closed); the hats start closed, as at CC 127, bit for bit");
     }
     // The saved text, and the session.
     {
@@ -2369,7 +2373,7 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
 #endif
             c.beginBlock (o.l.data() + b * n, o.r.data() + b * n, n, {});
             if (hiHat && b == 1)
-                c.setPedal (127, 0);
+                c.setPedal (0, 0); // fully open (CC 0 since 2026-12-28)
             if (b == 40)
                 c.strikeRow (edge, Stick::shoulder, 0.95, 17);
             if (b == 200)

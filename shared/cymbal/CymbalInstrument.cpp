@@ -106,7 +106,7 @@ CymbalInstrument::CymbalInstrument (std::shared_ptr<const PresetLibrary> library
                 bow[(std::size_t) v].store (0.0f);
             t.bell1[(std::size_t) v].store (0.0f);
             t.bell2[(std::size_t) v].store (0.0f);
-            t.pedal[(std::size_t) v].store ((float) v);
+            t.pedal[(std::size_t) v].store ((float) (kPedalClosedCc - v)); // the standard PEDAL lane: 127 closed
         }
         for (auto& b : t.strengthStandard)
             b.store (true);
@@ -195,7 +195,7 @@ double CymbalInstrument::pedalOpening (int preset) const noexcept
 {
     const auto& t = (*mapTables)[(std::size_t) preset];
     if (t.pedalStandard.load (std::memory_order_relaxed))
-        return pedalValue / 127.0;
+        return (kPedalClosedCc - pedalValue) / 127.0; // CC 127 closed, 0 open
     return t.pedal[(std::size_t) pedalValue].load (std::memory_order_relaxed) / 127.0;
 }
 

@@ -150,9 +150,10 @@ const std::vector<Field>& cymbalFields()
         { kHhTipOpenTickKey, "TIP OPEN TICK (the tip's stick click raised at full opening)", "dB", Group::cymbal, Needs::hihat, 0.0, kHhTipOpenTickMax, 1, &C::hhTipOpenTickDb, false, Scope::hhTipPath },
         { kHhRingFloorKey, "RING FLOOR (each band's decay rate at least this share of the median; 0 = off)", "%", Group::cymbal, Needs::hihat, 0.0, kHhRingFloorMax, 0, &C::hhRingFloor, false },
         { kHhTipModesKey, "TIP MODES (an open tip favours the modes a tip strike favours; 0 = off)", "dB", Group::cymbal, Needs::hihat, 0.0, kHhTipModesMax, 1, &C::hhTipModesDb, false, Scope::hhTipPath },
-        { kHhMaxOpenKey, "MAX OPEN (the openness the pedal reaches at CC 127)", "%", Group::cymbal, Needs::hihat, kHhMaxOpenMin, kHhMaxOpenMax, 0, &C::hhMaxOpen, false },
+        { kHhMaxOpenKey, "MAX OPEN (the openness the pedal reaches fully up, CC 0)", "%", Group::cymbal, Needs::hihat, kHhMaxOpenMin, kHhMaxOpenMax, 0, &C::hhMaxOpen, false },
         { kHhSplashWindowKey, "SPLASH WINDOW (after a FOOT, how long the pedal has to reopen for a splash)", "ms", Group::cymbal, Needs::hihat, kHhSplashWindowMin, kHhSplashWindowMax, 0, &C::hhSplashWindowMs, false },
         { kHhSplashReopenKey, "SPLASH REOPEN (the opening that plays the splash)", "%", Group::cymbal, Needs::hihat, kHhSplashReopenMin, kHhSplashReopenMax, 0, &C::hhSplashReopen, false },
+        { kHhFootRearmKey, "FOOT RE-ARM (the opening the pedal reaches before the next FOOT)", "%", Group::cymbal, Needs::hihat, kHhFootRearmMin, kHhFootRearmMax, 0, &C::hhFootRearm, false },
 
         // A stack part's (docs/PORT_MAP.md, live-engine decisions 39 and 40): PITCH rebuilds the part.
         { kPitchKey, "PITCH (every mode, the envelopes with them)", "semitones", Group::piece, Needs::stack, kPitchMin, kPitchMax, 1, &C::pitchSemitones, true, Scope::all, 0.1 },

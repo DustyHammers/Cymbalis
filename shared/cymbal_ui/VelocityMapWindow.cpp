@@ -752,8 +752,8 @@ void VelocityMapWindow::paintLane (juce::Graphics& g, int lane)
     if (l == Lane::strength) // as played without the map
         g.drawDashedLine ({ xOf (lane, 1.0f), laneY (lane, shown (l, 1.0f)), xOf (lane, 127.0f), laneY (lane, shown (l, 127.0f)) },
                           dashes, 2, 1.0f);
-    else if (l == Lane::pedal)
-        g.drawDashedLine ({ a.getX(), a.getBottom(), a.getRight(), a.getY() }, dashes, 2, 1.0f);
+    else if (l == Lane::pedal) // the standard: CC 0 open .. CC 127 closed (since 2026-12-28)
+        g.drawDashedLine ({ a.getX(), a.getY(), a.getRight(), a.getBottom() }, dashes, 2, 1.0f);
     else if (bellLane) // the knob's place
     {
         const float y = laneY (lane, knob (CymbalPageModel::KnobId::blendPosition1));
