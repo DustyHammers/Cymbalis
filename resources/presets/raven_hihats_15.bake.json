@@ -45,7 +45,10 @@
         "hh_tip_open_tick_db": 4.0,
         "hit_variation": true,
         "fixed_phases": true,
-        "spaced_stereo": true
+        "spaced_stereo": true,
+        "hh_splash_window_ms": 50.0,
+        "hh_splash_reopen": 50.0,
+        "hh_foot_rearm": 30.0
       },
       "articulations": {
         "tip": {

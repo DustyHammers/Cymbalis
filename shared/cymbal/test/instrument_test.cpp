@@ -1677,11 +1677,18 @@ void ravenHatsChecks (const std::string& dir, const std::shared_ptr<const Preset
     // arrays within 4096 units in the last place.
     const auto voiced = delta::resolve (ownTree, darkTree, file);
     {
-        const auto full = json::parseFile (dir + "/../../presets/" + id + "/dark/" + file);
+        // Its tuning block as approved, with the pedal's values every hi-hat has had since 2026-12-28 (the owner, with the
+        // FD-9 on a trigger module: SPLASH WINDOW 50 ms, SPLASH REOPEN 50 %, FOOT RE-ARM 30 %; docs/PORT_MAP.md, "Hi-hat").
+        const auto approved = json::parseFile (dir + "/../../presets/" + id + "/dark/" + file);
+        auto cymbal = approved.at ("tuning").at ("cymbal");
+        for (const auto& [key, value] : { std::pair<const char*, double> { "hh_splash_window_ms", 50.0 }, { "hh_splash_reopen", 50.0 },
+                                          { "hh_foot_rearm", 30.0 } })
+            cymbal = with (cymbal, key, json::Value::makeNumber (value));
+        const auto full = with (approved, "tuning", with (approved.at ("tuning"), "cymbal", cymbal));
         long long worst = 0;
         const auto diff = hatsVoiceCompare (voiced, full, "", worst);
         check (diff.empty() && voiced.at ("n_modes").number() == 1471.0 && darkTree.at ("n_modes").number() == 2042.0,
-               file + ": resolves to presets/" + id + "/dark/" + file + ", 1471 of the dark hats' 2042 modes, the rule's arrays within "
+               file + ": resolves to presets/" + id + "/dark/" + file + " (its pedal values since 2026-12-28), 1471 of the dark hats' 2042 modes, the rule's arrays within "
                    + std::to_string (worst) + " units in the last place, every other value bit for bit"
                    + (diff.empty() ? "" : " (differs at " + diff + ")"));
         bool own = ownTree.at ("entries").object().size() == voiced.at ("slots").array().size();

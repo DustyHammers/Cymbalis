@@ -2444,6 +2444,17 @@ Added 2026-11-26. Kris approved it by ear on 2026-11-25, from the project sessio
 
   Held closed, no splash is struck, and it is bit for bit as before.
 
+### A real pedal (2026-12-28)
+
+The owner played the hi-hats from a Roland FD-9 on a ddrum DDTi (CC 4, channel 10) and sent two takes as MIDI files: one of chicks only (13 closes), one of four deliberate foot splashes. Played through the instrument as the plugin plays them (outside the repo):
+
+- **The pedal's direction.** The DDTi sends CC 127 with the pedal pressed down: since 2026-12-28 CC 127 is closed ("The pedal" above; `docs/INSTRUMENT.md`).
+- **Splashes he didn't play.** After 4 of the 13 chicks his foot came up to 47–60 % open within 50–60 ms, past SPLASH REOPEN (25 %) within SPLASH WINDOW (150 ms), so each played a splash. His deliberate splashes open past 50 % in 23–29 ms and fully; the lifts after a chick took 62–72 ms to get to 50 %, when they got there at all. So the line is how fast the pedal reopens: **SPLASH WINDOW 50 ms and SPLASH REOPEN 50 %**. A REOPEN of 75 % with the old window also separated them, but struck the splash 40–60 ms after the chick (12–16 ms before) and cut into its wash; at 50 % / 50 ms it comes 23–29 ms after.
+- **Double chicks.** Twice the foot bounced to 16–19 % open after closing, past the re-arm level (15 %), and closed again: a second, soft FOOT. **FOOT RE-ARM 30 %** (a tuning value since 2026-12-28, `hh_foot_rearm`).
+- **Soft chicks after a quick lift.** A lift and stomp within 50 ms measured its speed from before the lift: velocity 0.1 for a fast stomp, and the splash it armed with it. FOOT's speed is now measured from the highest opening in its window ("The pedal" above).
+- **All three hi-hats** (the owner: "make all hi hats behave the same"): 14" HI HATS, 15" RAVEN HIHATS (its delta's own tuning block) and 14" THIN DARK HI HATS carry SPLASH WINDOW 50 ms, SPLASH REOPEN 50 % and FOOT RE-ARM 30 % in their tuning blocks. Both takes on each: 12 chicks at velocity 1.0, no splash, no double chick; the four splashes, each at 1.0. Heard by the owner, who heard the dark hats and RAVEN as off in sound, a question of their models, not of the pedal.
+- **Also found, the DDTi's own:** it sends note 44 at velocity 127 at every full close (its pedal note), and 44 is also its hi-hat input's note with the pedal up. A row learned onto 44 strikes at every chick; the plugin plays the chick from the CC.
+
 ### The fast tap (FOOT)
 
 Added 2026-11-26, with the foot splash, as part of the same approved spec.
