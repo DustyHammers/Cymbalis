@@ -489,6 +489,9 @@ constexpr const char* categoryName (CymbalCategory c) noexcept
 
 constexpr int kDefaultMidiChannel = 16;
 constexpr int kDefaultPedalCc = 4; // the hi-hat pedal's MIDI CC (a foot controller), per instance; CC 1 until 2026-12-22, now the CHOKE's
+// The hi-hat pedal's CC value with the pedal pressed down, the hats closed (since 2026-12-28: 0 is open, as hi-hat
+// controller pedals and trigger modules send it; 0 was closed until then). The hats start closed, before any CC.
+constexpr int kPedalClosedCc = 127;
 constexpr int kDefaultChokeCc = 1; // the CHOKE's MIDI CC (the mod wheel; decision 46), per instance
 
 // The presets with a CHOKE row (decision 46; the owner, 2026-12-21): every preset but the hi-hats (their pedal chokes

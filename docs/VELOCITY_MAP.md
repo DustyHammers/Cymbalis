@@ -85,7 +85,7 @@ The checks against Modalis compare float bits, not values:
 The new behaviours are checked by value, not against Modalis:
 
 4. **The ranges are settings.**
-   - **PEDAL (0, 127, 0, 127):** a point at x 0 is kept, and the ends are added at 0 and 127 with their neighbours' y. Its standard curve (empty, tidied) is 0:0 127:127; `isIdentity` holds for it, and it plays CC 0 to 127 straight, within 0.001.
+   - **PEDAL (0, 127, 0, 127):** a point at x 0 is kept, and the ends are added at 0 and 127 with their neighbours' y. Its standard curve (empty, tidied) is 0:127 127:0 since 2026-12-28 (CC 127 closed, as hi-hat controller pedals send it; 0:0 127:127 until then, `isIdentity`): `CymbalVelocityMap::pedalIsStandard` holds for y = 127 − x, and it plays CC 0 open to CC 127 closed straight, within 0.001.
    - **The strength range** moves the same point at x 0 to x 1.
    - **A share range (1, 127, 0, 1)** clamps y to 0..1.
    - **A threshold** with a range of its own.
@@ -150,7 +150,7 @@ Per preset, session state (`velmap_<preset id>`, written only when the map isn't
 | BELL 1 | 1 .. 127 → −1 .. 1 | an offset to BLEND POSITION 1 for the BELL row (the sum kept 0 .. 1: BELL 1.0 .. BOW 0.5) | flat at 0 | blend knobs and a BELL row (`mapHasBell1`) |
 | BELL 2 | 1 .. 127 → −1 .. 1 | the same for the BELL2 row | flat at 0 | blend knobs and a BELL2 row (`mapHasBell2`) |
 | EDGE SWELL (per bow row) | 1 .. 127 → 0 .. 1 | the share the row's hit hands to the edge, × BLEND POSITION 2 | not edited: the row's tuned swell | the swell's presets, BOW and BOW2 where they play (`mapHasSwell (preset, slot)`) |
-| PEDAL | 0 .. 127 → 0 .. 127 | the pedal CC → the opening's CC | y = x | 14" HI HATS |
+| PEDAL | 0 .. 127 → 0 .. 127 | the pedal CC (127 closed) → the opening's CC (0 closed) | y = 127 − x (since 2026-12-28; y = x before) | the hi-hats |
 
 - **Where it acts** (`CymbalInstrument::strikeRow`): the lanes are read at the incoming velocity's whole value (1 .. 127). The struck row's HIT STRENGTH first, then VELOCITY SENSITIVITY on its result (vf + s (v − vf)), as the drums'. BELL 1 and BELL 2 move their row's position before the strike. A bow row's edited EDGE SWELL gives the engine the share itself (`FastEngine::strikeShare`; the hand-over's times, level and edge cap stay the articulation's), the knob scaling it; at a share of 0 the strike plays without the swell. PEDAL: every pedal value through the curve (`setPedal`, and the pedal a new cymbal takes).
 - **Bit for bit:** a standard lane is skipped, so a standard map plays exactly as before the map; a session with standard maps saves nothing new.

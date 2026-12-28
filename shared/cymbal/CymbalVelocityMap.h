@@ -14,7 +14,8 @@
 //   EDGE SWELL       per bow row (BOW, BOW2): the share a hit on it hands to the edge (0 BOW .. 1 EDGE), x BLEND
 //                    POSITION 2. Standard (not edited): the row's tuned swell, as the engine plays it.
 //                                                                                      Presets with the swell.
-//   PEDAL            the pedal CC (0 .. 127) -> the opening's CC. Standard: y = x.      The hi-hats.
+//   PEDAL            the pedal CC (0 .. 127, 127 closed) -> the opening's CC (0 closed .. 127 open).
+//                    Standard: y = 127 - x (since 2026-12-28; y = x, 0 closed, before). The hi-hats.
 //
 // A standard lane plays bit for bit as before the map existed: the instrument skips it.
 //
@@ -49,7 +50,7 @@ struct CymbalVelocityMap
     Curve bell2 = flat(); // the BELL2 row
     std::array<bool, 2> swellEdited { false, false }; // per bow row; false: its tuned swell (its curve is not used)
     std::array<Curve, 2> swell { flat(), flat() };
-    Curve pedal { { 0.0f, 0.0f }, { 127.0f, 127.0f } };
+    Curve pedal { { 0.0f, 127.0f }, { 127.0f, 0.0f } }; // CC 0 open, CC 127 closed
 
     bool strengthIsStandard (int slot) const noexcept { return velmap::isIdentity (strength[(size_t) slot]); }
     bool strengthIsStandard() const noexcept
@@ -61,7 +62,10 @@ struct CymbalVelocityMap
     }
     bool bell1IsFlat() const noexcept { return velmap::isFlat (bell1, 0.0f); }
     bool bell2IsFlat() const noexcept { return velmap::isFlat (bell2, 0.0f); }
-    bool pedalIsStandard() const noexcept { return velmap::isIdentity (pedal); }
+    bool pedalIsStandard() const noexcept
+    {
+        return std::all_of (pedal.begin(), pedal.end(), [] (const velmap::VelPoint& p) { return velmap::sameValue (p.y, 127.0f - p.x); });
+    }
     bool isStandard() const noexcept
     {
         return strengthIsStandard() && bell1IsFlat() && bell2IsFlat() && ! swellEdited[0] && ! swellEdited[1] && pedalIsStandard();
@@ -84,7 +88,7 @@ struct CymbalVelocityMap
         velmap::sanitiseCurve (bell2, kBellRange, 0.0f, 0.0f);
         for (auto& c : swell)
             velmap::sanitiseCurve (c, kSwellRange, 0.0f, 0.0f);
-        velmap::sanitiseCurve (pedal, kPedalRange, 0.0f, 127.0f);
+        velmap::sanitiseCurve (pedal, kPedalRange, 127.0f, 0.0f);
     }
 };
 

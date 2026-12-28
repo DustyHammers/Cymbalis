@@ -71,6 +71,7 @@ const std::vector<CymbalKey>& cymbalKeys()
         { kHhMaxOpenKey, &CymbalTuning::hhMaxOpen },
         { kHhSplashWindowKey, &CymbalTuning::hhSplashWindowMs },
         { kHhSplashReopenKey, &CymbalTuning::hhSplashReopen },
+        { kHhFootRearmKey, &CymbalTuning::hhFootRearm },
         { "cascade_amount", &CymbalTuning::cascadeAmount },
         { "cascade_threshold_db", &CymbalTuning::cascadeThresholdDb },
         { "cascade_speed_ms", &CymbalTuning::cascadeSpeedMs },
@@ -787,6 +788,8 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
     if (! (t.cymbal.hhSplashWindowMs >= kHhSplashWindowMin && t.cymbal.hhSplashWindowMs <= kHhSplashWindowMax)
         || ! (t.cymbal.hhSplashReopen >= kHhSplashReopenMin && t.cymbal.hhSplashReopen <= kHhSplashReopenMax))
         throw std::runtime_error("tuning: hh_splash_window_ms must lie in 50 to 400 and hh_splash_reopen in 5 to 80");
+    if (! (t.cymbal.hhFootRearm >= kHhFootRearmMin && t.cymbal.hhFootRearm <= kHhFootRearmMax))
+        throw std::runtime_error("tuning: hh_foot_rearm must lie in 10 to 80");
     if (! chainSettingsValid (t.cymbal))
         throw std::runtime_error("tuning: a chain_ value lies outside its range (ChainSettings.h)");
     if (! jingleSettingsValid (t.cymbal))

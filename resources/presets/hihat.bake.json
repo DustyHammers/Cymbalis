@@ -1487,8 +1487,9 @@
       "hh_free_ring": false,
       "hh_tip_modes_db": 0.0,
       "hh_max_open": 100.0,
-      "hh_splash_window_ms": 150.0,
-      "hh_splash_reopen": 25.0
+      "hh_splash_window_ms": 50.0,
+      "hh_splash_reopen": 50.0,
+      "hh_foot_rearm": 30.0
     }
   },
   "geometry": {
