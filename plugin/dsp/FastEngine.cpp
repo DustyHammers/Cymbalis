@@ -2290,8 +2290,8 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
         if (hihat_)
         {
             // What the pedal does to it over this block (HiHat.level_step), then each band's
-            // envelope times its gain. A TIP or EDGE strike fades out over the end fade before
-            // kHiHatMaxRingS.
+            // envelope times its gain. A TIP or EDGE strike fades out over the end fade before its
+            // bake's max_ring_s (8 s unless the bake says otherwise).
             double blend = 0.0;
             const PedalStep step = hiHatPedalStep(c, t0, t1, openNow, rateDone, blend);
             const double dt = t1 - t0;
@@ -2299,8 +2299,8 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
             if (c.hhOpens)
             {
                 const double fadeS = bake_->hihat.endFadeS;
-                fade0 = clamp01((kHiHatMaxRingS - (t0 - c.tStrike)) / fadeS);
-                fade1 = clamp01((kHiHatMaxRingS - (t1 - c.tStrike)) / fadeS);
+                fade0 = clamp01((bake_->hihat.maxRingS - (t0 - c.tStrike)) / fadeS);
+                fade1 = clamp01((bake_->hihat.maxRingS - (t1 - c.tStrike)) / fadeS);
             }
             double level = 0.0, gain = 0.0;
             for (int band = 0; band < kExcitationBands; ++band)
@@ -2342,7 +2342,7 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
                     const double m = kHiHatStepMax * dt;
                     const bool ends = v0 > 0.0 && v1 > 0.0;
                     const double s = ends ? std::log(v1 / v0) : 0.0;
-                    const double sc = v0 < kHiHatFloor || v1 < kHiHatFloor ? -c.hhRate0[bs] * dt : std::min(std::max(s, -m), m);
+                    const double sc = v0 < kHiHatFloor || v1 < kHiHatFloor ? -c.hhTail[bs] * dt : std::min(std::max(s, -m), m);
                     double slope = sc;
                     if (step == PedalStep::opening)
                         slope = std::min((1.0 - blend) * sc - blend * std::max(hhRateNowRaw_[bs], c.hhRingFloor * hhRateMedianNow_) * dt,
@@ -7336,6 +7336,10 @@ void FastEngine::setupHiHat()
     hhWEdge_.assign(size_t(n_), 0.0);
     hhWMod_.assign(size_t(n_), 0.0);
     hhWLo_.assign(size_t(n_), 0.0);
+    hhWOpenT_.assign(size_t(n_), 0.0);
+    hhWOpenE_.assign(size_t(n_), 0.0);
+    hhWK0_.assign(size_t(n_), 0.0);
+    hhWK1_.assign(size_t(n_), 0.0);
     hhWHi_.assign(size_t(n_), 0.0);
     hhLnRate_.resize(h.rates.size());
     for (size_t i = 0; i < h.rates.size(); ++i)
@@ -7356,9 +7360,10 @@ void FastEngine::setupHiHat()
 void FastEngine::hiHatClosedLevel(int articulation, double v, double* out) const noexcept
 {
     const HiHatData& h = bake_->hihat;
-    const auto& l0 = h.knots[size_t(h.closed[articulation][0])].levelDb;
-    const auto& l1 = h.knots[size_t(h.closed[articulation][1])].levelDb;
-    const auto& l2 = h.knots[size_t(h.closed[articulation][2])].levelDb;
+    const int* ix = articulation == 3 ? h.foot : h.closed[articulation];
+    const auto& l0 = h.knots[size_t(ix[0])].levelDb;
+    const auto& l1 = h.knots[size_t(ix[1])].levelDb;
+    const auto& l2 = h.knots[size_t(ix[2])].levelDb;
     const double v0 = h.closedVelocity[0], v1 = h.closedVelocity[1], v2 = h.closedVelocity[2];
     for (size_t b = 0; b < size_t(kExcitationBands); ++b)
     {
@@ -7396,16 +7401,17 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
         const double* ln = nullptr;
         int frames = 0;
         double coef = 0.0;
+        const double* tail = nullptr; // the knot's tail rates (amplitude, 1/s), or none
     };
-    std::array<Term, 6> terms {}; // at most five: the closed TIP and EDGE knots at v (two each) and an open knot (BLEND POSITION 2)
+    std::array<Term, 12> terms {}; // at most eight: the closed or open TIP and EDGE knots around v (two each, BLEND POSITION 2), on both sides of the openness
     int nTerms = 0, frames = 1;
     std::array<double, kExcitationBands> constant {}; // per band, added to the log envelope
     double* w = scratchVel_.data();
     std::fill(w, w + n, 0.0);
-    auto addTerm = [&](const std::vector<double>& ln, int knotFrames, double coef) {
+    auto addTerm = [&](const std::vector<double>& ln, int knotFrames, double coef, const HiHatKnot* kn = nullptr) {
         if (coef == 0.0)
             return;
-        terms[size_t(nTerms++)] = Term { ln.data(), knotFrames, coef };
+        terms[size_t(nTerms++)] = Term { ln.data(), knotFrames, coef, kn != nullptr && !kn->tailRate.empty() ? kn->tailRate.data() : nullptr };
         frames = std::max(frames, knotFrames);
     };
     auto addWeights = [&](const std::vector<double>& x, double coef) {
@@ -7452,13 +7458,14 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
             i1 = i0 + 1;
             t = (v - vs[i0]) / (vs[i1] - vs[i0]);
         }
-        const int k0 = h.closed[a][i0], k1 = h.closed[a][i1];
+        const int* ix = a == 3 ? h.foot : h.closed[a];
+        const int k0 = ix[i0], k1 = ix[i1];
         addWeights(h.knots[size_t(k0)].weights, wshare * (1.0 - t));
         addWeights(h.knots[size_t(k1)].weights, wshare * t);
         const auto& ln0 = raw ? hhLnRaw_[size_t(k0)] : hhLnStick_[size_t(k0)];
         const auto& ln1 = raw ? hhLnRaw_[size_t(k1)] : hhLnStick_[size_t(k1)];
-        addTerm(ln0, h.knots[size_t(k0)].frames, share * (1.0 - t));
-        addTerm(ln1, h.knots[size_t(k1)].frames, share * t);
+        addTerm(ln0, h.knots[size_t(k0)].frames, share * (1.0 - t), &h.knots[size_t(k0)]);
+        addTerm(ln1, h.knots[size_t(k1)].frames, share * t, &h.knots[size_t(k1)]);
         if (t == 0.0 && v != vs[i0])
         {
             hiHatClosedLevel(a, v, lc);
@@ -7479,7 +7486,7 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
             if (std::fabs(h.knots[size_t(k)].velocity - v) < std::fabs(h.knots[size_t(best)].velocity - v))
                 best = k;
         const HiHatKnot& knot = h.knots[size_t(best)];
-        addTerm(hhLnRaw_[size_t(best)], knot.frames, 1.0);
+        addTerm(hhLnRaw_[size_t(best)], knot.frames, 1.0, &knot);
         addWeights(knot.weights, 1.0);
         hiHatClosedLevel(1, v, lv);
         hiHatClosedLevel(1, knot.velocity, lk);
@@ -7487,7 +7494,7 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
             constant[b] += (lv[b] - lk[b]) * (kLn10 / 20.0);
     }
     else if (art == 2)
-        closed(1, 1.0, 1.0, true); // FOOT: the closed EDGE's own rise
+        closed(h.foot[0] >= 0 ? 3 : 1, 1.0, 1.0, true); // FOOT: its own knots, else the closed EDGE's own rise
     else if (o <= 0.0)
     {
         if (kMix > 0.0)
@@ -7504,36 +7511,80 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
     }
     else
     {
-        // The knots: closed (openness 0), then the open EDGE knots; the two around o.
-        const int nOpen = static_cast<int>(h.open.size());
-        auto xAt = [&](int i) { return i == 0 ? 0.0 : h.knots[size_t(h.open[size_t(i - 1)])].openness; };
+        // The knots: closed (openness 0), then the open knots' openings; the two around o. A TIP strike takes the
+        // open TIP knots where the bake has them (grid 0, at the EDGE's openings), else the EDGE's (grid 1).
+        const bool ownTip = art == 0 && !h.grid[0].empty();
+        const int g = ownTip ? 0 : 1;
+        const int nOpen = static_cast<int>(h.grid[g].size());
+        auto xAt = [&](int i) { return i == 0 ? 0.0 : h.gridOpenness[g][size_t(i - 1)]; };
         int j = 0;
         while (j < nOpen && xAt(j + 1) < o) // searchsorted(xs, o) - 1, within 0 .. len - 2
             ++j;
         j = std::min(j, nOpen - 1);
         const double a = (o - xAt(j)) / (xAt(j + 1) - xAt(j));
         bool haveEdgeLevel = false;
-        // An open knot with weight `share` in the envelope; its mode weights copied into `dst`
-        // unless that is null. FREE RING: the knot that has a free version (the fully open one)
-        // plays it, its smoothed envelope and free weights.
-        auto openKnot = [&](int i, double share, double* dst) {
+        // BLEND POSITION 2 on the tip's own open knots: the open TIP and EDGE knots mixed (shares 1 - k and k), as
+        // closed; on the EDGE's knots (no open tip) the tip's offset from them scaled by 1 - k, as before.
+        const double kMixOpen = ownTip ? 0.0 : kMix;
+        // Opening i (1 ..) of grid ga with weight `share` in the envelope; its mode weights into `dst` unless that is
+        // null. Its knots around v (by velocity): blended in log between the two, else the nearest moved from its
+        // velocity to v by the closed level law (the TIP's for the tip's own knots, else the EDGE's). FREE RING: an
+        // opening of one knot that has a free version (the fully open one) plays it.
+        auto openKnot = [&](int ga, int i, double share, double* dst) {
             if (share == 0.0)
                 return;
-            const int k = h.open[size_t(i - 1)];
-            const HiHatKnot& knot = h.knots[size_t(k)];
-            const bool freeRing = hhFreeRing_ && !knot.weightsFree.empty();
-            const std::vector<double>& knotWeights = freeRing ? knot.weightsFree : knot.weights;
-            addTerm(freeRing ? hhLnStickFree_[size_t(k)] : hhLnStick_[size_t(k)], knot.frames, share);
-            // Moved from its own velocity to v by the closed EDGE's level change.
-            if (!haveEdgeLevel)
+            const auto& ks = h.grid[ga][size_t(i - 1)];
+            int k0 = ks.front(), k1 = ks.front();
+            double t = 0.0;
+            if (ks.size() > 1)
             {
-                hiHatClosedLevel(1, v, lv);
-                haveEdgeLevel = true;
+                if (v >= h.knots[size_t(ks.back())].velocity)
+                    k0 = k1 = ks.back();
+                else if (v > h.knots[size_t(ks.front())].velocity)
+                {
+                    size_t r = 1;
+                    while (h.knots[size_t(ks[r])].velocity < v)
+                        ++r;
+                    k0 = ks[r - 1];
+                    k1 = ks[r];
+                    t = (v - h.knots[size_t(k0)].velocity) / (h.knots[size_t(k1)].velocity - h.knots[size_t(k0)].velocity);
+                }
             }
-            hiHatClosedLevel(1, knot.velocity, lk);
-            for (size_t b = 0; b < nb; ++b)
-                constant[b] += share * (lv[b] - lk[b]) * (kLn10 / 20.0);
-            if (art == 0)
+            const HiHatKnot& knot = h.knots[size_t(k0)];
+            const bool freeRing = hhFreeRing_ && ks.size() == 1 && !knot.weightsFree.empty();
+            const double* knotWeightsP = nullptr;
+            double* kw = (dst == hhWOpenT_.data() || dst == hhWOpenE_.data()) ? (dst == hhWOpenT_.data() ? hhWK0_.data() : hhWK1_.data()) : hhWK0_.data();
+            if (freeRing)
+                knotWeightsP = knot.weightsFree.data();
+            else if (k1 == k0)
+                knotWeightsP = knot.weights.data();
+            else
+            {
+                const auto& w0 = knot.weights;
+                const auto& w1 = h.knots[size_t(k1)].weights;
+                for (size_t m = 0; m < n; ++m)
+                    kw[m] = (1.0 - t) * w0[m] + t * w1[m];
+                knotWeightsP = kw;
+            }
+            struct View { const double* p; size_t sz; const double& operator[](size_t q) const { return p[q]; } const double* begin() const { return p; } const double* end() const { return p + sz; } };
+            const View knotWeights { knotWeightsP, n };
+            addTerm(freeRing ? hhLnStickFree_[size_t(k0)] : hhLnStick_[size_t(k0)], knot.frames, share * (1.0 - t), &knot);
+            if (k1 != k0)
+                addTerm(hhLnStick_[size_t(k1)], h.knots[size_t(k1)].frames, share * t, &h.knots[size_t(k1)]);
+            if (t == 0.0 && v != knot.velocity)
+            {
+                double lg[kExcitationBands];
+                hiHatClosedLevel(ga, v, lg);
+                hiHatClosedLevel(ga, knot.velocity, lk);
+                for (size_t bb = 0; bb < nb; ++bb)
+                    constant[bb] += share * (lg[bb] - lk[bb]) * (kLn10 / 20.0);
+                if (ga == 1 && !haveEdgeLevel)
+                {
+                    std::copy(lg, lg + nb, lv);
+                    haveEdgeLevel = true;
+                }
+            }
+            if (art == 0 && ga == 1)
             {
                 // The tip at an opening (there is no open tip capture): the EDGE's envelope
                 // there with the knot's own modes, times the closed tip/edge level difference at
@@ -7543,6 +7594,11 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                 // openness of it off.
                 double lt[kExcitationBands], d[kExcitationBands];
                 hiHatClosedLevel(0, v, lt);
+                if (!haveEdgeLevel)
+                {
+                    hiHatClosedLevel(1, v, lv);
+                    haveEdgeLevel = true;
+                }
                 const double mb = 0.5 * static_cast<double>(nb - 1);
                 double md = 0.0;
                 for (size_t b = 0; b < nb; ++b)
@@ -7561,7 +7617,7 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                 const double slope = sxy / sxx;
                 const double keep = 1.0 - hhTipOpenLevel_ * knot.openness;
                 for (size_t b = 0; b < nb; ++b)
-                    constant[b] += share * keep * (1.0 - kMix) * (md + slope * (static_cast<double>(b) - mb)) * (kLn10 / 20.0);
+                    constant[b] += share * keep * (1.0 - kMixOpen) * (md + slope * (static_cast<double>(b) - mb)) * (kLn10 / 20.0);
                 // TIP MODES: the knot's weights lean towards the modes a tip strike favours, per mode
                 // r = (w_tip + 0.001) / (w_edge + 0.001) of the closed TIP's and EDGE's weights at v,
                 // clamped to +-value dB; each band back to the knot's own norm in it.
@@ -7587,15 +7643,28 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                                 hhWMod_[size_t(m)] *= g;
                         }
                     }
-                    if (kMix > 0.0) // BLEND POSITION 2: towards the knot's own (the EDGE's) weights, in energy
+                    if (kMixOpen > 0.0) // BLEND POSITION 2: towards the knot's own (the EDGE's) weights, in energy
                         for (size_t m = 0; m < n; ++m)
-                            hhWMod_[m] = std::sqrt((1.0 - kMix) * hhWMod_[m] * hhWMod_[m] + kMix * knotWeights[m] * knotWeights[m]);
+                            hhWMod_[m] = std::sqrt((1.0 - kMixOpen) * hhWMod_[m] * hhWMod_[m] + kMixOpen * knotWeights[m] * knotWeights[m]);
                     std::copy(hhWMod_.begin(), hhWMod_.end(), dst);
                     return;
                 }
             }
             if (dst != nullptr)
                 std::copy(knotWeights.begin(), knotWeights.end(), dst);
+        };
+        // An opening as a TIP or EDGE strike plays it: with the tip's own knots and BLEND POSITION 2, both mixed.
+        auto openSide = [&](int i, double share, double* dst) {
+            if (ownTip && kMix > 0.0)
+            {
+                openKnot(0, i, share * (1.0 - kMix), dst ? hhWOpenT_.data() : nullptr);
+                openKnot(1, i, share * kMix, dst ? hhWOpenE_.data() : nullptr);
+                if (dst != nullptr)
+                    for (size_t m = 0; m < n; ++m)
+                        dst[m] = std::sqrt((1.0 - kMix) * hhWOpenT_[m] * hhWOpenT_[m] + kMix * hhWOpenE_[m] * hhWOpenE_[m]);
+            }
+            else
+                openKnot(g, i, share, dst);
         };
         // The envelope between the two knots, and the mode weights blended in energy with the
         // same share. Between closed and the first open knot the closed side's are the closed
@@ -7610,8 +7679,8 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                     closed(1, (1.0 - a) * kMix, 0.0, false);
             }
             else
-                openKnot(j, 1.0 - a, nullptr);
-            openKnot(j + 1, a, w);
+                openSide(j, 1.0 - a, nullptr);
+            openSide(j + 1, a, w);
         }
         else
         {
@@ -7630,8 +7699,8 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
                 }
             }
             else
-                openKnot(j, 1.0 - a, lo);
-            openKnot(j + 1, a, hi);
+                openSide(j, 1.0 - a, lo);
+            openSide(j + 1, a, hi);
             for (size_t m = 0; m < n; ++m)
                 w[m] = std::sqrt((1.0 - aw) * lo[m] * lo[m] + aw * hi[m] * hi[m]);
         }
@@ -7654,8 +7723,32 @@ double FastEngine::hiHatEnvelope(Component& c, int art, double o, double v) noex
             const size_t m = std::min(nf, size_t(tm.frames));
             for (size_t k = 0; k < m; ++k)
                 L[k] += tm.coef * x[k];
-            for (size_t k = m; k < nf; ++k)
-                L[k] += tm.coef * lnPad;
+            if (tm.tail != nullptr) // past its last frame, on at its tail rate
+            {
+                const double x1 = x[m - 1], rs = tm.tail[b] * h.frameS;
+                for (size_t k = m; k < nf; ++k)
+                    L[k] += tm.coef * (x1 - rs * static_cast<double>(k - (m - 1)));
+            }
+            else
+                for (size_t k = m; k < nf; ++k)
+                    L[k] += tm.coef * lnPad;
+        }
+    }
+    // The strike's ring rate past its envelope: the knots' tails blended by their weights, when every knot has one.
+    hhTailOn_ = nTerms > 0;
+    for (int q = 0; q < nTerms; ++q)
+        hhTailOn_ = hhTailOn_ && terms[size_t(q)].tail != nullptr;
+    if (hhTailOn_)
+    {
+        double cs = 0.0;
+        for (int q = 0; q < nTerms; ++q)
+            cs += terms[size_t(q)].coef;
+        for (size_t b = 0; b < nb; ++b)
+        {
+            double rr = 0.0;
+            for (int q = 0; q < nTerms; ++q)
+                rr += terms[size_t(q)].coef * terms[size_t(q)].tail[b];
+            hhTailRate_[b] = rr / cs;
         }
     }
     vecmath::expArray(hhLog_.data(), hhExp_.data(), static_cast<int>(nb * nf));
@@ -7697,7 +7790,7 @@ double FastEngine::hiHatEnvelopeAt(const Component& c, int band, double te) cons
     if (c.hhOpens && kf >= static_cast<double>(last - 1))
     {
         const float* e = c.hhEnv.data() + size_t(band) * size_t(bake_->hihat.maxFrames + 1);
-        return e[last - 1] * std::exp(-c.hhRate0[size_t(band)] * (kf - static_cast<double>(last - 1)) * bake_->hihat.frameS);
+        return e[last - 1] * std::exp(-c.hhTail[size_t(band)] * (kf - static_cast<double>(last - 1)) * bake_->hihat.frameS);
     }
     if (kf >= static_cast<double>(last))
         return 0.0;
@@ -8140,7 +8233,7 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
         comp.envKeep = envRingKeepS_;
     }
     // It ends when every band's envelope time reaches the end fade's zero (FOOT); a TIP or EDGE
-    // strike rings on past its envelope (hiHatEnvelopeAt) to -120 dB, or ends at kHiHatMaxRingS.
+    // strike rings on past its envelope (hiHatEnvelopeAt) to -120 dB, or ends at its bake's max_ring_s.
     const double end = static_cast<double>(comp.hhFrames - 1) * h.frameS;
     comp.envWindow = 0.0;
     for (size_t j = 0; j < size_t(kExcitationBands); ++j)
@@ -8161,7 +8254,7 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     }
     comp.hhOpens = art != 2; // TIP, EDGE and SPLASH ring on past their envelopes
     if (comp.hhOpens)
-        comp.envWindow = kHiHatMaxRingS;
+        comp.envWindow = h.maxRingS;
     // SPLASH: its envelope from its FOOT's time (struck by the pedal), else from its own.
     comp.hhSplash = art == 3;
     comp.hhEnvT0 = comp.hhSplash && splashFootNext_ >= 0.0 ? std::max(strikeTime - splashFootNext_, 0.0) : 0.0;
@@ -8218,6 +8311,15 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     comp.hhLogRate.fill(0.0);
     if (comp.hhChoke || comp.hhOpens)
         hiHatRate(oStrike, comp.hhRate0.data(), comp.hhRingFloor);
+    // Past its envelope it rings on at its openness's rate, or at its knots' own tails (RING FLOOR as hiHatRate
+    // applies it). The openness's rate stays the reference for what the pedal does to it.
+    comp.hhTail = comp.hhRate0;
+    if (comp.hhOpens && hhTailOn_)
+    {
+        const double fl = comp.hhRingFloor > 0.0 ? comp.hhRingFloor * hiHatRateMedian(hhTailRate_.data()) : 0.0;
+        for (size_t b = 0; b < size_t(kExcitationBands); ++b)
+            comp.hhTail[b] = std::max(hhTailRate_[b], fl);
+    }
     comp.hhRateRef = comp.hhRate0;
     if (jingle_.built())
     {
