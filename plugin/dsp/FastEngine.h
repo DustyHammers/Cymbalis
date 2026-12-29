@@ -623,6 +623,7 @@ private:
     Component& allocateHiHat() noexcept;
     double pedalAt(double t) const noexcept;
     void footStrike() noexcept;
+    void footFire(double v) noexcept;
     int envBandOf(int mode) const noexcept { return hihat_ ? modeBand_[size_t(mode)] : bake_->edgeNpz.bandIndex[size_t(mode)]; }
 
     std::shared_ptr<const BakeData> bake_;
@@ -1095,6 +1096,11 @@ private:
     // (Component::hhSwellS): a fast close's FOOT and SPLASH are about 16 ms apart and fuse; a slow close's, 30 ms
     // and more, were heard as a double attack (the owner, 2026-12-29).
     static constexpr double kSplashSwellAfterS = 0.02, kSplashSwellStartDb = -30.0;
+    // A FOOT fires where the smoothed openness falls under footClosedBelow; on a slower close than footFullSpeed that is
+    // before the hats shut (0.05 / 2.5 per s: 20 ms). Its strike waits the extra time a close at its speed takes over a
+    // full-speed one, footClosedBelow x (1 / speed - 1 / footFullSpeed), at most this, so a soft FOOT and its splash
+    // keep a loud one's timing (the owner, 2026-12-29: a soft splash should sound as a loud one, lower).
+    static constexpr double kFootShutMaxS = 0.04;
     std::vector<int8_t> hhArt_;
     // The inferred bell (docs/PORT_MAP.md, "Hi-hat"): per slot whether its strikes take the bell gains
     // (BELL, BELL_SHOULDER); the bell row a strike takes (made at load). The two knots whose mode
@@ -1132,6 +1138,9 @@ private:
     uint64_t footStrikes_ = 0;
     uint64_t swellJoins_ = 0;
     double lastFootTime_ = -1.0, lastFootVelocity_ = 0.0;
+    // A FOOT read from a slower close than footFullSpeed is struck when its hats shut (footStrike): footPendingAt_
+    // (< 0: none) at footPendingV_.
+    double footPendingAt_ = -1.0, footPendingV_ = 0.0;
     // The foot splash: after a FOOT, armed until splashUntil_ (< 0: not armed), with the FOOT's
     // time and velocity and the reopen level then; one SPLASH per FOOT (splashStrike). The next
     // SPLASH strike's envelope starts at splashFootNext_ (< 0: at its own time, as when struck

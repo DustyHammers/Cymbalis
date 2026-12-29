@@ -1120,8 +1120,18 @@ void FastEngine::process(float* left, float* right, int numSamples) noexcept
     while (done < numSamples)
     {
         int m = numSamples - done;
-        bool fire = false, splash = false;
-        if (isPrepared() && hhFootSlot_ >= 0)
+        bool fire = false, splash = false, pending = false;
+        if (isPrepared() && hhFootSlot_ >= 0 && footPendingAt_ >= 0.0)
+        {
+            // A FOOT waiting for its hats to shut (footStrike): struck at its sample; nothing else fires before it.
+            const double k = std::ceil((footPendingAt_ - timeSeconds()) * sr_ - 1e-9);
+            if (k < static_cast<double>(m))
+            {
+                m = std::max(0, static_cast<int>(k));
+                pending = true;
+            }
+        }
+        else if (isPrepared() && hhFootSlot_ >= 0)
         {
             const double t = timeSeconds();
             const double o = pedalAt(t);
@@ -1177,7 +1187,9 @@ void FastEngine::process(float* left, float* right, int numSamples) noexcept
             processSpan(left + done, right + done, m);
             done += m;
         }
-        if (fire)
+        if (pending)
+            footFire(footPendingV_);
+        else if (fire)
             footStrike();
         else if (splash)
             splashStrike();
@@ -8005,6 +8017,7 @@ void FastEngine::setPedal(double openness, bool immediate) noexcept
     {
         footArmed_ = target >= hhFootRearm_;
         footTapLow_ = false;
+        footPendingAt_ = -1.0;
         return;
     }
     // The fast tap: armed, a CC under footClosedBelow and then a later CC back up before the
@@ -8051,6 +8064,23 @@ void FastEngine::footStrike() noexcept
     const double v = std::min(std::max(speed / h.footFullSpeed, h.footMinVelocity), 1.0);
     footArmed_ = false;
     footTapLow_ = false;
+    // A slower close than footFullSpeed: struck when its hats shut, the extra time its close takes (kFootShutMaxS).
+    const double wait = speed > 0.0 ? std::min(h.footClosedBelow * (1.0 / speed - 1.0 / h.footFullSpeed), kFootShutMaxS)
+                                     : kFootShutMaxS;
+    if (wait * sr_ >= 1.0)
+    {
+        footPendingAt_ = t + wait;
+        footPendingV_ = v;
+        return;
+    }
+    footFire(v);
+}
+
+// FOOT struck at velocity v, now (footStrike, or at its pending time).
+void FastEngine::footFire(double v) noexcept
+{
+    const double t = timeSeconds();
+    footPendingAt_ = -1.0;
     ++footStrikes_;
     lastFootTime_ = t;
     lastFootVelocity_ = v;
