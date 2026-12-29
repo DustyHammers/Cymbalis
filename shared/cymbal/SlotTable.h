@@ -155,7 +155,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 20;
+constexpr int kNumPresets = 21;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -415,6 +415,19 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
         kNoRow,
     }} },
+    // 14" MEDIUM-THIN HI HATS (2026-12-29; docs/PORT_MAP.md, "14\" MEDIUM-THIN HI HATS"): a pair of 14" medium-thin hats
+    // (938 g top, 1220 g bottom) made from the owner's multisampled recordings of them, a full hi-hat bake of its own
+    // (medium_thin_hihats_14.bake.json, 1946 modes, made in the project session) with open TIP knots, velocities at
+    // every opening and FOOT knots of its own. 14" HI HATS' rows, notes, pedal and Blend Position controls, notes of
+    // its own (note set 4); its own wireframe, the top cymbal's profile from the owner's photo, evenly lathed.
+    { "medium_thin_hihats_14", "14\" MEDIUM-THIN HI HATS", "medium_thin_hihats_14.bake.json", &ui::kMediumThinHiHatTopShape, {{
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
+        kNoRow,
+    }}, "BELL", true, true, true },
 }};
 
 // The cymbal categories (moved here from Modalis's kit, plugin/KitCymbals.h, on 2026-12-17, so every preset
@@ -461,6 +474,7 @@ constexpr std::array<PresetCategoryLine, kNumPresets> kPresetCategories { {
     { "splash_6", CymbalCategory::splash },          // 6" SPLASH
     { "china_18_low", CymbalCategory::china },       // 18" CHINA LOW
     { "thin_dark_crash_18", CymbalCategory::crash }, // 18" THIN DARK CRASH
+    { "medium_thin_hihats_14", CymbalCategory::hiHat }, // 14" MEDIUM-THIN HI HATS
 } };
 static_assert ([] {
     for (size_t k = 0; k < kPresets.size(); ++k)
@@ -574,9 +588,9 @@ constexpr int presetIndexOfId (const char* id) noexcept
     }
     return -1;
 }
-static_assert (kNumNoteSets == 4 && noteSet (presetIndexOfId ("hihat")) == 1 && noteSet (presetIndexOfId ("raven_hihats_15")) == 2
-                   && noteSet (presetIndexOfId ("thin_dark_hihats_14")) == 3,
-               "14\" HI HATS plays note set 1, 15\" RAVEN HIHATS set 2, 14\" THIN DARK HI HATS set 3");
+static_assert (kNumNoteSets == 5 && noteSet (presetIndexOfId ("hihat")) == 1 && noteSet (presetIndexOfId ("raven_hihats_15")) == 2
+                   && noteSet (presetIndexOfId ("thin_dark_hihats_14")) == 3 && noteSet (presetIndexOfId ("medium_thin_hihats_14")) == 4,
+               "14\" HI HATS plays note set 1, 15\" RAVEN HIHATS set 2, 14\" THIN DARK HI HATS set 3, 14\" MEDIUM-THIN HI HATS set 4");
 
 // Whether a row offers a TIP / SHOULDER choice in a preset; that choice is saved with the
 // session, per preset.

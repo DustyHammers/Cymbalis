@@ -648,3 +648,20 @@ The data of 15" RAVEN HIHATS since 2026-12-25: a delta of 14" THIN DARK HI HATS'
   - closed tip: 0.03/0.07/0.13/0.21 s, against the reference's closed hits 0.04/0.07/0.13/0.20 s;
   - open edge: 0.04/0.40/1.00/2.5 s, against 0.10/0.36/0.92/1.9 s.
 - **Approval.** The owner chose SMV in round 2 ("fairly close"), had R3E put into the plugin to try, then asked for it to be a true derivative of the dark hats with a tuning of its own (2026-12-25).
+
+# 14" MEDIUM-THIN HI HATS (2026-12-29)
+
+14" MEDIUM-THIN HI HATS (`medium_thin_hihats_14`): a pair of 14" medium-thin hats (938 g top, 1220 g bottom), made from the owner's multisampled recordings of them (2026-12-28) in the project session, with its own scripts. Neither the recordings, the partial files made from them nor the scripts are in this repo (no SPEAR files, no recorded audio; the repo is public), so there is no source folder under `presets/`: the compiled-in bake is the record. Added only: no existing file changes. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+
+| File | MD5 | What it is |
+|---|---|---|
+| `resources/presets/medium_thin_hihats_14.bake.json` | `87c50ad0b53da159c38930c4f8717359` | the bake as compiled in: modes, knots, bell, trims, skip thresholds, size, loudness tables, tuning block (`docs/BUILDS.md`, "14" MEDIUM-THIN HI HATS") |
+
+## Notes
+
+- **The recordings.** One hit per velocity layer, seven layers each: tip and shoulder closed, at Open 1–5 (evenly spaced) and fully open; foot; foot splash (the owner, 2026-12-28).
+- **The analysis.** As 14" THIN DARK HI HATS' (above): an STFT written as SPEAR's par-text-frame-format, made into the hi-hat format.
+- **The modes.** 1946 in one bank: the partials of the 48 hits used (layers 2, 4 and 7 of each), merged within 0.1 %, up to 24 per band in bands 0–6, up to 150 above.
+- **The knots, the level law, the compact envelopes and tails, the bell:** `docs/PORT_MAP.md`, "14" MEDIUM-THIN HI HATS", "The data".
+- **Before this repo's steps** the bake was MD5 `3cbc5c4a218ff42a1e21dddea07c27f3` (the scratch bake the owner heard, with scratch trims); its notes and generator were then written, its scratch trims removed and the bell's rule kept as text only (its records dropped).
+- **Approval.** The sound by ear by the owner from the project session's velocity ladders (rounds 1–3, the compact bake, the bell's A3), the drawing from its mockups (the P1 cross-section, the even lathing), the name and the spec line (2026-12-29).
