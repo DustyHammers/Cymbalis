@@ -417,9 +417,11 @@ private:
         // SPLASH (the foot splash): struck as fully open (hhOpen 1, its rates at 1), it rings on as
         // a TIP or EDGE strike does, but its own choke replaces their choke and opening rule
         // (hiHatPedalStep): hhOMax is the highest smoothed openness since it was struck. Its
-        // envelope is read hhEnvT0 seconds ahead of its strike time (from its FOOT's time).
+        // envelope is read hhEnvT0 seconds ahead of its strike time (from its FOOT's time). Where that is more than
+        // kSplashSwellAfterS (a slow close: FOOT fired well before the pedal shut), it swells in over hhSwellS, twice
+        // the time past it, instead of stepping in partway through its envelope (else 0: as struck).
         bool hhSplash = false;
-        double hhOMax = 0.0, hhEnvT0 = 0.0;
+        double hhOMax = 0.0, hhEnvT0 = 0.0, hhSwellS = 0.0;
         // The edge tail (docs/PORT_MAP.md, live-engine decision 29): a strike on edge_npz of a bake with
         // the edge_tail block. tailJ, tailW: the velw rows its coupling mixes (tailJ, tailJ + 1) and the
         // weight of the second (its remapped velocity, as npzCoupling). Per mode (the bake's modes; twins
@@ -1089,6 +1091,10 @@ private:
     // past the end of its captured data for an opened strike (FLOOR).
     static constexpr double kHiHatOpenBlend = 0.1, kHiHatOpenAfterS = 0.03;
     static constexpr double kHiHatOpenEps = 0.004, kHiHatStepMax = 50.0, kHiHatFloor = 1e-6;
+    // A SPLASH that comes more than this after its FOOT swells in from kSplashSwellStartDb over twice the time past it
+    // (Component::hhSwellS): a fast close's FOOT and SPLASH are about 16 ms apart and fuse; a slow close's, 30 ms
+    // and more, were heard as a double attack (the owner, 2026-12-29).
+    static constexpr double kSplashSwellAfterS = 0.02, kSplashSwellStartDb = -30.0;
     std::vector<int8_t> hhArt_;
     // The inferred bell (docs/PORT_MAP.md, "Hi-hat"): per slot whether its strikes take the bell gains
     // (BELL, BELL_SHOULDER); the bell row a strike takes (made at load). The two knots whose mode

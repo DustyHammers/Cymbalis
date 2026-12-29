@@ -2302,6 +2302,15 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
                 fade0 = clamp01((bake_->hihat.maxRingS - (t0 - c.tStrike)) / fadeS);
                 fade1 = clamp01((bake_->hihat.maxRingS - (t1 - c.tStrike)) / fadeS);
             }
+            // A SPLASH long after its FOOT swells in (kSplashSwellAfterS) over hhSwellS: from kSplashSwellStartDb,
+            // easing into its level (in dB, start x (1 - x)^2).
+            if (c.hhSwellS > 0.0)
+            {
+                const double k = kSplashSwellStartDb * (kLn10 / 20.0);
+                const double x0 = 1.0 - clamp01((t0 - c.tStrike) / c.hhSwellS), x1 = 1.0 - clamp01((t1 - c.tStrike) / c.hhSwellS);
+                fade0 *= std::exp(k * x0 * x0);
+                fade1 *= std::exp(k * x1 * x1);
+            }
             double level = 0.0, gain = 0.0;
             for (int band = 0; band < kExcitationBands; ++band)
             {
@@ -8258,6 +8267,7 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     // SPLASH: its envelope from its FOOT's time (struck by the pedal), else from its own.
     comp.hhSplash = art == 3;
     comp.hhEnvT0 = comp.hhSplash && splashFootNext_ >= 0.0 ? std::max(strikeTime - splashFootNext_, 0.0) : 0.0;
+    comp.hhSwellS = comp.hhSplash ? 2.0 * std::max(comp.hhEnvT0 - kSplashSwellAfterS, 0.0) : 0.0;
 
     // Attack band gains, as on every preset (the hi-hat's articulations all take them).
     {
