@@ -655,7 +655,7 @@ The data of 15" RAVEN HIHATS since 2026-12-25: a delta of 14" THIN DARK HI HATS'
 
 | File | MD5 | What it is |
 |---|---|---|
-| `resources/presets/medium_thin_hihats_14.bake.json` | `87c50ad0b53da159c38930c4f8717359` | the bake as compiled in: modes, knots, bell, trims, skip thresholds, size, loudness tables, tuning block (`docs/BUILDS.md`, "14" MEDIUM-THIN HI HATS") |
+| `resources/presets/medium_thin_hihats_14.bake.json` | `9777e36078387a7c74c1266bf86ad7e6` (`87c50ad0b53da159c38930c4f8717359` before its splash values, 2026-12-29) | the bake as compiled in: modes, knots, bell, trims, skip thresholds, size, loudness tables, tuning block (`docs/BUILDS.md`, "14" MEDIUM-THIN HI HATS") |
 
 ## Notes
 
