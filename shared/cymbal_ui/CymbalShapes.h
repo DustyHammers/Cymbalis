@@ -856,6 +856,55 @@ inline constexpr CymbalShape thinDarkHiHat (const char* key, bool top, const Cym
 inline constexpr CymbalShape kThinDarkHiHatBottomShape = thinDarkHiHat ("thin_dark_hh_bottom", false, nullptr);
 inline constexpr CymbalShape kThinDarkHiHatTopShape = thinDarkHiHat ("thin_dark_hh_top", true, &kThinDarkHiHatBottomShape);
 
+// 14" MEDIUM-THIN HI HATS (2026-12-29, approved by the owner from the project session's mockups: P1 and the even
+// lathing): 14" THIN DARK HI HATS' finish (18" CHINA LOW's even light gold, no rings, no hammering), its lathing evenly
+// spaced: the mesh's bow rings evenly spaced about every 0.042 R (bowRings), and a lathe line halfway between each two
+// rings, on the bell and on the bow, so rings and lathe lines alternate at one spacing. The top cymbal's own profile,
+// from the owner's photo of a top hat: a bell 1.7" across its radius (0.243 R), a dome 0.6" high, the bow falling 0.6"
+// to the rim nearly straight; the bottom cymbal 14" HI HATS' profile. The cross-section under the Blend Position
+// controls follows the top's profile.
+inline constexpr std::array<ProfilePoint, 13> kMediumThinHiHatTopProfile { {
+    { 0.0, 1.22 }, { 0.4, 1.20 }, { 0.8, 1.13 }, { 1.15, 1.00 }, { 1.45, 0.83 }, { 1.62, 0.68 }, { 1.7, 0.62 },
+    { 2.3, 0.55 }, { 3.5, 0.42 }, { 4.7, 0.29 }, { 5.8, 0.16 }, { 6.5, 0.07 }, { 7.0, 0.0 },
+} };
+
+inline constexpr CymbalShape mediumThinHiHat (const char* key, bool top, const CymbalShape* lower)
+{
+    CymbalShape s = kHiHatShapeBase;
+    s.key = key;
+    if (top)
+    {
+        for (std::size_t k = 0; k < kMediumThinHiHatTopProfile.size(); ++k)
+            s.profile[k] = kMediumThinHiHatTopProfile[k];
+        s.numProfile = (int) kMediumThinHiHatTopProfile.size();
+        s.bell = 1.7 / 7.0;
+    }
+    // The bell's rings are the mesh's standard ones (Geometry::buildMesh: linspace (0.03, bell, max (4, bell / 0.04))).
+    const double b = s.bell;
+    const int nb = (int) (b / 0.04) > 4 ? (int) (b / 0.04) : 4;
+    const double sb = (b - 0.03) / (nb - 1);
+    s.bowRings = (int) ((1.0 - b) / 0.042 + 0.5);
+    const double sw = (1.0 - b) / s.bowRings;
+    s.gold = { { { 0.03 + sb / 2.0, b, 1.0, sb }, { b + sw / 2.0, 1.0, 1.0, sw } } };
+    s.numGold = 2;
+    s.zoneEdges = false;
+    s.goldStep = sw;
+    s.hasEdgeLines = true; // edge_lines []: no rings at all
+    s.numEdgeLines = 0;
+    s.photoLum = &kPaperThinPhotoLum;
+    s.dented = false;
+    s.inverted = ! top;
+    if (top)
+    {
+        s.lower = { { lower } };
+        s.numLower = 1;
+        s.hardware = Hardware::clutch;
+    }
+    return s;
+}
+inline constexpr CymbalShape kMediumThinHiHatBottomShape = mediumThinHiHat ("medium_thin_hh_bottom", false, nullptr);
+inline constexpr CymbalShape kMediumThinHiHatTopShape = mediumThinHiHat ("medium_thin_hh_top", true, &kMediumThinHiHatBottomShape);
+
 // 20" 13" 9" PRIMAL STACK (2026-12-12, approved by the owner from the project session's mockups
 // STACK_drawing_mockup.png, STACK_20in_B_page.png and STACK_hits_mockup.mp4; the reference's
 // stack_draw): four pieces on one stand (five since 2026-12-21: a 22" china upside down under the 20", its

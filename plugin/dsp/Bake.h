@@ -117,7 +117,7 @@ struct EdgeNpz
 struct HiHatKnot
 {
     std::string id;
-    int articulation = 0;         // 0 TIP, 1 EDGE, 2 SPLASH (the foot splash)
+    int articulation = 0;         // 0 TIP, 1 EDGE, 2 SPLASH (the foot splash), 3 FOOT (its own chick)
     double openness = 0.0;        // 0 closed .. 1 fully open
     double velocity = 0.0;        // the velocity it was captured at
     int frames = 0;               // envelope frames (frameS each)
@@ -128,6 +128,10 @@ struct HiHatKnot
     // FREE RING (the fully open knot only; else empty): the knot as a single free cymbal, its
     // smoothed stick envelope (bands x frames) and its mode weights (unit norm per band).
     std::vector<double> stickFree, weightsFree;
+    // Its tail (optional; empty: none): each band's decay rate (amplitude, 1/s) past its last frame, so a stored
+    // envelope can stop once the band is a steady decay. Blended with a longer knot it goes on at this rate, and a
+    // strike of knots that all have one rings on at their blend of these rates (else at its openness's rate).
+    std::vector<double> tailRate;
 };
 
 struct HiHatData
@@ -138,7 +142,14 @@ struct HiHatData
     // Knot index of the closed TIP [0] and EDGE [1] knots at closedVelocity[0..2].
     int closed[2][3] = { { -1, -1, -1 }, { -1, -1, -1 } };
     double closedVelocity[3] = { 0.3, 0.6, 1.0 };
-    std::vector<int> open;              // the open EDGE knots, openness ascending
+    std::vector<int> open;              // the open EDGE knots, openness ascending (at an opening with several, its loudest)
+    // The open knots by articulation (0 TIP, 1 EDGE) and opening (gridOpenness ascending), each opening's knots by
+    // velocity ascending. grid[1] holds every open EDGE knot; grid[0] the open TIP knots, at the EDGE's openings
+    // (empty: a TIP strike at an opening plays the EDGE's knots, as before).
+    std::vector<double> gridOpenness[2];
+    std::vector<std::vector<int>> grid[2];
+    int foot[3] = { -1, -1, -1 };       // FOOT's own knots at closedVelocity (none: FOOT plays the closed EDGE's rise)
+    double maxRingS = 8.0;              // an open strike ends here at the latest (max_ring_s, 8 to 30 s; 8 when absent)
     std::vector<int> splash;            // the foot splash knots (SPLASH plays them), velocity ascending
     std::vector<double> rateOpenness;   // openness of each row of `rates`, ascending from 0
     std::vector<double> rates;          // rateOpenness x bands: each band's decay rate (amplitude, 1/s)

@@ -73,8 +73,8 @@
 //     choked per band, and a TIP or EDGE strike less open than it opens up (HiHat.level_step):
 //     once opened, its band levels follow a step of their own, which the envelope's dropouts
 //     cannot move. The pedal closing fires FOOT itself. A TIP or EDGE strike rings on past its
-//     captured envelope at its openness's rate, to 120 dB under its peak or kHiHatMaxRingS; a
-//     FOOT ends with its envelope and a 10 ms fade. The shared oscillator carries no decay, and the pool
+//     captured envelope at its openness's rate (or its knots' own tails), to 120 dB under its peak or
+//     the bake's max_ring_s; a FOOT ends with its envelope and a 10 ms fade. The shared oscillator carries no decay, and the pool
 //     holds kMaxPool strikes, none merged: when it is full the quietest is replaced.
 //
 // Thread use: the constructor and prepare() allocate and must not run on the audio
@@ -400,7 +400,8 @@ private:
         double hhOpen = 0.0;
         bool hhChoke = false;           // struck open: the pedal can choke it
         // TIP and EDGE (not FOOT): the pedal opening after the strike opens it up, and past its
-        // captured envelope it rings on at its openness's rate, to -120 dB or kHiHatMaxRingS.
+        // captured envelope it rings on at hhTail (its openness's rate, or its knots' own tails), to
+        // -120 dB or the bake's max_ring_s.
         // hhOpened: it has opened up (from its first opening block on, its band levels follow
         // HiHat.level_step's opened step on every block, whatever the pedal does). hhOpenRef:
         // the highest openness the pedal has opened it to (o_ref, from its own), which the choke
@@ -408,7 +409,7 @@ private:
         // FLOOR at its note-on (a fraction of the median band rate; 0 for FOOT: the raw rates).
         bool hhOpens = false, hhOpened = false;
         double hhChokeT = 0.0, hhT1 = -1.0, hhOpenRef = 0.0, hhRingFloor = 1.0;
-        std::array<double, kExcitationBands> hhGain {}, hhGain1 {}, hhExtra {}, hhRate0 {}, hhLogRate {}, hhPeak {};
+        std::array<double, kExcitationBands> hhGain {}, hhGain1 {}, hhExtra {}, hhRate0 {}, hhTail {}, hhLogRate {}, hhPeak {};
         // The hi-hat with a jingle ring: per band, its modes under 1 kHz's (300 Hz / f x |coupling|)^2, the ring's drive.
         std::array<double, kExcitationBands> hhJingleLow {};
         std::array<double, kExcitationBands> hhRateRef {};
@@ -1086,7 +1087,7 @@ private:
     // step), and the largest log step per second an opened strike takes from its envelope
     // (STEP_MAX); the floor: an envelope under this share of the strike's peak (-120 dB) counts as
     // past the end of its captured data for an opened strike (FLOOR).
-    static constexpr double kHiHatOpenBlend = 0.1, kHiHatOpenAfterS = 0.03, kHiHatMaxRingS = 8.0;
+    static constexpr double kHiHatOpenBlend = 0.1, kHiHatOpenAfterS = 0.03;
     static constexpr double kHiHatOpenEps = 0.004, kHiHatStepMax = 50.0, kHiHatFloor = 1e-6;
     std::vector<int8_t> hhArt_;
     // The inferred bell (docs/PORT_MAP.md, "Hi-hat"): per slot whether its strikes take the bell gains
@@ -1106,6 +1107,8 @@ private:
     std::vector<std::vector<double>> hhLnStick_, hhLnRaw_, hhLnStickFree_; // FREE RING's: the knots that have it
     std::vector<double> hhWTip_, hhWEdge_, hhWMod_; // TIP MODES' scratch: closed TIP and EDGE weights at v, the result
     std::vector<double> hhWLo_, hhWHi_; // the mode weights of the two knots around the openness
+    std::vector<double> hhWOpenT_, hhWOpenE_, hhWK0_, hhWK1_;
+    bool hhTailOn_ = false; std::array<double, kExcitationBands> hhTailRate_ {}; // the last envelope's knots' tail rates (hiHatEnvelope) // an opening's TIP and EDGE weights (BLEND POSITION 2), a knot blend over velocity
     std::vector<double> hhLnRate_, hhLog_, hhExp_;
     std::array<double, kExcitationBands> hhRefPeak_ {}, hhRateNowRaw_ {};
     double hhRateMedianNow_ = 0.0;

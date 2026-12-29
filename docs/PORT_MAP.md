@@ -4527,3 +4527,77 @@ Reported, not changed:
 - **14" THIN DARK HI HATS' packed bake** is 137,499 bytes larger (its raw envelopes).
 - **About twice its former CPU** per voice (1471 modes against 683).
 - **Same id, rows, notes and drawing.** No engine, parameter or saved-state change.
+
+## 14" MEDIUM-THIN HI HATS
+
+Added 2026-12-29. One preset of one bake: **14" MEDIUM-THIN HI HATS** (id `medium_thin_hihats_14`), a pair of 14" medium-thin hats (938 g top, 1220 g bottom, lathed top and bottom) made from the owner's multisampled recordings of them: closed, Open 1–5 and fully open, tip and shoulder, seven velocities each; foot and foot splash, seven velocities each. A full hi-hat bake of its own (not a delta), `resources/presets/medium_thin_hihats_14.bake.json`, made in the project session (`docs/BUILDS.md`, "14" MEDIUM-THIN HI HATS"; `docs/BASELINE_MANIFEST.md`, "14" MEDIUM-THIN HI HATS"). The owner chose the sound by ear from the project session's velocity ladders (rounds 1–3, the compact bake, the bell's A3), the drawing from its mockups (the P1 cross-section, the even lathing) and the name and spec line (2026-12-29). It works as the other hi-hats do; what the recordings add is a far more complete sample base for the open settings, for the tip and the shoulder.
+
+### The engine
+
+The other hats play bit for bit as before (14" HI HATS, 15" RAVEN HIHATS, 14" THIN DARK HI HATS and PRIMAL STACK's hats: `tools/cymbalis_identity`, below): each addition is taken only when a bake has the data for it.
+
+1. **Open TIP knots.** A bake may hold TIP knots at the open EDGE knots' openings (`HiHatData::grid[0]`, at `gridOpenness[0]`, which must be the EDGE's). A TIP strike at an opening then plays the tip's own open knots, not the EDGE's with the tip's offset. With BLEND POSITION 2, a TIP strike mixes the open TIP and EDGE knots (shares 1 − k and k) as it mixes the closed ones; on a bake without open TIP knots it moves the tip's offset from the EDGE's knots by 1 − k, as before.
+2. **Several velocities per opening.** Each opening may hold knots at several velocities (`grid[a][i]`, by velocity ascending). A strike blends the two around its velocity in log; outside their range the nearest is moved from its velocity to the strike's by the closed level law (the TIP's for the tip's own knots, else the EDGE's). `HiHatData::open` keeps each opening's loudest EDGE knot, for what reads it as before (the pedal's rates, FREE RING).
+3. **FOOT knots of its own** (articulation 3, `foot`): FOOT plays its own knots at the closed velocities (0.3, 0.6, 1.0; all three or none) when the bake has them, else the closed EDGE's rise, as before.
+4. **A tail per knot** (`tail_rate`, optional): each band's decay rate past the knot's last frame, so a stored envelope can stop once the band is a steady decay. Blended with a longer knot, a shorter one goes on at its tail (until now: zero past its end). A strike whose knots all have tails rings on past its envelope at their blend of the tails (`comp.hhTail`, RING FLOOR applied as to the openness's rate); else at its openness's rate, as before. The openness's rate (`hhRate0`) stays the reference for what the pedal does to a ringing strike.
+5. **The longest ring per bake** (`hihat.max_ring_s`, 8 to 30 s, 8 when absent): an open strike fades out over the end fade before it (until now 8 s for every bake, `kHiHatMaxRingS`). The new hats' is 20 s: fully open they ring past 8 s.
+
+The loader checks each: open TIP knots at the EDGE's openings only, FOOT knots all three or none, a `tail_rate` of the bands' length, `max_ring_s` within 8–30 s.
+
+### Rows and notes
+
+14" HI HATS' rows exactly, in their slots: the same entries, stick choices, default notes (BELL 53, BOW 42, EDGE 46, BELL2 and BOW2 none), pedal and Blend Position controls. Its notes are its own (note set 4), saved as `note_medium_thin_hihats_14_<row>`; its stick choices as `stick_medium_thin_hihats_14_<row>`. No CHOKE row (the pedal chokes it). Last in the list (index 20), so no other preset moves. Its spec line: B20, 938 g top / 1220 g bottom, LATHED TOP / LATHED BOTTOM (`CymbalSpec.h`).
+
+### The data
+
+- **From recordings, as SPEAR-format partials** (the analysis of 14" THIN DARK HI HATS', `docs/BASELINE_MANIFEST.md`). Neither the recordings nor the partial files are in this repo.
+- **The modes:** 1946 in one bank, as every cymbal's: the partials of the 48 hits used, merged within 0.1 %, up to 24 per band in bands 0–6 and up to 150 above.
+- **The knots (48):** closed TIP and EDGE at 0.3, 0.6 and 1.0 (layers 2, 4 and 7 of the seven); open TIP and EDGE at six openings (Open 1–5 at 0.17, 0.33, 0.5, 0.67 and 0.83, evenly spaced; fully open at 1.0), three velocities each; FOOT and SPLASH, three velocities each, from their own recordings. The open ring as recorded.
+- **The level law:** a band silent in a knot's first 100 ms (the closed shoulder at 0.3, 112–141 Hz) takes its velocity neighbours' level, for the level law only: without it the 0.45 splash played a low "drum" (the owner).
+- **Compact:** envelopes stored to 1.5 s (closed, FOOT), 2.5 s (Open 1–5) and 3.5 s (fully open, SPLASH), each band on along its tail after (a log-linear fit from 0.3 s before the cut to 4 s); every stored value rounded to a 12-bit mantissa (at most 0.001 dB), so the packed bake is 0.90 MB, against 14" HI HATS' 0.91 MB. Against the full envelopes: 0 dB over the first 2 s, 0.6–2.2 dB on the edge's ring at 2–4 s.
+- **The bell, inferred** (no bell recordings): the closed rows as 14" HI HATS' inferred bell (version C) on these hats' closed TIP knots; each open row the closed bell's tone over a bed of the open TIP itself, gain² = (1 − bed) × bell² + bed by energy, the bed rising from 0.20 at Open 1 to 0.40 fully open (the owner: the more closed, the more bell; the more open, the more bow under it; A3 after "a little too exposed").
+
+### Levels (`docs/BUILDS.md`, "14" MEDIUM-THIN HI HATS")
+
+As 14" HI HATS': EDGE matched to NOVA's BOW, capped at the 0.25365 peak; TIP and BOW_SHOULDER at EDGE's trim, FOOT 5 dB and SPLASH 3 dB over it (as the recordings set them against the edge); BELL and BELL_SHOULDER 4.72 dB over TIP (closed, 1.0, the first 500 ms). Tuning block as the other hats' (OUTPUT GAIN −11 dB, HIT VARIATION on, the hi-hat values, SPLASH WINDOW 50 ms, SPLASH REOPEN 50 %, FOOT RE-ARM 30 %).
+
+### Checks (2026-12-29; the Linux build machine, in memory)
+
+1. **Every other preset as on `main` (`61141aa`):** `tools/cymbalis_identity/run.sh` every preset bit for bit at 44.1 and 96 kHz, blocks of 128 and 64; `CymbalisSnapshot` every other page pixel for pixel as the mockup build's (14" THIN DARK HI HATS' page there drew the trial shape), and `tools/cymbalis_identity/wire.sh` every other shape's colours bit for bit, 14" THIN DARK HI HATS' included.
+2. **The new page** pixel for pixel the approved mockup (P1).
+3. **The instrument test:** its rows, notes and bake (48 knots: 18 open TIP, 18 open EDGE, 3 FOOT, 3 SPLASH; a tail on every knot; `max_ring_s` 20); fully open, a TIP hit still rings at 9–10 s (−71 dB re its peak) where 14" HI HATS' has ended at 8 s; the pedal closing fires FOOT and it sounds.
+4. **The pack round trip and the unpack check** (900,927 bytes packed, from 8,003,455 bytes of JSON); `CymbalPageTest` passed; `cymbalis_edgering` passed (no edge data: skipped).
+
+### Cost (`cymbalis_bench --bake`, every slot playing)
+
+20 s, 256-sample blocks, on the x86 Linux build machine (single runs), % of one core:
+
+| Preset | 48 kHz | 96 kHz |
+|---|---|---|
+| 14" HI HATS | 6.20 % | 9.87 % |
+| 14" THIN DARK HI HATS | 19.20 % | 34.80 % |
+| 14" MEDIUM-THIN HI HATS | 19.47 % | 31.78 % |
+
+As the dark hats' (1946 modes against 2042): 5.1× real time at 48 kHz, 3.1× at 96 kHz. CI's CPU benchmark step runs it at 44.1, 48 and 96 kHz.
+
+### Anything that looks wrong
+
+Reported, not changed:
+
+- **The bake's JSON is 8.0 MB in the repo** (14" HI HATS' 2.2 MB): the rounded values compress in the pack but not as text. Open (the to-do): integer envelopes would need a loader change.
+- **The bell is inferred,** not recorded: it keeps the tip's timing, as every hi-hat bell does.
+- **96 kHz is near the 3× line** (3.1×), as the dark hats are.
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule, Modalis gets:
+
+- **One more one-bake preset,** 14" MEDIUM-THIN HI HATS, `medium_thin_hihats_14`, a HI HAT (`CymbalCategory::hiHat`), one engine copy with its pedal, as the other hats. Modalis's own category table needs a line for it.
+- **Preset indices:** `kNumPresets` 20 → 21, the new hats last (index 20). No preset moves.
+- **Note sets:** `kNumNoteSets` 4 → 5; the new hats play set 4.
+- **The engine** (`plugin/dsp`, built into Modalis's kit cymbals): the five additions above. Every existing bake plays bit for bit, Modalis's kit cymbals with them; `kHiHatMaxRingS` is gone (each bake's `maxRingS`), and `HiHatKnot` and `HiHatData` gain fields.
+- **Bakes:** one full bake, 900,927 bytes packed: the plugin grows by about 0.9 MB.
+- **UI:** the shared shapes gain `kMediumThinHiHatTopShape` and `kMediumThinHiHatBottomShape`, drawn by the cymbal page and needed by the KIT page renderer too.
+- **Spec:** `kPresetSpecs` grows to 6.
+- **CPU:** as 14" THIN DARK HI HATS' per voice.
+- **Nothing else:** no parameters, no saved-state format change, no dhpool change.

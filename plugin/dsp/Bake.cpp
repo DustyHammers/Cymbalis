@@ -211,9 +211,9 @@ void readHiHat(const json::Value& h, const BakeData& b, HiHatData& out, std::vec
         HiHatKnot knot;
         knot.id = k.at("id").string();
         const std::string art = k.at("articulation").string();
-        if (art != "tip" && art != "edge" && art != "splash")
-            throw BakeError("hihat knot " + knot.id + ": articulation must be tip, edge or splash");
-        knot.articulation = art == "tip" ? 0 : art == "edge" ? 1 : 2;
+        if (art != "tip" && art != "edge" && art != "splash" && art != "foot")
+            throw BakeError("hihat knot " + knot.id + ": articulation must be tip, edge, splash or foot");
+        knot.articulation = art == "tip" ? 0 : art == "edge" ? 1 : art == "splash" ? 2 : 3;
         knot.openness = k.at("openness").number();
         knot.velocity = k.at("velocity").number();
         knot.frames = static_cast<int>(k.at("frames").number());
@@ -224,6 +224,13 @@ void readHiHat(const json::Value& h, const BakeData& b, HiHatData& out, std::vec
         if (!k.at("raw").isNull())
             knot.raw = readArray(k.at("raw"), name + ".raw", {nb, size_t(knot.frames)}, rep);
         knot.weights = readArray(k.at("weights"), name + ".weights", {n}, rep);
+        if (const auto* tr = k.find("tail_rate"); tr != nullptr && !tr->isNull())
+        {
+            knot.tailRate = readArray(*tr, name + ".tail_rate", {nb}, rep);
+            for (double x : knot.tailRate)
+                if (!(x >= 0.0) || !std::isfinite(x))
+                    throw BakeError(name + ".tail_rate: rates must be finite and >= 0");
+        }
         const auto lvl = readArray(k.at("level_db"), name + ".level_db", {nb}, rep);
         std::copy(lvl.begin(), lvl.end(), knot.levelDb.begin());
         // FREE RING's version of the knot (optional: the fully open knot).
@@ -253,6 +260,17 @@ void readHiHat(const json::Value& h, const BakeData& b, HiHatData& out, std::vec
             out.splash.push_back(static_cast<int>(i));
             continue;
         }
+        if (k.articulation == 3) // FOOT's own knots: closed, at 0.3, 0.6 and 1.0, played with their raw envelopes
+        {
+            int v = -1;
+            for (int j = 0; j < 3; ++j)
+                if (k.velocity == out.closedVelocity[j])
+                    v = j;
+            if (k.openness != 0.0 || v < 0 || out.foot[v] >= 0 || k.raw.empty())
+                throw BakeError("hihat knot " + k.id + ": FOOT knots are closed, at velocities 0.3, 0.6 and 1.0 once each, with raw envelopes");
+            out.foot[v] = static_cast<int>(i);
+            continue;
+        }
         if (k.openness == 0.0)
         {
             int v = -1;
@@ -265,9 +283,18 @@ void readHiHat(const json::Value& h, const BakeData& b, HiHatData& out, std::vec
         }
         else
         {
-            if (k.articulation != 1)
-                throw BakeError("hihat knot " + k.id + ": an open knot must be an EDGE knot");
-            out.open.push_back(static_cast<int>(i));
+            // An open knot of the TIP or EDGE, into its articulation's grid (sorted below).
+            auto& xs = out.gridOpenness[k.articulation];
+            auto& g = out.grid[k.articulation];
+            size_t at = 0;
+            while (at < xs.size() && xs[at] != k.openness)
+                ++at;
+            if (at == xs.size())
+            {
+                xs.push_back(k.openness);
+                g.emplace_back();
+            }
+            g[at].push_back(static_cast<int>(i));
         }
     }
     for (int a = 0; a < 2; ++a)
@@ -277,7 +304,38 @@ void readHiHat(const json::Value& h, const BakeData& b, HiHatData& out, std::vec
     for (int v = 0; v < 3; ++v)
         if (out.knots[size_t(out.closed[1][v])].raw.empty())
             throw BakeError("hihat: the closed EDGE knots need their raw envelopes (FOOT)");
-    std::sort(out.open.begin(), out.open.end(), [&](int x, int y) { return out.knots[size_t(x)].openness < out.knots[size_t(y)].openness; });
+    {
+        const int f = (out.foot[0] >= 0) + (out.foot[1] >= 0) + (out.foot[2] >= 0);
+        if (f != 0 && f != 3)
+            throw BakeError("hihat: FOOT knots at velocities 0.3, 0.6 and 1.0, all three or none");
+    }
+    for (int a = 0; a < 2; ++a)
+    {
+        auto& xs = out.gridOpenness[a];
+        auto& g = out.grid[a];
+        std::vector<size_t> ord(xs.size());
+        for (size_t q = 0; q < ord.size(); ++q)
+            ord[q] = q;
+        std::sort(ord.begin(), ord.end(), [&](size_t x, size_t y) { return xs[x] < xs[y]; });
+        std::vector<double> xs2;
+        std::vector<std::vector<int>> g2;
+        for (size_t q : ord)
+        {
+            xs2.push_back(xs[q]);
+            g2.push_back(g[q]);
+            auto& ks = g2.back();
+            std::sort(ks.begin(), ks.end(), [&](int x, int y) { return out.knots[size_t(x)].velocity < out.knots[size_t(y)].velocity; });
+            for (size_t r = 1; r < ks.size(); ++r)
+                if (!(out.knots[size_t(ks[r])].velocity > out.knots[size_t(ks[r - 1])].velocity))
+                    throw BakeError("hihat: two open knots with the same openness and velocity");
+        }
+        xs.swap(xs2);
+        g.swap(g2);
+    }
+    if (!out.grid[0].empty() && out.gridOpenness[0] != out.gridOpenness[1])
+        throw BakeError("hihat: the open TIP knots must be at the open EDGE knots' openings");
+    for (const auto& ks : out.grid[1])
+        out.open.push_back(ks.back()); // each opening's loudest EDGE knot (the bell's rows, FREE RING)
     std::stable_sort(out.splash.begin(), out.splash.end(),
                      [&](int x, int y) { return out.knots[size_t(x)].velocity < out.knots[size_t(y)].velocity; });
     if (out.open.empty())
@@ -344,6 +402,12 @@ void readHiHat(const json::Value& h, const BakeData& b, HiHatData& out, std::vec
     out.footMinVelocity = f.at("v_min").number();
     out.pedalSmoothS = h.at("pedal_smoothing_s").number();
     out.endFadeS = h.at("end_fade_s").number();
+    if (const auto* mr = h.find("max_ring_s"); mr != nullptr && !mr->isNull())
+    {
+        out.maxRingS = mr->number();
+        if (!(out.maxRingS >= 8.0 && out.maxRingS <= 30.0))
+            throw BakeError("hihat: max_ring_s must lie in 8 to 30 s");
+    }
     if (!(out.frameS > 0.0) || !(out.chokeRate > 0.0) || !(out.footWindowS > 0.0) || !(out.footFullSpeed > 0.0) ||
         !(out.footClosedBelow < out.footRearmAbove) || !(out.pedalSmoothS > 0.0) || !(std::fabs(out.endFadeS - out.frameS) < 1e-12))
         throw BakeError("hihat: frame length, choke rate, foot or pedal settings out of range (the end fade is one frame)");
