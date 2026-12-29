@@ -120,6 +120,10 @@ const Named kShapes[] = {
     { &kThinDarkHiHatTopShape, "14\" THIN DARK HI HATS top" },
     { &kThinDarkHiHatBottomShape, "14\" THIN DARK HI HATS bottom" },
 #endif
+#ifndef WIRE_REF_WITHOUT_MEDIUM_THIN_HIHATS14 // REF from before 14" MEDIUM-THIN HI HATS (2026-12-29; wire.sh): new, last
+    { &kMediumThinHiHatTopShape, "14\" MEDIUM-THIN HI HATS top" },
+    { &kMediumThinHiHatBottomShape, "14\" MEDIUM-THIN HI HATS bottom" },
+#endif
 };
 
 // The shape's roseK, or 1 where the model has none.
