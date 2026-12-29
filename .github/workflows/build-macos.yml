@@ -823,16 +823,10 @@ jobs:
           key: deps-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-${{ hashFiles('CMakeLists.txt') }}
           restore-keys: deps-${{ runner.os }}-xcode${{ env.XCODE_VERSION }}-
 
-      - name: Compiler cache
-        uses: hendrikmuhs/ccache-action@v1.2
-        with:
-          key: ${{ runner.os }}-${{ env.BUILD_TYPE }}-identity-${{ matrix.build }}
-
       - name: Processor identity against main (${{ matrix.build }})
         timeout-minutes: 80
         run: |
-          ARGS=(--ref FETCH_HEAD --work "${RUNNER_TEMP}/identity" -DCMAKE_OSX_ARCHITECTURES=x86_64
-                -DCMAKE_C_COMPILER_LAUNCHER=ccache -DCMAKE_CXX_COMPILER_LAUNCHER=ccache)
+          ARGS=(--ref FETCH_HEAD --work "${RUNNER_TEMP}/identity" -DCMAKE_OSX_ARCHITECTURES=x86_64)
           if [ -d .deps/juce-src ]; then ARGS+=(--juce "${GITHUB_WORKSPACE}/.deps/juce-src"); fi
           if [ "${{ matrix.build }}" = lean ]; then ARGS+=(--lean); fi
           if [ "${{ github.event_name == 'workflow_dispatch' && inputs.full_tests }}" = true ]; then ARGS+=(--full); fi
