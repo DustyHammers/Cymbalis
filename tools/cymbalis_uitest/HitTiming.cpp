@@ -422,7 +422,8 @@ HitTiming::HitTiming (std::function<void (int)> f) : finished (std::move (f))
     // (two cymbals dented along a spiral, its clutch and rod, the pedal moving), 20" HEAVY EARTH RIDE (raw: patina
     // patches and mottling on the plain mesh, the bell worn bright), 14" THIN DARK HI HATS (two cymbals lathed all
     // over, no rings, its clutch and rod, the pedal moving) and 14" MEDIUM-THIN HI HATS (two cymbals with evenly spaced
-    // lathe lines, the top one's own profile, its clutch and rod, the pedal moving).
+    // lathe lines, the top one's own profile, its clutch and rod, the pedal moving). 14" MEDIUM TURK HI HATS (2026-12-30)
+    // has 14" HI HATS' wireframe, so the 14" HI HATS shape runs it too.
     for (const auto* shape : { &cymbalis::ui::kHammeredShape, &cymbalis::ui::kSwishShape, &cymbalis::ui::kRavenShape,
                                &cymbalis::ui::kPaperThinShape, &cymbalis::ui::kAzCrashShape,
                                &cymbalis::ui::kCrash18Shape, &cymbalis::ui::kStineShape, &cymbalis::ui::kHiHatTopShape,

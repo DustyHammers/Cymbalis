@@ -665,3 +665,20 @@ The data of 15" RAVEN HIHATS since 2026-12-25: a delta of 14" THIN DARK HI HATS'
 - **The knots, the level law, the compact envelopes and tails, the bell:** `docs/PORT_MAP.md`, "14" MEDIUM-THIN HI HATS", "The data".
 - **Before this repo's steps** the bake was MD5 `3cbc5c4a218ff42a1e21dddea07c27f3` (the scratch bake the owner heard, with scratch trims); its notes and generator were then written, its scratch trims removed and the bell's rule kept as text only (its records dropped).
 - **Approval.** The sound by ear by the owner from the project session's velocity ladders (rounds 1–3, the compact bake, the bell's A3), the drawing from its mockups (the P1 cross-section, the even lathing), the name and the spec line (2026-12-29).
+
+# 14" MEDIUM TURK HI HATS (2026-12-30)
+
+14" MEDIUM TURK HI HATS (`medium_turk_hihats_14`): a pair of 14" hats made from the owner's multisampled recordings of them (2026-12-29) in the project session, with its own scripts. Neither the recordings, the partial files made from them nor the scripts are in this repo (no SPEAR files, no recorded audio; the repo is public), so there is no source folder under `presets/`: the compiled-in bake is the record. Added only: no existing file changes. No baseline render check: the plugin is the reference (see `CLAUDE.md`).
+
+| File | MD5 | What it is |
+|---|---|---|
+| `resources/presets/medium_turk_hihats_14.bake.json` | `30f8f9ee51ce78339231a57c1ea51f85` | the bake as compiled in: modes, knots, bell, trims, skip thresholds, size, loudness tables, tuning block (`docs/BUILDS.md`, "14" MEDIUM TURK HI HATS") |
+
+## Notes
+
+- **The recordings.** One hit per velocity layer, seven layers each: tip closed; shoulder closed, at Open 1–5 (evenly spaced) and fully open; foot splash; and one foot hit (the owner, 2026-12-29). The set's tip open files were copies of its shoulder open files, and its foot hits 1–6 copies of its splash hits 1–6: neither was used.
+- **The analysis.** As 14" THIN DARK HI HATS' (above): an STFT written as SPEAR's par-text-frame-format, made into the hi-hat format.
+- **The modes.** 1973 in one bank: the partials of the 22 hits used (layers 2, 4 and 7 of each; the foot's 7 only), merged within 0.1 %, up to 24 per band in bands 0–6, up to 150 above.
+- **The knots, the one-cymbal open ring, the compact envelopes and tails, the bell:** `docs/PORT_MAP.md`, "14" MEDIUM TURK HI HATS", "The data".
+- **Before this repo's steps** the bake was MD5 `c43a2f37654ec5c3b0b77abc243af2d4` (the scratch bake the owner heard, with scratch trims); its notes and generator were then written, its scratch trims removed and the bell's rule kept as text only (its records dropped): MD5 `72be1786215f9669d13bc498a8ad1aea`.
+- **Approval.** The sound by ear by the owner from the project session's velocity ladders (option A, the one-cymbal open ring, bell b4), 14" HI HATS' UI and the name (2026-12-30); no spec line yet.
