@@ -107,7 +107,7 @@ struct Dents
     int smallDents = 110;    // small dents in the gaps ('dimple')
     double contrast = 5.0;   // dent_contrast: f = clip(1 + contrast * dshade, 0.25, 1.9)
     double simplify = 0.25;  // Douglas-Peucker tolerance, design units
-    std::array<DentZone, 3> zones {}; // dent_zones: when there are any, they replace the hammering
+    std::array<DentZone, 5> zones {}; // dent_zones (five since 2026-12-30, 21" MEDIUM TURK RIDE): when there are any, they replace the hammering
     int numZones = 0;
     bool hasSpiral = false;  // dent_spiral: it replaces the hammering and the zones
     DentSpiral spiral {};
@@ -253,7 +253,7 @@ struct CymbalShape
     int numGoldLines = 0;
     bool zoneEdges = true;           // edge lines at the gold zones' bounds
     double goldStep = 0.012;         // lathe line spacing in the gold zones
-    std::array<CopperZone, 3> copper {}; // copper patina (replaces the bronze or gold colour; dented mesh)
+    std::array<CopperZone, 4> copper {}; // copper patina (four since 2026-12-30, 21" MEDIUM TURK RIDE) (replaces the bronze or gold colour; dented mesh)
     int numCopper = 0;
     const std::array<double, 200>* photoLum = nullptr; // the photo's brightness by radius
     int lumSmooth = 9;               // its moving-average window
@@ -326,6 +326,11 @@ struct CymbalShape
     double goldLum = 0.0;
     std::array<ProfilePoint, 18> sectionProfile {};
     int numSectionProfile = 0;
+    // 2026-12-30 (21" MEDIUM TURK RIDE, approved by the owner from the project session's mockups): where patinaMottle > 0, on
+    // the dented mesh, the copper zones' light mottled at random, large blotches and smaller ones: each vertex's light
+    // factor times clip (1 + patinaMottle x (2 n - 1), patinaFloor, 1.9), n a fixed value noise over the plate (three
+    // octaves; the same on every build). 0: every other shape.
+    double patinaMottle = 0.0, patinaFloor = 0.08;
 };
 
 // Every cymbal at its true size against the others (2026-12-05, approved from the project
@@ -1206,6 +1211,45 @@ inline constexpr CymbalShape kChina18LowShape = [] {
 // the bell, curving down to the edge; profile U2, 2026-12-22); nine evenly spaced bow rings, the edge's thickness shown
 // (edgeWall) and a thicker cross-section; the bronze mesh light brown with the original rose browns, a few darker oxide
 // green patches (#4C6A52) and light mottling, the bell worn bright gold (RawFinish; mockup V3).
+// 21" MEDIUM TURK RIDE (2026-12-30, approved by the owner from the project session's mockups, from his photo of the cymbal):
+// unlathed, a dark copper patina mottled at random and hammered at random (dents of varied size and shape, a few slightly
+// larger on the outer bow), three thin lathed bands (mid bow, outer bow, rim), the lower part of the bell lathed (fewer
+// lathe lines) and its top unlathed and hammered. 20" HEAVY EARTH RIDE's profile, its radii x 1.05.
+inline constexpr CymbalShape kMediumTurkRideShape = [] {
+    CymbalShape s {};
+    s.key = "medium_turk_ride_21";
+    s.R = 10.5;
+    s.bell = 0.28;
+    s.profile = { { { 0.0, 1.55 }, { 0.53, 1.53 }, { 1.26, 1.41 }, { 1.89, 1.22 }, { 2.42, 1.01 }, { 2.78, 0.88 },
+                    { 2.99, 0.84 }, { 3.36, 0.81 }, { 5.25, 0.72 }, { 7.35, 0.54 }, { 9.24, 0.28 }, { 10.5, 0.0 } } };
+    s.numProfile = 12;
+    s.hammer = Hammer::none;
+    s.gold = { { { 0.125, 0.28, 1.0, 0.018 }, { 0.51, 0.53, 1.0 }, { 0.848, 0.862, 1.0 }, { 0.981, 1.0, 1.0 } } };
+    s.numGold = 4;
+    s.goldStep = 0.006;
+    s.copper = { { { 0.0, 0.125 }, { 0.28, 0.51 }, { 0.53, 0.848 }, { 0.862, 0.981 } } };
+    s.numCopper = 4;
+    s.copperK = 0.7;
+    s.goldLum = 1.0;
+    s.bellLine = false;
+    s.dented = true;
+    s.dents.depth = 1.5;
+    s.dents.contrast = 7.0;
+    s.dents.ringStep = 5;
+    s.dents.zones = { { { 0.56, 0.83, 32, 0.030, 0.042, 0.5, 0.95, 1.15 },    // a few slightly larger, placed first (outer bow)
+                        { 0.035, 0.12, 34, 0.014, 0.027, 0.45, 0.95, 0.9 },    // the bell's top
+                        { 0.29, 0.50, 210, 0.014, 0.038, 0.4, 0.95, 1.0 },     // the inner bow
+                        { 0.535, 0.843, 400, 0.015, 0.033, 0.4, 0.95, 1.0 },   // the outer bow
+                        { 0.866, 0.976, 150, 0.015, 0.032, 0.4, 0.9, 0.85 } } }; // near the rim
+    s.dents.numZones = 5;
+    s.dents.linesFollowDents = true;
+    s.patinaMottle = 1.6;
+    s.patinaFloor = 0.08;
+    s.hardware = Hardware::rodSleeve; // every ride
+    s.drawScale = kTrueSize (s.R);    // true size
+    return s;
+}();
+
 inline constexpr CymbalShape kHeavyEarthRideShape = [] {
     CymbalShape s {};
     s.key = "heavy_earth_ride";

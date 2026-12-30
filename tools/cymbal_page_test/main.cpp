@@ -327,9 +327,11 @@ int run (const juce::File& fontFile)
         const bool hasRings = cymbalis::presetHasJingles (p);
         check (jingles.isVisible() == hasRings && (! hasRings || (jingles.numRings() == jingleRingCount (p) && inkPixels (draw (jingles)) > 2000)),
                hasRings ? "the JINGLES panel shows, a switch per ring" : "the JINGLES panel is hidden");
-        // The SIZZLE panel: on 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 22" RAVEN only (2026-12-21).
+        // The SIZZLE panel: on 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 22" RAVEN only (2026-12-21),
+        // and 21" MEDIUM TURK RIDE (2026-12-30).
         const juce::String id = kPresets[(size_t) p].id;
-        const bool sizzleHere = id == "nova_ride" || id == "stine_flat_ride" || id == "raven";
+        const bool sizzleHere = id == "nova_ride" || id == "stine_flat_ride" || id == "raven"
+                             || id == "medium_turk_ride_21";
         auto& sizzle = cymbalPage.sizzle();
         check (sizzle.isVisible() == sizzleHere && (! sizzleHere || inkPixels (draw (sizzle)) > 1500),
                sizzleHere ? "the SIZZLE panel shows" : "the SIZZLE panel is hidden");
