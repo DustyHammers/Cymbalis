@@ -1120,8 +1120,18 @@ void FastEngine::process(float* left, float* right, int numSamples) noexcept
     while (done < numSamples)
     {
         int m = numSamples - done;
-        bool fire = false, splash = false;
-        if (isPrepared() && hhFootSlot_ >= 0)
+        bool fire = false, splash = false, pending = false;
+        if (isPrepared() && hhFootSlot_ >= 0 && footPendingAt_ >= 0.0)
+        {
+            // A FOOT waiting for its hats to shut (footStrike): struck at its sample; nothing else fires before it.
+            const double k = std::ceil((footPendingAt_ - timeSeconds()) * sr_ - 1e-9);
+            if (k < static_cast<double>(m))
+            {
+                m = std::max(0, static_cast<int>(k));
+                pending = true;
+            }
+        }
+        else if (isPrepared() && hhFootSlot_ >= 0)
         {
             const double t = timeSeconds();
             const double o = pedalAt(t);
@@ -1177,7 +1187,9 @@ void FastEngine::process(float* left, float* right, int numSamples) noexcept
             processSpan(left + done, right + done, m);
             done += m;
         }
-        if (fire)
+        if (pending)
+            footFire(footPendingV_);
+        else if (fire)
             footStrike();
         else if (splash)
             splashStrike();
@@ -2301,6 +2313,15 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
                 const double fadeS = bake_->hihat.endFadeS;
                 fade0 = clamp01((bake_->hihat.maxRingS - (t0 - c.tStrike)) / fadeS);
                 fade1 = clamp01((bake_->hihat.maxRingS - (t1 - c.tStrike)) / fadeS);
+            }
+            // A SPLASH long after its FOOT swells in (kSplashSwellAfterS) over hhSwellS: from kSplashSwellStartDb,
+            // easing into its level (in dB, start x (1 - x)^2).
+            if (c.hhSwellS > 0.0)
+            {
+                const double k = kSplashSwellStartDb * (kLn10 / 20.0);
+                const double x0 = 1.0 - clamp01((t0 - c.tStrike) / c.hhSwellS), x1 = 1.0 - clamp01((t1 - c.tStrike) / c.hhSwellS);
+                fade0 *= std::exp(k * x0 * x0);
+                fade1 *= std::exp(k * x1 * x1);
             }
             double level = 0.0, gain = 0.0;
             for (int band = 0; band < kExcitationBands; ++band)
@@ -7996,6 +8017,7 @@ void FastEngine::setPedal(double openness, bool immediate) noexcept
     {
         footArmed_ = target >= hhFootRearm_;
         footTapLow_ = false;
+        footPendingAt_ = -1.0;
         return;
     }
     // The fast tap: armed, a CC under footClosedBelow and then a later CC back up before the
@@ -8042,6 +8064,23 @@ void FastEngine::footStrike() noexcept
     const double v = std::min(std::max(speed / h.footFullSpeed, h.footMinVelocity), 1.0);
     footArmed_ = false;
     footTapLow_ = false;
+    // A slower close than footFullSpeed: struck when its hats shut, the extra time its close takes (kFootShutMaxS).
+    const double wait = speed > 0.0 ? std::min(h.footClosedBelow * (1.0 / speed - 1.0 / h.footFullSpeed), kFootShutMaxS)
+                                     : kFootShutMaxS;
+    if (wait * sr_ >= 1.0)
+    {
+        footPendingAt_ = t + wait;
+        footPendingV_ = v;
+        return;
+    }
+    footFire(v);
+}
+
+// FOOT struck at velocity v, now (footStrike, or at its pending time).
+void FastEngine::footFire(double v) noexcept
+{
+    const double t = timeSeconds();
+    footPendingAt_ = -1.0;
     ++footStrikes_;
     lastFootTime_ = t;
     lastFootVelocity_ = v;
@@ -8258,6 +8297,7 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     // SPLASH: its envelope from its FOOT's time (struck by the pedal), else from its own.
     comp.hhSplash = art == 3;
     comp.hhEnvT0 = comp.hhSplash && splashFootNext_ >= 0.0 ? std::max(strikeTime - splashFootNext_, 0.0) : 0.0;
+    comp.hhSwellS = comp.hhSplash ? 2.0 * std::max(comp.hhEnvT0 - kSplashSwellAfterS, 0.0) : 0.0;
 
     // Attack band gains, as on every preset (the hi-hat's articulations all take them).
     {

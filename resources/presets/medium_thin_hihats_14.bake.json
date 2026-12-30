@@ -2525,20 +2525,22 @@
   "tuning": {
     "format": "cymbalis-tuning",
     "version": 1,
-    "applied_by": "tools/bake_hihat.py",
+    "applied_by": "tools/apply_tuning.py",
+    "applied_utc": "2026-12-29T20:59:23Z",
+    "source": "mt_splash.tuning.json",
+    "source_date": "2026-12-29",
     "cymbal": {
       "output_gain_db": -11.0,
-      "hit_variation": true,
       "hh_tip_open_level": 60.0,
       "hh_tip_open_tick_db": 4.0,
-      "hh_ring_floor": 100.0,
-      "hh_free_ring": false,
-      "hh_tip_modes_db": 0.0,
-      "hh_max_open": 100.0,
-      "hh_splash_window_ms": 50.0,
-      "hh_splash_reopen": 50.0,
-      "hh_foot_rearm": 30.0
-    }
+      "hh_splash_window_ms": 80.0,
+      "hh_splash_reopen": 30.0,
+      "hh_foot_rearm": 30.0,
+      "hit_variation": true,
+      "fixed_phases": true,
+      "spaced_stereo": true
+    },
+    "articulations": {}
   },
   "geometry": {
     "diameter_in": 14,
