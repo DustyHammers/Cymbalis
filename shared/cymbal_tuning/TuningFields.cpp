@@ -154,6 +154,8 @@ const std::vector<Field>& cymbalFields()
         { kHhSplashWindowKey, "SPLASH WINDOW (after a FOOT, how long the pedal has to reopen for a splash)", "ms", Group::cymbal, Needs::hihat, kHhSplashWindowMin, kHhSplashWindowMax, 0, &C::hhSplashWindowMs, false },
         { kHhSplashReopenKey, "SPLASH REOPEN (the opening that plays the splash)", "%", Group::cymbal, Needs::hihat, kHhSplashReopenMin, kHhSplashReopenMax, 0, &C::hhSplashReopen, false },
         { kHhFootRearmKey, "FOOT RE-ARM (the opening the pedal reaches before the next FOOT)", "%", Group::cymbal, Needs::hihat, kHhFootRearmMin, kHhFootRearmMax, 0, &C::hhFootRearm, false },
+        { kHhFootShutKey, "FOOT AT SHUT (the longest a slow close's FOOT waits for the hats to shut; 0 = off)", "ms", Group::cymbal, Needs::hihat, 0.0, kHhFootShutMax, 0, &C::hhFootShutMs, false },
+        { kHhSplashSoftenKey, "SPLASH SOFTEN (the level a slow splash swells in from; 0 = off)", "dB", Group::cymbal, Needs::hihat, kHhSplashSoftenMin, 0.0, 0, &C::hhSplashSoftenDb, false },
 
         // A stack part's (docs/PORT_MAP.md, live-engine decisions 39 and 40): PITCH rebuilds the part.
         { kPitchKey, "PITCH (every mode, the envelopes with them)", "semitones", Group::piece, Needs::stack, kPitchMin, kPitchMax, 1, &C::pitchSemitones, true, Scope::all, 0.1 },
@@ -703,6 +705,9 @@ juce::String readValues (const juce::var& cymbal, const juce::var& articulations
         return "The tuning file's hh_splash_window_ms must lie in 50 to 400 ms and hh_splash_reopen in 5 to 80 %.";
     if (! (t.cymbal.hhFootRearm >= kHhFootRearmMin && t.cymbal.hhFootRearm <= kHhFootRearmMax))
         return "The tuning file's hh_foot_rearm must lie in 10 to 80 %.";
+    if (! (t.cymbal.hhFootShutMs >= 0.0 && t.cymbal.hhFootShutMs <= kHhFootShutMax)
+        || ! (t.cymbal.hhSplashSoftenDb >= kHhSplashSoftenMin && t.cymbal.hhSplashSoftenDb <= 0.0))
+        return "The tuning file's hh_foot_shut_ms must lie in 0 to 40 ms and hh_splash_soften_db in -40 to 0 dB.";
     if (! (t.cymbal.pitchSemitones >= kPitchMin && t.cymbal.pitchSemitones <= kPitchMax))
         return "The tuning file's pitch_semitones must lie in -12 to 12 semitones.";
     if (! (t.cymbal.noiseLevelDb >= kNoiseLevelMin && t.cymbal.noiseLevelDb <= kNoiseLevelMax))

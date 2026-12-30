@@ -11,6 +11,9 @@
 //   EDGE SWELL       the share a bow hit hands to the edge at BLEND POSITION 2 at 100 %; until edited, the tuned
 //                    swell, drawn through HIT STRENGTH and VELOCITY SENSITIVITY, without points.
 //   PEDAL            the pedal CC in -> the opening (14" HI HATS), on its own axis.
+//   FOOT, SPLASH     (the hi-hats, since 2026-12-30) the pedal's FOOT velocity (how fast it closes) -> the velocity the
+//                    FOOT, and the splash after it, is struck with; under each curve its pedal values as sliders
+//                    (FOOT RE-ARM, FOOT AT SHUT; SPLASH WINDOW, SPLASH REOPEN, SPLASH SOFTEN), the TUNING page's.
 //
 // Drag a point; double-click to add one or to remove one (the ends stay at their x, up and down only); RESET (small,
 // at HIT STRENGTH's title): the standard map. The selected point's readout stands on its lane's title row, at the
@@ -84,7 +87,9 @@ private:
         bell1,
         bell2,
         swell,
-        pedal
+        pedal,
+        foot,
+        splash
     };
     struct Sel
     {
@@ -97,7 +102,8 @@ private:
         close,
         reset,
         tab,
-        sensReset
+        sensReset,
+        pedalReset
     };
     struct LitHit
     {
@@ -138,6 +144,28 @@ private:
     void resetSens();
     void paintSens (juce::Graphics& g);
     void paintLane (juce::Graphics& g, int lane);
+
+    // The FOOT and SPLASH tabs' sliders (the model's pedal values), in VELOCITY SENSITIVITY's row look, under the curve.
+    struct PedalRow
+    {
+        CymbalPageModel::PedalValue id;
+        const char* label;
+        const char* unit;
+        const char* note;
+        double lo, hi;
+        int tabSlot; // -2 FOOT, -3 SPLASH
+        bool negated = false; // SPLASH SOFTEN: the slider runs 0 .. 40 (more softening to the right), the value -40 .. 0 dB
+        double value() const { return negated ? -slider.getValue() : slider.getValue(); }
+        juce::Slider slider;
+        float y = 0.0f;
+        bool shown = false, resetOver = false;
+    };
+    std::vector<std::unique_ptr<PedalRow>> pedalRows;
+    bool syncing = false; // the sliders set from the model, not by the mouse
+    void syncPedalRows();
+    void paintPedalRow (juce::Graphics& g, const PedalRow& r);
+    juce::Rectangle<float> pedalResetArea (const PedalRow& r) const { return { kSensResetX - 13.0f, r.y - 5.0f, 26.0f, 28.0f }; }
+    int pedalResetDown = -1;
 
     CymbalPageModel& model;
     const Fonts& fonts;

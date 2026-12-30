@@ -98,12 +98,76 @@ VelocityMapWindow::VelocityMapWindow (CymbalPageModel& m, const Fonts& f) : mode
     const float r = SensLook::kThumbRadius, x0 = sensTrackLeft();
     sensSlider.setBounds (juce::roundToInt (x0 - r), (int) kSensTop + 1, juce::roundToInt (kSensTrackRight - x0 + 2.0f * r), 16);
     addAndMakeVisible (sensSlider);
+
+    // The FOOT and SPLASH tabs' pedal values (the TUNING page's ranges, whole numbers as it shows them).
+    using V = CymbalPageModel::PedalValue;
+    struct Spec
+    {
+        V id;
+        const char *label, *unit, *note;
+        double lo, hi;
+        int tab;
+    };
+    const Spec specs[] = {
+        { V::footRearm, "FOOT RE-ARM", "%", "HOW FAR THE PEDAL LIFTS BEFORE THE NEXT FOOT", kHhFootRearmMin, kHhFootRearmMax, -2 },
+        { V::footShut, "FOOT AT SHUT", "ms", "A SLOW CLOSE'S CHICK WAITS FOR THE SHUT, UP TO THIS (0: OFF)", 0.0, kHhFootShutMax, -2 },
+        { V::splashWindow, "SPLASH WINDOW", "ms", "HOW SOON A REOPEN COUNTS AS A SPLASH", kHhSplashWindowMin, kHhSplashWindowMax, -3 },
+        { V::splashReopen, "SPLASH REOPEN", "%", "HOW FAR THE PEDAL REOPENS FOR A SPLASH", kHhSplashReopenMin, kHhSplashReopenMax, -3 },
+        { V::splashSoften, "SPLASH SOFTEN", "dB", "HOW SOFTLY A SLOW SPLASH SWELLS IN (0 dB: OFF)", kHhSplashSoftenMin, 0.0, -3 },
+    };
+    for (const auto& sp : specs)
+    {
+        auto row = std::make_unique<PedalRow>();
+        row->id = sp.id;
+        row->label = sp.label;
+        row->unit = sp.unit;
+        row->note = sp.note;
+        row->lo = sp.lo;
+        row->hi = sp.hi;
+        row->tabSlot = sp.tab;
+        row->negated = sp.id == V::splashSoften; // as the approved mockup: 0 dB (off) at the left, more softening to the right
+        auto& sl = row->slider;
+        sl.setSliderStyle (juce::Slider::LinearHorizontal);
+        sl.setTextBoxStyle (juce::Slider::NoTextBox, false, 0, 0);
+        sl.setScrollWheelEnabled (false);
+        sl.setLookAndFeel (sensLook.get());
+        sl.setMouseCursor (juce::MouseCursor::LeftRightResizeCursor);
+        sl.setTitle (sp.label);
+        if (row->negated)
+            sl.setRange (-sp.hi, -sp.lo, 1.0);
+        else
+            sl.setRange (sp.lo, sp.hi, 1.0);
+        auto* rp = row.get();
+        sl.onValueChange = [this, rp] {
+            if (! syncing)
+                model.setPedalValue (rp->id, rp->value());
+            repaint();
+        };
+        addChildComponent (sl);
+        pedalRows.push_back (std::move (row));
+    }
 }
 
 VelocityMapWindow::~VelocityMapWindow()
 {
     sensAttachment.reset();
     sensSlider.setLookAndFeel (nullptr);
+    for (auto& r : pedalRows)
+        r->slider.setLookAndFeel (nullptr);
+}
+
+// The pedal rows' sliders from the model (their values and their double-click: the baked value).
+void VelocityMapWindow::syncPedalRows()
+{
+    const juce::ScopedValueSetter<bool> guard (syncing, true);
+    for (auto& r : pedalRows)
+        if (r->shown)
+        {
+            const double sign = r->negated ? -1.0 : 1.0;
+            r->slider.setDoubleClickReturnValue (true, sign * model.pedalValueBaked (r->id));
+            if (r->slider.getThumbBeingDragged() < 0 && ! juce::exactlyEqual (r->value(), model.pedalValue (r->id)))
+                r->slider.setValue (sign * model.pedalValue (r->id), juce::dontSendNotification);
+        }
 }
 
 // The slider starts 26 right of its label's ink.
@@ -186,6 +250,7 @@ void VelocityMapWindow::refreshFromModel()
         layout();
     }
     shownSwell = model.rowStandardSwell (slot());
+    syncPedalRows();
     repaint();
 }
 
@@ -211,6 +276,10 @@ void VelocityMapWindow::layout()
     {
         tabNames.push_back ("PEDAL");
         tabSlot.push_back (-1);
+        tabNames.push_back ("FOOT"); // since 2026-12-30
+        tabSlot.push_back (-2);
+        tabNames.push_back ("SPLASH");
+        tabSlot.push_back (-3);
     }
     tab = juce::jlimit (0, juce::jmax (0, (int) tabSlot.size() - 1), tab);
 
@@ -224,7 +293,12 @@ void VelocityMapWindow::layout()
     const juce::Rectangle<float> top { x, 104.0f + shift, w, h2 }, lower { x, 104.0f + shift + h2 + 42.0f, w, h2 },
         tall { x, 104.0f + shift, w, 402.0f - shift };
     const int s = slot();
-    if (s < 0 && ! tabSlot.empty())
+    if (s == -2 || s == -3) // FOOT, SPLASH: the curve on top, the pedal values under it
+    {
+        lanes = { s == -2 ? Lane::foot : Lane::splash };
+        areas = { top };
+    }
+    else if (s < 0 && ! tabSlot.empty())
     {
         lanes = { Lane::pedal };
         areas = { tall };
@@ -248,6 +322,25 @@ void VelocityMapWindow::layout()
     {
         lanes = { Lane::strength };
         areas = { tall };
+    }
+
+    // the chosen tab's pedal values under its curve, 60 apart, in VELOCITY SENSITIVITY's slider place across
+    {
+        const bool values = (s == -2 || s == -3) && model.hasPedalValues();
+        float y = values ? top.getBottom() + 56.0f : 0.0f;
+        const float r = SensLook::kThumbRadius, x0 = sensTrackLeft();
+        for (auto& row : pedalRows)
+        {
+            row->shown = values && row->tabSlot == s;
+            if (row->shown)
+            {
+                row->y = y;
+                row->slider.setBounds (juce::roundToInt (x0 - r), (int) y + 1, juce::roundToInt (kSensTrackRight - x0 + 2.0f * r), 16);
+                y += 60.0f;
+            }
+            row->slider.setVisible (row->shown);
+        }
+        syncPedalRows();
     }
 
     tabAreas.resize (tabNames.size());
@@ -293,10 +386,14 @@ std::vector<velmap::VelPoint>& VelocityMapWindow::points (Lane l)
 {
     const auto row = (size_t) juce::jmax (0, slot());
     const auto b = (size_t) juce::jmax (0, bow());
+    if (l == Lane::foot || l == Lane::splash)
+        return l == Lane::foot ? map.foot : map.splash;
     return l == Lane::strength ? map.strength[row] : l == Lane::bell1 ? map.bell1 : l == Lane::bell2 ? map.bell2 : l == Lane::swell ? map.swell[b] : map.pedal;
 }
 const std::vector<velmap::VelPoint>& VelocityMapWindow::points (Lane l) const
 {
+    if (l == Lane::foot || l == Lane::splash)
+        return l == Lane::foot ? map.foot : map.splash;
     const auto row = (size_t) juce::jmax (0, slot());
     const auto b = (size_t) juce::jmax (0, bow());
     return l == Lane::strength ? map.strength[row] : l == Lane::bell1 ? map.bell1 : l == Lane::bell2 ? map.bell2 : l == Lane::swell ? map.swell[b] : map.pedal;
@@ -332,6 +429,8 @@ float VelocityMapWindow::shown (Lane l, float y) const
         case Lane::bell2: return juce::jlimit (0.0f, 1.0f, knob (CymbalPageModel::KnobId::blendPosition1) + y);
         case Lane::swell: return juce::jlimit (0.0f, 1.0f, y);
         case Lane::pedal: return juce::jlimit (0.0f, 1.0f, y / 127.0f);
+        case Lane::foot:
+        case Lane::splash: return (juce::jlimit (1.0f, 127.0f, y) - 1.0f) / 126.0f; // no VELOCITY SENSITIVITY on the pedal
     }
     return 0.0f;
 }
@@ -354,6 +453,8 @@ float VelocityMapWindow::stored (Lane l, float f, float current) const
         case Lane::bell2: return juce::jlimit (-1.0f, 1.0f, f - knob (CymbalPageModel::KnobId::blendPosition1));
         case Lane::swell: return f;
         case Lane::pedal: return f * 127.0f;
+        case Lane::foot:
+        case Lane::splash: return 1.0f + f * 126.0f;
     }
     return current;
 }
@@ -489,6 +590,7 @@ void VelocityMapWindow::timerCallback()
     }
     if (again)
         repaint();
+    syncPedalRows(); // a session restored, or the TUNING page's values
 }
 
 // ---- mouse
@@ -502,6 +604,17 @@ void VelocityMapWindow::mouseMove (const juce::MouseEvent& e)
         sensResetOver = sr;
         repaint();
     }
+    bool pr = false;
+    for (auto& row : pedalRows)
+    {
+        const bool over = row->shown && pedalResetArea (*row).contains (e.position);
+        pr = pr || over;
+        if (over != row->resetOver)
+        {
+            row->resetOver = over;
+            repaint();
+        }
+    }
     int t = -1;
     for (int k = 0; k < (int) tabAreas.size(); ++k)
         if (tabAreas[(size_t) k].contains (e.getPosition()))
@@ -513,7 +626,7 @@ void VelocityMapWindow::mouseMove (const juce::MouseEvent& e)
         tabOver = t;
         repaint();
     }
-    setMouseCursor (c || r || sr || t >= 0 || pointAt (e.position).lane >= 0 ? juce::MouseCursor::PointingHandCursor
+    setMouseCursor (c || r || sr || pr || t >= 0 || pointAt (e.position).lane >= 0 ? juce::MouseCursor::PointingHandCursor
                                                                                : juce::MouseCursor::NormalCursor);
 }
 
@@ -525,6 +638,12 @@ void VelocityMapWindow::mouseExit (const juce::MouseEvent&)
         tabOver = -1;
         repaint();
     }
+    for (auto& row : pedalRows)
+        if (row->resetOver)
+        {
+            row->resetOver = false;
+            repaint();
+        }
 }
 
 void VelocityMapWindow::mouseDown (const juce::MouseEvent& e)
@@ -554,6 +673,13 @@ void VelocityMapWindow::mouseDown (const juce::MouseEvent& e)
         drag = Drag::sensReset;
         return;
     }
+    for (int k = 0; k < (int) pedalRows.size(); ++k)
+        if (pedalRows[(size_t) k]->shown && pedalResetArea (*pedalRows[(size_t) k]).contains (e.position))
+        {
+            drag = Drag::pedalReset;
+            pedalResetDown = k;
+            return;
+        }
     sel = pointAt (e.position);
     if (sel.lane >= 0)
         drag = Drag::point;
@@ -598,6 +724,10 @@ void VelocityMapWindow::mouseUp (const juce::MouseEvent& e)
                     map.swellEdited[(size_t) b] = false;
                 }
             }
+            else if (s == -2)
+                map.foot = standard.foot;
+            else if (s == -3)
+                map.splash = standard.splash;
             else
                 map.pedal = standard.pedal;
             sel = {};
@@ -607,6 +737,13 @@ void VelocityMapWindow::mouseUp (const juce::MouseEvent& e)
     }
     else if (drag == Drag::sensReset && sensResetArea().contains (e.position) && e.mouseWasClicked())
         resetSens();
+    else if (drag == Drag::pedalReset && pedalResetDown >= 0 && e.mouseWasClicked())
+    {
+        auto& row = *pedalRows[(size_t) pedalResetDown];
+        if (pedalResetArea (row).contains (e.position)) // its baked value
+            row.slider.setValue ((row.negated ? -1.0 : 1.0) * model.pedalValueBaked (row.id), juce::sendNotificationSync);
+    }
+    pedalResetDown = -1;
     drag = Drag::none;
 }
 
@@ -706,7 +843,7 @@ void VelocityMapWindow::paint (juce::Graphics& g)
         const auto& q = points (l)[(size_t) sel.index];
         const float f = shown (l, q.y);
         const juce::String at = juce::String (l == Lane::pedal ? "CC " : "VEL ") + juce::String (juce::roundToInt (q.x)) + "  " + kDot + "  ";
-        if (l == Lane::strength)
+        if (l == Lane::strength || l == Lane::foot || l == Lane::splash)
             readout = at + "PLAYS AS " + juce::String (juce::roundToInt (1.0f + f * 126.0f));
         else if (l == Lane::bell1 || l == Lane::bell2)
             readout = at + juce::String (juce::roundToInt (f * 100.0f)) + "% TO BOW";
@@ -724,6 +861,46 @@ void VelocityMapWindow::paint (juce::Graphics& g)
     drawBoxOutline (g, resetArea(), resetDown ? palette::openOutline : (resetOver ? palette::bronze : palette::boxOutline));
     drawValue (g, fonts.font (12.5f, 1.6f), "RESET", resetArea().toFloat(), palette::label);
     paintSens (g);
+    for (const auto& row : pedalRows)
+        if (row->shown)
+            paintPedalRow (g, *row);
+}
+
+// A pedal value's row, as VELOCITY SENSITIVITY's (paintSens; its slider is the component): a bronze mark at the left
+// while it isn't the baked value, the label, - and + under the slider's ends, the value in its box, the reset arrow
+// (bronze while it isn't the baked value), and a line under it saying what it does.
+void VelocityMapWindow::paintPedalRow (juce::Graphics& g, const PedalRow& r)
+{
+    const float y = r.y;
+    const double v = r.value();
+    const bool changed = ! juce::approximatelyEqual (v, model.pedalValueBaked (r.id));
+    if (changed)
+    {
+        g.setColour (palette::bronze);
+        g.fillRect (juce::Rectangle<float> (18.0f, y - 4.0f, 4.0f, 27.0f));
+    }
+    drawInkText (g, fonts.font (kRowSize, 2.6f), r.label, { kSensX0, y + 4.0f }, palette::label);
+    g.setColour (palette::secondary);
+    const float x0 = sensTrackLeft(), x1 = kSensTrackRight;
+    g.fillRect (juce::Rectangle<float> (x0 - 5.5f, y + 27.0f, 11.0f, 1.0f)); // -
+    g.fillRect (juce::Rectangle<float> (x1 - 5.0f, y + 26.5f, 10.0f, 1.0f)); // +
+    g.fillRect (juce::Rectangle<float> (x1 - 0.5f, y + 22.5f, 1.0f, 9.0f));
+    const juce::Rectangle<int> box { 540, (int) y - 3, 72, 24 };
+    g.setColour (palette::popup);
+    g.fillRect (box);
+    drawBoxOutline (g, box, palette::rowOutline);
+    const juce::String text = juce::String (juce::roundToInt (v)) + " " + r.unit;
+    drawAt (g, fonts.font (kRowSize, 1.2f), text, (float) box.getRight() - 10.0f, y + 4.0f, palette::label, Anchor::right);
+    const juce::Point<float> c (kSensResetX, y + 9.0f);
+    const auto colour = changed ? palette::bronze : (r.resetOver ? palette::label : palette::secondary);
+    juce::Path arc;
+    arc.addCentredArc (c.x, c.y, 8.0f, 8.0f, 0.0f, juce::degreesToRadians (-70.0f), juce::degreesToRadians (200.0f), true);
+    g.setColour (colour);
+    g.strokePath (arc, juce::PathStrokeType (2.0f));
+    juce::Path tri;
+    tri.addTriangle (c.x + 3.0f, c.y - 12.0f, c.x + 9.0f, c.y - 8.0f, c.x + 3.0f, c.y - 3.0f);
+    g.fillPath (tri);
+    drawAt (g, fonts.font (kRowSize - 3.0f, 1.2f), r.note, kSensX0, y + 38.0f, palette::secondary);
 }
 
 void VelocityMapWindow::paintLane (juce::Graphics& g, int lane)
@@ -733,10 +910,14 @@ void VelocityMapWindow::paintLane (juce::Graphics& g, int lane)
     const auto endFont = fonts.font (kRowSize, 2.0f);
     const bool bellLane = l == Lane::bell1 || l == Lane::bell2;
     // the bell lanes as the drum window's: STRIKE POSITION (the tab says which bell row)
-    const char* name = l == Lane::strength ? "HIT STRENGTH" : bellLane ? "STRIKE POSITION" : l == Lane::swell ? "EDGE SWELL" : "PEDAL";
-    const char* top = l == Lane::strength ? "HARD" : bellLane ? "BOW" : l == Lane::swell ? "EDGE" : "OPEN";
-    const char* bottom = l == Lane::strength ? "SOFT" : bellLane ? "BELL" : l == Lane::swell ? "BOW" : "CLOSED";
+    const bool pedalStrength = l == Lane::foot || l == Lane::splash; // FOOT, SPLASH: velocity in, struck with
+    const bool strengthLike = l == Lane::strength || pedalStrength;
+    const char* name = l == Lane::foot ? "FOOT STRENGTH" : l == Lane::splash ? "SPLASH STRENGTH" : l == Lane::strength ? "HIT STRENGTH" : bellLane ? "STRIKE POSITION" : l == Lane::swell ? "EDGE SWELL" : "PEDAL";
+    const char* top = strengthLike ? "HARD" : bellLane ? "BOW" : l == Lane::swell ? "EDGE" : "OPEN";
+    const char* bottom = strengthLike ? "SOFT" : bellLane ? "BELL" : l == Lane::swell ? "BOW" : "CLOSED";
     drawAt (g, fonts.font (kRowSize, 2.6f), name, a.getX(), a.getY() - 26.0f, palette::label);
+    if (pedalStrength && sel.lane != lane) // what its x axis is: the FOOT's velocity (the splash takes its FOOT's); the readout's place
+        drawAt (g, endFont, "IN: PEDAL CLOSING SPEED", (float) resetArea().getX() - 14.0f, a.getY() - 26.0f, palette::secondary, Anchor::right);
 
     g.setColour (palette::divider);
     for (int v = 16; v < 127; v += 16)
@@ -749,7 +930,7 @@ void VelocityMapWindow::paintLane (juce::Graphics& g, int lane)
 
     const float dashes[] = { 3.0f, 5.0f };
     g.setColour (palette::secondary.withAlpha (0.6f));
-    if (l == Lane::strength) // as played without the map
+    if (strengthLike) // as played without the map
         g.drawDashedLine ({ xOf (lane, 1.0f), laneY (lane, shown (l, 1.0f)), xOf (lane, 127.0f), laneY (lane, shown (l, 127.0f)) },
                           dashes, 2, 1.0f);
     else if (l == Lane::pedal) // the standard: CC 0 open .. CC 127 closed (since 2026-12-28)
@@ -806,7 +987,7 @@ void VelocityMapWindow::paintLane (juce::Graphics& g, int lane)
     }
 
     // the hits' light, oldest first: at the incoming velocity, where the lane played it
-    if (l == Lane::pedal)
+    if (l == Lane::pedal || pedalStrength)
         return;
     const double now = juce::Time::getMillisecondCounterHiRes();
     for (const auto& h : lit)

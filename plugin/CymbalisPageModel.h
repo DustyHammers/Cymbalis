@@ -64,6 +64,24 @@ public:
     cymbalis::CymbalInstrument::StandardSwell rowStandardSwell (int slot) const override { return processor.standardSwell (processor.presetIndex(), slot); }
     void clearHits() override { processor.clearHits(); }
 
+#if CYMBALIS_TUNING
+    // The FOOT and SPLASH tabs' pedal values: the current preset's tuning values (its TUNING page's), on a hi-hat.
+    bool hasPedalValues() const override { return cymbalis::kPresets[(size_t) processor.presetIndex()].pedal; }
+    double pedalValue (PedalValue v) const override { return field (processor.tuning (processor.presetIndex()).cymbal, v); }
+    double pedalValueBaked (PedalValue v) const override
+    {
+        const auto bake = processor.presetBake (processor.presetIndex());
+        return bake != nullptr ? field (bake->tuning.cymbal, v) : pedalValue (v);
+    }
+    void setPedalValue (PedalValue v, double value) override
+    {
+        const int p = processor.presetIndex();
+        auto t = processor.tuning (p);
+        field (t.cymbal, v) = value;
+        processor.setTuning (p, t);
+    }
+#endif
+
     bool hasPanWidth() const override { return true; }
     float panWidth() const override { return processor.panWidth(); }
     void setPanWidth (float w) override { processor.setPanWidth (w); }
@@ -75,6 +93,21 @@ public:
     void closePopup() override;
 
 private:
+#if CYMBALIS_TUNING
+    static double& field (cymbalis::CymbalTuning& c, PedalValue v)
+    {
+        switch (v)
+        {
+            case PedalValue::footRearm: return c.hhFootRearm;
+            case PedalValue::footShut: return c.hhFootShutMs;
+            case PedalValue::splashWindow: return c.hhSplashWindowMs;
+            case PedalValue::splashReopen: return c.hhSplashReopen;
+            case PedalValue::splashSoften: return c.hhSplashSoftenDb;
+        }
+        return c.hhFootRearm;
+    }
+    static double field (const cymbalis::CymbalTuning& c, PedalValue v) { return field (const_cast<cymbalis::CymbalTuning&> (c), v); }
+#endif
     CymbalisProcessor& processor;
     const juce::Component& layer;
     ShowPopup show;

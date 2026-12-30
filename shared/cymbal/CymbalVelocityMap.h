@@ -51,6 +51,10 @@ struct CymbalVelocityMap
     std::array<bool, 2> swellEdited { false, false }; // per bow row; false: its tuned swell (its curve is not used)
     std::array<Curve, 2> swell { flat(), flat() };
     Curve pedal { { 0.0f, 127.0f }, { 127.0f, 0.0f } }; // CC 0 open, CC 127 closed
+    // The hi-hats' FOOT and SPLASH lanes (since 2026-12-30): the pedal's FOOT velocity (how fast it closes, 1 .. 127) ->
+    // the velocity the FOOT, and the splash after it, is struck with.
+    Curve foot = identity();
+    Curve splash = identity();
 
     bool strengthIsStandard (int slot) const noexcept { return velmap::isIdentity (strength[(size_t) slot]); }
     bool strengthIsStandard() const noexcept
@@ -66,9 +70,12 @@ struct CymbalVelocityMap
     {
         return std::all_of (pedal.begin(), pedal.end(), [] (const velmap::VelPoint& p) { return velmap::sameValue (p.y, 127.0f - p.x); });
     }
+    bool footIsStandard() const noexcept { return velmap::isIdentity (foot); }
+    bool splashIsStandard() const noexcept { return velmap::isIdentity (splash); }
     bool isStandard() const noexcept
     {
-        return strengthIsStandard() && bell1IsFlat() && bell2IsFlat() && ! swellEdited[0] && ! swellEdited[1] && pedalIsStandard();
+        return strengthIsStandard() && bell1IsFlat() && bell2IsFlat() && ! swellEdited[0] && ! swellEdited[1] && pedalIsStandard()
+               && footIsStandard() && splashIsStandard();
     }
 
     bool operator== (const CymbalVelocityMap& o) const noexcept
@@ -76,7 +83,7 @@ struct CymbalVelocityMap
         for (size_t i = 0; i < 2; ++i)
             if (swellEdited[i] != o.swellEdited[i] || (swellEdited[i] && swell[i] != o.swell[i]))
                 return false;
-        return strength == o.strength && bell1 == o.bell1 && bell2 == o.bell2 && pedal == o.pedal;
+        return strength == o.strength && bell1 == o.bell1 && bell2 == o.bell2 && pedal == o.pedal && foot == o.foot && splash == o.splash;
     }
     bool operator!= (const CymbalVelocityMap& o) const noexcept { return ! (*this == o); }
 
@@ -89,6 +96,8 @@ struct CymbalVelocityMap
         for (auto& c : swell)
             velmap::sanitiseCurve (c, kSwellRange, 0.0f, 0.0f);
         velmap::sanitiseCurve (pedal, kPedalRange, 127.0f, 0.0f);
+        velmap::sanitiseCurve (foot, kStrengthRange, 1.0f, 127.0f);
+        velmap::sanitiseCurve (splash, kStrengthRange, 1.0f, 127.0f);
     }
 };
 
@@ -119,7 +128,8 @@ namespace velocitymap
 std::string curveText (const std::vector<velmap::VelPoint>& pts);
 std::vector<velmap::VelPoint> parseCurve (const std::string& text);
 
-// A preset's map as one saved value ("strength_2=1:1 127:127;bell1=...;bell2=...;swell_1=...;pedal=..."), only the
+// A preset's map as one saved value ("strength_2=1:1 127:127;bell1=...;bell2=...;swell_1=...;pedal=...;foot=...;splash=..."),
+// only the
 // lanes that aren't standard; and back (a lane not named is standard). Empty for a standard map. A row's lane is named
 // with its slot (strength_<slot>, swell_<slot>, slot 0 .. 5, as SlotTable.h's rows). Read too: the names before
 // 2026-12-27, when one HIT STRENGTH and one EDGE SWELL served every row ("strength=", "swell="): each is given to

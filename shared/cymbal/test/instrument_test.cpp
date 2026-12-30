@@ -2723,6 +2723,131 @@ void turkHatsChecks (const std::string& dir, const std::shared_ptr<const PresetL
     }
 }
 
+// The hi-hats' FOOT and SPLASH lanes and their pedal values (since 2026-12-30): the VELOCITY MAP's FOOT STRENGTH and
+// SPLASH STRENGTH curves, standard bit for bit; FOOT AT SHUT and SPLASH SOFTEN as tuning values, at their defaults bit
+// for bit, at 0 as before decisions 49 and 48.
+void pedalMapChecks (const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("foot and splash lanes\n");
+    const int k = presetIndex ("medium_thin_hihats_14");
+    if (k < 0)
+    {
+        check (false, "14\" MEDIUM-THIN HI HATS is in the preset table");
+        return;
+    }
+    constexpr int n = 240;
+    // The pedal open (CC 0) for 40 blocks, closed slowly (CC 0 -> 127 over `closeBlocks` blocks), then, with `reopen`, open
+    // again at once (a splash) 10 blocks (50 ms) after it shut. The output, and the block where the close ended.
+    struct Played
+    {
+        std::vector<float> out;
+        int shutBlock = 0;
+    };
+    const auto play = [&] (const CymbalVelocityMap* map, const Tuning* t, int closeBlocks, bool reopen) {
+        CymbalInstrument c (library);
+        c.setPreset (k);
+        if (map != nullptr)
+            c.setVelocityMap (k, *map);
+        if (t != nullptr)
+            c.setTuning (k, *t);
+        c.prepare (48000.0);
+        Played p;
+        std::vector<float> l ((std::size_t) n), r ((std::size_t) n);
+        const int start = 40, shut = start + closeBlocks, blocks = shut + 200;
+        p.shutBlock = shut;
+        for (int b = 0; b < blocks; ++b)
+        {
+            c.loaderTick();
+            c.beginBlock (l.data(), r.data(), n, {});
+            if (b == 0)
+                c.setPedal (0, 0);
+            if (b > start && b <= shut)
+                c.setPedal ((b - start) * 127 / closeBlocks, 0);
+            if (reopen && b == shut + 10)
+                c.setPedal (0, 0);
+            c.endBlock();
+            HitEvent e;
+            while (c.popHit (e)) {}
+            p.out.insert (p.out.end(), l.begin(), l.end());
+        }
+        return p;
+    };
+    const auto same = [] (const std::vector<float>& a, const std::vector<float>& b) {
+        return a.size() == b.size() && std::memcmp (a.data(), b.data(), a.size() * sizeof (float)) == 0;
+    };
+    const auto peak = [] (const std::vector<float>& x, std::size_t from, std::size_t to) {
+        double m = 0.0;
+        for (std::size_t i = from; i < std::min (to, x.size()); ++i)
+            m = std::max (m, std::abs ((double) x[i]));
+        return m;
+    };
+    const auto firstAbove = [] (const std::vector<float>& x, double level) {
+        for (std::size_t i = 0; i < x.size(); ++i)
+            if (std::abs ((double) x[i]) > level)
+                return (long) i;
+        return -1L;
+    };
+
+    check (mapHasPedal (k) && CymbalVelocityMap {}.footIsStandard() && CymbalVelocityMap {}.splashIsStandard(),
+           "the hats' map has the FOOT and SPLASH lanes, standard by default");
+    const auto plain = play (nullptr, nullptr, 30, true);
+    const CymbalVelocityMap standard;
+    check (same (plain.out, play (&standard, nullptr, 30, true).out),
+           "a standard map plays a slow close and its splash bit for bit as no map");
+
+    // FOOT STRENGTH: flat at 127 a slow close's FOOT louder, flat at 1 softer; the splash after it unchanged where the
+    // FOOT ends (its own lane).
+    {
+        CymbalVelocityMap loud, soft;
+        loud.foot = { { 1.0f, 127.0f }, { 127.0f, 127.0f } };
+        soft.foot = { { 1.0f, 1.0f }, { 127.0f, 1.0f } };
+        const auto a = play (nullptr, nullptr, 30, false).out, b = play (&loud, nullptr, 30, false).out, c = play (&soft, nullptr, 30, false).out;
+        const double pa = peak (a, 0, a.size()), pb = peak (b, 0, b.size()), pc = peak (c, 0, c.size());
+        check (pa > 0.0 && pb > 1.5 * pa && pc < pa / 1.5,
+               "FOOT STRENGTH flat at 127 plays a slow close's FOOT louder (peak " + std::to_string (pb) + " against " + std::to_string (pa)
+                   + "), flat at 1 softer (" + std::to_string (pc) + ")");
+    }
+    // SPLASH STRENGTH: flat at 1, the splash softer; everything before it bit for bit.
+    {
+        CymbalVelocityMap m;
+        m.splash = { { 1.0f, 1.0f }, { 127.0f, 1.0f } };
+        const auto b = play (&m, nullptr, 30, true);
+        const std::size_t reopenAt = (std::size_t) (b.shutBlock + 10) * (std::size_t) n;
+        const bool before = std::memcmp (plain.out.data(), b.out.data(), reopenAt * sizeof (float)) == 0;
+        const double pa = peak (plain.out, reopenAt, plain.out.size()), pb = peak (b.out, reopenAt, b.out.size());
+        check (before && pb < pa, "SPLASH STRENGTH flat at 1: the FOOT bit for bit, the splash softer (peak after the reopen "
+                                      + std::to_string (pb) + " against " + std::to_string (pa) + ")");
+        CymbalVelocityMap f;
+        f.foot = { { 1.0f, 127.0f }, { 127.0f, 127.0f } };
+        const auto text = velocitymap::toText (f) + ";" + velocitymap::toText (m);
+        const auto back = velocitymap::fromText (text);
+        check (back.foot == f.foot && back.splash == m.splash && ! back.isStandard() && text.find ("foot=") != std::string::npos
+                   && text.find ("splash=") != std::string::npos,
+               "the FOOT and SPLASH lanes through the saved text: " + text);
+    }
+    // FOOT AT SHUT and SPLASH SOFTEN: their defaults bit for bit; at 0 a slow close's FOOT sounds sooner, and its splash
+    // plays without the swell.
+    {
+        CymbalInstrument probe (library);
+        Tuning t = probe.tuning (k);
+        check (t.cymbal.hhFootShutMs == 40.0 && t.cymbal.hhSplashSoftenDb == -30.0,
+               "FOOT AT SHUT 40 ms and SPLASH SOFTEN -30 dB by default (decisions 49 and 48's values)");
+        check (same (plain.out, play (nullptr, &t, 30, true).out), "the default values set as tuning play bit for bit");
+        Tuning off = t;
+        off.cymbal.hhFootShutMs = 0.0;
+        const auto a = play (nullptr, nullptr, 30, false).out, b = play (nullptr, &off, 30, false).out;
+        const long ta = firstAbove (a, 1e-4), tb = firstAbove (b, 1e-4);
+        check (ta > 0 && tb > 0 && tb < ta, "FOOT AT SHUT 0: a slow close's FOOT sounds sooner (" + std::to_string (tb) + " against "
+                                              + std::to_string (ta) + " samples)");
+        Tuning soft = t;
+        soft.cymbal.hhSplashSoftenDb = 0.0;
+        const auto c = play (nullptr, &soft, 30, true);
+        const std::size_t reopenAt = (std::size_t) (c.shutBlock + 10) * (std::size_t) n;
+        check (std::memcmp (plain.out.data(), c.out.data(), reopenAt * sizeof (float)) == 0 && ! same (plain.out, c.out),
+               "SPLASH SOFTEN 0 dB: the FOOT bit for bit, the slow close's splash without the swell");
+    }
+}
+
 // The CHOKE (decision 46): its presets, the CC through the note map (any channel, its own CC), the hand chokes what
 // rings and lifts at 0, every part of a preset with parts takes it, a preset without one ignores it, and the session
 // keeps its CC only when changed.
@@ -2864,6 +2989,7 @@ int main (int argc, char** argv)
     ravenHatsChecks (dir, library);
     mediumHatsChecks (dir, library);
     turkHatsChecks (dir, library);
+    pedalMapChecks (library);
     swellChecks (library);
     categoryChecks();
     specChecks();

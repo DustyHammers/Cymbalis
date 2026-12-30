@@ -484,8 +484,8 @@ int run (const juce::File& fontFile)
         VelocityMapWindow window (model, fonts);
         window.setBounds (0, 0, 700, 636);
         juce::Slider* slider = nullptr;
-        for (auto* c : window.getChildren())
-            if (auto* s = dynamic_cast<juce::Slider*> (c))
+        for (auto* c : window.getChildren()) // by its title: the hi-hats' FOOT and SPLASH tabs have sliders too (since 2026-12-30)
+            if (auto* s = dynamic_cast<juce::Slider*> (c); s != nullptr && s->getTitle() == "VELOCITY SENSITIVITY")
                 slider = s;
         check (slider != nullptr && slider->getTitle() == "VELOCITY SENSITIVITY", "the VELOCITY MAP window has the VELOCITY SENSITIVITY slider");
         if (slider != nullptr)
