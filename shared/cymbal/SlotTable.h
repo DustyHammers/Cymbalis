@@ -155,7 +155,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 22;
+constexpr int kNumPresets = 19;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -264,46 +264,8 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
         kNoRow,
     }} },
-    // 14" HI HATS (a pair of 14" hats; docs/PORT_MAP.md, "Hi-hat"; a placeholder name until it is named): the
-    // cymbals' five rows (2026-11-29). The BELL rows play BELL (the inferred bell on the TIP path) or
-    // its shoulder copy, the BOW rows TIP or its shoulder copy, BELL and BOW starting on TIP, BELL2 and
-    // BOW2 on SHOULDER; the EDGE row plays EDGE, SHOULDER only. Notes of its own: BOW and EDGE on
-    // General MIDI's closed and open hi-hat notes, BELL on 53, BELL2 and BOW2 unassigned. FOOT and
-    // SPLASH have no row: the pedal (a MIDI CC) plays them. Its wireframe is the pair of hats (the top
-    // cymbal's shape names the bottom one). Its Blend Position controls (since 2026-12-19, hatBlend): BLEND
-    // POSITION 1 fades the bell rows' bell gains to the plain tip, BLEND POSITION 2 mixes the bow rows from
-    // TIP to EDGE.
-    { "hihat", "14\" HI HATS", "hihat.bake.json", &ui::kHiHatTopShape, {{
-        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
-        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
-        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },
-        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
-        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
-        kNoRow,
-    }}, "BELL", true, true, true },
-    // 15" RAVEN HIHATS (2026-12-19; docs/PORT_MAP.md, "15\" RAVEN HIHATS"): a pair of 15" hats, since 2026-12-25 a
-    // delta of 14" THIN DARK HI HATS' bake by the hats-voice rule (raven_hihats_15.bake.json, 1471 modes, derived at
-    // load); until then from 14" HI HATS' sound by the hats rule, a delta of 14" HI HATS' bake. 14" HI HATS' rows, notes, pedal and Blend Position controls; its own wireframe, the pair of 15" hats.
-    { "raven_hihats_15", "15\" RAVEN HIHATS", "raven_hihats_15.bake.json", &ui::kRavenHiHatTopShape, {{
-        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
-        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
-        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },
-        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
-        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
-        kNoRow,
-    }}, "BELL", true, true, true },
-    // 14" THIN DARK HI HATS (2026-12-25; docs/PORT_MAP.md, "14\" THIN DARK HI HATS"): a pair of 14" thin dark hats
-    // made from the owner's recordings of them, a full hi-hat bake of its own (thin_dark_hihats_14.bake.json, from
-    // presets/thin_dark_hihats_14/ by tools/bake_hihat.py, 2042 modes). 14" HI HATS' rows, notes, pedal and Blend Position
-    // controls, notes of its own (note set 3); its own wireframe, the pair of 14" hats in 18" CHINA LOW's light gold.
-    { "thin_dark_hihats_14", "14\" THIN DARK HI HATS", "thin_dark_hihats_14.bake.json", &ui::kThinDarkHiHatTopShape, {{
-        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
-        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
-        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },
-        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
-        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
-        kNoRow,
-    }}, "BELL", true, true, true },
+    // 14" HI HATS, 15" RAVEN HIHATS and 14" THIN DARK HI HATS were here until 2026-12-30 (the owner: "in the plugin only
+    // medium thin and medium turk hi hats"); they are kept on the branch archive/hihats-14-raven-thin-dark.
     // 20" 13" 9" PRIMAL STACK (docs/PORT_MAP.md, "PRIMAL STACK"; live-engine decisions 38-41): a stack of
     // three pieces, CHINA, HATS and CHIME, each one part (live-engine decision 42, 2026-12-14; five parts
     // before it). Each china and hats row plays an NPZ envelope strike at 0.0 with round robins (its
@@ -418,8 +380,8 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // 14" MEDIUM-THIN HI HATS (2026-12-29; docs/PORT_MAP.md, "14\" MEDIUM-THIN HI HATS"): a pair of 14" medium-thin hats
     // (938 g top, 1220 g bottom) made from the owner's multisampled recordings of them, a full hi-hat bake of its own
     // (medium_thin_hihats_14.bake.json, 1946 modes, made in the project session) with open TIP knots, velocities at
-    // every opening and FOOT knots of its own. 14" HI HATS' rows, notes, pedal and Blend Position controls, notes of
-    // its own (note set 4); its own wireframe, the top cymbal's profile from the owner's photo, evenly lathed.
+    // every opening and FOOT knots of its own. 14" HI HATS' rows, notes, pedal and Blend Position controls (the hi-hats'
+    // rows since 2026-11-29), notes of its own (note set 1; 4 until 2026-12-30); its own wireframe, the top cymbal's profile from the owner's photo, evenly lathed.
     { "medium_thin_hihats_14", "14\" MEDIUM-THIN HI HATS", "medium_thin_hihats_14.bake.json", &ui::kMediumThinHiHatTopShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
@@ -432,7 +394,8 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // owner's multisampled recordings of them, a full hi-hat bake of its own (medium_turk_hihats_14.bake.json, 1973 modes,
     // made in the project session) with velocities at every opening and FOOT knots of its own, and no open TIP knots
     // (the engine makes the open tip from the open EDGE knots, as 14" HI HATS'). 14" HI HATS' rows, notes, pedal, Blend
-    // Position controls and wireframe (the owner, 2026-12-30), notes of its own (note set 5); no spec line yet.
+    // Position controls and wireframe (the owner, 2026-12-30; kHiHatTopShape, 14" HI HATS' until it was removed the same
+    // day), notes of its own (note set 2); no spec line yet.
     { "medium_turk_hihats_14", "14\" MEDIUM TURK HI HATS", "medium_turk_hihats_14.bake.json", &ui::kHiHatTopShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
@@ -476,9 +439,6 @@ constexpr std::array<PresetCategoryLine, kNumPresets> kPresetCategories { {
     { "paperthin", CymbalCategory::ride },           // 24" EXTRA PAPER-THIN RIDE
     { "azcrash", CymbalCategory::crash },            // 16" THIN CRASH
     { "crash18", CymbalCategory::crash },            // 18" MEDIUM-THIN CRASH
-    { "hihat", CymbalCategory::hiHat },              // 14" HI HATS
-    { "raven_hihats_15", CymbalCategory::hiHat },    // 15" RAVEN HIHATS
-    { "thin_dark_hihats_14", CymbalCategory::hiHat }, // 14" THIN DARK HI HATS
     { "primal_stack", CymbalCategory::multi },       // 20" 13" 9" PRIMAL STACK
     { "chime_stack_9_6", CymbalCategory::multi },    // 9" 6" CHIME STACK
     { "chime_stack_10_7", CymbalCategory::multi },   // 10" 7" CHIME STACK
@@ -570,8 +530,8 @@ inline int defaultNote (int preset, int slot) noexcept
 }
 
 // The note set a preset plays: 0 the notes the cymbals share; each preset with notes of its own (the
-// hi-hats: 14" HI HATS, since 2026-12-19 15" RAVEN HIHATS, since 2026-12-25 14" THIN DARK HI HATS, since 2026-12-29
-// 14" MEDIUM-THIN HI HATS and since 2026-12-30 14" MEDIUM TURK HI HATS) its own set, 1, 2,
+// hi-hats: since 2026-12-30 14" MEDIUM-THIN HI HATS and 14" MEDIUM TURK HI HATS; until then 14" HI HATS, 15" RAVEN HIHATS
+// and 14" THIN DARK HI HATS too) its own set, 1, 2,
 // ... in kPresets's order.
 constexpr int kOwnNotePresets = [] {
     int count = 0;
@@ -603,11 +563,9 @@ constexpr int presetIndexOfId (const char* id) noexcept
     }
     return -1;
 }
-static_assert (kNumNoteSets == 6 && noteSet (presetIndexOfId ("hihat")) == 1 && noteSet (presetIndexOfId ("raven_hihats_15")) == 2
-                   && noteSet (presetIndexOfId ("thin_dark_hihats_14")) == 3 && noteSet (presetIndexOfId ("medium_thin_hihats_14")) == 4
-                   && noteSet (presetIndexOfId ("medium_turk_hihats_14")) == 5,
-               "14\" HI HATS plays note set 1, 15\" RAVEN HIHATS set 2, 14\" THIN DARK HI HATS set 3, 14\" MEDIUM-THIN HI HATS set 4, "
-               "14\" MEDIUM TURK HI HATS set 5");
+static_assert (kNumNoteSets == 3 && noteSet (presetIndexOfId ("medium_thin_hihats_14")) == 1
+                   && noteSet (presetIndexOfId ("medium_turk_hihats_14")) == 2,
+               "14\" MEDIUM-THIN HI HATS plays note set 1, 14\" MEDIUM TURK HI HATS set 2 (since 2026-12-30; sets 4 and 5 until then)");
 
 // Whether a row offers a TIP / SHOULDER choice in a preset; that choice is saved with the
 // session, per preset.

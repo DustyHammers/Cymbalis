@@ -4674,3 +4674,28 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 - **Spec:** none: `kPresetSpecs` unchanged.
 - **CPU:** as 14" MEDIUM-THIN HI HATS' per voice, a little more at 48 and 96 kHz.
 - **Nothing else:** no parameters, no saved-state format change, no dhpool change.
+
+## Hi-hats removed (2026-12-30)
+
+14" HI HATS (`hihat`), 15" RAVEN HIHATS (`raven_hihats_15`) and 14" THIN DARK HI HATS (`thin_dark_hihats_14`) are removed from the plugin: the owner, 2026-12-30, "They should stay on their own branch for future use, but in the plugin only medium thin and medium turk hi hats", all three (20" 13" 9" PRIMAL STACK, whose hats part is a part of its own, stays as it is).
+
+- **Kept:** the plugin as it was, the three included, is on the branch `archive/hihats-14-raven-thin-dark` (main at `bfc53f5`). Their data in `presets/` stays, locked (`docs/BASELINE_MANIFEST.md`, "Hi-hats removed from the plugin"); their bakes left `resources/presets/` (`git rm`; the archive branch has them, MD5s in the manifest). Their sections above stay as the record.
+- **The list** (`shared/cymbal/SlotTable.h`): nineteen presets, in the same order without the three: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE, 20" PAPER-THIN RIDE, 20" HEAVY EARTH RIDE, 22" SWISH, 22" RAVEN MEDIUM-THIN RIDE, 24" EXTRA PAPER-THIN RIDE, 16" THIN CRASH, 18" MEDIUM-THIN CRASH, 20" 13" 9" PRIMAL STACK, 9" 6" CHIME STACK, 10" 7" CHIME STACK, 10" SPLASH, 8" SPLASH, 6" SPLASH, 18" CHINA LOW, 18" THIN DARK CRASH, 14" MEDIUM-THIN HI HATS, 14" MEDIUM TURK HI HATS (indices 0–18). CMake packs nineteen presets' bakes. The spec line has five entries (15" RAVEN HIHATS' gone, `shared/cymbal/CymbalSpec.h`).
+- **Note sets:** three (`kNumNoteSets` 6 → 3): the shared set 0, 14" MEDIUM-THIN HI HATS set 1, 14" MEDIUM TURK HI HATS set 2; both hats keep their default notes (14" HI HATS' defaults, BOW 42, EDGE 46, BELL 53, …).
+- **Saved sessions:** a session saved on one of the three opens on the first preset, its sticks and notes for it passed over and the shared notes kept, as for any preset the plugin no longer has (konstan, DARK CRASH 18"); its tuning for it is ignored. Not mapped to a hats preset in its place (`kFormerPresets` unchanged): no preset is in their place.
+- **What stays in the code, unused by any packed preset:** the three wireframes (`CymbalShapes`; 14" HI HATS' `kHiHatTopShape` is 14" MEDIUM TURK HI HATS' drawing), their jingle specs (`shared/cymbal/Jingles.h`), the hats and hats-voice part-delta rules (`plugin/dsp/PartDelta.cpp`), whose checks the instrument test ran on 15" RAVEN HIHATS (removed with it), and `tools/bake_hihat.py`.
+- **The engine:** unchanged; the identity check is bit-identical on every remaining preset against main.
+- **Tools and tests:** the kit bench's and the processor identity tool's hi-hat is 14" MEDIUM-THIN HI HATS (it was 14" HI HATS); CI's chain, width, hits and bench loops run `medium_thin_hihats_14` in `hihat`'s place, and its bench lines for the two removed hats are gone. The instrument test's hi-hat checks run on 14" MEDIUM-THIN HI HATS (the two hats' rows against each other; the swell, velocity range, VELOCITY MAP, jingle and choke checks), and the 15" RAVEN HIHATS checks are gone. The mouse test (`CymbalisUiTest`) picks every preset in the list by its id (wheel to the list's top or end, then its row), its hi-hat steps on 14" MEDIUM-THIN HI HATS; its `ravenhats` and `darkhats` steps are gone.
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule, Modalis gets:
+
+- **Three presets fewer:** `hihat`, `raven_hihats_15` and `thin_dark_hihats_14` are gone from `kPresets`. Modalis's kit hi-hat (`plugin/KitCymbals.h`, `cymbal9`, `"hihat"`) must move to a remaining hats id (`medium_thin_hihats_14` or `medium_turk_hihats_14`; the owner's choice), its type table's `"hihat"` row goes, its `MODALIS_CYMBAL_PRESETS` drops the three, and its host test's `"hihat"` checks (notes, sticks, the busy kit) move with the kit hi-hat. A saved kit naming `hihat` opens as Modalis opens an id it does not know.
+- **Preset indices:** `kNumPresets` 22 → 19; every preset after 18" MEDIUM-THIN CRASH moves: 20" 13" 9" PRIMAL STACK 12 → 9, the chime stacks 13, 14 → 10, 11, the splashes 15–17 → 12–14, 18" CHINA LOW 18 → 15, 18" THIN DARK CRASH 19 → 16, the two hats 20, 21 → 17, 18. Modalis's kit stores preset ids.
+- **Note sets:** `kNumNoteSets` 6 → 3; the two hats play sets 1 and 2.
+- **The engine:** unchanged. **Bakes:** three fewer, about 2.1 MB packed: the plugin shrinks by about that.
+- **UI:** the three shapes stay defined; `kHiHatTopShape` is still drawn (14" MEDIUM TURK HI HATS).
+- **Spec:** `kPresetSpecs` 6 → 5 entries.
+- **Nothing else:** no parameters, no saved-state format change, no dhpool change.
+

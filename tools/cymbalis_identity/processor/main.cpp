@@ -99,7 +99,7 @@ constexpr int presetById (const char* id)
 }
 constexpr int kNova = presetById ("nova_ride"), kStine = presetById ("stine_flat_ride"), kHammered = presetById ("hammered_thin_ride"),
               kSwish = presetById ("swish"), kRaven = presetById ("raven"), kPaperThin = presetById ("paperthin"),
-              kHiHat = presetById ("hihat");
+              kHiHat = presetById ("medium_thin_hihats_14"); // the hi-hat cases (14" HI HATS until 2026-12-30, removed)
 constexpr int kBell = 0, kBow = 1, kEdge = 2;
 
 // The presets compared (run --presets): all of them unless given.

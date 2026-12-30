@@ -87,7 +87,7 @@ struct KitCymbal
 };
 constexpr KitCymbal kKit[] = {
     {"20\" MEDIUM NOVA RIDE", "nova_ride"},
-    {"14\" HI HATS", "hihat"},
+    {"14\" MEDIUM-THIN HI HATS", "medium_thin_hihats_14"}, // 14" HI HATS until 2026-12-30
     {"16\" THIN CRASH", "azcrash"},
     {"18\" MEDIUM-THIN CRASH", "crash18"},
     {"20\" THIN FLAT RIDE", "stine_flat_ride"},
