@@ -2,7 +2,7 @@
 
 // The SIZZLE panel on the cymbal page (docs/UI_SPEC.md section 3, "SIZZLE"; approved by the owner on 2026-12-21 from
 // the project session's mockup SIZZLE_B5_long_sweep.png): under VELOCITY MAP, on 20" MEDIUM NOVA RIDE, 20" THIN FLAT
-// RIDE and 22" RAVEN MEDIUM-THIN RIDE only for now (kSizzlePanelPresets; the other presets with a chain keep it on the
+// RIDE, 22" RAVEN MEDIUM-THIN RIDE and (since 2026-12-30) 21" MEDIUM TURK RIDE only for now (kSizzlePanelPresets; the other presets with a chain keep it on the
 // TUNING page only). Its header, the sizzler drawn from above with its chain, one strand of beads sweeping out from
 // its clip, as a wireframe (dimmed while the chain is off), and a slide switch (SlideSwitch, as the JINGLES panel's)
 // that sets the preset's chain switch, the same one as the TUNING page's SIZZLE CHAIN group (each sets and shows the
@@ -17,7 +17,7 @@ namespace cymbalis::ui
 {
 
 // The presets whose cymbal page shows the SIZZLE panel (by id; a preset must also have a chain).
-inline constexpr std::array<const char*, 3> kSizzlePanelPresets { "nova_ride", "stine_flat_ride", "raven" };
+inline constexpr std::array<const char*, 4> kSizzlePanelPresets { "nova_ride", "stine_flat_ride", "raven", "medium_turk_ride_21" };
 bool sizzlePanelFor (int preset) noexcept;
 
 class SizzlePanel final : public PageGroup

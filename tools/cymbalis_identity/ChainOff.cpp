@@ -84,7 +84,7 @@
 // different pasts. The plugin has no high-pass since: live-engine decision 36.)
 //
 // Without --full: 20" MEDIUM NOVA RIDE, 20" THIN FLAT RIDE and 20" PAPER-THIN RIDE, 48 kHz, 512-sample
-// blocks, HIT VARIATION on, the bake's switches (every pull request). --full: the six presets with a
+// blocks, HIT VARIATION on, the bake's switches (every pull request). --full: the seven presets with a
 // chain, 44.1, 48 and 96 kHz, 64- and 512-sample blocks, HIT VARIATION on and off, with the bake's
 // switches; and at 48 kHz, 512-sample blocks, HIT VARIATION on, again with ZERO START on, with MERGE
 // FADE on and (on the presets with doublets) with DOUBLETS at 100 % on every articulation, each alone
@@ -1417,7 +1417,7 @@ int main (int argc, char** argv)
                                   "  --switches: also with ZERO START, MERGE FADE and DOUBLETS 100 %% each on, and FIXED PHASES and SPACED STEREO off, at 48 kHz, 512-sample blocks,\n"
                                   "              HIT VARIATION on (--full does)\n"
                                   "  --all-switches: those at every configuration of the set\n"
-                                  "  --preset: only these presets (of the six with a chain); --rate, --block: only these rates and block sizes\n");
+                                  "  --preset: only these presets (of the seven with a chain); --rate, --block: only these rates and block sizes\n");
             return 2;
         }
     }
@@ -1430,15 +1430,15 @@ int main (int argc, char** argv)
     std::vector<bool> hvs { true };
     if (full)
     {
-        presets = { "nova_ride", "stine_flat_ride", "hammered_thin_ride", "swish", "raven", "paperthin" };
+        presets = { "nova_ride", "stine_flat_ride", "hammered_thin_ride", "swish", "raven", "paperthin", "medium_turk_ride_21" };
         rates = { 44100.0, 48000.0, 96000.0 };
         blocks = { 64, 512 };
         hvs = { true, false };
     }
-    if (! only.empty()) // these presets (of the six with a chain), at the set's rates, block sizes and HIT VARIATION
+    if (! only.empty()) // these presets (of the seven with a chain), at the set's rates, block sizes and HIT VARIATION
     {
         std::vector<const char*> kept;
-        for (const char* id : { "nova_ride", "stine_flat_ride", "hammered_thin_ride", "swish", "raven", "paperthin" })
+        for (const char* id : { "nova_ride", "stine_flat_ride", "hammered_thin_ride", "swish", "raven", "paperthin", "medium_turk_ride_21" })
             if (std::find (only.begin(), only.end(), std::string (id)) != only.end())
                 kept.push_back (id);
         presets = kept;

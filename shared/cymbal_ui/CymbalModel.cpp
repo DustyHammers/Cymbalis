@@ -569,6 +569,20 @@ double Geometry::surfaceHeight (double r, double theta) const noexcept
     return zSign * z;
 }
 
+// A fixed value noise over the plate, 0 .. 1 (the raw finish's, buildMesh): the patina's mottling on the dented mesh.
+static double patinaNoise (double x, double y) noexcept
+{
+    const auto hash = [] (int hx, int hy) {
+        std::uint32_t h = (std::uint32_t) hx * 374761393u + (std::uint32_t) hy * 668265263u + 1442695041u;
+        h = (h ^ (h >> 13)) * 1274126177u;
+        return ((h ^ (h >> 16)) & 0xffffff) / 16777215.0;
+    };
+    const int xi = (int) std::floor (x), yi = (int) std::floor (y);
+    const double fx = x - xi, fy = y - yi, ux = fx * fx * (3 - 2 * fx), uy = fy * fy * (3 - 2 * fy);
+    const double a = hash (xi, yi), b = hash (xi + 1, yi), c = hash (xi, yi + 1), d = hash (xi + 1, yi + 1);
+    return (a + (b - a) * ux) + ((c + (d - c) * ux) - (a + (b - a) * ux)) * uy;
+}
+
 void Geometry::buildDentedMesh()
 {
     const auto& D = shape.dents;
@@ -733,6 +747,17 @@ void Geometry::buildDentedMesh()
             const double theta = j * dTheta;
             const double dshade = shadeOf (dzr, dzt, theta) - shadeOf (profileSlope, 0.0, theta);
             f[(size_t) (i * nt + j)] = std::clamp (1.0 + D.contrast * dshade, 0.25, 1.9) * (1.0 - dk[(size_t) (i * nt + j)]);
+            if (shape.patinaMottle > 0.0) // the patina mottled (21" MEDIUM TURK RIDE)
+            {
+                double unused = 1.0;
+                if (metalAt (r, unused) == Metal::copper)
+                {
+                    const double x = r * std::cos (theta), y = r * std::sin (theta);
+                    const double n = 0.55 * patinaNoise (3.1 * x + 5.3, 3.1 * y + 1.9) + 0.3 * patinaNoise (8.5 * x + 2.7, 8.5 * y + 6.1)
+                                     + 0.15 * patinaNoise (21.0 * x + 0.4, 21.0 * y + 3.3);
+                    f[(size_t) (i * nt + j)] *= std::clamp (1.0 + shape.patinaMottle * (2.0 * n - 1.0), shape.patinaFloor, 1.9);
+                }
+            }
             if (shape.inverted)
                 fDrawn[(size_t) (i * nt + j)] =
                     std::clamp (1.0 + D.contrast * (shadeOf (-dzr, -dzt, theta) - shadeOf (-profileSlope, 0.0, theta)), 0.25, 1.9);

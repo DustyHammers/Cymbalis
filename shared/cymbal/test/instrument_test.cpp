@@ -771,12 +771,13 @@ void categoryChecks()
         { "splash_10", CymbalCategory::splash },      { "splash_8", CymbalCategory::splash },
         { "splash_6", CymbalCategory::splash },       { "china_18_low", CymbalCategory::china },
         { "thin_dark_crash_18", CymbalCategory::crash }, { "heavy_earth_ride", CymbalCategory::ride },
+        { "medium_turk_ride_21", CymbalCategory::ride },
         { "medium_thin_hihats_14", CymbalCategory::hiHat }, { "medium_turk_hihats_14", CymbalCategory::hiHat },
     };
     bool every = (int) std::size (want) == kNumPresets;
     for (const auto& [id, category] : want)
         every = every && presetIndex (id) >= 0 && presetCategory (presetIndex (id)) == category;
-    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH, 20\" HEAVY EARTH RIDE a RIDE, 14\" MEDIUM-THIN HI HATS and 14\" MEDIUM TURK HI HATS HI HATS)");
+    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH, 20\" HEAVY EARTH RIDE and 21\" MEDIUM TURK RIDE RIDES, 14\" MEDIUM-THIN HI HATS and 14\" MEDIUM TURK HI HATS HI HATS)");
     check (presetCategory (-1) == CymbalCategory::ride && presetCategory (kNumPresets) == CymbalCategory::ride,
            "an index out of range is a RIDE, as Modalis's");
 }
@@ -792,6 +793,7 @@ void specChecks()
         { "stine_flat_ride", { "B20" + dot + "1844 G", "HAND HAMMERED", "LATHED TOP / BOTTOM" } },
         { "hammered_thin_ride", { "B20" + dot + "1587 G", "HAND HAMMERED", "LATHED TOP / BOTTOM" } },
         { "heavy_earth_ride", { "B20" + dot + "3150 G", "RAW" } },
+        { "medium_turk_ride_21", { "B20" + dot + "2200 G", "TURK TOP / LATHED BOTTOM" } },
         { "medium_thin_hihats_14", { "B20" + dot + "938 G TOP / 1220 G BOTTOM", "LATHED TOP / LATHED BOTTOM" } },
     };
     bool ok = true;
@@ -800,7 +802,7 @@ void specChecks()
         const auto it = want.find (kPresets[(std::size_t) k].id);
         ok = ok && specRows (k) == (it != want.end() ? it->second : std::vector<std::string> {});
     }
-    check (ok, "20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE, 20\" PAPER-THIN RIDE, 20\" HEAVY EARTH RIDE and 14\" MEDIUM-THIN HI HATS (both weights) give their spec rows, every other preset none");
+    check (ok, "20\" MEDIUM NOVA RIDE, 20\" THIN FLAT RIDE, 20\" PAPER-THIN RIDE, 20\" HEAVY EARTH RIDE, 21\" MEDIUM TURK RIDE and 14\" MEDIUM-THIN HI HATS (both weights) give their spec rows, every other preset none");
     check (specRows (-1).empty() && specRows (kNumPresets).empty(), "an index out of range gives none");
 }
 

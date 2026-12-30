@@ -694,3 +694,19 @@ The data of 15" RAVEN HIHATS since 2026-12-25: a delta of 14" THIN DARK HI HATS'
 | `resources/presets/thin_dark_hihats_14.bake.json` | `75e245471e30a136b0db3e0b3cbceb99` |
 
 Their data in `presets/` (`presets/hihat/`, `presets/raven_hihats_15/`, `presets/thin_dark_hihats_14/`) stays as it is, locked, with the MD5s above in this file; nothing builds, packs or tests it now.
+
+# 21" MEDIUM TURK RIDE (2026-12-30)
+
+21" MEDIUM TURK RIDE (`medium_turk_ride_21`): a 21" ride made from the owner's multisampled recordings of it (bell tip, bell shoulder, bow tip, bow shoulder and edge, seven velocity layers each; 2026-12-30) in the project session, with its own scripts. Neither the recordings, the partial files made from them nor the scripts are in this repo (no SPEAR files, no recorded audio): the bake is the record.
+
+| File | MD5 | What it is |
+|---|---|---|
+| `resources/presets/medium_turk_ride_21.bake.json` | `cf84a3abc09f112d8d09bc93d4bac04d` | the bake as compiled in: modes, every row's own envelope data and level table, the edge's, trims, skip thresholds, size, chain block, loudness tables, tuning block (`docs/BUILDS.md`, "21" MEDIUM TURK RIDE") |
+
+## Notes
+
+- **The recordings.** 48 kHz, 24-bit, stereo; seven layers per articulation, about 8.4 s apart, their tails faded out after about 9–12 s. The export's `Edge` file was a copy of its `Bow Shoulder` file; the owner sent the real edge separately and confirmed the bow shoulder (2026-12-30).
+- **The analysis.** As 14" MEDIUM-THIN HI HATS' (above): an STFT written as SPEAR's par-text-frame-format.
+- **The bank.** The preset builder on the bell tip, bow tip and edge takes: 900 modes (34 Hz–23.9 kHz), then the T60 refit (529 of 732 bow modes, as 18" THIN DARK CRASH's), baked with `T60_UNCAPPED`.
+- **Every row's own envelope data** (decision 25): each row's seven takes on the bank by the builder's edge method (velw, band envelopes in the 22 bands, 20 ms frames), a level per velocity so each row's level (RMS, first 500 ms) is 20 log10 v below its level at 1.0, as the takes' levels give their velocities. EDGE as the builder made it. On the ride's strike positions (BELL and BELL2 at 1.0, BOW and BOW2 at 0.5) the engine plays a row's own data (edge fraction 0.1 or less).
+- **Approval.** The sound by ear by the owner from the project session's velocity ladders ("Sound is good as is"; rendered with a 20" size; the stored trims are those), the drawing from its mockups, the name, the spec line and the sizzle chain (2026-12-30).

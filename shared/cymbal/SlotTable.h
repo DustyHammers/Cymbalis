@@ -155,7 +155,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 19;
+constexpr int kNumPresets = 20;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -207,6 +207,19 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // five rows, entries, stick choices and blend knobs; one engine copy, 900 modes, the edge on its envelope data. No
     // sizzle chain. Its own wireframe, raw (kHeavyEarthRideShape).
     { "heavy_earth_ride", "20\" HEAVY EARTH RIDE", "heavy_earth_ride.bake.json", &ui::kHeavyEarthRideShape, {{
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
+        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
+    }} },
+    // 21" MEDIUM TURK RIDE (docs/PORT_MAP.md, "21\" MEDIUM TURK RIDE"; 2026-12-30; after the 20" rides, fifth in the list,
+    // so every preset from 22" SWISH on moved one place): a 21" ride built in the project session from the owner's
+    // multisampled recordings of it, one full bake (900 modes, one engine copy), every row on its own envelope data from its
+    // own takes (BELL and BELL2 the bell tip and shoulder, BOW and BOW2 the bow tip and shoulder, EDGE the edge). The rides'
+    // five rows, entries, stick choices and blend knobs; a sizzle chain. Its own wireframe (kMediumTurkRideShape).
+    { "medium_turk_ride_21", "21\" MEDIUM TURK RIDE", "medium_turk_ride_21.bake.json", &ui::kMediumTurkRideShape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
@@ -434,6 +447,7 @@ constexpr std::array<PresetCategoryLine, kNumPresets> kPresetCategories { {
     { "stine_flat_ride", CymbalCategory::ride },     // 20" THIN FLAT RIDE
     { "hammered_thin_ride", CymbalCategory::ride },  // 20" PAPER-THIN RIDE
     { "heavy_earth_ride", CymbalCategory::ride },    // 20" HEAVY EARTH RIDE
+    { "medium_turk_ride_21", CymbalCategory::ride }, // 21" MEDIUM TURK RIDE
     { "swish", CymbalCategory::china },              // 22" SWISH (a china in Modalis's kit since 2026-12-16)
     { "raven", CymbalCategory::ride },               // 22" RAVEN MEDIUM-THIN RIDE
     { "paperthin", CymbalCategory::ride },           // 24" EXTRA PAPER-THIN RIDE

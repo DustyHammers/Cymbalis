@@ -4699,3 +4699,64 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 - **Spec:** `kPresetSpecs` 6 → 5 entries.
 - **Nothing else:** no parameters, no saved-state format change, no dhpool change.
 
+
+## 21" MEDIUM TURK RIDE
+
+Added 2026-12-30. One preset of one bake: **21" MEDIUM TURK RIDE** (id `medium_turk_ride_21`), a 21" ride made from the owner's multisampled recordings of it: bell tip, bell shoulder, bow tip, bow shoulder and edge, seven velocities each. A full bake of its own (not a delta), `resources/presets/medium_turk_ride_21.bake.json`, made in the project session (`docs/BUILDS.md`, "21" MEDIUM TURK RIDE"; `docs/BASELINE_MANIFEST.md`, "21" MEDIUM TURK RIDE"). Its sound approved by the owner by ear from the project session's velocity ladders ("Sound is good as is"), its drawing from its mockups (`docs/UI_SPEC.md`, section 11).
+
+### Rows and notes
+
+The rides' five rows (22" RAVEN MEDIUM-THIN RIDE's and 20" HEAVY EARTH RIDE's): BELL and BOW on TIP, EDGE SHOULDER only, BELL2 and BOW2 on SHOULDER, RIM none; the cymbals' shared notes; stick choices its own (`stick_medium_turk_ride_21_<row>`). Fifth in the list (index 4), after the 20" rides: every preset from 22" SWISH on is one place further down. A sizzle chain (off by default) and the SIZZLE panel. Its spec line: B20, 2200 g, TURK TOP / LATHED BOTTOM.
+
+### The data
+
+- **From recordings, as SPEAR-format partials** (the analysis of 14" MEDIUM-THIN HI HATS'). Neither the recordings nor the partial files are in this repo. The export's edge file was a copy of its bow shoulder file; the owner sent the real edge.
+- **The bank:** the preset builder on the bell tip, bow tip and edge takes, 900 modes, then the T60 refit (529 of 732 bow modes), as 18" THIN DARK CRASH's; `T60_UNCAPPED` at bake.
+- **Every row on its own envelope data** (decision 25, the format of 20" MEDIUM NOVA RIDE's BOW2, played when the strike's edge fraction is 0.1 or less: BELL and BELL2 at position 1.0, BOW and BOW2 at 0.5). BELL, BOW, BELL_SHOULDER and BOW_SHOULDER from their own seven takes on the bank by the builder's edge method (velw from the takes' levels, the 22 bands' envelopes in 20 ms frames); EDGE as the builder made it. On the bank's own envelopes, BELL and BOW rang far too long (the bell 20 dB down at 1.96 s, the takes at 0.16–0.42 s), which the takes' own envelopes do not.
+- **A level per velocity** on each row's data (`level_db_by_velocity`): each row's level (RMS, the first 500 ms) at v lies 20 log10 v under its level at 1.0 (corrections up to ±7 dB). No velocity curve on any row.
+- **Against the takes** (each row's render at the take's velocity against the take, the first 2 s): band shapes within 2.4–5.9 dB RMS on every row; decay times close.
+
+### Levels (`docs/BUILDS.md`, "21" MEDIUM TURK RIDE")
+
+Every row matched to NOVA's BOW plus its take's level against the bow tip's, each capped at the house's 0.25365 peak (BELL, EDGE and both shoulders capped). Measured with a 20" size before the owner gave its size; kept as heard (the values at 21": within 0.26 dB, BOW2 +1.05 dB). Tuning block: OUTPUT GAIN −11 dB, HIT VARIATION on, EDGE SWELL D on `bow` and `bow_shoulder`.
+
+### Checks (2026-12-30; the Linux build machine, in memory)
+
+1. **Every other preset as on `main`:** no engine change; the new bake, slot table entry, spec, shape and SIZZLE panel entry; `tools/cymbalis_identity/run.sh --ref origin/main` every preset bit for bit at 44.1 and 96 kHz, blocks of 128 and 64. Every other wireframe bit for bit (`wire.sh`; the new shape field is 0 on them).
+2. **The instrument test:** its rows, category (a ride), spec rows, bake; every check passed.
+3. **The pack round trip and the unpack check** (1,811,113 bytes packed, from 4,631,563 bytes of JSON).
+4. **`CymbalPageTest`** passed (the SIZZLE panel shows on it).
+5. **The chain off** (`CymbalisChainOff --full --preset medium_turk_ride_21`): 330 of 330 cases, every configuration, the processor bit for bit with the chain off.
+
+### Cost (`cymbalis_bench --bake`, every slot playing)
+
+60 s, 256-sample blocks, on the x86 Linux build machine (single runs, a build running beside them), % of one core:
+
+| Preset | 44.1 kHz | 48 kHz | 96 kHz |
+|---|---|---|---|
+| 20" HEAVY EARTH RIDE | 5.78 % | 6.07 % | 10.01 % |
+| 21" MEDIUM TURK RIDE | 5.18 % | 6.19 % | 11.91 % |
+
+16× real time at 48 kHz, 8.4× at 96 kHz. CI's CPU benchmark step runs it at 44.1, 48 and 96 kHz.
+
+### Anything that looks wrong
+
+Reported, not changed:
+
+- **The trims were measured at 20",** as heard; at 21" BOW2 would be 1.05 dB louder (each slot records the value).
+- **EDGE is capped** at the peak limit: +1.4 dB over BOW, where the recordings have the edge 11.8 dB over the bow tip (as other rides' edges).
+- **96 kHz's worst block** in one run (5.26 ms against a 2.67 ms block) is over the budget, with a build running beside it; 20" HEAVY EARTH RIDE's was 5.51 ms in the same conditions; the 99th percentile (0.67 ms) and the mean are far under it.
+- **The packed bake is 1.8 MB,** the second largest after 20" MEDIUM NOVA RIDE's (four rows with their own envelope data).
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule, Modalis gets:
+
+- **One more one-bake preset,** 21" MEDIUM TURK RIDE, `medium_turk_ride_21`, a RIDE (`CymbalCategory::ride`). Modalis's `MODALIS_CYMBAL_PRESETS` (its root `CMakeLists.txt`) needs `medium_turk_ride_21`: its host test fails on a preset of `kPresets` it doesn't pack.
+- **Preset indices:** `kNumPresets` 19 → 20, the new ride at index 4: every preset from 22" SWISH on moves one place down. Modalis's kit stores preset ids.
+- **The engine:** unchanged.
+- **Bakes:** one full bake, 1,811,113 bytes packed: the plugin grows by about 1.8 MB.
+- **UI:** a new shape, `kMediumTurkRideShape`, which the KIT page draws as any shape; the shape model's arrays grow (`CopperZone` 3 → 4, `DentZone` 3 → 5) and gain `patinaMottle` and `patinaFloor` (0 and 0.08 by default; every other shape draws as before). The SIZZLE panel's list (`kSizzlePanelPresets`) gains it.
+- **Spec:** `kPresetSpecs` 5 → 6 entries.
+- **Chain:** a seventh preset with a chain block.
+- **Nothing else:** no parameters, no saved-state format change, no dhpool change.
