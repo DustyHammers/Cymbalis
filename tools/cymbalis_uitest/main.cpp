@@ -41,8 +41,10 @@
 //             (the eleventh)                                          -> preset raven_hihats_15
 //   darkhats  click the CYMBAL box, then 14" THIN DARK HI HATS (the twelfth, after 15" RAVEN HIHATS)
 //                                                                     -> preset thin_dark_hihats_14
-//   mediumhats click the CYMBAL box, the wheel down over its list, then 14" MEDIUM-THIN HI HATS (the twenty-first, the
-//             last)                                                   -> preset medium_thin_hihats_14
+//   mediumhats click the CYMBAL box, the wheel down over its list, then 14" MEDIUM-THIN HI HATS (the twenty-first)
+//                                                                     -> preset medium_thin_hihats_14
+//   turkhats  click the CYMBAL box, the wheel down over its list, then 14" MEDIUM TURK HI HATS (the twenty-second, the
+//             last)                                                   -> preset medium_turk_hihats_14
 //   hihatplay (on 14" HI HATS) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
 //             the pedal open (CC 0; CC 127 closed since 2026-12-28), 46 must ring on long after a closed one has gone; the pedal
@@ -2843,11 +2845,12 @@ private:
             // The same list; 6" SPLASH is its eighteenth row since 14" THIN DARK HI HATS joined the hi-hats (2026-12-25;
             // the seventeenth, the last in view, until then), below the seventeen in view: the list opens at the top (8"
             // SPLASH current, or 20" THIN FLAT RIDE the second time), the wheel scrolls it down (kWheelDown; it stops
-            // four rows down since 14" MEDIUM-THIN HI HATS made the list twenty-one rows, 2026-12-29; three until then), and
-            // 6" SPLASH is the fourteenth row in view (the fifteenth until then).
+            // five rows down since 14" MEDIUM TURK HI HATS made the list twenty-two rows, 2026-12-30; four from 2026-12-29,
+            // three until then), and 6" SPLASH is the thirteenth row in view (the fourteenth from 2026-12-29, the fifteenth
+            // until then).
             s.actions = { click (199.0f, 402.0f), wait,
                           [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
-                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 13.0f * 32.0f + 16.0f), wait };
+                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 12.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "splash_6";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
@@ -2856,11 +2859,12 @@ private:
         {
             // The same list; 18" CHINA LOW is its nineteenth row (since 2026-12-25; the eighteenth from 2026-12-22, the
             // seventeenth, the last in view, until then): opening one row down (6" SPLASH, the eighteenth, current, the
-            // last row in view), the wheel scrolls the list down (kWheelDown; it stops four rows down since 2026-12-29,
-            // three until then), and it is the fifteenth row in view (the sixteenth until then).
+            // last row in view), the wheel scrolls the list down (kWheelDown; it stops five rows down since 2026-12-30, four
+            // from 2026-12-29, three until then), and it is the fourteenth row in view (the fifteenth from 2026-12-29, the
+            // sixteenth until then).
             s.actions = { click (199.0f, 402.0f), wait,
                           [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
-                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 14.0f * 32.0f + 16.0f), wait };
+                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 13.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "china_18_low";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
@@ -2869,11 +2873,12 @@ private:
         {
             // The same list; 18" THIN DARK CRASH is its twentieth row, the last (since 2026-12-25; the nineteenth from
             // 2026-12-22, the eighteenth until then): seventeen rows are in view (since 2026-12-19), so the wheel scrolls
-            // the list down (kWheelDown; it stops four rows down since 14" MEDIUM-THIN HI HATS, 2026-12-29, three until
-            // then), and it is the sixteenth row in view, the last but one (the last until then).
+            // the list down (kWheelDown; it stops five rows down since 14" MEDIUM TURK HI HATS, 2026-12-30, four since 14"
+            // MEDIUM-THIN HI HATS, 2026-12-29, three until then), and it is the fifteenth row in view, the last but two
+            // (the last but one from 2026-12-29, the last until then).
             s.actions = { click (199.0f, 402.0f), wait,
                           [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
-                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 15.0f * 32.0f + 16.0f), wait };
+                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 14.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
             s.expected = "thin_dark_crash_18";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
@@ -2914,13 +2919,26 @@ private:
         else if (name == "mediumhats")
         {
             // The same list, opening at the top (14" THIN DARK HI HATS current): the wheel scrolls it down (kWheelDown; it
-            // stops four rows down), and 14" MEDIUM-THIN HI HATS, the twenty-first row, the last (since 2026-12-29), is the
-            // last row in view.
+            // stops five rows down since 2026-12-30, four until then), and 14" MEDIUM-THIN HI HATS, the twenty-first row
+            // (since 2026-12-29), is the sixteenth row in view (the last until 2026-12-30).
+            s.actions = { click (199.0f, 402.0f), wait,
+                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
+                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 15.0f * 32.0f + 16.0f), wait };
+            s.key = "preset";
+            s.expected = "medium_thin_hihats_14";
+            s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
+        }
+        else if (name == "turkhats")
+        {
+            // The same list, opening four rows down (14" MEDIUM-THIN HI HATS current, the last row in view): the wheel
+            // scrolls it down (kWheelDown; it stops five rows down), and 14" MEDIUM TURK HI HATS, the twenty-second row, the
+            // last (since 2026-12-30), is the last row in view. The next step, ravenhats, takes the list back to the top
+            // (the wheel up), where tuningpreset finds 20" THIN FLAT RIDE.
             s.actions = { click (199.0f, 402.0f), wait,
                           [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
                           wait, click (199.0f, 433.0f + 4.0f + 8.0f + 16.0f * 32.0f + 16.0f), wait };
             s.key = "preset";
-            s.expected = "medium_thin_hihats_14";
+            s.expected = "medium_turk_hihats_14";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
         }
         else

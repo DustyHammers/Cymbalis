@@ -155,7 +155,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 21;
+constexpr int kNumPresets = 22;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -428,6 +428,19 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
         { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
         kNoRow,
     }}, "BELL", true, true, true },
+    // 14" MEDIUM TURK HI HATS (2026-12-30; docs/PORT_MAP.md, "14\" MEDIUM TURK HI HATS"): a pair of 14" hats made from the
+    // owner's multisampled recordings of them, a full hi-hat bake of its own (medium_turk_hihats_14.bake.json, 1973 modes,
+    // made in the project session) with velocities at every opening and FOOT knots of its own, and no open TIP knots
+    // (the engine makes the open tip from the open EDGE knots, as 14" HI HATS'). 14" HI HATS' rows, notes, pedal, Blend
+    // Position controls and wireframe (the owner, 2026-12-30), notes of its own (note set 5); no spec line yet.
+    { "medium_turk_hihats_14", "14\" MEDIUM TURK HI HATS", "medium_turk_hihats_14.bake.json", &ui::kHiHatTopShape, {{
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 53 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::tip, nullptr, 0.0f, 42 },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none, nullptr, 0.0f, 46 },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
+        { "TIP", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder, nullptr, 0.0f, -1 },
+        kNoRow,
+    }}, "BELL", true, true, true },
 }};
 
 // The cymbal categories (moved here from Modalis's kit, plugin/KitCymbals.h, on 2026-12-17, so every preset
@@ -475,6 +488,7 @@ constexpr std::array<PresetCategoryLine, kNumPresets> kPresetCategories { {
     { "china_18_low", CymbalCategory::china },       // 18" CHINA LOW
     { "thin_dark_crash_18", CymbalCategory::crash }, // 18" THIN DARK CRASH
     { "medium_thin_hihats_14", CymbalCategory::hiHat }, // 14" MEDIUM-THIN HI HATS
+    { "medium_turk_hihats_14", CymbalCategory::hiHat }, // 14" MEDIUM TURK HI HATS
 } };
 static_assert ([] {
     for (size_t k = 0; k < kPresets.size(); ++k)
@@ -556,7 +570,8 @@ inline int defaultNote (int preset, int slot) noexcept
 }
 
 // The note set a preset plays: 0 the notes the cymbals share; each preset with notes of its own (the
-// hi-hats: 14" HI HATS, since 2026-12-19 15" RAVEN HIHATS and since 2026-12-25 14" THIN DARK HI HATS) its own set, 1, 2,
+// hi-hats: 14" HI HATS, since 2026-12-19 15" RAVEN HIHATS, since 2026-12-25 14" THIN DARK HI HATS, since 2026-12-29
+// 14" MEDIUM-THIN HI HATS and since 2026-12-30 14" MEDIUM TURK HI HATS) its own set, 1, 2,
 // ... in kPresets's order.
 constexpr int kOwnNotePresets = [] {
     int count = 0;
@@ -588,9 +603,11 @@ constexpr int presetIndexOfId (const char* id) noexcept
     }
     return -1;
 }
-static_assert (kNumNoteSets == 5 && noteSet (presetIndexOfId ("hihat")) == 1 && noteSet (presetIndexOfId ("raven_hihats_15")) == 2
-                   && noteSet (presetIndexOfId ("thin_dark_hihats_14")) == 3 && noteSet (presetIndexOfId ("medium_thin_hihats_14")) == 4,
-               "14\" HI HATS plays note set 1, 15\" RAVEN HIHATS set 2, 14\" THIN DARK HI HATS set 3, 14\" MEDIUM-THIN HI HATS set 4");
+static_assert (kNumNoteSets == 6 && noteSet (presetIndexOfId ("hihat")) == 1 && noteSet (presetIndexOfId ("raven_hihats_15")) == 2
+                   && noteSet (presetIndexOfId ("thin_dark_hihats_14")) == 3 && noteSet (presetIndexOfId ("medium_thin_hihats_14")) == 4
+                   && noteSet (presetIndexOfId ("medium_turk_hihats_14")) == 5,
+               "14\" HI HATS plays note set 1, 15\" RAVEN HIHATS set 2, 14\" THIN DARK HI HATS set 3, 14\" MEDIUM-THIN HI HATS set 4, "
+               "14\" MEDIUM TURK HI HATS set 5");
 
 // Whether a row offers a TIP / SHOULDER choice in a preset; that choice is saved with the
 // session, per preset.

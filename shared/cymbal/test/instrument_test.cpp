@@ -85,7 +85,7 @@ constexpr int presetAt (const char* id)
     return -1;
 }
 constexpr int kHats = presetAt ("hihat"), kRavenHats = presetAt ("raven_hihats_15"), kDarkHats = presetAt ("thin_dark_hihats_14");
-constexpr int kMediumHats = presetAt ("medium_thin_hihats_14");
+constexpr int kMediumHats = presetAt ("medium_thin_hihats_14"), kTurkHats = presetAt ("medium_turk_hihats_14");
 
 void check (bool ok, const std::string& what)
 {
@@ -436,8 +436,23 @@ void noteChecks (const std::shared_ptr<const PresetLibrary>& library)
         m.setSlotNote (kHats, 2, 46);
         m.setSlotNote (kRavenHats, 2, 46);
         m.setSlotNote (kDarkHats, 2, 46);
-        check (apart && noteSet (kMediumHats) == 4 && kNumNoteSets == 5,
+        check (apart && noteSet (kMediumHats) == 4,
                "14\" MEDIUM-THIN HI HATS has notes of its own (set 4), 14\" HI HATS' defaults, apart from the other hi-hats' (EDGE 46 kept when theirs move)");
+    }
+    {
+        // 14" MEDIUM TURK HI HATS (2026-12-30): note set 5, 14" HI HATS' defaults, apart from the four other hi-hats'.
+        const int before = m.slotNote (kTurkHats, 2);
+        m.setSlotNote (kHats, 2, 44);
+        m.setSlotNote (kRavenHats, 2, 45);
+        m.setSlotNote (kDarkHats, 2, 47);
+        m.setSlotNote (kMediumHats, 2, 48);
+        const bool apart = m.slotNote (kTurkHats, 2) == before && before == 46 && m.slotNote (kTurkHats, 1) == 42 && m.slotNote (kTurkHats, 0) == 53;
+        m.setSlotNote (kHats, 2, 46);
+        m.setSlotNote (kRavenHats, 2, 46);
+        m.setSlotNote (kDarkHats, 2, 46);
+        m.setSlotNote (kMediumHats, 2, 46);
+        check (apart && noteSet (kTurkHats) == 5 && kNumNoteSets == 6,
+               "14\" MEDIUM TURK HI HATS has notes of its own (set 5), 14\" HI HATS' defaults, apart from the other hi-hats' (EDGE 46 kept when theirs move)");
     }
     for (int i = 0; i < 40; ++i)
         hitsOf ([&] { m.controlChange (1, 0, 0); }); // fully open (CC 0; CC 127 closed since 2026-12-28)
@@ -794,12 +809,12 @@ void categoryChecks()
         { "splash_10", CymbalCategory::splash },      { "splash_8", CymbalCategory::splash },
         { "splash_6", CymbalCategory::splash },       { "china_18_low", CymbalCategory::china },
         { "thin_dark_crash_18", CymbalCategory::crash }, { "heavy_earth_ride", CymbalCategory::ride },
-        { "medium_thin_hihats_14", CymbalCategory::hiHat },
+        { "medium_thin_hihats_14", CymbalCategory::hiHat }, { "medium_turk_hihats_14", CymbalCategory::hiHat },
     };
     bool every = (int) std::size (want) == kNumPresets;
     for (const auto& [id, category] : want)
         every = every && presetIndex (id) >= 0 && presetCategory (presetIndex (id)) == category;
-    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH, 20\" HEAVY EARTH RIDE a RIDE, 14\" THIN DARK HI HATS and 14\" MEDIUM-THIN HI HATS HI HATS)");
+    check (every, "every preset's category, preset by preset (18\" THIN DARK CRASH a CRASH, 20\" HEAVY EARTH RIDE a RIDE, 14\" THIN DARK HI HATS, 14\" MEDIUM-THIN HI HATS and 14\" MEDIUM TURK HI HATS HI HATS)");
     check (presetCategory (-1) == CymbalCategory::ride && presetCategory (kNumPresets) == CymbalCategory::ride,
            "an index out of range is a RIDE, as Modalis's");
 }
@@ -2490,7 +2505,7 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
     }
 }
 
-// 14" MEDIUM-THIN HI HATS (2026-12-29): a whole hi-hat preset, the last, with 14" HI HATS' rows, notes, pedal and Blend
+// 14" MEDIUM-THIN HI HATS (2026-12-29): a whole hi-hat preset, the twenty-first (the last until 2026-12-30), with 14" HI HATS' rows, notes, pedal and Blend
 // Position controls; its bake's knots (open TIP and EDGE knots at six openings, three velocities each, FOOT knots of its
 // own, a tail on every knot) and its 20 s ring: fully open, a TIP hit still rings at 9-10 s, where 14" HI HATS' (8 s)
 // has ended; the pedal closing fires FOOT on its own knots.
@@ -2498,7 +2513,7 @@ void mediumHatsChecks (const std::string& dir, const std::shared_ptr<const Prese
 {
     std::printf ("14\" medium-thin hi hats\n");
     const int k = presetIndex ("medium_thin_hihats_14"), hats = presetIndex ("hihat");
-    bool rows = k == kNumPresets - 1 && hats >= 0;
+    bool rows = k == 20 && hats >= 0;
     for (int s = 0; rows && s < kNumSlots; ++s)
     {
         const auto& mine = kPresets[(std::size_t) k].slots[(std::size_t) s];
@@ -2515,7 +2530,7 @@ void mediumHatsChecks (const std::string& dir, const std::shared_ptr<const Prese
     const auto& them = kPresets[(std::size_t) hats];
     check (rows && me.pedal && me.ownNotes == them.ownNotes && me.blendKnobs == them.blendKnobs && hatBlend (k)
                && presetCategory (k) == CymbalCategory::hiHat && partCount (k) == 1 && partBakeFile (k, 0) == "medium_thin_hihats_14.bake.json",
-           "a whole preset, the last, a HI HAT with 14\" HI HATS' five rows, entries, sticks, notes, pedal and Blend Position controls");
+           "a whole preset, the twenty-first, a HI HAT with 14\" HI HATS' five rows, entries, sticks, notes, pedal and Blend Position controls");
 
     const auto tree = json::parseFile (dir + "/medium_thin_hihats_14.bake.json");
     const auto& h = tree.at ("hihat");
@@ -2598,6 +2613,116 @@ void mediumHatsChecks (const std::string& dir, const std::shared_ptr<const Prese
     }
 }
 
+// 14" MEDIUM TURK HI HATS (2026-12-30): a whole hi-hat preset, the last, with 14" HI HATS' rows, notes, pedal, Blend Position
+// controls and wireframe, and no spec line; its bake's knots (open EDGE knots at six openings, three velocities each, no
+// open TIP knots, FOOT knots of its own, a tail on every knot) and its 20 s ring: fully open, a TIP hit still rings at
+// 9-10 s, where 14" HI HATS' (8 s) has ended; the pedal closing fires FOOT on its own knots.
+void turkHatsChecks (const std::string& dir, const std::shared_ptr<const PresetLibrary>& library)
+{
+    std::printf ("14\" medium turk hi hats\n");
+    const int k = presetIndex ("medium_turk_hihats_14"), hats = presetIndex ("hihat");
+    if (k < 0 || hats < 0)
+    {
+        check (false, "14\" MEDIUM TURK HI HATS is in the preset table");
+        return;
+    }
+    bool rows = k == kNumPresets - 1;
+    for (int s = 0; rows && s < kNumSlots; ++s)
+    {
+        const auto& mine = kPresets[(std::size_t) k].slots[(std::size_t) s];
+        const auto& theirs = kPresets[(std::size_t) hats].slots[(std::size_t) s];
+        rows = std::string (mine.tipEntry) == theirs.tipEntry && std::string (mine.shoulderEntry) == theirs.shoulderEntry
+               && mine.stick == theirs.stick && mine.defaultStick == theirs.defaultStick && mine.defaultNote == theirs.defaultNote;
+    }
+    const auto& me = kPresets[(std::size_t) k];
+    const auto& them = kPresets[(std::size_t) hats];
+    check (rows && me.pedal && me.ownNotes == them.ownNotes && me.blendKnobs == them.blendKnobs && hatBlend (k)
+               && me.shape == them.shape && std::string (me.name) == "14\" MEDIUM TURK HI HATS" && specRows (k).empty()
+               && presetCategory (k) == CymbalCategory::hiHat && partCount (k) == 1 && partBakeFile (k, 0) == "medium_turk_hihats_14.bake.json",
+           "a whole preset, the last, a HI HAT with 14\" HI HATS' five rows, entries, sticks, notes, pedal, Blend Position controls and wireframe; no spec line");
+
+    const auto tree = json::parseFile (dir + "/medium_turk_hihats_14.bake.json");
+    const auto& h = tree.at ("hihat");
+    int closed = 0, openTip = 0, openEdge = 0, foot = 0, splash = 0, tails = 0, knots = 0;
+    for (const auto& kn : h.at ("knots").array())
+    {
+        const std::string art = kn.at ("articulation").string();
+        const bool open = kn.at ("openness").number() > 0.0;
+        closed += (art == "tip" || art == "edge") && ! open;
+        openTip += art == "tip" && open;
+        openEdge += art == "edge" && open;
+        foot += art == "foot";
+        splash += art == "splash";
+        tails += kn.find ("tail_rate") != nullptr;
+        ++knots;
+    }
+    check (knots == 30 && closed == 6 && openTip == 0 && openEdge == 18 && foot == 3 && splash == 3 && tails == knots
+               && h.at ("max_ring_s").number() == 20.0 && tree.at ("n_modes").number() == 1973.0,
+           "its bake: 1973 modes, 30 knots (6 closed, 18 open EDGE, no open TIP, 3 FOOT, 3 SPLASH), a tail on every knot, max_ring_s 20");
+
+    // Fully open (CC 0), a TIP hit at 0.8: its level 9-10 s after, against 14" HI HATS' (ended at 8 s).
+    const auto ringAt = [&] (int preset) {
+        CymbalInstrument c (library);
+        c.setPreset (preset);
+        c.prepare (48000.0);
+        constexpr int n = 256, blocks = 1900;
+        std::vector<float> l ((std::size_t) (n * blocks)), r ((std::size_t) (n * blocks));
+        for (int b = 0; b < blocks; ++b)
+        {
+            c.loaderTick();
+            c.beginBlock (l.data() + b * n, r.data() + b * n, n, {});
+            if (b == 0)
+                c.setPedal (0, 0); // fully open (CC 0)
+            if (b == 40)
+                c.strikeRow (1, Stick::tip, 0.8, 0);
+            c.endBlock();
+            HitEvent e;
+            while (c.popHit (e)) {}
+        }
+        double peak = 0.0, late = 0.0;
+        for (std::size_t i = 0; i < l.size(); ++i)
+        {
+            const double x = std::abs ((double) l[i]);
+            peak = std::max (peak, x);
+            if (i >= (std::size_t) (48000 * 9 + 40 * n) && i < (std::size_t) (48000 * 10 + 40 * n))
+                late = std::max (late, x);
+        }
+        return 20.0 * std::log10 (late / std::max (peak, 1e-30) + 1e-30);
+    };
+    const double mine = ringAt (k), theirs = ringAt (hats);
+    check (mine > -110.0 && mine < -40.0 && theirs < -200.0,
+           "fully open, a TIP hit rings on at 9-10 s (" + std::to_string (mine) + " dB re its peak; 14\" HI HATS' "
+               + std::to_string (theirs) + " dB, ended at 8 s)");
+
+    // The pedal closing from half open in 50 ms fires FOOT, which sounds.
+    {
+        CymbalInstrument c (library);
+        c.setPreset (k);
+        c.prepare (48000.0);
+        constexpr int n = 256, blocks = 300;
+        std::vector<float> l ((std::size_t) (n * blocks)), r ((std::size_t) (n * blocks));
+        double before = 0.0, after = 0.0;
+        for (int b = 0; b < blocks; ++b)
+        {
+            c.loaderTick();
+            c.beginBlock (l.data() + b * n, r.data() + b * n, n, {});
+            if (b == 0)
+                c.setPedal (64, 0); // half open
+            if (b >= 100 && b < 110)
+                c.setPedal (64 + (b - 99) * 63 / 10, 0);
+            c.endBlock();
+            HitEvent e;
+            while (c.popHit (e)) {}
+            for (int i = 0; b < 100 && i < n; ++i)
+                before = std::max (before, std::abs ((double) l[(std::size_t) (b * n + i)]));
+            if (b >= 110 && b < 140)
+                for (int i = 0; i < n; ++i)
+                    after = std::max (after, std::abs ((double) l[(std::size_t) (b * n + i)]));
+        }
+        check (before == 0.0 && after > 1e-4, "the pedal closing fires FOOT, and it sounds (peak " + std::to_string (after) + ", silent before)");
+    }
+}
+
 // The CHOKE (decision 46): its presets, the CC through the note map (any channel, its own CC), the hand chokes what
 // rings and lifts at 0, every part of a preset with parts takes it, a preset without one ignores it, and the session
 // keeps its CC only when changed.
@@ -2609,7 +2734,7 @@ void chokeChecks (const std::shared_ptr<const PresetLibrary>& library)
         for (int k = 0; k < kNumPresets; ++k)
             if (! presetHasChoke (k))
                 without += std::string (kPresets[(std::size_t) k].id) + " ";
-        check (without == "hihat raven_hihats_15 thin_dark_hihats_14 primal_stack medium_thin_hihats_14 ",
+        check (without == "hihat raven_hihats_15 thin_dark_hihats_14 primal_stack medium_thin_hihats_14 medium_turk_hihats_14 ",
                "a CHOKE row on every preset but the hi-hats and PRIMAL STACK (without: " + without + ")");
     }
     // An EDGE hit at 0.6, then the CC (on MIDI channel 3, not the notes' 16) at `cc` from block 60 (0.32 s) to `lift`.
@@ -2738,6 +2863,7 @@ int main (int argc, char** argv)
     chinaChecks (dir, library);
     ravenHatsChecks (dir, library);
     mediumHatsChecks (dir, library);
+    turkHatsChecks (dir, library);
     swellChecks (library);
     categoryChecks();
     specChecks();
