@@ -26,52 +26,40 @@
 //   paperthin click the CYMBAL box, then 24" EXTRA PAPER-THIN RIDE (the seventh) -> preset paperthin
 //   azcrash   click the CYMBAL box, then 16" THIN CRASH (the eighth)       -> preset azcrash
 //   crash18   click the CYMBAL box, then 18" MEDIUM-THIN CRASH (the ninth)        -> preset crash18
-//   hihat     click the CYMBAL box, then 14" HI HATS (the tenth)            -> preset hihat
-//   splash10  click the CYMBAL box, then 10" SPLASH (the sixteenth)     -> preset splash_10
-//   splash8   click the CYMBAL box, then 8" SPLASH (the seventeenth, the last row in view) -> preset splash_8
-//   splash6   click the CYMBAL box, the wheel down over its list (seventeen rows in view), then 6" SPLASH
-//             (the eighteenth, scrolled into view)                    -> preset splash_6
-//   china     click the CYMBAL box, the wheel down over its list, then 18" CHINA LOW
-//             (the nineteenth, scrolled into view)                    -> preset china_18_low
-//   thindark  click the CYMBAL box, the wheel down over its list, then 18" THIN DARK CRASH (the twentieth, the last,
-//             scrolled into view)                                     -> preset thin_dark_crash_18
-//   earthride click the CYMBAL box (its list opening scrolled), the wheel up over it, then 20" HEAVY EARTH RIDE
-//             (the fourth, with the other 20" rides)                  -> preset heavy_earth_ride
-//   ravenhats click the CYMBAL box, the wheel up over its list (it stays at the top), then 15" RAVEN HIHATS
-//             (the eleventh)                                          -> preset raven_hihats_15
-//   darkhats  click the CYMBAL box, then 14" THIN DARK HI HATS (the twelfth, after 15" RAVEN HIHATS)
-//                                                                     -> preset thin_dark_hihats_14
-//   mediumhats click the CYMBAL box, the wheel down over its list, then 14" MEDIUM-THIN HI HATS (the twenty-first)
+//   (since 2026-12-30 every step that picks a preset picks it by id, pickPreset: the wheel up or down over the list first,
+//   then its row in view; the list is nineteen rows, seventeen in view)
+//   hihat     14" MEDIUM-THIN HI HATS, the hi-hat steps' hi-hat (14" HI HATS until it was removed, 2026-12-30)
 //                                                                     -> preset medium_thin_hihats_14
-//   turkhats  click the CYMBAL box, the wheel down over its list, then 14" MEDIUM TURK HI HATS (the twenty-second, the
-//             last)                                                   -> preset medium_turk_hihats_14
-//   hihatplay (on 14" HI HATS) MIDI through the host into the plugin, on the session's channel and
+//   splash10, splash8, splash6, china, thindark, earthride, mediumhats, turkhats: 10" SPLASH, 8" SPLASH, 6" SPLASH,
+//             18" CHINA LOW, 18" THIN DARK CRASH, 20" HEAVY EARTH RIDE, 14" MEDIUM-THIN HI HATS, 14" MEDIUM TURK HI
+//             HATS (the last)                                         -> their presets
+//   hihatplay (on the hi-hat) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
 //             the pedal open (CC 0; CC 127 closed since 2026-12-28), 46 must ring on long after a closed one has gone; the pedal
 //             closed again, FOOT must sound without a note       -> played
-//   hihatpedal (on 14" HI HATS, after hihatplay) the pedal CC through the host into the plugin at 0,
+//   hihatpedal (on the hi-hat, after hihatplay) the pedal CC through the host into the plugin at 0,
 //             64, 127 and 0 again, each held 1 s: the hats and the pedal drawing must show that
 //             opening, (127 - CC) / 127 (their accessibility descriptions, "open 0.496")
 //                                                                    -> followed
-//   hihatswing (on 14" HI HATS, after hihatplay) a BOW hit with the pedal closed, then one with it
+//   hihatswing (on 14" MEDIUM-THIN HI HATS, after hihatplay) a BOW hit with the pedal closed, then one with it
 //             open: a tick after each, the hats' last frame must show the hit's wobble at 0.15 of
 //             its size closed and all of it open (their accessibility description: "wobble 0.150,
 //             top tilt ... of ..."), and the bottom cymbal no tilt; the pedal closed again
 //                                                                    -> scaled
-//   pedalchannel (on 14" HI HATS, after hihatplay) MIDI CHANNEL set to 16 in its grid, then the pedal
+//   pedalchannel (on 14" MEDIUM-THIN HI HATS, after hihatplay) MIDI CHANNEL set to 16 in its grid, then the pedal
 //             CC sent on channel 1 (as a keyboard's mod wheel), sweeping 0 -> 127 -> 0 in steps:
 //             after each, the hats and the pedal drawing must show its opening, and over the
 //             sweep the output must start one sound, FOOT, on the close to 127 -> followed, 1 FOOT
-//   pedalcc   (on 14" HI HATS) click the PEDAL box (below BOW2, y 510), then CC 7 in its grid (y 538 to
+//   pedalcc   (on 14" MEDIUM-THIN HI HATS) click the PEDAL box (below BOW2, y 510), then CC 7 in its grid (y 538 to
 //             938); then CC 4 (the default since 2026-12-22); then the state saved with CC 7 set again
 //             through the host                                       -> pedalCc 7 saved, 4 picked,
 //             7 restored, and the box shows each (its accessibility description)
-//   hihatrows (on 14" HI HATS) its five rows: the notes and sticks a new instance has (BELL 53, BOW 42,
+//   hihatrows (on 14" MEDIUM-THIN HI HATS) its five rows: the notes and sticks a new instance has (BELL 53, BOW 42,
 //             EDGE 46, BELL2 and BOW2 none; BELL and BOW TIP, BELL2 and BOW2 SHOULDER); BOW's stick
 //             box to SHOULDER and back to TIP, BELL2's to TIP and back to SHOULDER, BELL's note box
 //             to NONE and RESET DEFAULT; then BELL's note through the host must sound
 //                                                                    -> as expected
-//   hihatlearn (on 14" HI HATS) BELL2's note box, MIDI LEARN, note 49 through the host; BOW2's, MIDI
+//   hihatlearn (on 14" MEDIUM-THIN HI HATS) BELL2's note box, MIDI LEARN, note 49 through the host; BOW2's, MIDI
 //             LEARN, note 51; then each note must sound (BELL2 and BOW2 on SHOULDER)
 //                                                                    -> learned, both sound
 //   hihatsession a 14" HI HATS session saved before the bell (no BELL, BELL2 or BOW2 notes, no hi-hat
@@ -173,20 +161,20 @@
 //                attack gains and attack time are Nova's bell profile, bow_shoulder's its bow profile
 //   azprofile    (on 16" THIN CRASH) the same as ptprofile                 -> as ptprofile
 //   c18profile   (on 18" MEDIUM-THIN CRASH) the same as ptprofile                 -> as ptprofile
-//   hhprofile    (on 14" HI HATS) the same as ptprofile, on its bell_shoulder and bow_shoulder (2026-11-29)
+//   hhprofile    (on 14" MEDIUM-THIN HI HATS) the same as ptprofile, on its bell_shoulder and bow_shoulder (2026-11-29)
 //                                                                    -> as ptprofile
 //   noprofile    (on 20" MEDIUM NOVA RIDE) look for NOVA SHOULDER PROFILE down the list -> none
-//   hihattuning  (on 14" HI HATS) the list shows the values that act on it and not the others
+//   hihattuning  (on 14" MEDIUM-THIN HI HATS) the list shows the values that act on it and not the others
 //                (stick click weights, position spread, EDGE VOICE FROM BOW, tau_ref)
 //                                                                    -> as expected
-//   hihatvalues  (on 14" HI HATS) click TIP OPEN LEVEL's slider a fifth of the way along, TIP OPEN
+//   hihatvalues  (on 14" MEDIUM-THIN HI HATS) click TIP OPEN LEVEL's slider a fifth of the way along, TIP OPEN
 //                TICK's at 0.65 and RING FLOOR's a fifth along        -> the three moved
 //                (TIP OPEN LEVEL to 5-50 % from 60, TIP OPEN TICK to above 6 dB from 4, RING
 //                FLOOR to 5-80 % from 100)
-//   hihatopen    (on 14" HI HATS) click FREE RING's switch, TIP MODES' slider halfway along and MAX
+//   hihatopen    (on 14" MEDIUM-THIN HI HATS) click FREE RING's switch, TIP MODES' slider halfway along and MAX
 //                OPEN's a fifth of the way along                      -> the three moved
 //                (FREE RING on, TIP MODES above 4 dB from 0, MAX OPEN to 75-95 % from 100)
-//   hihatsplash  (on 14" HI HATS) click SPLASH WINDOW's slider a quarter of the way along and SPLASH
+//   hihatsplash  (on 14" MEDIUM-THIN HI HATS) click SPLASH WINDOW's slider a quarter of the way along and SPLASH
 //                REOPEN's at 0.4                                      -> the two moved
 //                (SPLASH WINDOW to 90-250 ms from 150, SPLASH REOPEN to 35-65 % from 25; the
 //                click's fraction is of the whole row, the slider's track a part of it: on the
@@ -576,8 +564,9 @@ juce::String reopenDarkCrashSession()
                : got;
 }
 
-// hihatsession: a 14" HI HATS session saved before the bell (2026-11-29): no BELL, BELL2 or BOW2 notes and no
-// hi-hat sticks (its rows had no choice), BOW on note 44, reopened in a new processor.
+// hihatsession: a hi-hat session without its BELL, BELL2 and BOW2 notes and its sticks (as 14" HI HATS' sessions saved
+// before its bell, 2026-11-29; on 14" MEDIUM-THIN HI HATS since 14" HI HATS was removed, 2026-12-30), BOW on note 44,
+// reopened in a new processor.
 juce::String reopenOldHiHatSession()
 {
     CymbalisProcessor fresh;
@@ -587,14 +576,14 @@ juce::String reopenOldHiHatSession()
     auto* session = xml != nullptr ? xml->getChildByName ("Session") : nullptr;
     if (session == nullptr)
         return "no session in a new processor's state";
-    session->setAttribute ("preset", "hihat");
+    session->setAttribute ("preset", "medium_thin_hihats_14");
     for (int i = session->getNumAttributes(); --i >= 0;)
     {
         const auto key = session->getAttributeName (i);
-        if (key.startsWith ("stick_hihat_") || key == "note_hihat_BELL" || key == "note_hihat_BELL2" || key == "note_hihat_BOW2")
+        if (key.startsWith ("stick_medium_thin_hihats_14_") || key == "note_medium_thin_hihats_14_BELL" || key == "note_medium_thin_hihats_14_BELL2" || key == "note_medium_thin_hihats_14_BOW2")
             session->removeAttribute (key);
     }
-    session->setAttribute ("note_hihat_BOW", 44);
+    session->setAttribute ("note_medium_thin_hihats_14_BOW", 44);
     juce::MemoryBlock old;
     juce::AudioProcessor::copyXmlToBinary (*xml, old);
 
@@ -607,11 +596,11 @@ juce::String reopenOldHiHatSession()
         return "no session after reopening";
     juce::String got = "preset " + s2->getStringAttribute ("preset");
     for (const char* row : { "BELL", "BOW", "BELL2", "BOW2" })
-        got << ", " << row << " " << s2->getStringAttribute (juce::String ("stick_hihat_") + row) << " "
-            << s2->getStringAttribute (juce::String ("note_hihat_") + row, "-");
-    got << ", EDGE " << s2->getStringAttribute ("note_hihat_EDGE");
+        got << ", " << row << " " << s2->getStringAttribute (juce::String ("stick_medium_thin_hihats_14_") + row) << " "
+            << s2->getStringAttribute (juce::String ("note_medium_thin_hihats_14_") + row, "-");
+    got << ", EDGE " << s2->getStringAttribute ("note_medium_thin_hihats_14_EDGE");
     std::printf ("      an old 14\" HI HATS session reopened: %s\n", got.toRawUTF8());
-    return got == "preset hihat, BELL TIP 53, BOW TIP 44, BELL2 SHOULDER -1, BOW2 SHOULDER -1, EDGE 46"
+    return got == "preset medium_thin_hihats_14, BELL TIP 53, BOW TIP 44, BELL2 SHOULDER -1, BOW2 SHOULDER -1, EDGE 46"
                ? juce::String ("BOW on TIP and note 44, the new rows at their defaults")
                : got;
 }
@@ -806,6 +795,24 @@ private:
         return [this, x, y] { cymbalis::uitest::click (*editor, at (x, y)); };
     }
 
+    // The CYMBAL box's list (UI_SPEC section 6), then a preset in it by its id (since 2026-12-30, so that no step depends
+    // on where the list opens): the list shows its first seventeen rows (kPresetMenuRows) and scrolls, a row per wheel
+    // step; the wheel up over it takes it to the top for a preset in those rows, down to its end for the rest
+    // (kWheelDown's eight steps reach it), then a click on the preset's row in view.
+    std::vector<std::function<void()>> pickPreset (const char* id)
+    {
+        constexpr int inView = 17;
+        const int k = cymbalis::presetIndexOfId (id);
+        const bool below = k >= inView;
+        const float row = (float) (below ? k - (cymbalis::kNumPresets - inView) : k);
+        return { click (199.0f, 402.0f), [] {},
+                 [this, below] {
+                     actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f),
+                                                                 below ? kWheelDown : kWheelUp);
+                 },
+                 [] {}, click (199.0f, 433.0f + 4.0f + 8.0f + row * 32.0f + 16.0f), [] {} };
+    }
+
     // The host's editor size, "WxH".
     juce::String sizeText() const
     {
@@ -870,7 +877,7 @@ private:
         if (xml == nullptr)
             return "no session";
         const int ch = xml->getIntAttribute ("midiChannel", 16), cc = xml->getIntAttribute ("pedalCc", 4);
-        const int tipNote = xml->getIntAttribute ("note_hihat_BOW", -1), edgeNote = xml->getIntAttribute ("note_hihat_EDGE", -1);
+        const int tipNote = xml->getIntAttribute ("note_medium_thin_hihats_14_BOW", -1), edgeNote = xml->getIntAttribute ("note_medium_thin_hihats_14_EDGE", -1);
         std::printf ("      channel %d, pedal CC %d, BOW note %d, EDGE note %d\n", ch, cc, tipNote, edgeNote);
         if (tipNote != 42 || edgeNote != 46)
             return "the hi-hat's notes are " + juce::String (tipNote) + " and " + juce::String (edgeNote) + ", not 42 and 46";
@@ -981,7 +988,7 @@ private:
         std::unique_ptr<juce::XmlElement> xml (juce::parseXML (sessionNow()));
         if (xml == nullptr)
             return "no session";
-        const int ch = xml->getIntAttribute ("midiChannel", 16), note = xml->getIntAttribute ("note_hihat_BOW", -1);
+        const int ch = xml->getIntAttribute ("midiChannel", 16), note = xml->getIntAttribute ("note_medium_thin_hihats_14_BOW", -1);
         if (note < 0)
             return "no BOW note";
         juce::AudioBuffer<float> buffer (juce::jmax (2, plugin->getTotalNumInputChannels(), plugin->getTotalNumOutputChannels()), 512);
@@ -1171,7 +1178,7 @@ private:
         {
             // The CYMBAL box's list (as the "preset" step); 20" THIN FLAT RIDE is its second row. The
             // panel follows: a row only 20" THIN FLAT RIDE's panel shows, naming its CENTER entries.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 1.0f * 32.0f + 16.0f), wait, wait };
+            s.actions = pickPreset ("stine_flat_ride");
             s.key = "on the TUNING page";
             s.expected = "stine_flat_ride, TUNING page, its values";
             s.probe = [this] {
@@ -1958,38 +1965,37 @@ private:
         {
             // The list below the CYMBAL box; 20" MEDIUM NOVA RIDE is its first row, 20" THIN FLAT RIDE
             // its second.
-            const float row = name == "nova" ? 0.0f : 1.0f;
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + row * 32.0f + 16.0f), wait };
+            s.actions = pickPreset (name == "nova" ? "nova_ride" : "stine_flat_ride");
             s.key = "preset";
             s.expected = name == "nova" ? "nova_ride" : "stine_flat_ride";
         }
         else if (name == "preset")
         {
             // List below the CYMBAL box (61, 371, 277 x 62): 4 units down, inset 8, rows of 32 (40 until 2026-12-15).
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 2.0f * 32.0f + 16.0f), wait };
+            s.actions = pickPreset ("hammered_thin_ride");
             s.key = "preset";
             s.expected = "hammered_thin_ride";
         }
         else if (name == "swish")
         {
             // The same list; 22" SWISH is its fifth row (fourth until 20" HEAVY EARTH RIDE joined the 20" rides, 2026-12-22).
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 4.0f * 32.0f + 16.0f), wait };
+            s.actions = pickPreset ("swish");
             s.key = "preset";
             s.expected = "swish";
         }
         else if (name == "raven")
         {
             // The same list; 22" RAVEN MEDIUM-THIN RIDE is its sixth row (fifth until 2026-12-22).
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 5.0f * 32.0f + 16.0f), wait };
+            s.actions = pickPreset ("raven");
             s.key = "preset";
             s.expected = "raven";
         }
         else if (name == "hihat")
         {
-            // The same list; 14" HI HATS is its tenth row (ninth until 2026-12-22).
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 9.0f * 32.0f + 16.0f), wait };
+            // The CYMBAL list, by id (pickPreset): 14" MEDIUM-THIN HI HATS (the hi-hat steps' hi-hat since 14" HI HATS was removed, 2026-12-30).
+            s.actions = pickPreset ("medium_thin_hihats_14");
             s.key = "preset";
-            s.expected = "hihat";
+            s.expected = "medium_thin_hihats_14";
         }
         else if (name == "opensize")
         {
@@ -2359,27 +2365,27 @@ private:
             // RESET DEFAULT, NONE).
             auto seen = std::make_shared<juce::StringArray>();
             const auto look = [this, seen] (const char* key) {
-                return [this, seen, key] { seen->add (juce::String (key).fromFirstOccurrenceOf ("_hihat_", false, false) + " "
+                return [this, seen, key] { seen->add (juce::String (key).fromFirstOccurrenceOf ("_medium_thin_hihats_14_", false, false) + " "
                                                       + attribute (sessionNow(), key)); };
             };
             const auto stickItem = [this] (float rowTop, int item) { return click (1314.0f, rowTop + 25.0f + 3.0f + 8.0f + 32.0f * (float) item + 16.0f); };
             s.actions = { [this, seen] {
                               for (const char* row : { "BELL", "BOW", "EDGE", "BELL2", "BOW2" })
-                                  seen->add (juce::String (row) + " " + attribute (sessionNow(), juce::String ("note_hihat_") + row) + "/"
-                                             + attribute (sessionNow(), juce::String ("stick_hihat_") + row));
+                                  seen->add (juce::String (row) + " " + attribute (sessionNow(), juce::String ("note_medium_thin_hihats_14_") + row) + "/"
+                                             + attribute (sessionNow(), juce::String ("stick_medium_thin_hihats_14_") + row));
                           },
-                          click (1314.0f, 226.0f), wait, stickItem (214.0f, 1), wait, look ("stick_hihat_BOW"),
-                          click (1314.0f, 226.0f), wait, stickItem (214.0f, 0), wait, look ("stick_hihat_BOW"),
-                          click (1314.0f, 374.0f), wait, stickItem (362.0f, 0), wait, look ("stick_hihat_BELL2"),
-                          click (1314.0f, 374.0f), wait, stickItem (362.0f, 1), wait, look ("stick_hihat_BELL2"),
-                          click (1457.0f, 152.0f), wait, click (1420.0f, menuItemY (165.0f, 2)), wait, look ("note_hihat_BELL"),
-                          click (1457.0f, 152.0f), wait, click (1420.0f, menuItemY (165.0f, 1)), wait, look ("note_hihat_BELL"),
+                          click (1314.0f, 226.0f), wait, stickItem (214.0f, 1), wait, look ("stick_medium_thin_hihats_14_BOW"),
+                          click (1314.0f, 226.0f), wait, stickItem (214.0f, 0), wait, look ("stick_medium_thin_hihats_14_BOW"),
+                          click (1314.0f, 374.0f), wait, stickItem (362.0f, 0), wait, look ("stick_medium_thin_hihats_14_BELL2"),
+                          click (1314.0f, 374.0f), wait, stickItem (362.0f, 1), wait, look ("stick_medium_thin_hihats_14_BELL2"),
+                          click (1457.0f, 152.0f), wait, click (1420.0f, menuItemY (165.0f, 2)), wait, look ("note_medium_thin_hihats_14_BELL"),
+                          click (1457.0f, 152.0f), wait, click (1420.0f, menuItemY (165.0f, 1)), wait, look ("note_medium_thin_hihats_14_BELL"),
                           [this, seen] {
                               const double ms = playNote (53, 0.5);
                               seen->add (ms > 1e-8 ? "BELL sounds" : "BELL silent");
                               playNote (-1, 2.0);
                           } };
-            s.key = "14\" HI HATS rows";
+            s.key = "14\" MEDIUM-THIN HI HATS rows";
             s.expected = "BELL 53/TIP, BOW 42/TIP, EDGE 46/, BELL2 -1/SHOULDER, BOW2 -1/SHOULDER, BOW SHOULDER, BOW TIP, BELL2 TIP, BELL2 SHOULDER, "
                          "BELL -1, BELL 53, BELL sounds";
             s.probe = [seen] { return seen->joinIntoString (", "); };
@@ -2392,11 +2398,11 @@ private:
                 return [this, seen, key, note] {
                     playNote (note, 0.2);
                     playNote (-1, 0.5);
-                    seen->add (juce::String (key).fromFirstOccurrenceOf ("_hihat_", false, false) + " " + attribute (sessionNow(), key));
+                    seen->add (juce::String (key).fromFirstOccurrenceOf ("_medium_thin_hihats_14_", false, false) + " " + attribute (sessionNow(), key));
                 };
             };
-            s.actions = { click (1457.0f, 374.0f), wait, click (1420.0f, menuItemY (387.0f, 0)), wait, learn ("note_hihat_BELL2", 49), wait,
-                          click (1457.0f, 448.0f), wait, click (1420.0f, menuItemY (461.0f, 0)), wait, learn ("note_hihat_BOW2", 51), wait,
+            s.actions = { click (1457.0f, 374.0f), wait, click (1420.0f, menuItemY (387.0f, 0)), wait, learn ("note_medium_thin_hihats_14_BELL2", 49), wait,
+                          click (1457.0f, 448.0f), wait, click (1420.0f, menuItemY (461.0f, 0)), wait, learn ("note_medium_thin_hihats_14_BOW2", 51), wait,
                           [this, seen] {
                               playNote (-1, 2.0);
                               const double bell2 = playNote (49, 0.5);
@@ -2451,7 +2457,7 @@ private:
                     { "RING FLOOR (each band's decay rate at least this share of the median; 0 = off)", "shown" },
                     { "FREE RING (the fully open hats as a single free cymbal)", "shown" },
                     { "TIP MODES (an open tip favours the modes a tip strike favours; 0 = off): TIP, BELL, BELL_SHOULDER, BOW_SHOULDER", "shown" },
-                    { "MAX OPEN (the openness the pedal reaches at CC 127)", "shown" },
+                    { "MAX OPEN (the openness the pedal reaches fully up, CC 0)", "shown" }, // its label since the pedal's direction changed, 2026-12-28
                     { "SPLASH WINDOW (after a FOOT, how long the pedal has to reopen for a splash)", "shown" },
                     { "SPLASH REOPEN (the opening that plays the splash)", "shown" },
                     { "STICK CLICK bow weight", "none" },
@@ -2811,132 +2817,75 @@ private:
         else if (name == "paperthin")
         {
             // The same list; 24" EXTRA PAPER-THIN RIDE is its sixth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 6.0f * 32.0f + 16.0f), wait };
+            s.actions = pickPreset ("paperthin");
             s.key = "preset";
             s.expected = "paperthin";
         }
         else if (name == "azcrash")
         {
             // The same list; 16" THIN CRASH is its seventh row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 7.0f * 32.0f + 16.0f), wait };
+            s.actions = pickPreset ("azcrash");
             s.key = "preset";
             s.expected = "azcrash";
         }
         else if (name == "crash18")
         {
             // The same list; 18" MEDIUM-THIN CRASH is its eighth row.
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), wait };
+            s.actions = pickPreset ("crash18");
             s.key = "preset";
             s.expected = "crash18";
         }
         else if (name == "splash10" || name == "splash8")
         {
-            // The same list; 10" SPLASH and 8" SPLASH are its sixteenth and seventeenth rows (thirteenth and fourteenth
-            // until 15" RAVEN HIHATS, 2026-12-19; one row up until 20" HEAVY EARTH RIDE joined the 20" rides, 2026-12-22,
-            // and another until 14" THIN DARK HI HATS joined the hi-hats, 2026-12-25): 8" SPLASH the last row in view. The
-            // list opens at the top (the current preset, 14" HI HATS or 10" SPLASH, in the first seventeen rows).
-            const float row = name == "splash10" ? 15.0f : 16.0f;
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + row * 32.0f + 16.0f), wait };
+            // The CYMBAL list, by id (pickPreset): 10" SPLASH or 8" SPLASH.
+            s.actions = pickPreset (name == "splash10" ? "splash_10" : "splash_8");
             s.key = "preset";
             s.expected = name == "splash10" ? "splash_10" : "splash_8";
         }
         else if (name == "splash6")
         {
-            // The same list; 6" SPLASH is its eighteenth row since 14" THIN DARK HI HATS joined the hi-hats (2026-12-25;
-            // the seventeenth, the last in view, until then), below the seventeen in view: the list opens at the top (8"
-            // SPLASH current, or 20" THIN FLAT RIDE the second time), the wheel scrolls it down (kWheelDown; it stops
-            // five rows down since 14" MEDIUM TURK HI HATS made the list twenty-two rows, 2026-12-30; four from 2026-12-29,
-            // three until then), and 6" SPLASH is the thirteenth row in view (the fourteenth from 2026-12-29, the fifteenth
-            // until then).
-            s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
-                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 12.0f * 32.0f + 16.0f), wait };
+            // The CYMBAL list, by id (pickPreset): 6" SPLASH.
+            s.actions = pickPreset ("splash_6");
             s.key = "preset";
             s.expected = "splash_6";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
         }
         else if (name == "china")
         {
-            // The same list; 18" CHINA LOW is its nineteenth row (since 2026-12-25; the eighteenth from 2026-12-22, the
-            // seventeenth, the last in view, until then): opening one row down (6" SPLASH, the eighteenth, current, the
-            // last row in view), the wheel scrolls the list down (kWheelDown; it stops five rows down since 2026-12-30, four
-            // from 2026-12-29, three until then), and it is the fourteenth row in view (the fifteenth from 2026-12-29, the
-            // sixteenth until then).
-            s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
-                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 13.0f * 32.0f + 16.0f), wait };
+            // The CYMBAL list, by id (pickPreset): 18" CHINA LOW.
+            s.actions = pickPreset ("china_18_low");
             s.key = "preset";
             s.expected = "china_18_low";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
         }
         else if (name == "thindark")
         {
-            // The same list; 18" THIN DARK CRASH is its twentieth row, the last (since 2026-12-25; the nineteenth from
-            // 2026-12-22, the eighteenth until then): seventeen rows are in view (since 2026-12-19), so the wheel scrolls
-            // the list down (kWheelDown; it stops five rows down since 14" MEDIUM TURK HI HATS, 2026-12-30, four since 14"
-            // MEDIUM-THIN HI HATS, 2026-12-29, three until then), and it is the fifteenth row in view, the last but two
-            // (the last but one from 2026-12-29, the last until then).
-            s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
-                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 14.0f * 32.0f + 16.0f), wait };
+            // The CYMBAL list, by id (pickPreset): 18" THIN DARK CRASH.
+            s.actions = pickPreset ("thin_dark_crash_18");
             s.key = "preset";
             s.expected = "thin_dark_crash_18";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
         }
         else if (name == "earthride")
         {
-            // The same list, opening scrolled three rows down (two until 2026-12-25; 18" THIN DARK CRASH, the current
-            // preset, in view): the wheel scrolls it back up (kWheelUp; it stops at the top), and 20" HEAVY EARTH RIDE is
-            // its fourth row, with the
-            // other 20" rides (since 2026-12-22; the last row until then).
-            s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelUp); },
-                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 3.0f * 32.0f + 16.0f), wait };
+            // The CYMBAL list, by id (pickPreset): 20" HEAVY EARTH RIDE.
+            s.actions = pickPreset ("heavy_earth_ride");
             s.key = "preset";
             s.expected = "heavy_earth_ride";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
         }
-        else if (name == "ravenhats")
-        {
-            // The same list, opening at the top (20" HEAVY EARTH RIDE current, since 2026-12-22; scrolled one row down,
-            // 18" THIN DARK CRASH current, until then): the wheel up (kWheelUp) leaves it at the top, and 15" RAVEN
-            // HIHATS is its eleventh row (tenth until 2026-12-22).
-            s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelUp); },
-                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 10.0f * 32.0f + 16.0f), wait };
-            s.key = "preset";
-            s.expected = "raven_hihats_15";
-            s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
-        }
-        else if (name == "darkhats")
-        {
-            // The same list, opening at the top (15" RAVEN HIHATS current): 14" THIN DARK HI HATS is its twelfth row,
-            // after the other hi-hats (since 2026-12-25).
-            s.actions = { click (199.0f, 402.0f), wait, click (199.0f, 433.0f + 4.0f + 8.0f + 11.0f * 32.0f + 16.0f), wait };
-            s.key = "preset";
-            s.expected = "thin_dark_hihats_14";
-        }
         else if (name == "mediumhats")
         {
-            // The same list, opening at the top (14" THIN DARK HI HATS current): the wheel scrolls it down (kWheelDown; it
-            // stops five rows down since 2026-12-30, four until then), and 14" MEDIUM-THIN HI HATS, the twenty-first row
-            // (since 2026-12-29), is the sixteenth row in view (the last until 2026-12-30).
-            s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
-                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 15.0f * 32.0f + 16.0f), wait };
+            // The CYMBAL list, by id (pickPreset): 14" MEDIUM-THIN HI HATS.
+            s.actions = pickPreset ("medium_thin_hihats_14");
             s.key = "preset";
             s.expected = "medium_thin_hihats_14";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
         }
         else if (name == "turkhats")
         {
-            // The same list, opening four rows down (14" MEDIUM-THIN HI HATS current, the last row in view): the wheel
-            // scrolls it down (kWheelDown; it stops five rows down), and 14" MEDIUM TURK HI HATS, the twenty-second row, the
-            // last (since 2026-12-30), is the last row in view. The next step, ravenhats, takes the list back to the top
-            // (the wheel up), where tuningpreset finds 20" THIN FLAT RIDE.
-            s.actions = { click (199.0f, 402.0f), wait,
-                          [this] { actionError = cymbalis::uitest::wheelSteps (*editor, at (199.0f, 433.0f + 4.0f + 8.0f + 8.0f * 32.0f + 16.0f), kWheelDown); },
-                          wait, click (199.0f, 433.0f + 4.0f + 8.0f + 16.0f * 32.0f + 16.0f), wait };
+            // The CYMBAL list, by id (pickPreset): 14" MEDIUM TURK HI HATS, the last row (the list scrolled to its end).
+            s.actions = pickPreset ("medium_turk_hihats_14");
             s.key = "preset";
             s.expected = "medium_turk_hihats_14";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };

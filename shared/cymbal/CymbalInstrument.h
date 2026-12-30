@@ -304,6 +304,7 @@ private:
         std::array<std::array<std::atomic<float>, 128>, kNumSlots> strength;
         std::array<std::array<std::atomic<float>, 128>, 2> swell;
         std::array<std::atomic<float>, 128> bell1, bell2, pedal;
+        PedalStrengthTables pedalStrength; // FOOT and SPLASH (the hi-hats), read by their engine (FastEngine::setPedalStrength)
     };
     std::unique_ptr<std::array<MapTables, kNumPresets>> mapTables;
     mutable std::mutex mapLock; // the maps below, message thread

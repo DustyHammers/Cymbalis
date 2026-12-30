@@ -107,6 +107,8 @@ CymbalInstrument::CymbalInstrument (std::shared_ptr<const PresetLibrary> library
             t.bell1[(std::size_t) v].store (0.0f);
             t.bell2[(std::size_t) v].store (0.0f);
             t.pedal[(std::size_t) v].store ((float) (kPedalClosedCc - v)); // the standard PEDAL lane: 127 closed
+            t.pedalStrength.foot[(std::size_t) v].store ((float) v / 127.0f);
+            t.pedalStrength.splash[(std::size_t) v].store ((float) v / 127.0f);
         }
         for (auto& b : t.strengthStandard)
             b.store (true);
@@ -179,7 +181,15 @@ void CymbalInstrument::setVelocityMap (int preset, const CymbalVelocityMap& map)
         t.bell2[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.bell2, x), -1.0f, 1.0f));
     }
     for (int v = 0; v < 128; ++v)
+    {
         t.pedal[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.pedal, (float) v), 0.0f, 127.0f));
+        // FOOT and SPLASH: at FOOT velocity v (0 .. 127; below 1, the curve's value at 1), struck with 0 .. 1
+        const float x = (float) std::max (v, 1);
+        t.pedalStrength.foot[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.foot, x), 1.0f, 127.0f) / 127.0f);
+        t.pedalStrength.splash[(std::size_t) v].store (std::clamp (velmap::evalVelCurve (m.splash, x), 1.0f, 127.0f) / 127.0f);
+    }
+    t.pedalStrength.footStandard.store (m.footIsStandard());
+    t.pedalStrength.splashStandard.store (m.splashIsStandard());
     for (int r = 0; r < kNumSlots; ++r)
         t.strengthStandard[(std::size_t) r].store (m.strengthIsStandard (r));
     for (int i = 0; i < 2; ++i)
@@ -295,6 +305,10 @@ void CymbalInstrument::buildPart (Cymbal& c, int part)
     p.twins = data.twinBake != nullptr && doubletsOn (*data.bake, data.bake->tuning);
     p.engine = std::make_unique<FastEngine> (p.twins ? data.twinBake : data.bake);
 #endif
+    // The hi-hats' FOOT and SPLASH lanes (the VELOCITY MAP), read by the engine when its pedal fires a FOOT.
+    auto& built = c.parts[(std::size_t) part];
+    if (mapTables != nullptr && mapHasPedal (c.preset) && built.engine != nullptr)
+        built.engine->setPedalStrength (&(*mapTables)[(std::size_t) c.preset].pedalStrength);
 }
 
 FastEngine* CymbalInstrument::clockOf (const Cymbal* c) noexcept

@@ -18,7 +18,7 @@
 // the bakes have it, and no twin lanes are built.
 // --chain plays with the sizzle chain on (the six presets that have one; docs/PORT_MAP.md,
 // "Sizzle chain"); without it the chain is off, as the plugin starts.
-// --jingles plays with the jingle ring on (a part that has one: hihat.bake.json, primal_stack_china.bake.json,
+// --jingles plays with the jingle ring on (a part that has one: primal_stack_china.bake.json,
 // primal_stack_hats.bake.json; shared/cymbal/Jingles.h, live-engine decision 45); without it the ring is off.
 // --choke plays with the CHOKE's hand moving (FastEngine::setChoke; docs/PORT_MAP.md, "CHOKE"; live-engine
 // decision 46): a CC every 10 ms, from 0 up to 127 and back every 2 s, so every component is damped again at

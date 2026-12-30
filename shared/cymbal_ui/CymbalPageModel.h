@@ -111,6 +111,23 @@ public:
         juce::ignoreUnused (slot);
         return standardSwell();
     }
+
+    // The hi-hat's pedal values the VELOCITY MAP's FOOT and SPLASH tabs show under their curves (since 2026-12-30; the
+    // current preset's tuning values, the same as its TUNING page's: FOOT RE-ARM %, FOOT AT SHUT ms, SPLASH WINDOW ms,
+    // SPLASH REOPEN %, SPLASH SOFTEN dB), each one's baked value (its reset), and a change. Not pure: an owner without
+    // them (Modalis until it takes them) keeps hasPedalValues false, and the tabs show their curves alone.
+    enum class PedalValue
+    {
+        footRearm,
+        footShut,
+        splashWindow,
+        splashReopen,
+        splashSoften
+    };
+    virtual bool hasPedalValues() const { return false; }
+    virtual double pedalValue (PedalValue) const { return 0.0; }
+    virtual double pedalValueBaked (PedalValue) const { return 0.0; }
+    virtual void setPedalValue (PedalValue, double) {}
 };
 
 } // namespace cymbalis::ui

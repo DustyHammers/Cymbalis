@@ -57,7 +57,7 @@ bool readNumber (const std::string& t, size_t& i, float& out)
     return true;
 }
 
-const char* const kLaneNames[] = { "strength", "bell1", "bell2", "swell", "pedal" };
+const char* const kLaneNames[] = { "strength", "bell1", "bell2", "swell", "pedal", "foot", "splash" };
 
 // A row's lane name: "strength_2".
 std::string rowLane (const char* lane, int slot) { return std::string (lane) + "_" + std::to_string (slot); }
@@ -124,6 +124,10 @@ std::string toText (const CymbalVelocityMap& map)
             add (rowLane (kLaneNames[3], CymbalVelocityMap::kSwellSlots[i]), map.swell[(size_t) i]);
     if (! map.pedalIsStandard())
         add (kLaneNames[4], map.pedal);
+    if (! map.footIsStandard())
+        add (kLaneNames[5], map.foot);
+    if (! map.splashIsStandard())
+        add (kLaneNames[6], map.splash);
     return s;
 }
 
@@ -162,6 +166,10 @@ CymbalVelocityMap fromText (const std::string& text)
             }
             else if (name == kLaneNames[4])
                 map.pedal = std::move (pts);
+            else if (name == kLaneNames[5])
+                map.foot = std::move (pts);
+            else if (name == kLaneNames[6])
+                map.splash = std::move (pts);
         }
         i = end + 1;
     }

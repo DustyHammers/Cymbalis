@@ -336,6 +336,8 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     hhSplashWindowS_ = b.tuning.cymbal.hhSplashWindowMs * 1e-3;
     hhSplashReopen_ = b.tuning.cymbal.hhSplashReopen * 0.01;
     hhFootRearm_ = b.tuning.cymbal.hhFootRearm * 0.01;
+    hhFootShutS_ = b.tuning.cymbal.hhFootShutMs * 0.001;
+    hhSplashSoftenDb_ = b.tuning.cymbal.hhSplashSoftenDb;
     // The CHOKE (decision 46): every bake but a hi-hat's. Per mode the hand's grip against its nodal pattern (a fixed
     // phase per lane: sin^2 near 0 for a mode with a nodal line near the hand, which rings on quietly) and a slight
     // tilt to the highs; a bow strike's share, its residual modes (sin^2 < 0.25) a little less damped.
@@ -1188,7 +1190,7 @@ void FastEngine::process(float* left, float* right, int numSamples) noexcept
             done += m;
         }
         if (pending)
-            footFire(footPendingV_);
+            footFire(footPendingV_, footPendingSplashV_);
         else if (fire)
             footStrike();
         else if (splash)
@@ -2314,11 +2316,11 @@ void FastEngine::sumComponents(double t0, double t1) noexcept
                 fade0 = clamp01((bake_->hihat.maxRingS - (t0 - c.tStrike)) / fadeS);
                 fade1 = clamp01((bake_->hihat.maxRingS - (t1 - c.tStrike)) / fadeS);
             }
-            // A SPLASH long after its FOOT swells in (kSplashSwellAfterS) over hhSwellS: from kSplashSwellStartDb,
-            // easing into its level (in dB, start x (1 - x)^2).
+            // A SPLASH long after its FOOT swells in (kSplashSwellAfterS) over hhSwellS: from SPLASH SOFTEN (its
+            // strike's), easing into its level (in dB, start x (1 - x)^2).
             if (c.hhSwellS > 0.0)
             {
-                const double k = kSplashSwellStartDb * (kLn10 / 20.0);
+                const double k = c.hhSwellK;
                 const double x0 = 1.0 - clamp01((t0 - c.tStrike) / c.hhSwellS), x1 = 1.0 - clamp01((t1 - c.tStrike) / c.hhSwellS);
                 fade0 *= std::exp(k * x0 * x0);
                 fade1 *= std::exp(k * x1 * x1);
@@ -5053,6 +5055,8 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
     hhSplashWindowS_ = c.hhSplashWindowMs * 1e-3; // SPLASH WINDOW and REOPEN from the next FOOT
     hhSplashReopen_ = c.hhSplashReopen * 0.01;
     hhFootRearm_ = c.hhFootRearm * 0.01; // FOOT RE-ARM from the next pedal move
+    hhFootShutS_ = c.hhFootShutMs * 0.001; // FOOT AT SHUT and SPLASH SOFTEN from the next FOOT
+    hhSplashSoftenDb_ = c.hhSplashSoftenDb;
     if (c.hhMaxOpen * 0.01 != hhMaxOpen_)
     {
         // MAX OPEN: the pedal moves to where it asks for at the new scale.
@@ -8064,20 +8068,37 @@ void FastEngine::footStrike() noexcept
     const double v = std::min(std::max(speed / h.footFullSpeed, h.footMinVelocity), 1.0);
     footArmed_ = false;
     footTapLow_ = false;
-    // A slower close than footFullSpeed: struck when its hats shut, the extra time its close takes (kFootShutMaxS).
-    const double wait = speed > 0.0 ? std::min(h.footClosedBelow * (1.0 / speed - 1.0 / h.footFullSpeed), kFootShutMaxS)
-                                     : kFootShutMaxS;
+    // A slower close than footFullSpeed: struck when its hats shut, the extra time its close takes (at most FOOT AT
+    // SHUT; 0: struck now, as before decision 49).
+    const double wait = speed > 0.0 ? std::min(h.footClosedBelow * (1.0 / speed - 1.0 / h.footFullSpeed), hhFootShutS_)
+                                     : hhFootShutS_;
     if (wait * sr_ >= 1.0)
     {
         footPendingAt_ = t + wait;
-        footPendingV_ = v;
+        footPendingV_ = pedalStrength(v, false);
+        footPendingSplashV_ = pedalStrength(v, true);
         return;
     }
-    footFire(v);
+    footFire(pedalStrength(v, false), pedalStrength(v, true));
 }
 
-// FOOT struck at velocity v, now (footStrike, or at its pending time).
-void FastEngine::footFire(double v) noexcept
+// The VELOCITY MAP's FOOT or SPLASH lane at a FOOT velocity v (0 .. 1): its table at v x 127, between whole
+// velocities linearly; v itself where the lane is standard or there are none.
+double FastEngine::pedalStrength(double v, bool splash) const noexcept
+{
+    const PedalStrengthTables* t = pedalStrength_;
+    if (t == nullptr || (splash ? t->splashStandard : t->footStandard).load(std::memory_order_relaxed))
+        return v;
+    const auto& table = splash ? t->splash : t->foot;
+    const double x = std::min(std::max(v * 127.0, 0.0), 127.0);
+    const int i = std::min(int(x), 126);
+    const double f = x - double(i);
+    const double a = table[size_t(i)].load(std::memory_order_relaxed), b = table[size_t(i) + 1].load(std::memory_order_relaxed);
+    return std::min(std::max(a + (b - a) * f, 0.0), 1.0);
+}
+
+// FOOT struck at velocity v, now (footStrike, or at its pending time); its splash, if the pedal plays one, at vSplash.
+void FastEngine::footFire(double v, double vSplash) noexcept
 {
     const double t = timeSeconds();
     footPendingAt_ = -1.0;
@@ -8091,7 +8112,7 @@ void FastEngine::footFire(double v) noexcept
     {
         splashUntil_ = t + hhSplashWindowS_;
         splashFootTime_ = t;
-        splashVelocity_ = v;
+        splashVelocity_ = vSplash;
         splashReopen_ = hhSplashReopen_;
     }
 }
@@ -8297,7 +8318,9 @@ void FastEngine::strikeHiHat(int slotIndex, double velocity, double position) no
     // SPLASH: its envelope from its FOOT's time (struck by the pedal), else from its own.
     comp.hhSplash = art == 3;
     comp.hhEnvT0 = comp.hhSplash && splashFootNext_ >= 0.0 ? std::max(strikeTime - splashFootNext_, 0.0) : 0.0;
-    comp.hhSwellS = comp.hhSplash ? 2.0 * std::max(comp.hhEnvT0 - kSplashSwellAfterS, 0.0) : 0.0;
+    // SPLASH SOFTEN 0 dB: no swell (as before decision 48).
+    comp.hhSwellS = comp.hhSplash && hhSplashSoftenDb_ < 0.0 ? 2.0 * std::max(comp.hhEnvT0 - kSplashSwellAfterS, 0.0) : 0.0;
+    comp.hhSwellK = hhSplashSoftenDb_ * (kLn10 / 20.0);
 
     // Attack band gains, as on every preset (the hi-hat's articulations all take them).
     {

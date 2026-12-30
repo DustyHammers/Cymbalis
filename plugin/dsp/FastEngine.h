@@ -89,12 +89,22 @@
 
 #include <algorithm>
 #include <array>
+#include <atomic>
 #include <cstdint>
 #include <memory>
 #include <vector>
 
 namespace cymbalis
 {
+
+// The hi-hat's FOOT and SPLASH strength curves (the VELOCITY MAP's FOOT and SPLASH lanes, docs/VELOCITY_MAP.md; since
+// 2026-12-30), owned by the instrument layer and read by the engine when the pedal fires a FOOT: at each FOOT velocity
+// x 127 (0 .. 127) the velocity the FOOT, and the splash after it, is struck with (0 .. 1). A standard lane is not read.
+struct PedalStrengthTables
+{
+    std::atomic<bool> footStandard { true }, splashStandard { true };
+    std::array<std::atomic<float>, 128> foot {}, splash {};
+};
 
 class FastEngine
 {
@@ -200,6 +210,9 @@ public:
     double lastSplashTime() const noexcept { return lastSplashTime_; }  // the last one's engine time (-1: none)
     double lastFootTime() const noexcept { return lastFootTime_; }
     double lastFootVelocity() const noexcept { return lastFootVelocity_; }
+    // The FOOT and SPLASH strength curves (nullptr: none, each FOOT and its splash at the velocity the pedal's close gives),
+    // which must outlive the engine. Message or loader thread, before the engine plays.
+    void setPedalStrength(const PedalStrengthTables* tables) noexcept { pedalStrength_ = tables; }
 
     // Takes over another engine's clock when it replaces it (a preset switch): the engine
     // clock continues from that engine's time. The strike-phase sequence is this engine's own,
@@ -421,7 +434,7 @@ private:
         // kSplashSwellAfterS (a slow close: FOOT fired well before the pedal shut), it swells in over hhSwellS, twice
         // the time past it, instead of stepping in partway through its envelope (else 0: as struck).
         bool hhSplash = false;
-        double hhOMax = 0.0, hhEnvT0 = 0.0, hhSwellS = 0.0;
+        double hhOMax = 0.0, hhEnvT0 = 0.0, hhSwellS = 0.0, hhSwellK = 0.0; // hhSwellK: SPLASH SOFTEN at the strike, ln per dB x dB
         // The edge tail (docs/PORT_MAP.md, live-engine decision 29): a strike on edge_npz of a bake with
         // the edge_tail block. tailJ, tailW: the velw rows its coupling mixes (tailJ, tailJ + 1) and the
         // weight of the second (its remapped velocity, as npzCoupling). Per mode (the bake's modes; twins
@@ -623,7 +636,8 @@ private:
     Component& allocateHiHat() noexcept;
     double pedalAt(double t) const noexcept;
     void footStrike() noexcept;
-    void footFire(double v) noexcept;
+    void footFire(double v, double vSplash) noexcept;
+    double pedalStrength(double v, bool splash) const noexcept; // v through the FOOT or SPLASH curve
     int envBandOf(int mode) const noexcept { return hihat_ ? modeBand_[size_t(mode)] : bake_->edgeNpz.bandIndex[size_t(mode)]; }
 
     std::shared_ptr<const BakeData> bake_;
@@ -875,6 +889,9 @@ private:
     // SPLASH WINDOW (s) and SPLASH REOPEN (openness), from the tuning; taken at each FOOT.
     double hhSplashWindowS_ = 0.15, hhSplashReopen_ = 0.25;
     double hhFootRearm_ = 0.15; // FOOT RE-ARM: the openness that arms the next FOOT (tuning, since 2026-12-28)
+    // FOOT AT SHUT (s) and SPLASH SOFTEN (dB): tuning since 2026-12-30, kFootShutMaxS and kSplashSwellStartDb's values
+    // until then (their defaults); 0 turns each off (decisions 49 and 48).
+    double hhFootShutS_ = 0.04, hhSplashSoftenDb_ = -30.0;
     Pcg64 hitRng_;
     // PRIMAL STACK's round-robin rows (decision 38): the capture pick's stream (a copy of the render stream mixed
     // with constants of its own, as hitRng_; it draws only on a round-robin row with two captures or more), each
@@ -1092,14 +1109,16 @@ private:
     // past the end of its captured data for an opened strike (FLOOR).
     static constexpr double kHiHatOpenBlend = 0.1, kHiHatOpenAfterS = 0.03;
     static constexpr double kHiHatOpenEps = 0.004, kHiHatStepMax = 50.0, kHiHatFloor = 1e-6;
-    // A SPLASH that comes more than this after its FOOT swells in from kSplashSwellStartDb over twice the time past it
+    // A SPLASH that comes more than this after its FOOT swells in from SPLASH SOFTEN (hhSplashSoftenDb_; kSplashSwellStartDb,
+    // its default) over twice the time past it
     // (Component::hhSwellS): a fast close's FOOT and SPLASH are about 16 ms apart and fuse; a slow close's, 30 ms
     // and more, were heard as a double attack (the owner, 2026-12-29).
     static constexpr double kSplashSwellAfterS = 0.02, kSplashSwellStartDb = -30.0;
     // A FOOT fires where the smoothed openness falls under footClosedBelow; on a slower close than footFullSpeed that is
     // before the hats shut (0.05 / 2.5 per s: 20 ms). Its strike waits the extra time a close at its speed takes over a
     // full-speed one, footClosedBelow x (1 / speed - 1 / footFullSpeed), at most this, so a soft FOOT and its splash
-    // keep a loud one's timing (the owner, 2026-12-29: a soft splash should sound as a loud one, lower).
+    // keep a loud one's timing (the owner, 2026-12-29: a soft splash should sound as a loud one, lower). FOOT AT SHUT
+    // (hhFootShutS_, tuning since 2026-12-30) is the most; this its default.
     static constexpr double kFootShutMaxS = 0.04;
     std::vector<int8_t> hhArt_;
     // The inferred bell (docs/PORT_MAP.md, "Hi-hat"): per slot whether its strikes take the bell gains
@@ -1140,7 +1159,8 @@ private:
     double lastFootTime_ = -1.0, lastFootVelocity_ = 0.0;
     // A FOOT read from a slower close than footFullSpeed is struck when its hats shut (footStrike): footPendingAt_
     // (< 0: none) at footPendingV_.
-    double footPendingAt_ = -1.0, footPendingV_ = 0.0;
+    double footPendingAt_ = -1.0, footPendingV_ = 0.0, footPendingSplashV_ = 0.0;
+    const PedalStrengthTables* pedalStrength_ = nullptr;
     // The foot splash: after a FOOT, armed until splashUntil_ (< 0: not armed), with the FOOT's
     // time and velocity and the reopen level then; one SPLASH per FOOT (splashStrike). The next
     // SPLASH strike's envelope starts at splashFootNext_ (< 0: at its own time, as when struck

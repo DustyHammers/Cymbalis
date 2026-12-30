@@ -682,3 +682,15 @@ The data of 15" RAVEN HIHATS since 2026-12-25: a delta of 14" THIN DARK HI HATS'
 - **The knots, the one-cymbal open ring, the compact envelopes and tails, the bell:** `docs/PORT_MAP.md`, "14" MEDIUM TURK HI HATS", "The data".
 - **Before this repo's steps** the bake was MD5 `c43a2f37654ec5c3b0b77abc243af2d4` (the scratch bake the owner heard, with scratch trims); its notes and generator were then written, its scratch trims removed and the bell's rule kept as text only (its records dropped): MD5 `72be1786215f9669d13bc498a8ad1aea`.
 - **Approval.** The sound by ear by the owner from the project session's velocity ladders (option A, the one-cymbal open ring, bell b4), 14" HI HATS' UI and the name (2026-12-30); no spec line yet.
+
+# Hi-hats removed from the plugin (2026-12-30)
+
+14" HI HATS, 15" RAVEN HIHATS and 14" THIN DARK HI HATS are no longer in the plugin (the owner, 2026-12-30: "in the plugin only medium thin and medium turk hi hats"; `docs/PORT_MAP.md`, "Hi-hats removed"). Their compiled-in bakes left `resources/presets/`; they are on the branch `archive/hihats-14-raven-thin-dark` (main at `bfc53f5`), as they were:
+
+| File (on the archive branch) | MD5 |
+|---|---|
+| `resources/presets/hihat.bake.json` | `959aca872a39726caacaa7b953b41acc` |
+| `resources/presets/raven_hihats_15.bake.json` | `6f4c18a9d7cafaf500c8d89e316103d0` |
+| `resources/presets/thin_dark_hihats_14.bake.json` | `75e245471e30a136b0db3e0b3cbceb99` |
+
+Their data in `presets/` (`presets/hihat/`, `presets/raven_hihats_15/`, `presets/thin_dark_hihats_14/`) stays as it is, locked, with the MD5s above in this file; nothing builds, packs or tests it now.
