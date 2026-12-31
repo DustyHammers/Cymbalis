@@ -56,6 +56,10 @@ private:
     void openBand (int band);
     void selectMode (int mode);
     void edit (int mode, const std::function<void (ModeEdit&)>& change);
+    // The same change on several modes at once (one tuning change); i is the mode's place in `modes`.
+    void editMany (const std::vector<int>& modes, const std::function<void (ModeEdit&, size_t i)>& change);
+    std::vector<int> targets() const; // what the MODE panel's buttons act on: the picked modes, else the selected one
+    bool isPicked (int mode) const;
     void muteRange (double lo, double hi);
     void unmuteRange (int index);
     void setAudition (Audition kind, double lo, double hi);
@@ -98,6 +102,7 @@ private:
     int openedBand = 15;
     double shownLo = 0.0, shownHi = 1.0; // the opened band's range as drawn (Hz)
     int selected = -1;
+    std::vector<int> picked; // the modes picked together (Shift-click, or a range dragged across the band); dragged as one
     bool inTail = true;
     bool markStands = true, markBeats = true, markStacked = true, markLong = true;
     double velocity = 1.0;
@@ -113,8 +118,11 @@ private:
     // Dragging a mode's dot: 1 its level (in the band), 2 its ring time (in the RING lane).
     int dragKind = 0, dragMode = -1;
     float dragStartY = 0.0f, dragStartValue = 0.0f;
+    std::vector<int> dragModes;         // the modes a dot drag moves (the picked ones)
+    std::vector<float> dragStartValues; // each one's level edit or ring factor when the drag began
     double dragTop = 0.0;  // the band's 0 dB, held while a level drag runs (so the dot stays under the mouse)
     juce::String dragText; // the value shown beside the dot while it moves
+    bool pressDone = false; // the press was taken by mouseDown (a Shift-click): its release changes nothing
 
     juce::Rectangle<int> controls, strip, sweepRow, bandArea, plot, ringLane, panel, mutedRow, help;
     std::vector<std::pair<juce::Rectangle<int>, int>> chips; // the edit chips: a mode, or -1 - a muted range

@@ -134,11 +134,18 @@ ModesView::ModesView (TuningLookAndFeel& l) : look (l)
         else if (selHi > selLo)
             setAudition (Audition::soloRange, selLo, selHi);
     };
-    levelDown.onClick = [this] { edit (selected, [] (ModeEdit& m) { m.gainDb = std::max (m.gainDb - 1.0f, -60.0f); }); };
-    levelUp.onClick = [this] { edit (selected, [] (ModeEdit& m) { m.gainDb = std::min (m.gainDb + 1.0f, 24.0f); }); };
-    ringDown.onClick = [this] { edit (selected, [] (ModeEdit& m) { m.ring = std::max (std::round (m.ring / 1.25f * 10000.0f) / 10000.0f, 0.05f); }); };
-    ringUp.onClick = [this] { edit (selected, [] (ModeEdit& m) { m.ring = std::min (std::round (m.ring * 1.25f * 10000.0f) / 10000.0f, 8.0f); }); };
-    muteButton.onClick = [this] { edit (selected, [] (ModeEdit& m) { m.muted = ! m.muted; }); };
+    levelDown.onClick = [this] { editMany (targets(), [] (ModeEdit& m, size_t) { m.gainDb = std::max (m.gainDb - 1.0f, -60.0f); }); };
+    levelUp.onClick = [this] { editMany (targets(), [] (ModeEdit& m, size_t) { m.gainDb = std::min (m.gainDb + 1.0f, 24.0f); }); };
+    ringDown.onClick = [this] { editMany (targets(), [] (ModeEdit& m, size_t) { m.ring = std::max (std::round (m.ring / 1.25f * 10000.0f) / 10000.0f, 0.05f); }); };
+    ringUp.onClick = [this] { editMany (targets(), [] (ModeEdit& m, size_t) { m.ring = std::min (std::round (m.ring * 1.25f * 10000.0f) / 10000.0f, 8.0f); }); };
+    muteButton.onClick = [this] {
+        // Several picked: all muted, unless all are already (then all back).
+        const auto ts = targets();
+        bool allMuted = ! ts.empty();
+        for (int k : ts)
+            allMuted = allMuted && editOf (k) != nullptr && editOf (k)->muted;
+        editMany (ts, [allMuted] (ModeEdit& m, size_t) { m.muted = ! allMuted; });
+    };
     soloButton.onClick = [this] {
         if (audition == Audition::soloMode)
             setAudition (Audition::none, 0.0, 0.0);
@@ -148,7 +155,7 @@ ModesView::ModesView (TuningLookAndFeel& l) : look (l)
             setAudition (Audition::soloMode, f - 0.01, f + 0.01);
         }
     };
-    resetButton.onClick = [this] { edit (selected, [] (ModeEdit& m) { m = newEdit (m.mode, m.hz); }); };
+    resetButton.onClick = [this] { editMany (targets(), [] (ModeEdit& m, size_t) { m = newEdit (m.mode, m.hz); }); };
     resetAllButton.onClick = [this] {
         if (changeTuning)
             changeTuning ([] (Tuning& t) {
@@ -361,6 +368,9 @@ void ModesView::openBand (int j)
     }
     if (selected >= 0 && selected < (int) band.size() && band[(size_t) selected] != openedBand)
         selected = -1;
+    picked.erase (std::remove_if (picked.begin(), picked.end(),
+                                  [this] (int k) { return k < 0 || k >= (int) band.size() || band[(size_t) k] != openedBand; }),
+                  picked.end());
     beats.clear();
     if (bake != nullptr && ! level.empty())
     {
@@ -390,41 +400,66 @@ void ModesView::openBand (int j)
 void ModesView::selectMode (int mode)
 {
     selected = mode;
+    picked.clear();
+    if (mode >= 0)
+        picked.push_back (mode);
     layoutButtons();
     repaint();
 }
 
 void ModesView::edit (int mode, const std::function<void (ModeEdit&)>& change)
 {
-    if (mode < 0 || bake == nullptr || ! changeTuning)
+    editMany ({ mode }, [&change] (ModeEdit& m, size_t) { change (m); });
+}
+
+void ModesView::editMany (const std::vector<int>& modes, const std::function<void (ModeEdit&, size_t i)>& change)
+{
+    if (modes.empty() || bake == nullptr || ! changeTuning)
         return;
-    const float hz = (float) bake->freqHz[(size_t) mode];
     changeTuning ([&] (Tuning& t) {
         auto& c = t.cymbal;
-        int at = 0;
-        while (at < c.modeEditCount && c.modeEdits[(size_t) at].mode < mode)
-            ++at;
-        const bool found = at < c.modeEditCount && c.modeEdits[(size_t) at].mode == mode;
-        ModeEdit m = found ? c.modeEdits[(size_t) at] : newEdit (mode, hz);
-        change (m);
-        const bool neutral = ! m.muted && m.gainDb == 0.0f && m.ring == 1.0f;
-        if (found && neutral) // back to the preset's: dropped
+        for (size_t i = 0; i < modes.size(); ++i)
         {
-            for (int e = at; e + 1 < c.modeEditCount; ++e)
-                c.modeEdits[(size_t) e] = c.modeEdits[(size_t) e + 1];
-            --c.modeEditCount;
-        }
-        else if (found)
-            c.modeEdits[(size_t) at] = m;
-        else if (! neutral && c.modeEditCount < kMaxModeEdits)
-        {
-            for (int e = c.modeEditCount; e > at; --e)
-                c.modeEdits[(size_t) e] = c.modeEdits[(size_t) e - 1];
-            c.modeEdits[(size_t) at] = m;
-            ++c.modeEditCount;
+            const int mode = modes[i];
+            if (mode < 0 || mode >= bake->numModes)
+                continue;
+            int at = 0;
+            while (at < c.modeEditCount && c.modeEdits[(size_t) at].mode < mode)
+                ++at;
+            const bool found = at < c.modeEditCount && c.modeEdits[(size_t) at].mode == mode;
+            ModeEdit m = found ? c.modeEdits[(size_t) at] : newEdit (mode, bake->freqHz[(size_t) mode]);
+            change (m, i);
+            const bool neutral = ! m.muted && m.gainDb == 0.0f && m.ring == 1.0f;
+            if (found && neutral) // back to the preset's: dropped
+            {
+                for (int e = at; e + 1 < c.modeEditCount; ++e)
+                    c.modeEdits[(size_t) e] = c.modeEdits[(size_t) e + 1];
+                --c.modeEditCount;
+            }
+            else if (found)
+                c.modeEdits[(size_t) at] = m;
+            else if (! neutral && c.modeEditCount < kMaxModeEdits) // past 64 edited modes a new one is not taken
+            {
+                for (int e = c.modeEditCount; e > at; --e)
+                    c.modeEdits[(size_t) e] = c.modeEdits[(size_t) e - 1];
+                c.modeEdits[(size_t) at] = m;
+                ++c.modeEditCount;
+            }
         }
     });
     refresh();
+}
+
+std::vector<int> ModesView::targets() const
+{
+    if (picked.size() > 1)
+        return picked;
+    return selected >= 0 ? std::vector<int> { selected } : std::vector<int> {};
+}
+
+bool ModesView::isPicked (int mode) const
+{
+    return std::find (picked.begin(), picked.end(), mode) != picked.end();
 }
 
 void ModesView::muteRange (double lo, double hi)
@@ -580,7 +615,11 @@ void ModesView::layoutButtons()
     const bool has = selected >= 0;
     for (auto* b : { &levelDown, &levelUp, &ringDown, &ringUp, &muteButton, &soloButton, &resetButton })
         b->setVisible (has);
-    muteButton.setButtonText (has && editOf (selected) != nullptr && editOf (selected)->muted ? "UNMUTE" : "MUTE");
+    bool allMuted = has;
+    for (int k : targets())
+        allMuted = allMuted && editOf (k) != nullptr && editOf (k)->muted;
+    muteButton.setButtonText (allMuted ? "UNMUTE" : "MUTE");
+    soloButton.setEnabled (picked.size() <= 1); // SOLO plays one mode alone
     muteRangeButton.setEnabled (selHi > selLo);
     soloRangeButton.setEnabled (selHi > selLo || audition == Audition::soloRange);
 }
@@ -823,9 +862,9 @@ void ModesView::paint (juce::Graphics& g)
             g.drawEllipse (x - 3.6f, y - 3.6f, 7.2f, 7.2f, 1.0f);
             continue;
         }
-        g.setColour ((int) k == selected ? kGold : kBronzeLine.withAlpha (faint ? 0.35f : 1.0f));
+        g.setColour ((int) k == selected || isPicked ((int) k) ? kGold : kBronzeLine.withAlpha (faint ? 0.35f : 1.0f));
         g.drawLine (x, (float) plot.getBottom(), x, y, faint ? 0.9f : 1.5f);
-        if ((int) k == selected)
+        if ((int) k == selected || isPicked ((int) k))
         {
             g.setColour (juce::Colours::white);
             g.fillEllipse (x - 3.0f, y - 3.0f, 6.0f, 6.0f);
@@ -896,12 +935,12 @@ void ModesView::paint (juce::Graphics& g)
             const float x = bandX (b.freqHz[k]), y = ringY (ringS[k]);
             const bool faint = level[k] <= top - 24.0;
             const bool lng = markLong && longRing[k] && ! silent[k];
-            if ((int) k == selected)
+            if ((int) k == selected || isPicked ((int) k))
             {
                 g.setColour (juce::Colour (0x38f6e8c8));
                 g.fillEllipse (x - 7.0f, y - 7.0f, 14.0f, 14.0f);
             }
-            g.setColour ((int) k == selected ? juce::Colours::white
+            g.setColour ((int) k == selected || isPicked ((int) k) ? juce::Colours::white
                          : silent[k]         ? juce::Colour (0xff8b7a62).withAlpha (0.5f)
                          : lng               ? kRing
                                              : juce::Colour (0xffc9a66b).withAlpha (faint ? 0.3f : 0.85f));
@@ -944,6 +983,23 @@ void ModesView::paint (juce::Graphics& g)
             g.drawRect (r);
             text (v, r.getX() + 8, r.getY() + 2, r.getWidth() - 10, 14.0f, label);
         };
+        if (picked.size() > 1)
+        {
+            double lo = 1e9, hi = 0.0;
+            for (int k : picked)
+            {
+                lo = std::min (lo, b.freqHz[(size_t) k]);
+                hi = std::max (hi, b.freqHz[(size_t) k]);
+            }
+            value (juce::String ((int) picked.size()) + " modes picked", juce::String (lo, 1) + " - " + juce::String (hi, 1) + " Hz", y, true);
+            value ("Level", "each its own: - / + moves all", y + 50, false);
+            value ("Ring", "each its own: - / + moves all", y + 100, false);
+            text ("Shift-click adds or takes out a mode.", px, y + 154, panel.getWidth(), 12.5f, secondary);
+            text ("Last picked: " + juce::String (b.freqHz[(size_t) selected], 1) + " Hz, ring " + juce::String (ringS[(size_t) selected], 2) + " s", px, y + 176,
+                  panel.getWidth(), 13.5f, label);
+        }
+        else
+        {
         value ("Frequency", juce::String (b.freqHz[(size_t) selected], 1) + " Hz", y, true);
         // Level: the mode's own level edit only (what Level -/+ and a drag in the band change, saved and played);
         // 0.0 dB is the preset's. What is heard of it, in the view chosen, is the read-only line under Ring.
@@ -974,6 +1030,7 @@ void ModesView::paint (juce::Graphics& g)
             }
         if (shown == 0)
             text ("none", px, yy, 200, 14.0f, secondary);
+        }
     }
     else
         text ("click a mode in the band", px, y, panel.getWidth(), 13.5f, secondary);
@@ -1034,7 +1091,7 @@ void ModesView::paint (juce::Graphics& g)
         "Find a tone: SWEEP on, keep playing and step the window with < > until the tone goes; narrow the width, OPEN BAND, then MUTE or lower that mode.",
         "Or drag across ALL MODES (any span) or across the band, then MUTE RANGE (kept) or SOLO RANGE (while on). Click a mode chip to show it, a range chip to unmute it.",
         "Orange: modes carrying more than a tenth of what the ear hears around their pitch (IN THE TAIL: 1.75 s after a hit at \"Hit at\"; estimated from the data).",
-        "Arcs: pairs that beat (rate in Hz).  Red: two modes on one pitch.  Silver: rings over 1.5x its neighbours (1/4 oct).  Drag a dot: level or ring; Shift fine; double-click resets."
+        "Arcs: pairs that beat.  Red: one pitch.  Silver: rings over 1.5x its neighbours.  Drag a dot: level or ring (Option: fine); Shift-click picks more; double-click resets."
     };
     for (int i = 0; i < lines.size() && help.getHeight() > 0; ++i)
         text (lines[i], help.getX(), help.getY() + 2 + i * 20, help.getWidth(), 13.0f, secondary);
@@ -1044,6 +1101,7 @@ void ModesView::mouseDown (const juce::MouseEvent& e)
 {
     const auto pos = e.position;
     dragging = false;
+    pressDone = false;
     dragOnStrip = strip.expanded (0, 8).contains (pos.toInt());
     dragFrom = pos.x;
     for (const auto& c : chips)
@@ -1066,17 +1124,48 @@ void ModesView::mouseDown (const juce::MouseEvent& e)
         k = dotAt (pos, true);
         kind = 2;
     }
+    if (k >= 0 && e.mods.isShiftDown())
+    {
+        // Shift-click: the mode added to the picked ones, or taken out.
+        if (isPicked (k))
+        {
+            picked.erase (std::find (picked.begin(), picked.end(), k));
+            if (selected == k)
+                selected = picked.empty() ? -1 : picked.back();
+        }
+        else
+        {
+            if (picked.empty() && selected >= 0)
+                picked.push_back (selected);
+            picked.push_back (k);
+            selected = k;
+        }
+        pressDone = true;
+        layoutButtons();
+        repaint();
+        return;
+    }
     if (k >= 0)
     {
-        const ModeEdit* m = editOf (k);
+        if (! isPicked (k))
+            selectMode (k);
+        else
+            selected = k;
         dragTop = bandTop();
         dragKind = kind;
         dragMode = k;
         dragStartY = pos.y;
-        dragStartValue = kind == 1 ? (m != nullptr ? m->gainDb : 0.0f) : (m != nullptr ? m->ring : 1.0f);
+        dragModes = picked;
+        dragStartValues.clear();
+        for (int d : dragModes)
+        {
+            const ModeEdit* m = editOf (d);
+            dragStartValues.push_back (kind == 1 ? (m != nullptr ? m->gainDb : 0.0f) : (m != nullptr ? m->ring : 1.0f));
+        }
+        dragStartValue = kind == 1 ? (editOf (k) != nullptr ? editOf (k)->gainDb : 0.0f) : (editOf (k) != nullptr ? editOf (k)->ring : 1.0f);
         dragText = {};
         selLo = selHi = 0.0;
-        selectMode (k);
+        layoutButtons();
     }
 }
 
@@ -1084,24 +1173,32 @@ void ModesView::mouseDrag (const juce::MouseEvent& e)
 {
     if (dragKind != 0)
     {
-        const float fine = e.mods.isShiftDown() ? 0.25f : 1.0f;
+        const bool fineKey = e.mods.isAltDown(); // Option on the Mac: a quarter as far
+        const float fine = fineKey ? 0.25f : 1.0f;
+        const juce::String many = dragModes.size() > 1 ? juce::String ((int) dragModes.size()) + " modes  " : juce::String();
         const float dy = dragStartY - e.position.y; // up: more
         if (dragKind == 1)
         {
             // Level: the band's dB scale under the mouse, in 0.5 dB steps (0.1 with Shift).
             const float dbPerPx = (float) (kPlotDb + 8.0) / (float) std::max (plot.getHeight(), 1);
-            const float snap = e.mods.isShiftDown() ? 0.1f : 0.5f;
-            const float db = juce::jlimit (-60.0f, 24.0f, std::round ((dragStartValue + dy * dbPerPx * fine) / snap) * snap);
-            edit (dragMode, [db] (ModeEdit& m) { m.gainDb = db; });
-            dragText = (db > 0.0f ? "+" : "") + juce::String (db, 1) + " dB";
+            const float snap = fineKey ? 0.1f : 0.5f;
+            const float delta = std::round (dy * dbPerPx * fine / snap) * snap; // every picked mode moves by the same dB
+            editMany (dragModes, [this, delta] (ModeEdit& m, size_t i) { m.gainDb = juce::jlimit (-60.0f, 24.0f, dragStartValues[i] + delta); });
+            const float db = juce::jlimit (-60.0f, 24.0f, dragStartValue + delta);
+            dragText = dragModes.size() > 1 ? many + (delta > 0.0f ? "+" : "") + juce::String (delta, 1) + " dB"
+                                            : (db > 0.0f ? "+" : "") + juce::String (db, 1) + " dB";
         }
         else
         {
             // Ring time: the RING lane's log scale under the mouse.
             const double f = std::exp ((double) (dy * fine) / std::max (ringLane.getHeight(), 1) * std::log (kRingHi / kRingLo));
+            // Every picked mode's ring times the same factor.
+            editMany (dragModes, [this, f] (ModeEdit& m, size_t i) {
+                m.ring = juce::jlimit (0.05f, 8.0f, (float) (std::round (dragStartValues[i] * f * 10000.0) / 10000.0));
+            });
             const float r = juce::jlimit (0.05f, 8.0f, (float) (std::round (dragStartValue * f * 10000.0) / 10000.0));
-            edit (dragMode, [r] (ModeEdit& m) { m.ring = r; });
-            dragText = juce::String (ringS[(size_t) dragMode], 2) + " s  (x" + juce::String (r, 2) + ")";
+            dragText = dragModes.size() > 1 ? many + "ring x" + juce::String (f, 2)
+                                            : juce::String (ringS[(size_t) dragMode], 2) + " s  (x" + juce::String (r, 2) + ")";
         }
         repaint();
         return;
@@ -1123,10 +1220,30 @@ void ModesView::mouseUp (const juce::MouseEvent& e)
 {
     if (dragKind != 0)
     {
+        // A click on a picked dot without moving it: that mode alone is chosen.
+        const bool moved = dragText.isNotEmpty();
+        const int clicked = dragMode;
         dragKind = 0;
         dragMode = -1;
         dragText = {};
+        dragModes.clear();
+        if (! moved && picked.size() > 1)
+            selectMode (clicked);
         refresh();
+        return;
+    }
+    if (pressDone)
+        return;
+    if (dragging && ! dragOnStrip && selHi > selLo && bake != nullptr && ! level.empty())
+    {
+        // A range dragged across the band: its modes picked, to drag or change together (the range stays for MUTE RANGE).
+        picked.clear();
+        for (size_t k = 0; k < level.size(); ++k)
+            if (band[k] == openedBand && level[k] > -299.0 && bake->freqHz[k] >= selLo && bake->freqHz[k] <= selHi)
+                picked.push_back ((int) k);
+        selected = picked.empty() ? -1 : picked.front();
+        layoutButtons();
+        repaint();
         return;
     }
     if (dragging || bake == nullptr || level.empty())
