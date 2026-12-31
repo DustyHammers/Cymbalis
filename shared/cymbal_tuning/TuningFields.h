@@ -7,6 +7,7 @@
 
 #include "Bake.h"
 #include "ShoulderProfiles.h"
+#include "TurkShoulderProfile.h"
 #include "SlotTable.h"
 
 #include <array>
@@ -150,6 +151,11 @@ const std::vector<CymbalBandField>& cymbalBandFields();
 // capture (SWISH's bow_shoulder): the bell profile for bell_shoulder, the bow profile for
 // bow_shoulder and center_shoulder; nullptr for any other.
 const NovaShoulderProfile* novaShoulderProfile (const BakeData& bake, const juce::String& presetId, size_t slot);
+
+// TURK SHOULDER PROFILE (TurkShoulderProfile.h): the band gains, attack, onset delay and onset speed (both
+// layers) for a shoulder articulation of any preset but 21" MEDIUM TURK RIDE (the source): the bell profile for
+// bell_shoulder, the bow profile for bow_shoulder and center_shoulder; nullptr for any other.
+const TurkShoulderProfile* turkShoulderProfile (const BakeData& bake, const juce::String& presetId, size_t slot);
 
 constexpr const char* kFormat = "cymbalis-tuning";
 constexpr int kVersion = 1;

@@ -313,6 +313,18 @@ const NovaShoulderProfile* novaShoulderProfile (const BakeData& b, const juce::S
     return nullptr;
 }
 
+const TurkShoulderProfile* turkShoulderProfile (const BakeData& b, const juce::String& presetId, size_t slot)
+{
+    if (presetId == "medium_turk_ride_21" || slot >= b.slots.size())
+        return nullptr;
+    const auto& id = b.slots[slot].id;
+    if (id == "bell_shoulder")
+        return &kTurkShoulderBell;
+    if (id == "bow_shoulder" || id == "center_shoulder")
+        return &kTurkShoulderBow;
+    return nullptr;
+}
+
 namespace
 {
 // 22 numbers within the spec's range from a JSON array into `out`; an error message, or empty.

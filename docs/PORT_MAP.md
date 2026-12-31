@@ -1020,6 +1020,8 @@ A test switch (2026-12-07; `docs/TUNING.md`, "Spaced stereo (test)"), off by def
 
 51. **Mode sharing** (2026-12-30, the owner's: "We also need to start looking at ways to get rid of these problem tones. Its the difference between a cymbal that sounds wrong and one that sounds as it should like a unified piece of bronze"; prototyped in the project session on 24" EXTRA PAPER-THIN RIDE and chosen by ear as "D4"; "Fitted doesn't sound right well need to make the engine change. all other presets applicable can get the new params but the presets must stay bit for bit identical at default and old tuning files must still work"; the TUNING rows approved from the mockup `MODE_SHARING_mockup.png`, with the edge's own amount the owner asked for: "maybe a way to file in more or less overall and more or less on edge separately"). In each band from `share_low_band` to `share_high_band`, a ringing mode whose energy is over the limit (`share_limit_db` over the band's mean per mode with `exc_norm` > 0) gives up the fraction 1 − exp(−rate × block) of the excess, rate = `share_amount` / `share_speed_ms` × `share_edge_amount` while any envelope strike plays its window; it lands on the band's other ringing modes with `exc_norm` > 0, in proportion to 1 / T60 (`share_by_ring` 1) or evenly, into the cascade's component (`FastEngine::bandBlock`, after the cascade's own moves; `docs/TUNING.md`, "Mode sharing"). Energy is kept within each band. `share_amount` 0, the default, skips it: every preset but 24" EXTRA PAPER-THIN RIDE plays bit for bit as before (`tools/cymbalis_identity/run.sh --ref main`), and the values are left out of tuning files and sessions while they equal the bake's, so files and sessions from before them read as they did. With it on, the oscillators are renormalised every control block as with the cascade on. All presets (24" EXTRA PAPER-THIN RIDE's bake: 1, 1, 0 dB, 333 ms, by ring time, bands 11 to 21).
 
+52. **Onset speed on mode-played strikes, and TURK SHOULDER PROFILE** (2026-12-31; the owner's: "derive a similar shoulder profile for bells and bow 2 that can be used in the tuning window so wed have nova shoulder and turk shoulder as options", "lets try with onset delay and speed. No new engine params", then, on BOW2/BELL2's hold not reaching tip-copy shoulders, "being able to reach the settings for bow/bell 2 without growing the size of the presets"; prototyped in the project session and heard on 20" THIN FLAT RIDE and 22" RAVEN MEDIUM-THIN RIDE; "Can we do turk shoulder profile as seperate commit to this PR?"). A strike that reads no band envelopes (a bow, bell or center strike at its base position, a tip-copy shoulder among them) now takes its articulation's onset speed as its band's ring rate: each mode's decay rate × the band's speed (velocity-blended between the layers as on every strike), `FastEngine::strike` after the onset shift, never below the shared oscillator's wash (so a band rings longer than its T60 only as far as the bank's decay allows: always with edge envelope data). Before, the speed had nothing to act on there (`docs/TUNING.md`, "Onset shift"). Every speed is ×1 by default, so every preset and tuning file without speeds plays bit for bit as before (`tools/cymbalis_identity/run.sh --ref main`). No new tuning values. The **TURK SHOULDER PROFILE** button (`docs/TUNING.md`; the mockup `TURK_SHOULDER_PROFILE_mockup.png`) fills a shoulder's band gains, attack (0 dB, 80 ms) and onset delay and speed, both layers, from 21" MEDIUM TURK RIDE's recorded takes; the values are fixed in `shared/cymbal_tuning/TurkShoulderProfile.h`, so no bake grows. NOVA SHOULDER PROFILE is unchanged.
+
 ### Implementation notes for these decisions
 
 - **Calibration is applied when the strike is injected.** Python multiplies the whole output by one scalar at the end. With NL off, every remaining mechanism is linear in amplitude, so the two give the same result to within rounding.
@@ -4817,3 +4819,31 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 - **Tuning:** seven new cymbal values (`share_*`), read from bakes and tuning files; left out of tuning files and sessions while they equal the bake's, so Modalis's saved sessions read as before.
 - **CPU:** 24" EXTRA PAPER-THIN RIDE about 0.5 % of a core more at 44.1/48 kHz.
 - **Presets, ids, UI:** unchanged (the TUNING window is Cymbalis's own).
+
+## Onset speed on mode-played strikes, and TURK SHOULDER PROFILE (2026-12-31)
+
+Live-engine decision 52 (`docs/TUNING.md`, "TURK SHOULDER PROFILE" and "Onset shift").
+
+- **Why:** the Turk ride's shoulder takes hold their upper mids longer than its tip takes (onset speed 0.29–0.55 at 2–4 kHz). On the shoulders most presets have, copies of the tip played from mode data, the onset speed had nothing to act on; giving each its own envelope data would have grown every preset.
+- **The engine:** on such a strike the band's ring rate × speed. With every speed ×1 (the default) the strike is unchanged.
+- **Heard in the project session** (scratch engine, the same change):
+
+  | 20" THIN FLAT RIDE BOW_SHOULDER, velocity 1.0, time to −20 dB | 2–4 kHz | 4–6.4 kHz |
+  |---|---|---|
+  | Today | 0.64 s | 0.56 s |
+  | Turk profile, speed with nothing to act on | 1.50 s | 0.98 s |
+  | Turk profile, speed as ring rate | 1.86 s | 2.28 s |
+
+  On 22" RAVEN MEDIUM-THIN RIDE the owner heard high-pitched beating; measured, it is Raven's shoulders' own (today's beat as much or more), and MODE SHARING (decision 51) cuts it.
+
+### Checks (2026-12-31; the Linux build machine)
+
+1. **Every other preset as on `main`:** the engine identity, as for decision 51.
+2. **The TURK button's values in the engine:** 20" THIN FLAT RIDE's BOW_SHOULDER and CENTER_SHOULDER and 22" RAVEN MEDIUM-THIN RIDE's BOW_SHOULDER and BELL_SHOULDER, with the profile from a tuning file through `tools/apply_tuning.py`, render bit for bit as the scratch engine that was heard.
+3. **The instrument test, `CymbalPageTest`:** passed.
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule:
+- **Sound:** nothing changes for a kit cymbal unless its tuning sets an onset speed on a mode-played articulation (no preset does).
+- **Tuning and UI:** the TURK SHOULDER PROFILE button is Cymbalis's TUNING window's own; `TurkShoulderProfile.h` is a new header in `shared/cymbal_tuning` (no name Modalis has).

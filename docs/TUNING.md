@@ -270,6 +270,34 @@ Each articulation has a gain per one-third-octave band. It scales the energy tha
 
 The bands are the 22 one-third-octave bands of the onset data. Band j runs from 11404 × 2^((j − 21)/3) Hz to 11404 × 2^((j − 20)/3) Hz: 89.1–112.3 Hz, 112.3–141.4 Hz, …, 9051–11404 Hz, 11404–14368 Hz. A mode belongs to the band its frequency falls in; modes below 89.1 Hz go to the first band, modes above 14368 Hz to the last.
 
+#### TURK SHOULDER PROFILE
+
+Every shoulder articulation that has a NOVA SHOULDER PROFILE button has a **TURK SHOULDER PROFILE** button below it too, on every preset but 21" MEDIUM TURK RIDE (its source): the bow profile for `bow_shoulder` and `center_shoulder`, the bell profile for `bell_shoulder` (live-engine decision 52). It fills that articulation's:
+
+- **band gains** with the Turk ride's shoulder-minus-tip band gains;
+- **attack gains** 0 dB in both layers, and the attack time 80 ms (the onset delay carries the shoulder's later onset instead, so the two don't count it twice);
+- **onset delay** and **onset speed**, both layers (HARD at 1.0, SOFT at 0.3).
+
+Every value can then be reset, flattened or saved as usual; NOVA SHOULDER PROFILE is unchanged (it fills only the band gains, attack gains and attack time). The values are fixed, in `shared/cymbal_tuning/TurkShoulderProfile.h`, so no preset's data grows. They were measured from the Turk ride's recorded tip and shoulder takes (the header says how): band gains as shoulder against tip energy over 0–0.5 s at the same total; onset delay as the shoulder's peak time minus the tip's; onset speed as the tip's time to −20 dB over the shoulder's (below 1: the shoulder's band holds longer). On a tip-copy shoulder the onset speed acts as the band's ring rate ("Onset shift").
+
+| Band (Hz) | 89 | 112 | 141 | 178 | 225 | 283 | 356 | 449 | 566 | 713 | 898 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| bow band gains (dB) | −6.11 | −2.29 | −0.46 | −0.19 | +1.00 | +1.00 | +0.72 | −0.51 | −2.80 | −1.36 | +1.63 |
+| bow delay HARD / SOFT (ms) | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 0 | 0 / 45 | 0 / 45 | 10 / 6 | 35 / 6 | 10 / 6 |
+| bow speed HARD / SOFT | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 0.82 / 0.46 | 1.30 / 0.73 | 1.66 / 1.19 | 1.43 / 1.55 | 1.01 / 1.72 | 1.15 / 1.29 | 1.49 / 0.97 |
+| bell band gains (dB) | −7.22 | −2.71 | +0.27 | +1.28 | +1.76 | +1.63 | +1.16 | −0.97 | −2.43 | +0.40 | +4.08 |
+| bell speed HARD / SOFT | 1 / 1 | 1 / 1 | 1 / 1 | 1 / 1 | 1.01 / 1.92 | 1.18 / 1.08 | 1.76 / 0.87 | 1.69 / 1.08 | 0.90 / 1.54 | 0.43 / 1.38 | 0.39 / 0.95 |
+
+| Band (Hz) | 1131 | 1426 | 1796 | 2263 | 2851 | 3592 | 4526 | 5702 | 7184 | 9051 | 11404 |
+|---|---|---|---|---|---|---|---|---|---|---|---|
+| bow band gains (dB) | +1.52 | +1.73 | +3.33 | +3.55 | +3.25 | +2.70 | +0.62 | −0.99 | −1.10 | −2.53 | −5.15 |
+| bow delay HARD / SOFT (ms) | 0 / 0 | 0 / 0 | 30 / 15 | 30 / 15 | 20 / 9 | 20 / 9 | 0 / 8 | 0 / 0 | 0 / 0 | 0 / 0 | 5 / 0 |
+| bow speed HARD / SOFT | 1.32 / 0.83 | 1.02 / 0.72 | 0.95 / 0.77 | 0.77 / 0.82 | 0.55 / 0.80 | 0.43 / 0.85 | 0.39 / 0.87 | 0.49 / 0.86 | 0.71 / 0.92 | 0.77 / 1 | 0.71 / 1.04 |
+| bell band gains (dB) | +4.32 | +2.71 | +2.11 | +2.81 | +2.71 | +2.87 | +1.89 | −0.67 | −2.02 | −3.01 | −3.83 |
+| bell speed HARD / SOFT | 0.57 / 0.91 | 0.47 / 0.59 | 0.29 / 0.30 | 0.29 / 0.35 | 0.52 / 0.76 | 0.88 / 1.27 | 0.88 / 1.18 | 0.83 / 0.97 | 0.92 / 0.98 | 0.94 / 1.08 | 0.90 / 1.07 |
+
+(Each band is named by its lower edge.) The bell profile's onset delay is 0 everywhere but the top band's HARD layer, 5 ms.
+
 #### Onset shift
 
 Each articulation also has, per band, an **onset delay** (ms) and an **onset speed** (above 1 is faster). They move that articulation's onset in time, band by band. They act from the next strike, on that articulation's strikes only. The decay after the onset, the levels and the band gains are unchanged. They are tuning departures from the SPEAR onset (`docs/PORT_MAP.md`, live-engine decision 8).
@@ -280,7 +308,7 @@ How they act depends on the onset the strike has. The articulation struck decide
 - **Onset ramp.** This covers edge strikes, and strikes towards the edge (edge fraction above 0.1), with EDGE ONSET ENVELOPE off (and 20" MEDIUM NOVA RIDE's until its edge v2 of 2026-11-27, when it had no edge captures). Each mode's ramp, from 0.4 of its level (the birth fraction) to full, peaks at peak time / speed + delay, never below 0. A peak time of 1 ms or less means no ramp.
 - **Bow, bell and center strikes at their base positions.** The engine has no onset ramp here: Python skips it for strikes with an edge fraction of 0.1 or less ("skip ramp for bow"). Their peak time is therefore 0:
   - a positive delay ramps the band from 0.4 to full level over the delay;
-  - the speed has no onset to act on;
+  - the speed sets the band's ring rate for that strike (since 2026-12-31, `docs/PORT_MAP.md`, live-engine decision 52): its modes decay at their rate × speed, so ×0.5 rings the band twice as long for that strike and ×2 half as long, the way a band envelope read at × speed would. This is how a tip-copy shoulder (BOW2, BELL2) gets a shoulder's longer hold without data of its own. A band rings longer than its T60 only as far as the bank's shared decay allows: always with edge envelope data (every preset whose shoulders play from mode data); without it (the hi-hats, whose strikes all read envelopes), it could not go below the wash floor;
   - a negative delay changes nothing.
 
 The attack band gains (Nova's onset gains among them) are not shifted: they start at the strike. A shifted bow or bell onset costs some CPU while its ramp runs; with every band of every articulation shifted, 20" MEDIUM NOVA RIDE at 96 kHz uses about 26 % of a core instead of 21 %.

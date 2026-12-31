@@ -6011,6 +6011,25 @@ void FastEngine::strike(int slotIndex, double velocity, double position) noexcep
             comp.envDelay[j] = static_cast<float>(dly[j] * 1e-3);
             comp.envSpeed[j] = static_cast<float>(spd[j]);
         }
+    // Onset speed on a strike that does not read band envelopes (a tip-copy shoulder, any bow, bell or centre row
+    // played from mode data; live-engine decision 52): the band's ring rate for this strike, x speed (x0.5: the band
+    // rings twice as long for this strike, x2 half as long). A band can ring longer than its T60 only as far as the
+    // shared oscillator allows (oscWash_: 0 with edge envelope data, the wash floor without), so never below it.
+    if (! comp.envOn && shift)
+    {
+        bool any = false;
+        for (size_t i = 0; i < n; ++i)
+        {
+            const double sp = spd[modeBand_[i]];
+            if (sp != 1.0)
+            {
+                comp.epsK[i] = std::max((oscWash_ + comp.epsK[i]) * sp - oscWash_, 0.0);
+                any = true;
+            }
+        }
+        if (any && ! comp.pending)
+            setDecayAll(comp);
+    }
     CYM_PROF_END(strikeOnsetShift);
     // PRIMAL STACK's noise layer (decision 39): a capture with noise data adds its band noise at the strike's level
     // x NOISE LEVEL (the data is on the output after the bake's output gain; the noise goes in before the output

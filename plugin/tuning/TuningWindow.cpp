@@ -876,6 +876,29 @@ void TuningPanel::rebuild()
                 place (*row);
                 buttonRows.push_back (std::move (row));
             }
+            // The same shoulders of any preset but 21" MEDIUM TURK RIDE: the Turk ride's shoulder-minus-tip
+            // band gains, onset delay and speed (both layers), attack gains 0 and 80 ms.
+            if (const auto* turk = turkShoulderProfile (partBake, cymbalis::kPresets[(size_t) preset].id, s))
+            {
+                auto row = std::make_unique<ButtonRow> (juce::String ("Band gains, attack, onset delay and speed (both layers): Turk's ")
+                                                            + turk->name + " shoulder minus tip",
+                                                        "TURK SHOULDER PROFILE");
+                row->onClick = [this, part, s, turk] {
+                    changePart (part, [&] (Tuning& t) {
+                        auto& a = t.articulations[s];
+                        a.bandDb = turk->bandDb;
+                        a.attackDb = {};
+                        a.attackDbSoft = {};
+                        a.attackMs = turk->attackMs;
+                        a.delayMs = turk->delayMs;
+                        a.delayMsSoft = turk->delayMsSoft;
+                        a.speed = turk->speed;
+                        a.speedSoft = turk->speedSoft;
+                    });
+                };
+                place (*row);
+                buttonRows.push_back (std::move (row));
+            }
         }
         // Per-band values of the chosen articulation: excitation gains and onset shifts.
         addHeader ("BANDS (one-third octave): EXCITATION GAIN, ATTACK AND ONSET SHIFT");
