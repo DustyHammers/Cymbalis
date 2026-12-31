@@ -4787,6 +4787,7 @@ The bake's arrays changed: `shared.freq_hz`, `t60_s`, `exc_norm`, `edge_weight`,
 2. **The instrument test:** every check passed.
 3. **`CymbalPageTest`:** passed.
 4. **The pack round trip and the unpack check:** every preset the same (24" EXTRA PAPER-THIN RIDE 305,198 bytes packed); every lock the same as `tools/bake_lock.py`'s.
+5. **The processor identity (CI):** a preset whose bake a change makes different on purpose (its own file, a part's, or a part delta's base) is now left out of the per-preset cases of both runs and named (`tools/cymbalis_identity/processor/run.sh`), as a preset the working tree adds already was; the three cases that switched to 24" EXTRA PAPER-THIN RIDE by name (`preset_switch`, `prepare_again`, `tuning/live`) switch to 20" PAPER-THIN RIDE. Every other case must stay bit for bit.
 
 ### Cost (`cymbalis_bench --bake`, every slot playing)
 

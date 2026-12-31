@@ -79,6 +79,32 @@ TEST_BIN="$WORK/test-$NAME/$BIN"
 SESSIONS=$("$REF_BIN" save)
 # REF's presets: both runs compare only those (a preset the working tree adds has nothing to match).
 PRESETS=$("$REF_BIN" presets)
+# A preset whose bake the working tree changes (its own file, a part's, or a part delta's base) sounds different
+# on purpose: it is left out of the per-preset cases of both runs, and named. The engine itself is checked on it
+# by tools/cymbalis_identity/run.sh, and the change by ear.
+CHANGED=$(python3 - "$WORK/ref-src/resources/presets" "$ROOT/resources/presets" "$PRESETS" <<'PY'
+import json, os, sys
+ref, tree, presets = sys.argv[1], sys.argv[2], [p for p in sys.argv[3].split(',') if p]
+def same(name):
+    a, b = os.path.join(ref, name), os.path.join(tree, name)
+    return os.path.exists(a) and os.path.exists(b) and open(a, 'rb').read() == open(b, 'rb').read()
+def files(pid):
+    return [f for f in sorted(os.listdir(tree)) if f == pid + '.bake.json' or (f.startswith(pid + '_') and f.endswith('.bake.json'))]
+def changed(name):
+    if not same(name):
+        return True
+    try:
+        base = json.load(open(os.path.join(tree, name))).get('base')
+    except ValueError:
+        return True
+    return isinstance(base, dict) and isinstance(base.get('file'), str) and not same(base['file'])
+print(','.join(p for p in presets if any(changed(f) for f in files(p))))
+PY
+)
+if [ -n "$CHANGED" ]; then
+  echo "Left out, their bakes changed on purpose against ${REF}: $CHANGED" >&2
+  PRESETS=$(echo "$PRESETS" | tr ',' '\n' | grep -vxF -f <(echo "$CHANGED" | tr ',' '\n') | paste -sd, -)
+fi
 echo "REF saved $(echo "$SESSIONS" | wc -l | tr -d ' ') sessions; running both on REF's presets ($PRESETS)..." >&2
 REF_OUT=$("$REF_BIN" run ${FULL[@]+"${FULL[@]}"} --presets "$PRESETS" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} <<< "$SESSIONS")
 TEST_OUT=$("$TEST_BIN" run ${FULL[@]+"${FULL[@]}"} --presets "$PRESETS" ${RUN_ARGS[@]+"${RUN_ARGS[@]}"} <<< "$SESSIONS")
@@ -88,6 +114,7 @@ if [ "$REF_OUT" = "$TEST_OUT" ] && [ "$CASES" -gt 0 ]; then
   echo "$TEST_OUT"
   echo
   echo "Processor identity ($NAME build, ${FULL[*]:-reduced set}): $CASES cases bit for bit against ${REF} (${REF_SHA:0:7}): output, editor reads and saved session."
+  [ -n "$CHANGED" ] && echo "Left out of the per-preset cases (their bakes changed on purpose): $CHANGED"
   exit 0
 fi
 echo "Processor identity ($NAME build): the working tree differs from ${REF} (${REF_SHA:0:7}). Cases that differ (REF, then working tree):"
