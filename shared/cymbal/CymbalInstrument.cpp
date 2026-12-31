@@ -766,7 +766,8 @@ namespace
 {
 bool sameStereo (const CymbalTuning& a, const CymbalTuning& b)
 {
-    return a.panBands == b.panBands && a.widthBands == b.widthBands && same (a.stereoWidth, b.stereoWidth);
+    return a.panBands == b.panBands && a.widthBands == b.widthBands && same (a.stereoWidth, b.stereoWidth)
+           && sameModeOutput (a, b); // the MODES view's levels, mutes and audition (decision 52)
 }
 
 // Every mode's output gains for the stereo values of `t`, from the bake's pick vectors.
@@ -887,10 +888,10 @@ void CymbalInstrument::publishTuning (int preset)
         // message).
         const double r = rate.load();
         auto& w = writerDecay[(std::size_t) preset][(std::size_t) part];
-        if (r > 0.0 && (w.valid || t.cymbal.ringBand != bake->tuning.cymbal.ringBand))
+        if (r > 0.0 && (w.valid || t.cymbal.ringBand != bake->tuning.cymbal.ringBand || ! sameModeRings (t.cymbal, bake->tuning.cymbal)))
         {
             if (! w.valid || w.twins != mp.twins || ! same (w.pitch, mp.pitch) || w.ringBand != t.cymbal.ringBand
-                || ! same (w.ringLength, t.cymbal.ringLength) || ! same (w.rate, r))
+                || ! sameModeRings (w.ringEdits, t.cymbal) || ! same (w.ringLength, t.cymbal.ringLength) || ! same (w.rate, r))
             {
                 if (! same (w.forceRate, r) || w.twins != mp.twins || ! same (w.pitch, mp.pitch))
                 {
@@ -911,6 +912,8 @@ void CymbalInstrument::publishTuning (int preset)
                 w.twins = mp.twins;
                 w.pitch = mp.pitch;
                 w.ringBand = t.cymbal.ringBand;
+                w.ringEdits.modeEdits = t.cymbal.modeEdits;
+                w.ringEdits.modeEditCount = t.cymbal.modeEditCount;
                 w.ringLength = t.cymbal.ringLength;
                 w.rate = r;
             }
@@ -966,7 +969,8 @@ void CymbalInstrument::applyTuningToNewPart (Cymbal& c, int part)
     std::shared_ptr<const BakeData> src = cp.twins ? data.twinBake : bake;
     if (bake->stack.present && ! same (cp.pitch, bake->stack.builtPitch))
         src = bakeAtPitch (c.preset, part, cp.pitch);
-    if (! same (t.cymbal.ringLength, bake->tuning.cymbal.ringLength) || t.cymbal.ringBand != bake->tuning.cymbal.ringBand)
+    if (! same (t.cymbal.ringLength, bake->tuning.cymbal.ringLength) || t.cymbal.ringBand != bake->tuning.cymbal.ringBand
+        || ! sameModeRings (t.cymbal, bake->tuning.cymbal))
     {
         auto copy = std::make_shared<BakeData> (*src);
         applyTuning (*copy, t);

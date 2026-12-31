@@ -317,6 +317,8 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     for (size_t i = 0; i < n; ++i)
         logF1k_[i] = std::log(b.freqHz[i] / 1000.0);
     ringBandNow_ = b.tuning.cymbal.ringBand;
+    modeRingsNow_.modeEdits = b.tuning.cymbal.modeEdits;
+    modeRingsNow_.modeEditCount = b.tuning.cymbal.modeEditCount;
     ringLengthBuilt_ = b.tuning.cymbal.ringLength;
     hitVar_ = b.tuning.cymbal.hitVariation;
     zeroStart_ = b.tuning.cymbal.zeroStart;
@@ -5051,9 +5053,11 @@ void FastEngine::setTuning(const Tuning& t, const float* modeGains, const DecayS
     // Per-band ring lengths: the new coefficients wait for the next control point
     // (applyDecay). A change of the ring length itself rebuilds the engine (applyTuning), and
     // the new engine has both.
-    if (c.ringBand != ringBandNow_ && c.ringLength == ringLengthBuilt_)
+    if ((c.ringBand != ringBandNow_ || ! sameModeRings(c, modeRingsNow_)) && c.ringLength == ringLengthBuilt_)
     {
         ringBandNow_ = c.ringBand;
+        modeRingsNow_.modeEdits = c.modeEdits; // a fixed-size copy: no allocation
+        modeRingsNow_.modeEditCount = c.modeEditCount;
         if (envBake_)
             computeEnvRing(); // envelope strikes: from the next strike
         // Each mode's decay rate -ln(1000) / T60 with the new factors.

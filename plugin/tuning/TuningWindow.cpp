@@ -628,10 +628,26 @@ TuningPanel::TuningPanel (CymbalisProcessor& p, const ui::Assets& a)
                 if (bakes[(size_t) k] != nullptr)
                     processor.setTuning (preset, k, bakes[(size_t) k]->tuning);
             showValues();
+            if (modesShown)
+                modesView->refresh();
         }
     };
     for (auto* b : { &saveButton, &loadButton, &resetAllButton })
         addAndMakeVisible (*b);
+    for (auto* b : { &valuesButton, &modesButton })
+    {
+        b->setClickingTogglesState (true);
+        b->setRadioGroupId (3);
+        b->setColour (juce::TextButton::buttonOnColourId, ui::palette::bronze);
+        addAndMakeVisible (*b);
+    }
+    valuesButton.setToggleState (true, juce::dontSendNotification);
+    valuesButton.onClick = [this] { showModes (false); };
+    modesButton.onClick = [this] { showModes (true); };
+    modesView = std::make_unique<ModesView> (lookAndFeel);
+    modesViewport.setViewedComponent (modesView.get(), false);
+    modesViewport.setScrollBarsShown (true, true);
+    addChildComponent (modesViewport);
     for (int i = 0; i < kMaxPieces; ++i)
     {
         auto& b = pieceButtons[(size_t) i];
@@ -658,6 +674,8 @@ TuningPanel::TuningPanel (CymbalisProcessor& p, const ui::Assets& a)
 TuningPanel::~TuningPanel()
 {
     stopTimer();
+    if (modesView != nullptr)
+        modesView->stopAudition();
     setLookAndFeel (nullptr);
 }
 
@@ -698,6 +716,8 @@ juce::String TuningPanel::actsOn (Scope scope) const
 
 void TuningPanel::rebuild()
 {
+    if (modesView != nullptr && preset >= 0)
+        modesView->stopAudition(); // on the preset or piece shown until now
     preset = processor.presetIndex();
     const auto& info = kPresets[(size_t) preset];
     stack = info.numParts > 0;
@@ -1076,8 +1096,44 @@ void TuningPanel::rebuild()
         }
     }
     list.setSize (viewport.getWidth() > 0 ? viewport.getMaximumVisibleWidth() : 600, y + 8);
+    sourceModes();
     resized();
     showValues();
+}
+
+// The MODES view works on the shown part (parts.front(): its bake's modes); mode edits are whole-cymbal values of that part.
+void TuningPanel::sourceModes()
+{
+    if (modesView == nullptr)
+        return;
+    const int part = parts.front();
+    juce::StringArray names;
+    std::vector<size_t> entries;
+    for (const auto& a : shown)
+        if (a.part == part)
+        {
+            names.add (a.name);
+            entries.push_back (a.entry);
+        }
+    modesView->setSource (
+        bake, names, entries, [this, part] { return processor.tuning (preset, part); },
+        [this, part] (const std::function<void (Tuning&)>& edit) { changePart (part, edit); });
+}
+
+void TuningPanel::showModes (bool on)
+{
+    if (on == modesShown)
+        return;
+    modesShown = on;
+    if (! on)
+        modesView->stopAudition();
+    else
+        modesView->refresh();
+    modesViewport.setVisible (on);
+    viewport.setVisible (! on);
+    valuesButton.setToggleState (! on, juce::dontSendNotification);
+    modesButton.setToggleState (on, juce::dontSendNotification);
+    resized();
 }
 
 void TuningPanel::showValues()
@@ -1131,6 +1187,9 @@ void TuningPanel::resized()
     loadButton.setBounds (top.removeFromRight (90));
     top.removeFromRight (6);
     saveButton.setBounds (top.removeFromRight (90));
+    top.removeFromRight (22);
+    modesButton.setBounds (top.removeFromRight (80)); // VALUES | MODES, before SAVE
+    valuesButton.setBounds (top.removeFromRight (84));
     // A preset made of parts: PIECE and its buttons after the name and MODIFIED's place, or on a line
     // of their own under the top bar where they don't fit before SAVE.
     pieceLabel = {};
@@ -1154,6 +1213,8 @@ void TuningPanel::resized()
     outputLine = m.removeFromTop (m.getHeight() / 3);
     clipBox = outputLine.withTrimmedLeft (outputLine.getWidth() - 60).reduced (2, 3);
     hitLines = m;
+    modesViewport.setBounds (r);
+    modesView->setSize (juce::jmax (r.getWidth(), ModesView::kMinWidth), juce::jmax (r.getHeight(), ModesView::kMinHeight));
     viewport.setBounds (r);
     const int w = viewport.getMaximumVisibleWidth();
     list.setSize (w, list.getHeight());
@@ -1243,6 +1304,8 @@ void TuningPanel::visibilityChanged()
     if (! isVisible())
     {
         stopTimer();
+        if (modesView != nullptr)
+            modesView->stopAudition(); // the audition never outlives the view
         return;
     }
     timerCallback(); // the current preset (rebuilt if it changed) and the meters
@@ -1365,6 +1428,8 @@ void TuningPanel::load()
                                   return;
                               }
                               showValues();
+                              if (modesShown)
+                                  modesView->refresh();
                           });
 }
 

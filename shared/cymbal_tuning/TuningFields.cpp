@@ -392,6 +392,42 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
                 bands.add (g);
             o->setProperty (f.spec.key, bands);
         }
+    // MODES view's mode edits and muted ranges (decision 52): both lists where they differ from the bake's (in the
+    // effective block, each where there are any): a file or session without them stays as a build without the
+    // view reads it.
+    const bool modesChanged = ! sameModeEdits (t.cymbal, b.tuning.cymbal);
+    if (onlyChanged ? modesChanged : t.cymbal.modeEditCount > 0)
+    {
+        juce::Array<juce::var> list;
+        for (int e = 0; e < t.cymbal.modeEditCount; ++e)
+        {
+            const auto& m = t.cymbal.modeEdits[(size_t) e];
+            auto* item = new juce::DynamicObject();
+            item->setProperty ("mode", (int) m.mode);
+            item->setProperty ("hz", juce::roundToInt ((double) m.hz * 1000.0) / 1000.0);
+            if (m.gainDb != 0.0f) // the float's value to 0.01 dB and 0.0001: as typed, not 0.300000011920929
+                item->setProperty ("db", juce::roundToInt ((double) m.gainDb * 100.0) / 100.0);
+            if (m.ring != 1.0f)
+                item->setProperty ("ring", juce::roundToInt ((double) m.ring * 10000.0) / 10000.0);
+            if (m.muted)
+                item->setProperty ("muted", true);
+            list.add (juce::var (item));
+        }
+        o->setProperty (kModeEditsKey, list);
+    }
+    if (onlyChanged ? modesChanged : t.cymbal.mutedRangeCount > 0)
+    {
+        juce::Array<juce::var> list;
+        for (int e = 0; e < t.cymbal.mutedRangeCount; ++e)
+        {
+            const auto& r = t.cymbal.mutedRanges[(size_t) e];
+            auto* item = new juce::DynamicObject();
+            item->setProperty ("lo", juce::roundToInt ((double) r.loHz * 10.0) / 10.0);
+            item->setProperty ("hi", juce::roundToInt ((double) r.hiHz * 10.0) / 10.0);
+            list.add (juce::var (item));
+        }
+        o->setProperty (kMutedRangesKey, list);
+    }
     // Re-hit damping weights: every articulation's, by id, when any differs.
     if (! onlyChanged || ! sameRehitWeights (b, t.cymbal, b.tuning.cymbal))
     {
@@ -401,6 +437,68 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
         o->setProperty (kRehitWeightsKey, juce::var (w));
     }
     return juce::var (o);
+}
+
+// MODES view's mode edits from a file's list: {mode, hz, db, ring, muted}, the bake's modes in rising order, each
+// at the bake's frequency (a file from another version of the preset's data is refused, not misapplied).
+juce::String readModeEditList (const juce::var& value, const BakeData& b, CymbalTuning& c)
+{
+    const auto* list = value.getArray();
+    if (list == nullptr)
+        return juce::String (kModeEditsKey) + " must be a list.";
+    if (list->size() > kMaxModeEdits)
+        return juce::String (kModeEditsKey) + ": at most " + juce::String (kMaxModeEdits) + " modes.";
+    int count = 0, last = -1;
+    std::array<ModeEdit, kMaxModeEdits> edits {};
+    for (const auto& item : *list)
+    {
+        auto* o = item.getDynamicObject();
+        if (o == nullptr || ! o->hasProperty ("mode") || ! o->hasProperty ("hz"))
+            return juce::String (kModeEditsKey) + ": each needs mode and hz.";
+        const int mode = (int) o->getProperty ("mode");
+        const double hz = (double) o->getProperty ("hz");
+        if (mode < 0 || mode >= b.numModes || mode <= last)
+            return juce::String (kModeEditsKey) + ": modes must be the preset's, in rising order.";
+        if (std::abs (hz - b.freqHz[(size_t) mode]) > 0.05)
+            return juce::String (kModeEditsKey) + ": mode " + juce::String (mode) + " is at " + juce::String (b.freqHz[(size_t) mode], 2)
+                   + " Hz in this preset, not " + juce::String (hz, 2) + " Hz (a file for other data).";
+        ModeEdit m;
+        m.mode = (std::int16_t) mode;
+        m.hz = (float) b.freqHz[(size_t) mode];
+        m.gainDb = (float) juce::jlimit (-60.0, 24.0, o->hasProperty ("db") ? (double) o->getProperty ("db") : 0.0);
+        m.ring = (float) juce::jlimit (0.05, 8.0, o->hasProperty ("ring") ? (double) o->getProperty ("ring") : 1.0);
+        m.muted = o->hasProperty ("muted") && (bool) o->getProperty ("muted");
+        edits[(size_t) count++] = m;
+        last = mode;
+    }
+    c.modeEdits = edits;
+    c.modeEditCount = count;
+    return {};
+}
+
+// MODES view's muted ranges from a file's list: {lo, hi} in Hz.
+juce::String readMutedRangeList (const juce::var& value, CymbalTuning& c)
+{
+    const auto* list = value.getArray();
+    if (list == nullptr)
+        return juce::String (kMutedRangesKey) + " must be a list.";
+    if (list->size() > kMaxMutedRanges)
+        return juce::String (kMutedRangesKey) + ": at most " + juce::String (kMaxMutedRanges) + " ranges.";
+    int count = 0;
+    std::array<MutedRange, kMaxMutedRanges> ranges {};
+    for (const auto& item : *list)
+    {
+        auto* o = item.getDynamicObject();
+        if (o == nullptr || ! o->hasProperty ("lo") || ! o->hasProperty ("hi"))
+            return juce::String (kMutedRangesKey) + ": each needs lo and hi.";
+        const double lo = (double) o->getProperty ("lo"), hi = (double) o->getProperty ("hi");
+        if (! std::isfinite (lo) || ! std::isfinite (hi) || lo < 0.0 || hi <= lo || hi > 48000.0)
+            return juce::String (kMutedRangesKey) + ": a range runs from lo up to hi (Hz).";
+        ranges[(size_t) count++] = { (float) lo, (float) hi };
+    }
+    c.mutedRanges = ranges;
+    c.mutedRangeCount = count;
+    return {};
 }
 
 // One articulation's values (all, or those that differ from the bake), or nullptr when there are none.
@@ -531,6 +629,18 @@ juce::String readValues (const juce::var& cymbal, const juce::var& articulations
             if (key == kFrameDecayRestartKey)
             {
                 t.cymbal.frameDecayRestart = (bool) p.value;
+                continue;
+            }
+            if (key == kModeEditsKey) // MODES view (decision 52)
+            {
+                if (auto err = readModeEditList (p.value, b, t.cymbal); err.isNotEmpty())
+                    return err;
+                continue;
+            }
+            if (key == kMutedRangesKey)
+            {
+                if (auto err = readMutedRangeList (p.value, t.cymbal); err.isNotEmpty())
+                    return err;
                 continue;
             }
             if (key == kEdgeEnvelopeKey)
@@ -1051,7 +1161,7 @@ bool isModified (const BakeData& b, const Tuning& t)
         || t.cymbal.mergeFade != b.tuning.cymbal.mergeFade || t.cymbal.fixedPhases != b.tuning.cymbal.fixedPhases
         || t.cymbal.spacedStereo != b.tuning.cymbal.spacedStereo)
         return true;
-    if (! sameRehitWeights (b, t.cymbal, b.tuning.cymbal))
+    if (! sameRehitWeights (b, t.cymbal, b.tuning.cymbal) || ! sameModeEdits (t.cymbal, b.tuning.cymbal))
         return true;
     for (const auto& f : cymbalBandFields())
         if (t.cymbal.*(f.member) != b.tuning.cymbal.*(f.member))

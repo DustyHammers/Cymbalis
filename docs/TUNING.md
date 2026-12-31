@@ -763,6 +763,30 @@ Added 2026-12-20 (`docs/PORT_MAP.md`, "JINGLE RING", and live-engine decision 45
 
   The 500 ms include whatever else is ringing. "(measuring)" shows until the 500 ms are over.
 
+### MODES view
+
+**VALUES | MODES**, in the top bar before SAVE..., switch the panel between its rows (VALUES) and the **MODES** view: every mode of the shown preset (on a preset made of parts, of the piece's first part), to find a tone that does not belong and change that mode alone (live-engine decision 52, `docs/PORT_MAP.md`; the approved mockup `MODES_mockup.png`, 2026-12-31). The meters stay above it. Below 920 × 690 pixels the view scrolls; below 760 pixels high the help lines go.
+
+- **Articulation, Hit at, Show:** the strike the levels are estimated for (an articulation of the part, at velocity 0.3 to 1.0), and when: **AT THE HIT** or **IN THE TAIL** (1.75 s after it). A level is the strike's coupling to the mode as the engine figures it at the articulation's base position (`exc_norm` × the position weight × the velocity participation ^ `vel_gain_power` × the band gain), × the mode's output gains, and in the tail less 60 dB per T60. It is an estimate from the data, without onsets, envelopes or the sizzle chain.
+- **Mark:** **STANDS OUT** (orange): a mode above 500 Hz carrying more than a tenth of the power within a critical band (Zwicker) around its pitch, and within 25 dB of the loudest mode; **BEATING** (arcs, with the beat rate in Hz): two strong neighbours in the opened band within 20 Hz and 3 dB of each other, both within 12 dB of the band's loudest; **STACKED** (red marks): two sounding modes closer than 1.5 Hz.
+- **ALL MODES:** every mode from 60 Hz to 16 kHz on one strip, louder taller, the opened band lit. Click the strip to open that band; drag across it to choose a span (any width), then **MUTE RANGE**.
+- **SWEEP:** **ON** mutes a window of the whole range while you play: **<** and **>** step it by its own width across 60 Hz to 16 kHz, **Width** is 1/3 octave, 1/6 octave, 100 Hz or 25 Hz. When the tone goes, narrow the width and **OPEN BAND** shows the window's band. **OFF** ends it.
+- **The band:** one excitation band (the band rows' bands; the lowest and highest take every mode below or above), each mode a line at its level, under a scale in dB from its loudest. Click a mode to choose it; drag across the band to choose a range, then **MUTE RANGE** (kept) or **SOLO RANGE** (only that range sounds, while it is on). **<** and **>** at its top right open the next band down or up.
+- **MODE:** the chosen mode's frequency, level, ring time (its T60 with every ring value), how much of what you hear around it it carries, and the neighbours it beats with. **Level − / +** changes its output 1 dB a step (−60 to +24 dB), **Ring − / +** its T60 by ×1.25 a step (×0.05 to ×8), **MUTE** silences it (**UNMUTE** gives it back), **SOLO** sounds it alone (while on), **RESET** returns it to the preset's.
+- **EDITED:** a chip for each muted range (click it to unmute the range) and each edited mode (click it to show the mode), and while it is on the audition (SWEEP or SOLO). **RESET ALL** here removes every mode edit and muted range; the top bar's RESET ALL resets everything, these with it.
+
+Level, mute and muted ranges act on the modes' output gains, so they act at once, also on modes ringing; a ring change acts on the next strike. They are whole-cymbal tuning values: saved in tuning files and in the session (`mode_edits`, `muted_ranges`), and they make the preset MODIFIED. The audition (SWEEP, SOLO, SOLO RANGE) is never saved; it ends when the view or the TUNING page closes, the preset or piece changes, or a tuning file is loaded.
+
+In a tuning file's `cymbal` block, both only when there are any:
+
+```json
+"mode_edits": [ { "mode": 292, "hz": 1469.686, "ring": 0.3 }, { "mode": 500, "hz": 3488.976, "db": -6.0 },
+                { "mode": 512, "hz": 3601.204, "muted": true } ],
+"muted_ranges": [ { "lo": 3300.0, "hi": 3450.0 } ]
+```
+
+`mode` is the bake's mode index, in rising order, at most 64; `hz` its frequency, checked against the bake (within 0.05 Hz: a file made for other data is refused, not applied to other modes); `db` −60 to 24 (default 0), `ring` 0.05 to 8 (default 1), `muted` (default false). `muted_ranges`: at most 16, each `lo` < `hi` in Hz; a range mutes every mode between, whatever the bake's modes are. `tools/apply_tuning.py` writes both into a bake's tuning block, where the loader applies them as the plugin does.
+
 ## Tuning files
 
 **SAVE...** writes the current preset's tuning to a file (default name `<preset>.tuning.json`). **LOAD...** reads one. A file for another preset is refused with a message. So is a file for another bake format, an unknown value, band gains that are not 22 numbers from −24 to +12 dB, or a ring length, edge capture curve, wander rate or `tau_ref_ms` that is not above 0, an `edge_voice_from_bow` outside 0–100 %, a stick click weight outside 0–1, a `hit_position_spread` outside 0–0.15, a `hit_velocity_spread_pct` outside 0–15 %, or a `hh_tip_open_level` outside 0–100 %, `hh_tip_open_tick_db` outside 0–12 dB, `hh_ring_floor` outside 0–200 %, `hh_tip_modes_db` outside 0–20 dB, `hh_max_open` outside 75–100 %, `hh_splash_window_ms` outside 50–400 ms, `hh_splash_reopen` outside 5–80 %, or a `chain_` value outside its range (above) or on a preset without a sizzle chain, or a `doublets_pct` outside 0–200 % or on a preset without doublet data, or a `velocity_range_db` outside 0–18 dB, or an EDGE SWELL value outside its range, an end less than 5 ms after its start, or one on an articulation without EDGE SWELL. Cymbalis also saves each preset's tuning (if it differs from the bake) in its session state, and restores it with the session. A session without tuning, such as one saved by Cymbalis before it had the Tuning window, loads with every preset at its bake's values.

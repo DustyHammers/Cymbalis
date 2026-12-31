@@ -756,6 +756,7 @@ private:
     // Per-band ring lengths (docs/TUNING.md): the band factors negLambda_ holds, the ring
     // length the engine was built with, and new coefficients waiting for a control point.
     std::array<double, kExcitationBands> ringBandNow_ = kUnitBands;
+    CymbalTuning modeRingsNow_; // the MODES view's ring edits the decay in use has (decision 52; its other values unused)
     double ringLengthBuilt_ = 1.0;
     DecaySet pendDecay_;
     bool decayPending_ = false;

@@ -8,6 +8,7 @@
 #include "TuningFields.h"
 #include "ShoulderProfiles.h"
 #include "ui/UiAssets.h"
+#include "ModesView.h"
 
 #include <functional>
 #include <memory>
@@ -272,6 +273,13 @@ private:
     juce::String actsOn (Scope scope) const;
 
     juce::TextButton saveButton { "SAVE..." }, loadButton { "LOAD..." }, resetAllButton { "RESET ALL" };
+    // VALUES (the rows) or MODES (the shown part's modes, ModesView; decision 52), after the preset name.
+    juce::TextButton valuesButton { "VALUES" }, modesButton { "MODES" };
+    bool modesShown = false;
+    std::unique_ptr<ModesView> modesView;
+    juce::Viewport modesViewport; // scrolls the view where the panel is smaller than its least size
+    void showModes (bool on);
+    void sourceModes(); // the shown part, its articulations and tuning, to the MODES view
     // A preset made of parts: PIECE and a radio button per piece, after the preset name (or on a
     // line of their own under it where the top bar is too narrow).
     std::array<juce::TextButton, kMaxPieces> pieceButtons;

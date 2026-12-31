@@ -199,6 +199,7 @@ if(CYMBALIS_WITH_TUNING)
     list(APPEND CYMBALIS_PLUGIN_SOURCES
         plugin/tuning/TuningProcessor.cpp
         plugin/tuning/TuningWindow.cpp
+        plugin/tuning/ModesView.cpp
     )
     list(APPEND CYMBALIS_INCLUDE_DIRS plugin/tuning)
 endif()
