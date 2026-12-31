@@ -945,11 +945,19 @@ void ModesView::paint (juce::Graphics& g)
             text (v, r.getX() + 8, r.getY() + 2, r.getWidth() - 10, 14.0f, label);
         };
         value ("Frequency", juce::String (b.freqHz[(size_t) selected], 1) + " Hz", y, true);
-        value ("Level", juce::String (level[(size_t) selected] - topLevel, 1) + " dB" + (e != nullptr && e->gainDb != 0.0f ? "  (" + juce::String (e->gainDb, 1) + ")" : juce::String()), y + 50, false);
+        // Level: the mode's own level edit only (what Level -/+ and a drag in the band change, saved and played);
+        // 0.0 dB is the preset's. What is heard of it, in the view chosen, is the read-only line under Ring.
+        const float editDb = e != nullptr ? e->gainDb : 0.0f;
+        value ("Level", (editDb > 0.0f ? "+" : "") + juce::String (editDb, 1) + " dB" + (editDb == 0.0f ? juce::String ("  (preset's)") : juce::String()), y + 50, false);
         std::vector<double> t60 (n);
         tunedT60 (tuning.cymbal, b.pythonT60S.data(), b.freqHz.data(), b.numModes, t60.data());
         value ("Ring", juce::String (t60[(size_t) selected], 2) + " s" + (e != nullptr && e->ring != 1.0f ? "  (x" + juce::String (e->ring, 2) + ")" : juce::String()), y + 100, false);
         int yy = y + 154;
+        text ("Heard", px, yy, 200, 13.5f, secondary);
+        text (silent[(size_t) selected] ? juce::String ("nothing: muted")
+                                        : juce::String (level[(size_t) selected] - topLevel, 1) + " dB " + (inTail ? "in the tail" : "at the hit") + ", against the loudest mode",
+              px, yy + 18, panel.getWidth(), 14.0f, label);
+        yy += 44;
         text ("Stands out", px, yy, 200, 13.5f, secondary);
         text (juce::String ((int) std::lround (share[(size_t) selected] * 100.0)) + " % of what you hear around it", px, yy + 18, panel.getWidth(), 14.0f, stands[(size_t) selected] ? kOrange : label);
         yy += 44;
