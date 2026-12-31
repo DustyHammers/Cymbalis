@@ -16,6 +16,9 @@ constexpr double kStandsRange = 25.0; // and within this many dB of the loudest 
 constexpr double kBeatHz = 20.0, kBeatDb = 3.0, kBeatTop = 12.0; // BEATING: neighbours this close, both this near the band's top
 constexpr double kStackHz = 1.5;      // STACKED: two modes this close
 constexpr double kPlotDb = 48.0;      // the band plot's range under its strongest mode
+constexpr double kLongRatio = 1.5, kLongOctave = 0.25; // LONG RING: over 1.5x the median ring of its neighbours within 1/4 octave
+constexpr double kRingLo = 0.3, kRingHi = 30.0;        // the RING lane's range (s, log)
+const juce::Colour kRing { 0xffb2adaa }; // the palette's pedalHighlight: ring marks
 const juce::Colour kOrange { 0xffd98a4e }, kGold { 0xffe3c27f }, kBronzeLine { 0xff9c7c4e }, kBeat { 0xffc0714b }, kStack { 0xffc04b4b };
 
 // A band as shown: its edges (excitationBand's), the lowest from 20 Hz and the highest to 20 kHz (they take every mode below
@@ -104,13 +107,14 @@ ModesView::ModesView (TuningLookAndFeel& l) : look (l)
         if (audition == Audition::sweep)
             setAudition (Audition::none, 0.0, 0.0);
     };
-    for (auto* b : { &standsButton, &beatsButton, &stackedButton })
+    for (auto* b : { &longButton, &standsButton, &beatsButton, &stackedButton })
     {
         b->setClickingTogglesState (true);
         b->setToggleState (true, juce::dontSendNotification);
         b->setColour (juce::TextButton::buttonOnColourId, ui::palette::bronze);
         addAndMakeVisible (*b);
     }
+    longButton.onClick = [this] { markLong = longButton.getToggleState(); repaint(); };
     standsButton.onClick = [this] { markStands = standsButton.getToggleState(); repaint(); };
     beatsButton.onClick = [this] { markBeats = beatsButton.getToggleState(); repaint(); };
     stackedButton.onClick = [this] { markStacked = stackedButton.getToggleState(); repaint(); };
@@ -235,6 +239,7 @@ void ModesView::analyse()
     excitationModeGains (tuning.articulations[s], b.freqHz.data(), b.numModes, bandGain.data());
     std::vector<double> t60 (n);
     tunedT60 (tuning.cymbal, b.pythonT60S.data(), b.freqHz.data(), b.numModes, t60.data());
+    ringS = t60;
     // The output gains of the tuning as it is, but with no mode or range muted and no audition: a muted mode keeps its place.
     CymbalTuning shownOut = tuning.cymbal;
     shownOut.auditionLoHz = shownOut.auditionHiHz = 0.0;
@@ -289,6 +294,38 @@ void ModesView::analyse()
         {
             stands[k] = 1;
             ++standCount;
+        }
+    }
+    // LONG RING: a sounding mode above 500 Hz, within 60 dB of the loudest, ringing over 1.5x the median of its sounding
+    // neighbours within 1/4 octave (at least three of them).
+    longRing.assign (n, 0);
+    ringRatio.assign (n, 1.0);
+    longCount = 0;
+    {
+        std::vector<double> lf (order.size()), nb;
+        for (size_t i = 0; i < order.size(); ++i)
+            lf[i] = std::log2 (b.freqHz[order[i]]);
+        size_t from = 0;
+        for (size_t i = 0; i < order.size(); ++i)
+        {
+            while (lf[from] < lf[i] - kLongOctave)
+                ++from;
+            const size_t k = order[i];
+            if (b.freqHz[k] < 500.0 || level[k] < topLevel - 60.0)
+                continue;
+            nb.clear();
+            for (size_t j = from; j < order.size() && lf[j] <= lf[i] + kLongOctave; ++j)
+                if (j != i)
+                    nb.push_back (ringS[order[j]]);
+            if (nb.size() < 3)
+                continue;
+            std::nth_element (nb.begin(), nb.begin() + (long) (nb.size() / 2), nb.end());
+            ringRatio[k] = ringS[k] / std::max (nb[nb.size() / 2], 1e-3);
+            if (ringRatio[k] > kLongRatio)
+            {
+                longRing[k] = 1;
+                ++longCount;
+            }
         }
     }
     // STACKED: two sounding modes on one pitch.
@@ -479,6 +516,7 @@ void ModesView::resized()
     bandArea = r;
     panel = bandArea.removeFromRight (juce::jmin (290, bandArea.getWidth() / 3)).withTrimmedLeft (16);
     plot = bandArea.withTrimmedTop (64).withTrimmedBottom (54).withTrimmedLeft (44).withTrimmedRight (12);
+    ringLane = plot.removeFromBottom (96).withTrimmedTop (26); // RING: each mode's ring time, under the band
 
     auto c = controls.reduced (0, 6);
     const auto label = [&] (int w) { c.removeFromLeft (w); };
@@ -497,6 +535,8 @@ void ModesView::resized()
     beatsButton.setBounds (c.removeFromRight (78));
     c.removeFromRight (4);
     standsButton.setBounds (c.removeFromRight (98));
+    c.removeFromRight (4);
+    longButton.setBounds (c.removeFromRight (92));
 
     auto w = sweepRow.reduced (0, 4);
     w.removeFromLeft (60);
@@ -523,8 +563,8 @@ void ModesView::layoutButtons()
         return;
     bandNextButton.setBounds (bandArea.getRight() - 88, bandArea.getY() + 4, 86, 26);
     bandPrevButton.setBounds (bandArea.getRight() - 178, bandArea.getY() + 4, 86, 26);
-    muteRangeButton.setBounds (bandArea.getX(), plot.getBottom() + 24, 116, 26);
-    soloRangeButton.setBounds (bandArea.getX() + 122, plot.getBottom() + 24, 116, 26);
+    muteRangeButton.setBounds (bandArea.getX(), ringLane.getBottom() + 24, 116, 26);
+    soloRangeButton.setBounds (bandArea.getX() + 122, ringLane.getBottom() + 24, 116, 26);
     const int px = panel.getX();
     int y = panel.getY() + 34;
     const int box = panel.getWidth() - 80;
@@ -568,6 +608,46 @@ float ModesView::levelY (double db) const
     return (float) plot.getBottom() - (float) ((db + kPlotDb) / (kPlotDb + 8.0)) * (float) plot.getHeight();
 }
 
+float ModesView::ringY (double seconds) const
+{
+    const double t = std::log (juce::jlimit (kRingLo, kRingHi, seconds) / kRingLo) / std::log (kRingHi / kRingLo);
+    return (float) ringLane.getBottom() - (float) t * (float) ringLane.getHeight();
+}
+
+double ModesView::bandTop() const
+{
+    if (dragKind == 1)
+        return dragTop;
+    double top = -300.0;
+    for (size_t k = 0; k < level.size(); ++k)
+        if (band[k] == openedBand && level[k] > -299.0 && ! silent[k])
+            top = std::max (top, level[k]);
+    return top < -299.0 ? topLevel : top;
+}
+
+int ModesView::dotAt (juce::Point<float> p, bool inLane) const
+{
+    if (bake == nullptr || level.empty())
+        return -1;
+    const double top = bandTop();
+    int best = -1;
+    float bestD = 1e9f;
+    for (size_t k = 0; k < level.size(); ++k)
+    {
+        if (band[k] != openedBand || level[k] <= -299.0)
+            continue;
+        const float x = bandX (bake->freqHz[k]);
+        const float y = inLane ? ringY (ringS[k]) : levelY (std::max (level[k] - top, -kPlotDb));
+        const float dx = std::abs (x - p.x), dy = std::abs (y - p.y);
+        if (dx <= 6.0f && dy <= 8.0f && dx + dy < bestD)
+        {
+            bestD = dx + dy;
+            best = (int) k;
+        }
+    }
+    return best;
+}
+
 void ModesView::paint (juce::Graphics& g)
 {
     using namespace ui::palette;
@@ -586,7 +666,7 @@ void ModesView::paint (juce::Graphics& g)
     text ("Articulation", controls.getX(), cy, 76, 14.5f, label);
     text ("Hit at", articulationBox.getRight() + 14, cy, 46, 14.5f, label);
     text ("Show", velocityBox.getRight() + 14, cy, 40, 14.5f, label);
-    text ("Mark", standsButton.getX() - 44, cy, 40, 14.5f, label);
+    text ("Mark", longButton.getX() - 44, cy, 40, 14.5f, label);
     g.setColour (divider);
     g.drawHorizontalLine (controls.getBottom() + 2, (float) getX(), (float) getRight());
 
@@ -595,7 +675,7 @@ void ModesView::paint (juce::Graphics& g)
     for (size_t k = 0; k < n; ++k)
         sounding += level[k] > topLevel - 60.0 && ! silent[k] ? 1 : 0;
     text ("ALL MODES  .  " + juce::String (sounding), controls.getX(), strip.getY() - 26, 180, 14.5f, label);
-    text (juce::String (standCount) + " stand out  .  " + juce::String ((int) stacked.size()) + " stacked  .  click a band to open it  .  drag across to mute any span",
+    text (juce::String (standCount) + " stand out  .  " + juce::String (longCount) + " ring long  .  " + juce::String ((int) stacked.size()) + " stacked  .  click a band to open it  .  drag across to mute any span",
           controls.getX() + 170, strip.getY() - 26, 700, 14.5f, bronze);
     const float y1 = (float) strip.getBottom(), h = (float) strip.getHeight();
     g.setColour (juce::Colour (0xffb08a55).withAlpha (0.12f));
@@ -627,6 +707,14 @@ void ModesView::paint (juce::Graphics& g)
             g.setColour (kStack);
             g.fillRect (x - 1.5f, y1 + 2, 3.0f, 6.0f);
         }
+    if (markLong)
+        for (size_t k = 0; k < n; ++k)
+            if (longRing[k] && ! silent[k] && b.freqHz[k] >= kLoHz && b.freqHz[k] <= kHiHz)
+            {
+                const float x = stripX (b.freqHz[k]), top = y1 - (float) ((level[k] - (topLevel - 60.0)) / 60.0) * h;
+                g.setColour (kRing);
+                g.fillEllipse (x - 2.5f, top - 13.0f, 5.0f, 5.0f);
+            }
     for (int e = 0; e < tuning.cymbal.mutedRangeCount; ++e)
     {
         const auto& m = tuning.cymbal.mutedRanges[(size_t) e];
@@ -681,8 +769,7 @@ void ModesView::paint (juce::Graphics& g)
                 top = std::max (top, level[k]);
             standsIn += stands[k];
         }
-    if (top < -299.0)
-        top = topLevel;
+    top = bandTop();
     text ("BAND  " + juce::String (lo / 1000.0, 2) + " - " + juce::String (hi / 1000.0, 2) + " kHz", bandArea.getX(), bandArea.getY() + 8, 220, 14.5f, label);
     text (juce::String ((int) in.size()) + " modes  .  " + juce::String (standsIn) + " stand out  .  " + juce::String ((int) beats.size()) + " pairs beating",
           bandArea.getX(), bandArea.getY() + 30, 340, 13.5f, bronze);
@@ -782,7 +869,60 @@ void ModesView::paint (juce::Graphics& g)
                 g.fillRect (x - 2.0f, (float) plot.getBottom() + 1, 4.0f, 7.0f);
             }
     }
-    text ("drag across the band to choose a range", soloRangeButton.getRight() + 12, plot.getBottom() + 27, 300, 12.5f, secondary);
+    // LONG RING brackets on the band, and the RING lane: each mode's ring time.
+    {
+        juce::Graphics::ScopedSaveState clip (g);
+        g.reduceClipRegion (plot.getX() - 48, plot.getY() - 60, plot.getWidth() + 56, ringLane.getBottom() - plot.getY() + 70);
+        if (markLong)
+            for (size_t k : in)
+                if (longRing[k] && ! silent[k])
+                {
+                    const float x = bandX (b.freqHz[k]), y = yOf (level[k]);
+                    g.setColour (kRing);
+                    g.drawLine (x - 6, y - 12, x + 6, y - 12, 2.0f);
+                    g.drawLine (x - 6, y - 15, x - 6, y - 9, 1.5f);
+                    g.drawLine (x + 6, y - 15, x + 6, y - 9, 1.5f);
+                }
+        text ("RING", plot.getX() - 44, ringLane.getY() - 24, 60, 11.5f, label);
+        for (double sec : { 0.3, 1.0, 3.0, 10.0, 30.0 })
+        {
+            g.setColour (juce::Colour (0xff262321));
+            g.drawHorizontalLine ((int) ringY (sec), (float) plot.getX(), (float) plot.getRight());
+            text (sec < 1.0 ? juce::String ("0.3 s") : juce::String ((int) sec) + " s", plot.getX() - 40, (int) ringY (sec) - 10, 34, 10.5f, secondary,
+                  juce::Justification::centredRight);
+        }
+        for (size_t k : in)
+        {
+            const float x = bandX (b.freqHz[k]), y = ringY (ringS[k]);
+            const bool faint = level[k] <= top - 24.0;
+            const bool lng = markLong && longRing[k] && ! silent[k];
+            if ((int) k == selected)
+            {
+                g.setColour (juce::Colour (0x38f6e8c8));
+                g.fillEllipse (x - 7.0f, y - 7.0f, 14.0f, 14.0f);
+            }
+            g.setColour ((int) k == selected ? juce::Colours::white
+                         : silent[k]         ? juce::Colour (0xff8b7a62).withAlpha (0.5f)
+                         : lng               ? kRing
+                                             : juce::Colour (0xffc9a66b).withAlpha (faint ? 0.3f : 0.85f));
+            g.fillEllipse (x - 2.5f, y - 2.5f, 5.0f, 5.0f);
+            if (lng)
+                text ("x" + juce::String (ringRatio[k], 1), (int) x + 5, (int) y - 16, 40, 10.5f, kRing);
+        }
+        if (dragKind != 0 && dragMode >= 0 && dragMode < (int) n && dragText.isNotEmpty())
+        {
+            const float x = bandX (b.freqHz[(size_t) dragMode]);
+            const float y = dragKind == 1 ? yOf (level[(size_t) dragMode]) : ringY (ringS[(size_t) dragMode]);
+            const int w = (int) look.font (12.5f).getStringWidthFloat (dragText) + 14;
+            const int bx = juce::jlimit (plot.getX(), plot.getRight() - w, (int) x + 10);
+            g.setColour (popup);
+            g.fillRect (bx, (int) y - 11, w, 20);
+            g.setColour (boxOutline);
+            g.drawRect (bx, (int) y - 11, w, 20);
+            text (dragText, bx + 7, (int) y - 11, w, 12.5f, label);
+        }
+    }
+    text ("drag across the band to choose a range; drag a dot up or down to change it", soloRangeButton.getRight() + 12, soloRangeButton.getY() + 3, 440, 12.5f, secondary);
 
     // MODE panel.
     g.setColour (divider);
@@ -886,7 +1026,7 @@ void ModesView::paint (juce::Graphics& g)
         "Find a tone: SWEEP on, keep playing and step the window with < > until the tone goes; narrow the width, OPEN BAND, then MUTE or lower that mode.",
         "Or drag across ALL MODES (any span) or across the band, then MUTE RANGE (kept) or SOLO RANGE (while on). Click a mode chip to show it, a range chip to unmute it.",
         "Orange: modes carrying more than a tenth of what the ear hears around their pitch (IN THE TAIL: 1.75 s after a hit at \"Hit at\"; estimated from the data).",
-        "Arcs: strong neighbours that beat (within 20 Hz and 3 dB), with the beat rate.  Red marks: two modes on one pitch.  Edits are tuning values, saved in tuning files."
+        "Arcs: pairs that beat (rate in Hz).  Red: two modes on one pitch.  Silver: rings over 1.5x its neighbours (1/4 oct).  Drag a dot: level or ring; Shift fine; double-click resets."
     };
     for (int i = 0; i < lines.size() && help.getHeight() > 0; ++i)
         text (lines[i], help.getX(), help.getY() + 2 + i * 20, help.getWidth(), 13.0f, secondary);
@@ -911,10 +1051,53 @@ void ModesView::mouseDown (const juce::MouseEvent& e)
             dragOnStrip = false;
             return;
         }
+    // A mode's dot: its level (band) or its ring time (RING lane), dragged up or down.
+    int k = dotAt (pos, false), kind = 1;
+    if (k < 0)
+    {
+        k = dotAt (pos, true);
+        kind = 2;
+    }
+    if (k >= 0)
+    {
+        const ModeEdit* m = editOf (k);
+        dragTop = bandTop();
+        dragKind = kind;
+        dragMode = k;
+        dragStartY = pos.y;
+        dragStartValue = kind == 1 ? (m != nullptr ? m->gainDb : 0.0f) : (m != nullptr ? m->ring : 1.0f);
+        dragText = {};
+        selLo = selHi = 0.0;
+        selectMode (k);
+    }
 }
 
 void ModesView::mouseDrag (const juce::MouseEvent& e)
 {
+    if (dragKind != 0)
+    {
+        const float fine = e.mods.isShiftDown() ? 0.25f : 1.0f;
+        const float dy = dragStartY - e.position.y; // up: more
+        if (dragKind == 1)
+        {
+            // Level: the band's dB scale under the mouse, in 0.5 dB steps (0.1 with Shift).
+            const float dbPerPx = (float) (kPlotDb + 8.0) / (float) std::max (plot.getHeight(), 1);
+            const float snap = e.mods.isShiftDown() ? 0.1f : 0.5f;
+            const float db = juce::jlimit (-60.0f, 24.0f, std::round ((dragStartValue + dy * dbPerPx * fine) / snap) * snap);
+            edit (dragMode, [db] (ModeEdit& m) { m.gainDb = db; });
+            dragText = (db > 0.0f ? "+" : "") + juce::String (db, 1) + " dB";
+        }
+        else
+        {
+            // Ring time: the RING lane's log scale under the mouse.
+            const double f = std::exp ((double) (dy * fine) / std::max (ringLane.getHeight(), 1) * std::log (kRingHi / kRingLo));
+            const float r = juce::jlimit (0.05f, 8.0f, (float) (std::round (dragStartValue * f * 10000.0) / 10000.0));
+            edit (dragMode, [r] (ModeEdit& m) { m.ring = r; });
+            dragText = juce::String (ringS[(size_t) dragMode], 2) + " s  (x" + juce::String (r, 2) + ")";
+        }
+        repaint();
+        return;
+    }
     const bool onPlot = plot.expanded (0, 20).contains (e.getMouseDownPosition());
     if (! dragOnStrip && ! onPlot)
         return;
@@ -930,6 +1113,14 @@ void ModesView::mouseDrag (const juce::MouseEvent& e)
 
 void ModesView::mouseUp (const juce::MouseEvent& e)
 {
+    if (dragKind != 0)
+    {
+        dragKind = 0;
+        dragMode = -1;
+        dragText = {};
+        refresh();
+        return;
+    }
     if (dragging || bake == nullptr || level.empty())
         return;
     const auto pos = e.position;
@@ -958,6 +1149,21 @@ void ModesView::mouseUp (const juce::MouseEvent& e)
         selLo = selHi = 0.0;
         selectMode (best);
     }
+}
+
+void ModesView::mouseDoubleClick (const juce::MouseEvent& e)
+{
+    // A dot double-clicked: that value back to the preset's (level in the band, ring time in the RING lane).
+    if (const int k = dotAt (e.position, false); k >= 0)
+        edit (k, [] (ModeEdit& m) { m.gainDb = 0.0f; });
+    else if (const int r = dotAt (e.position, true); r >= 0)
+        edit (r, [] (ModeEdit& m) { m.ring = 1.0f; });
+}
+
+void ModesView::mouseMove (const juce::MouseEvent& e)
+{
+    const bool overDot = dotAt (e.position, false) >= 0 || dotAt (e.position, true) >= 0;
+    setMouseCursor (overDot ? juce::MouseCursor::UpDownResizeCursor : juce::MouseCursor::NormalCursor);
 }
 
 } // namespace cymbalis::tuning

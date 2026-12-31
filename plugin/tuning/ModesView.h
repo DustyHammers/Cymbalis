@@ -42,6 +42,8 @@ public:
     void mouseDown (const juce::MouseEvent& e) override;
     void mouseDrag (const juce::MouseEvent& e) override;
     void mouseUp (const juce::MouseEvent& e) override;
+    void mouseDoubleClick (const juce::MouseEvent& e) override;
+    void mouseMove (const juce::MouseEvent& e) override;
 
 private:
     enum class Audition { none, sweep, soloMode, soloRange };
@@ -61,6 +63,9 @@ private:
     void stepSweep (int direction);
     const ModeEdit* editOf (int mode) const;
     void layoutButtons();
+    double bandTop() const;                              // the opened band's loudest sounding level: the band's 0 dB
+    int dotAt (juce::Point<float> p, bool inLane) const; // the mode whose dot (band or RING lane) is at p, or -1
+    float ringY (double seconds) const;
 
     float stripX (double hz) const;
     double stripHz (float x) const;
@@ -82,6 +87,11 @@ private:
     std::vector<int> band;
     std::vector<Pair> beats;   // in the open band
     std::vector<Pair> stacked; // anywhere
+    // RING lane and LONG RING: each mode's ring time (its T60 with every ring value, s), its ratio to the median of its
+    // sounding neighbours within 1/4 octave, and whether it rings long (over 1.5x).
+    std::vector<double> ringS, ringRatio;
+    std::vector<char> longRing;
+    int longCount = 0;
     double topLevel = 0.0;     // the loudest shown level
     int standCount = 0;
 
@@ -89,7 +99,7 @@ private:
     double shownLo = 0.0, shownHi = 1.0; // the opened band's range as drawn (Hz)
     int selected = -1;
     bool inTail = true;
-    bool markStands = true, markBeats = true, markStacked = true;
+    bool markStands = true, markBeats = true, markStacked = true, markLong = true;
     double velocity = 1.0;
 
     Audition audition = Audition::none;
@@ -100,13 +110,18 @@ private:
     double selLo = 0.0, selHi = 0.0;
     bool dragging = false, dragOnStrip = false;
     float dragFrom = 0.0f;
+    // Dragging a mode's dot: 1 its level (in the band), 2 its ring time (in the RING lane).
+    int dragKind = 0, dragMode = -1;
+    float dragStartY = 0.0f, dragStartValue = 0.0f;
+    double dragTop = 0.0;  // the band's 0 dB, held while a level drag runs (so the dot stays under the mouse)
+    juce::String dragText; // the value shown beside the dot while it moves
 
-    juce::Rectangle<int> controls, strip, sweepRow, bandArea, plot, panel, mutedRow, help;
+    juce::Rectangle<int> controls, strip, sweepRow, bandArea, plot, ringLane, panel, mutedRow, help;
     std::vector<std::pair<juce::Rectangle<int>, int>> chips; // the edit chips: a mode, or -1 - a muted range
 
     juce::ComboBox articulationBox, velocityBox, widthBox;
     juce::TextButton atHitButton { "AT THE HIT" }, inTailButton { "IN THE TAIL" };
-    juce::TextButton standsButton { "STANDS OUT" }, beatsButton { "BEATING" }, stackedButton { "STACKED" };
+    juce::TextButton longButton { "LONG RING" }, standsButton { "STANDS OUT" }, beatsButton { "BEATING" }, stackedButton { "STACKED" };
     juce::TextButton sweepOnButton { "ON" }, sweepOffButton { "OFF" }, sweepPrevButton { "<" }, sweepNextButton { ">" };
     juce::TextButton openBandButton { "OPEN BAND" }, bandPrevButton, bandNextButton;
     juce::TextButton muteRangeButton { "MUTE RANGE" }, soloRangeButton { "SOLO RANGE" };
