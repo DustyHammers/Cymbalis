@@ -12,6 +12,7 @@
 #include "Json.h"
 
 #include <array>
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -115,6 +116,35 @@ struct ArticulationTuning
 };
 
 constexpr int kMaxArticulations = 8;
+
+// MODES view (docs/TUNING.md, "MODES view"; live-engine decision 52): one mode's own edit, whole cymbal (every
+// articulation). Its output level in dB (applied to the mode's output gains, so it acts at once, also while it
+// rings), its ring time as a factor of its T60, or muted (output gains 0). mode: the bake's mode index; hz: its
+// frequency when the edit was made (a file is checked against it). 16 bytes: a tuning stays small to copy.
+struct ModeEdit
+{
+    std::int16_t mode = -1;
+    bool muted = false;
+    float hz = 0.0f;
+    float gainDb = 0.0f;
+    float ring = 1.0f;
+    bool operator==(const ModeEdit& o) const noexcept
+    {
+        return mode == o.mode && hz == o.hz && gainDb == o.gainDb && ring == o.ring && muted == o.muted;
+    }
+    bool operator!=(const ModeEdit& o) const noexcept { return ! (*this == o); }
+};
+// A span of frequencies muted whole (MUTE RANGE): every mode from loHz to hiHz, whatever the bake's modes are.
+struct MutedRange
+{
+    float loHz = 0.0f, hiHz = 0.0f;
+    bool operator==(const MutedRange& o) const noexcept { return loHz == o.loHz && hiHz == o.hiHz; }
+    bool operator!=(const MutedRange& o) const noexcept { return ! (*this == o); }
+};
+inline constexpr int kMaxModeEdits = 64;
+inline constexpr int kMaxMutedRanges = 16;
+inline constexpr const char* kModeEditsKey = "mode_edits";     // the cymbal block's list: {mode, hz, db, ring, muted}
+inline constexpr const char* kMutedRangesKey = "muted_ranges"; // the cymbal block's list: {lo, hi} (Hz)
 
 // Per cymbal. The defaults are the values of a bake without a tuning block. The sizzle chain's
 // eight values are its own small struct (ChainSettings.h), kept as they are inside it; the jingle ring's five
@@ -220,6 +250,26 @@ struct CymbalTuning : ChainSettings, JingleSettings
     double cascadeReleaseMs = 150.0;   // how fast the transfer stops below the threshold
     double cascadeSpread = 2.0;        // how many bands up the energy goes (1 .. 6)
     double cascadeLowBand = 0.0, cascadeHighBand = 21.0; // the bands that take part
+    // Mode sharing (FastEngine, live-engine decision 51): a mode ringing over its band's limit gives part of its
+    // excess to the band's other ringing modes, so no mode rings on alone. Amount 0: off.
+    double shareAmount = 0.0;      // 0 .. 2 (x the hand-over rate)
+    double shareEdgeAmount = 1.0;  // x Amount while an envelope strike (an edge) plays its envelope window
+    double shareLimitDb = 0.0;     // how far a mode may ring over its band's mean per mode before it gives (dB)
+    double shareSpeedMs = 1000.0 / 3.0; // the hand-over's time constant at Amount 1
+    double shareByRing = 1.0;      // 1: receivers share in proportion to 1 / T60; 0: evenly
+    double shareLowBand = 11.0, shareHighBand = 21.0; // the bands that take part
+    // MODES view (decision 52): the mode edits, in rising mode order (modeEditCount of them), and the muted
+    // ranges (mutedRangeCount); saved in tuning files and sessions, only when there are any. Fixed size, so a
+    // tuning copies without allocating.
+    std::array<ModeEdit, kMaxModeEdits> modeEdits {};
+    int modeEditCount = 0;
+    std::array<MutedRange, kMaxMutedRanges> mutedRanges {};
+    int mutedRangeCount = 0;
+    // The MODES view's audition (SWEEP, MUTE RANGE before it is kept, SOLO, SOLO RANGE): the modes from
+    // auditionLoHz to auditionHiHz (Hz) are silent, or with auditionSolo every other mode is. Off when
+    // auditionHiHz <= auditionLoHz. Never saved, in files or sessions.
+    double auditionLoHz = 0.0, auditionHiHz = 0.0;
+    bool auditionSolo = false;
     // Loud-band damping (FastEngine): while a band rings above the threshold its modes decay
     // faster. Amount 0: off.
     double loudDampAmount = 0.0;        // 0 .. 4: decay rate x (1 + amount x how far above, capped)
@@ -428,6 +478,35 @@ void attackFromOnsetGains(const double* gains, int numGains, const double* edges
 // factor of the mode's band (bands as for the band gains). With every factor 1 this is
 // exactly pythonT60 x ringLength.
 void tunedT60(const CymbalTuning& c, const double* pythonT60, const double* freqHz, int numModes, double* out) noexcept;
+// MODES view (decision 52). Whether the tuning edits any mode's ring time; whether it changes any mode's output
+// (an edit's level or mute, or the audition); whether two tunings ring, or sound out, the modes the same.
+bool hasModeRings(const CymbalTuning& c) noexcept;
+bool hasModeOutput(const CymbalTuning& c) noexcept;
+bool sameModeRings(const CymbalTuning& a, const CymbalTuning& b) noexcept;
+bool sameModeOutput(const CymbalTuning& a, const CymbalTuning& b) noexcept;
+// Whether two tunings hold the same mode edits and muted ranges (every field, the audition aside).
+inline bool sameModeEdits(const CymbalTuning& a, const CymbalTuning& b) noexcept
+{
+    if (a.modeEditCount != b.modeEditCount || a.mutedRangeCount != b.mutedRangeCount)
+        return false;
+    for (int e = 0; e < a.modeEditCount && e < kMaxModeEdits; ++e)
+        if (a.modeEdits[size_t(e)] != b.modeEdits[size_t(e)])
+            return false;
+    for (int e = 0; e < a.mutedRangeCount && e < kMaxMutedRanges; ++e)
+        if (a.mutedRanges[size_t(e)] != b.mutedRanges[size_t(e)])
+            return false;
+    return true;
+}
+// Whether the mode at freqHz is in one of the tuning's muted ranges.
+inline bool inMutedRange(const CymbalTuning& c, double freqHz) noexcept
+{
+    for (int e = 0; e < c.mutedRangeCount && e < kMaxMutedRanges; ++e)
+        if (freqHz >= double(c.mutedRanges[size_t(e)].loHz) && freqHz <= double(c.mutedRanges[size_t(e)].hiHz))
+            return true;
+    return false;
+}
+// Each mode's output factor from the mode edits, the muted ranges and the audition: out[k] for the mode at freqHz[k] (1: as it is).
+void modeOutputFactors(const CymbalTuning& c, const double* freqHz, int numModes, double* out) noexcept;
 // Each mode's excitation gain (linear) from the articulation's band gains: out[k] for the
 // mode at freqHz[k], k < numModes. Does not allocate.
 void excitationModeGains(const ArticulationTuning& a, const double* freqHz, int numModes, float* out) noexcept;

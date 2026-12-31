@@ -1018,6 +1018,10 @@ A test switch (2026-12-07; `docs/TUNING.md`, "Spaced stereo (test)"), off by def
 49. **A FOOT is struck when its hats shut** (2026-12-29, the owner's: "I want it to sound the same lower in level"). A FOOT fires where the smoothed openness falls under `foot.closed_below` (0.05); on a slower close than `foot.full_speed` that is before the hats shut (20 ms at 2.5 per s, the speed of velocity 0.25), so a soft FOOT and its splash came earlier against the pedal than a loud one. `footStrike` reads the velocity there as before and the strike waits `closed_below × (1 / speed − 1 / full_speed)`, at most `kFootShutMaxS` (40 ms; `footPendingAt_`, struck by `footFire`); nothing else fires while it waits, and a pedal set at once drops it. Every FOOT now starts 7–10 ms after the pedal shuts (until now −8 ms at velocity 0.25, +9 ms at 1.0), so a soft splash keeps a loud one's timing. A full-speed close is unchanged; a close a little under full speed moves by under a millisecond. All hi-hats, the fast tap's FOOT included.
 50. **The pedal's strength and its two timings for the player** (2026-12-30, the owner's: "some kind of control over the 150 splash/foot changes so that users can dial this into their preference. Velocity map window seems like the right place"; approved from the project session's mockups `VELMAP_FOOT_tab_mockup.png` and `VELMAP_SPLASH_tab_mockup.png`: "Will try as shown"). Decisions 48 and 49's fixed values are tuning values: SPLASH SOFTEN (`hh_splash_soften_db`, −40 .. 0 dB, absent −30: `kSplashSwellStartDb`) and FOOT AT SHUT (`hh_foot_shut_ms`, 0 .. 40 ms, absent 40: `kFootShutMaxS`), each from the next FOOT; at 0 each is off, as before its decision (SOFTEN 0: `hhSwellS` 0; AT SHUT 0: a FOOT struck where it fires). The splash takes the swell's level at its strike (`Component::hhSwellK`). And the VELOCITY MAP gains the hats' FOOT and SPLASH lanes (`docs/VELOCITY_MAP.md` section 8): the engine reads them where the pedal fires a FOOT (`FastEngine::setPedalStrength`, `PedalStrengthTables` owned by the instrument layer; `pedalStrength`, linear between whole velocities), the FOOT struck at its lane's value and its splash, which took the FOOT's velocity, at the SPLASH lane's. A standard lane is not read, and the defaults play every preset bit for bit (`tools/cymbalis_identity/run.sh --ref main`). All hi-hats.
 
+51. **Mode sharing** (2026-12-30, the owner's: "We also need to start looking at ways to get rid of these problem tones. Its the difference between a cymbal that sounds wrong and one that sounds as it should like a unified piece of bronze"; prototyped in the project session on 24" EXTRA PAPER-THIN RIDE and chosen by ear as "D4"; "Fitted doesn't sound right well need to make the engine change. all other presets applicable can get the new params but the presets must stay bit for bit identical at default and old tuning files must still work"; the TUNING rows approved from the mockup `MODE_SHARING_mockup.png`, with the edge's own amount the owner asked for: "maybe a way to file in more or less overall and more or less on edge separately"). In each band from `share_low_band` to `share_high_band`, a ringing mode whose energy is over the limit (`share_limit_db` over the band's mean per mode with `exc_norm` > 0) gives up the fraction 1 − exp(−rate × block) of the excess, rate = `share_amount` / `share_speed_ms` × `share_edge_amount` while any envelope strike plays its window; it lands on the band's other ringing modes with `exc_norm` > 0, in proportion to 1 / T60 (`share_by_ring` 1) or evenly, into the cascade's component (`FastEngine::bandBlock`, after the cascade's own moves; `docs/TUNING.md`, "Mode sharing"). Energy is kept within each band. `share_amount` 0, the default, skips it: every preset but 24" EXTRA PAPER-THIN RIDE plays bit for bit as before (`tools/cymbalis_identity/run.sh --ref main`), and the values are left out of tuning files and sessions while they equal the bake's, so files and sessions from before them read as they did. With it on, the oscillators are renormalised every control block as with the cascade on. All presets (24" EXTRA PAPER-THIN RIDE's bake: 1, 1, 0 dB, 333 ms, by ring time, bands 11 to 21).
+
+52. **The MODES view: mode edits and muted ranges** (2026-12-31, the owner's: "What can ewe do to pinpoint these problem frequencies", "Well I would consider it a tuning problem so probably should live on. the tuning window", "I can scan the full range in this window?", "Let's try it here. Id also like this as a commit to the PR if possible"; the view approved from the mockup `MODES_mockup.png`). The TUNING page's MODES view (`docs/TUNING.md`, "MODES view") edits single modes, whole cymbal: a mode's output level (dB), its ring time (a factor of its T60) or a mute (`mode_edits`, at most 64, each checked against the bake's frequency), and spans of frequency muted whole (`muted_ranges`, at most 16). Level, mute and ranges multiply the modes' output gains in `stereoGains` (taken live by FastEngine's gain ramp, so they act on modes ringing); a ring factor multiplies the mode's T60 in `tunedT60` after the ring length and band factors (taken by the live decay path; `sameModeRings` joins the ring band's condition in `FastEngine::setTuning`, the instrument's decay precompute and the rebuild of a new part). The view also shows each mode's ring time (a RING lane under the band) and marks long ringers (LONG RING: over 1.5× the median of their neighbours within a quarter octave), and a mode's level and ring time can be dragged on its dots (2026-12-31, the owner's: "It would be helpful to have a mark for ring time", "What about dragging the modes up and down with the mouse"; option A1 of the ring mockups). The view's audition (SWEEP, SOLO, SOLO RANGE) is the same output gain path from a window `auditionLoHz`..`auditionHiHz` (muted, or with solo everything else), never saved. `CymbalTuning` keeps all of it in fixed arrays (16-byte edits), so a tuning copies without allocating. With no edits, no ranges and no audition nothing changes: every preset plays bit for bit as before (`tools/cymbalis_identity/run.sh`), and the keys are written only when there are any, so files and sessions without them read as before.
+
 ### Implementation notes for these decisions
 
 - **Calibration is applied when the strike is injected.** Python multiplies the whole output by one scalar at the end. With NL off, every remaining mechanism is linear in amplitude, so the two give the same result to within rounding.
@@ -4760,3 +4764,85 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 - **Spec:** `kPresetSpecs` 5 → 6 entries.
 - **Chain:** a seventh preset with a chain block.
 - **Nothing else:** no parameters, no saved-state format change, no dhpool change.
+
+## Mode sharing, and 24" EXTRA PAPER-THIN RIDE from a recording (2026-12-30)
+
+Live-engine decision 51 (`docs/TUNING.md`, "Mode sharing"). The owner heard the high tones of 24" EXTRA PAPER-THIN RIDE's tail as "the sound of tinnitus ringing", tones that did not belong to the rest of the cymbal, and none of the single-mode removals the project session tried removed them: in each high band a few clean modes carried the tail (4–10 tones within 10 dB of each 1.8–9 kHz band's loudest, 1–2.5 s after a BOW hit), where a recording of the real cymbal has dozens (13–59). Mode sharing hands a loud mode's excess to its band's other modes as the plate rings. The owner chose it by ear ("D4") over a data-only fit of each mode to the recording ("Fitted doesn't sound right").
+
+### 24" EXTRA PAPER-THIN RIDE's data
+
+From the owner's recording of the real cymbal (five clips: two bow, two bell, one edge; not in the repo), in the project session (`claude/Extra_Paper_Thin_Mode_Moves.md` in the project; the scripts are not in the repo):
+
+- **87 modes moved** to the recording's strong tones, each within its third-octave band and keeping every other value of its own (ring time, weights, envelopes, edge weights): the bow clip's tones up to 3.6 kHz, the edge clip's above.
+- **The bow's ring times** scaled per band (356 Hz–5.7 kHz) to the bow clip's decay; the edge keeps its own envelopes (an edge decay fitted to the edge clip was heard as worse, and dropped).
+- **Nine long-ringing modes silenced** (2227.1, 2777.5, 4503.3, 2044.4, 1617.5, 1629.3, 1632.9, 1645.5 and 1229.6 Hz; strike, edge and bell weights 0, and their edge weights).
+- **2877.9 Hz brought in line with its band** (T60 4.0 → 3.13 s, `exc_norm` 0.706 → 0.252, bell weight 0.32 → 0.187: its band's medians).
+- **13 moves that landed within 1.5 Hz of another mode undone** (two modes on one pitch beat or swell).
+- **Its tuning:** MODE SHARING on (Amount 1, Edge amount 1, Limit 0 dB, Speed 333 ms, by ring time, bands 11 to 21). Its other values, trims and rows are as before.
+
+The bake's arrays changed: `shared.freq_hz`, `t60_s`, `exc_norm`, `edge_weight`, `bell_weight`, `mode_step_re/im` (recomputed as the engine does) and `edge_npz.velw`; a note records it. The C++ engine with the bake renders the ladders the owner approved bit for bit (the project session's scratch engine, BOW, BELL and EDGE at 0.25–1.0).
+
+### Checks (2026-12-30; the Linux build machine, in memory)
+
+1. **Every other preset as on `main`:** `tools/cymbalis_identity/run.sh --ref origin/main` every other preset bit for bit at 44.1 and 96 kHz, blocks of 128 and 64, with the bakes' tuning and with the cascade and dampings on (186 cases); 24" EXTRA PAPER-THIN RIDE differs by design. With MODE SHARING off on the new bake, the engine plays it bit for bit as `main`'s engine does.
+   - The check does not build against `main` as it is: both engines' headers define `PedalStrengthTables` (since decision 50), so check.cpp's includes clash. It was run with that struct renamed in the reference copy (a local change to the script, not in this PR). Reported below.
+2. **The instrument test:** every check passed.
+3. **`CymbalPageTest`:** passed.
+4. **The pack round trip and the unpack check:** every preset the same (24" EXTRA PAPER-THIN RIDE 305,198 bytes packed); every lock the same as `tools/bake_lock.py`'s.
+5. **The processor identity (CI):** a preset whose bake a change makes different on purpose (its own file, a part's, or a part delta's base) is now left out of the per-preset cases of both runs and named (`tools/cymbalis_identity/processor/run.sh`), as a preset the working tree adds already was; the three cases that switched to 24" EXTRA PAPER-THIN RIDE by name (`preset_switch`, `prepare_again`, `tuning/live`) switch to 20" PAPER-THIN RIDE. Every other case must stay bit for bit.
+
+### Cost (`cymbalis_bench --bake`, every slot playing)
+
+60 s, 256-sample blocks, on the x86 Linux build machine (single runs), % of one core:
+
+| 24" EXTRA PAPER-THIN RIDE | 44.1 kHz | 48 kHz | 96 kHz |
+|---|---|---|---|
+| Before (main) | 4.55 % | 5.03 % | 8.72 % |
+| With its new data and MODE SHARING | 5.05 % | 5.49 % | 8.74 % |
+
+18× real time at 48 kHz, 11× at 96 kHz.
+
+### Anything that looks wrong
+
+Reported, not changed:
+
+- **The identity tool against `main`** fails to compile (`PedalStrengthTables` defined in both engines' headers since decision 50); a fix to `tools/cymbalis_identity/run.sh` (rename it in the reference copy) is a change of its own.
+- **Edge amount goes by time, not by strike** (`docs/TUNING.md`, "Mode sharing", Limits).
+- **24" EXTRA PAPER-THIN RIDE's levels:** a velocity-1.0 hit's peak is about 1 dB lower on BOW and 1.3 dB higher on BELL than before (the ladders at one gain); the trims are unchanged.
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule, Modalis gets:
+
+- **The engine:** mode sharing in FastEngine, off unless a preset's tuning sets `share_amount`: every kit cymbal on another preset plays bit for bit as before.
+- **Kit cymbal 6's default preset, 24" EXTRA PAPER-THIN RIDE (`paperthin`), sounds different:** its new data and MODE SHARING on (its bake's tuning, which the kit's cymbals load with the preset).
+- **Tuning:** seven new cymbal values (`share_*`), read from bakes and tuning files; left out of tuning files and sessions while they equal the bake's, so Modalis's saved sessions read as before.
+- **CPU:** 24" EXTRA PAPER-THIN RIDE about 0.5 % of a core more at 44.1/48 kHz.
+- **Presets, ids, UI:** unchanged (the TUNING window is Cymbalis's own).
+
+## The MODES view (2026-12-31)
+
+Live-engine decision 52 (`docs/TUNING.md`, "MODES view").
+
+- **Why:** the owner hears tones in 24" EXTRA PAPER-THIN RIDE that a real cymbal does not have and could not find them by band. The view shows every mode, estimates which stand out of the ring, which pairs beat and which are stacked on one pitch, and lets him find a tone by ear while playing (a muted window swept across the range) and then mute, lower or shorten that mode or span.
+- **The engine:** mode levels, mutes, muted ranges and the audition on the modes' output gains; ring factors on their T60s. No new host parameters; no change without edits.
+- **The view's estimates** are made in the UI from the bake (the strike's coupling at the articulation's base position, the output gains, the T60s), not from the audio: they point at candidates, the ear decides.
+
+### Checks (2026-12-31; the Linux build machine)
+
+1. **Nothing changes without edits:** the engine identity against the branch before this commit, every preset bit for bit (no tuning sets mode edits); against `main`, every preset but 24" EXTRA PAPER-THIN RIDE (its new data, decision 51).
+2. **The edits act:** on 22" RAVEN MEDIUM-THIN RIDE, a tuning file through `tools/apply_tuning.py` with a muted range 3300–3450 Hz, one mode at −6 dB and one at ring ×0.3, rendered through the loader in memory: the range falls 88 dB (from +27.7 to −60.2 dB at 0.3–1 s), the mode at −6 dB by 6.0 dB, the shortened mode by 49 dB at 1.5–3 s, and 1–1.4 kHz is unchanged to 0.01 dB.
+3. **Tuning files and sessions:** the lists round-trip through SAVE.../LOAD... and the session; a file whose `hz` does not match the bake is refused.
+4. **The instrument test, `CymbalPageTest`:** passed.
+
+### Anything that looks wrong
+
+- `CymbalTuning` grew by about 1.2 kB (the fixed arrays), `CymbalInstrument` with it (100 tunings). A first try with 256 edits of 20 bytes made the instrument test's two instruments on the stack overflow it; 64 edits of 16 bytes and ranges for spans keep it well inside.
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule:
+- **Sound:** nothing changes for a kit cymbal: no preset or kit tuning has mode edits or muted ranges.
+- **Tuning:** `mode_edits` and `muted_ranges` are new keys of a tuning file's and session's cymbal block, written only when set. `CymbalTuning` and `CymbalInstrument` are about 1.2 kB per tuning larger: a Modalis test that holds instruments on the stack should be checked.
+- **UI:** the MODES view (`plugin/tuning/ModesView.*`) is Cymbalis's TUNING page's own; no shared component changes.
+

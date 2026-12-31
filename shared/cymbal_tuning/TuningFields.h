@@ -25,6 +25,7 @@ enum class Group
     edgeEnvelope,
     hitVariation,
     cascade,
+    modeShare, // MODE SHARING (live-engine decision 51)
     loudDamping,
     rehitDamping,
     chain, // SIZZLE CHAIN: its own group at the top of the page, above ARTICULATIONS

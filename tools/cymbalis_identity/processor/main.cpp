@@ -98,7 +98,7 @@ constexpr int presetById (const char* id)
     return -1;
 }
 constexpr int kNova = presetById ("nova_ride"), kStine = presetById ("stine_flat_ride"), kHammered = presetById ("hammered_thin_ride"),
-              kSwish = presetById ("swish"), kRaven = presetById ("raven"), kPaperThin = presetById ("paperthin"),
+              kSwish = presetById ("swish"), kRaven = presetById ("raven"),
               kHiHat = presetById ("medium_thin_hihats_14"); // the hi-hat cases (14" HI HATS until 2026-12-30, removed)
 constexpr int kBell = 0, kBow = 1, kEdge = 2;
 
@@ -503,7 +503,7 @@ void presetSwitch (Script& s)
     s.note (0.55, 46, 120);
     s.call (0.7, [] (CymbalisProcessor& q) {
         q.setPreset (kRaven);
-        q.setPreset (kPaperThin); // the last one counts
+        q.setPreset (kHammered); // the last one counts (24" EXTRA PAPER-THIN RIDE until 2026-12-30: its bake changed)
     });
     s.note (0.72, 60, 127);
     s.note (0.9, 64, 100);
@@ -598,7 +598,7 @@ void prepareAgain (Script& s, double rate, int block)
     s.note (0.02, 62, 120);
     s.call (0.3, [rate, block] (CymbalisProcessor& q) { q.prepareToPlay (rate, block); });
     s.note (0.45, 64, 110);
-    s.call (0.7, [] (CymbalisProcessor& q) { q.setPreset (kPaperThin); });
+    s.call (0.7, [] (CymbalisProcessor& q) { q.setPreset (kHammered); }); // 24" EXTRA PAPER-THIN RIDE until 2026-12-30
     s.call (0.7, [other, block] (CymbalisProcessor& q) { q.prepareToPlay (other, block); });
     s.note (0.8, 62, 127);
     s.call (1.1, [rate, block] (CymbalisProcessor& q) { q.prepareToPlay (rate, block); });
@@ -629,8 +629,9 @@ void tuningLive (Script& s)
     tune (s, 0.5, kNova, [] (cymbalis::Tuning& t) { t.cymbal.ringBand[5] = 1.4; t.cymbal.ringBand[12] = 0.7; });
     tune (s, 0.7, kNova, [] (cymbalis::Tuning& t) { t.cymbal.edgeVoiceFromBow = 40.0; });
     tune (s, 0.9, kNova, [] (cymbalis::Tuning& t) { t.cymbal.stereoWidth = 70.0; t.articulations[1].levelDb -= 2.0; });
-    tune (s, 1.1, kPaperThin, [] (cymbalis::Tuning& t) { t.cymbal.ringBand[3] = 1.3; t.cymbal.outputGainDb -= 1.5; });
-    s.call (1.3, [] (CymbalisProcessor& q) { q.setPreset (kPaperThin); });
+    // 20" PAPER-THIN RIDE (24" EXTRA PAPER-THIN RIDE until 2026-12-30, when its bake changed)
+    tune (s, 1.1, kHammered, [] (cymbalis::Tuning& t) { t.cymbal.ringBand[3] = 1.3; t.cymbal.outputGainDb -= 1.5; });
+    s.call (1.3, [] (CymbalisProcessor& q) { q.setPreset (kHammered); });
     s.note (1.35, 62, 110);
     s.run (2.4);
 }

@@ -81,7 +81,7 @@ tuning block it already has). Then:
   * every other value that differs from the bake's own value goes into the bake's
     "tuning" block, which the plugin's bake loader applies; per-band cymbal values
     (ring_length_bands) as 22 values. The plugin's own mechanisms (energy cascade
-    cascade_*, loud-band damping loud_damp_*, re-hit damping rehit_damp_* with its weights
+    cascade_*, mode sharing share_*, loud-band damping loud_damp_*, re-hit damping rehit_damp_* with its weights
     per articulation, rehit_damp_weights) have a neutral value as the bake's own (amount 0:
     off; weights 1), and so does the ring length's kept onset on edge envelopes
     (edge_ring_keep_ms, 60 ms) and EDGE VOICE FROM BOW (edge_voice_from_bow, 0 %; a file
@@ -133,6 +133,8 @@ CYMBAL_KEYS = [
     'hh_splash_window_ms', 'hh_splash_reopen', 'hh_foot_rearm', 'hh_foot_shut_ms', 'hh_splash_soften_db',
     'cascade_amount', 'cascade_threshold_db', 'cascade_speed_ms', 'cascade_release_ms',
     'cascade_spread', 'cascade_low_band', 'cascade_high_band',
+    'share_amount', 'share_edge_amount', 'share_limit_db', 'share_speed_ms', 'share_by_ring',
+    'share_low_band', 'share_high_band',
     'loud_damp_amount', 'loud_damp_threshold_db', 'loud_damp_tilt',
     'rehit_damp_amount', 'rehit_damp_time_ms',
     'chain_level_db', 'chain_edge_db', 'chain_bow_db', 'chain_bell_db',
@@ -167,6 +169,13 @@ PLUGIN_KEYS = {
     'cascade_spread': (2.0, (1.0, 6.0, True)),
     'cascade_low_band': (0.0, (0.0, 21.0, True)),
     'cascade_high_band': (21.0, (0.0, 21.0, True)),
+    'share_amount': (0.0, (0.0, 4.0, False)),
+    'share_edge_amount': (1.0, (0.0, 4.0, False)),
+    'share_limit_db': (0.0, (-60.0, 60.0, False)),
+    'share_speed_ms': (1000.0 / 3.0, (1.0, 60000.0, False)),
+    'share_by_ring': (1.0, (0.0, 1.0, True)),
+    'share_low_band': (11.0, (0.0, 21.0, True)),
+    'share_high_band': (21.0, (0.0, 21.0, True)),
     'loud_damp_amount': (0.0, (0.0, 4.0, False)),
     'loud_damp_threshold_db': (-12.0, (-120.0, 40.0, False)),
     'loud_damp_tilt': (0.0, (-1.0, 1.0, False)),
@@ -194,6 +203,12 @@ PLUGIN_KEYS = {
 }
 # Re-hit damping weight of each articulation, {id: weight}; neutral 1.
 WEIGHTS_KEY = 'rehit_damp_weights'
+# MODES view (docs/TUNING.md, live-engine decision 52): the cymbal block's list of mode edits (and of muted ranges), written into the
+# bake's tuning block as it is (the loader applies it: levels and mutes on the output gains, rings on the T60s).
+MODE_EDITS_KEY = 'mode_edits'
+MAX_MODE_EDITS = 64
+MUTED_RANGES_KEY = 'muted_ranges'   # and its muted ranges, [{lo, hi}] in Hz: every mode between, whatever the modes
+MAX_MUTED_RANGES = 16
 WEIGHT_MIN, WEIGHT_MAX = 0.0, 2.0
 RESTART_KEY = 'edge_frame_decay_restart'
 ENVELOPE_KEY = 'edge_band_envelope'   # EDGE ONSET ENVELOPE: the bake's edge_npz.envelope_active
@@ -410,6 +425,59 @@ def own_stick(slot):
     return own
 
 
+def mode_edits(bake, v):
+    """The MODES view's mode edits, checked against the bake: modes rising, each at its frequency (within
+    0.05 Hz; a file for other data is refused), db -60..24, ring 0.05..8, muted true/false."""
+    if not isinstance(v, list) or len(v) > MAX_MODE_EDITS:
+        fail(f'{MODE_EDITS_KEY} must be a list of at most {MAX_MODE_EDITS} modes')
+    freqs = bake['shared']['freq_hz']['data']
+    out, last = [], -1
+    for e in v:
+        if not isinstance(e, dict) or 'mode' not in e or 'hz' not in e:
+            fail(f'{MODE_EDITS_KEY}: each needs mode and hz')
+        m = e['mode']
+        if not isinstance(m, int) or isinstance(m, bool) or not last < m < len(freqs):
+            fail(f'{MODE_EDITS_KEY}: modes must be the bake\'s, in rising order')
+        hz = finite(f'{MODE_EDITS_KEY}.hz', e['hz'])
+        if abs(hz - freqs[m]) > 0.05:
+            fail(f'{MODE_EDITS_KEY}: mode {m} is at {freqs[m]:.3f} Hz in the bake, not {hz:.3f} Hz (a file for other data)')
+        item = {'mode': m, 'hz': round(freqs[m], 3)}
+        if 'db' in e:
+            db = finite(f'{MODE_EDITS_KEY}.db', e['db'])
+            if not -60.0 <= db <= 24.0:
+                fail(f'{MODE_EDITS_KEY}.db must be in -60 to 24')
+            if db != 0.0:
+                item['db'] = db
+        if 'ring' in e:
+            ring = finite(f'{MODE_EDITS_KEY}.ring', e['ring'])
+            if not 0.05 <= ring <= 8.0:
+                fail(f'{MODE_EDITS_KEY}.ring must be in 0.05 to 8')
+            if ring != 1.0:
+                item['ring'] = ring
+        if e.get('muted', False) is not False:
+            if e['muted'] is not True:
+                fail(f'{MODE_EDITS_KEY}.muted must be true or false')
+            item['muted'] = True
+        out.append(item)
+        last = m
+    return out
+
+
+def muted_ranges(v):
+    """The MODES view's muted ranges: at most 16, each lo < hi in Hz (up to 48 kHz)."""
+    if not isinstance(v, list) or len(v) > MAX_MUTED_RANGES:
+        fail(f'{MUTED_RANGES_KEY} must be a list of at most {MAX_MUTED_RANGES} ranges')
+    out = []
+    for r in v:
+        if not isinstance(r, dict) or 'lo' not in r or 'hi' not in r:
+            fail(f'{MUTED_RANGES_KEY}: each range needs lo and hi')
+        lo, hi = finite(f'{MUTED_RANGES_KEY}.lo', r['lo']), finite(f'{MUTED_RANGES_KEY}.hi', r['hi'])
+        if not 0.0 <= lo < hi <= 48000.0:
+            fail(f'{MUTED_RANGES_KEY}: a range runs from lo up to hi (Hz)')
+        out.append({'lo': lo, 'hi': hi})
+    return out
+
+
 def finite(name, v):
     if isinstance(v, bool) or not isinstance(v, (int, float)) or not math.isfinite(v):
         fail(f'{name} must be a finite number, got {v!r}')
@@ -561,6 +629,10 @@ def apply_one(tun, bake_path, source):
             if key == ENVELOPE_KEY and not bake.get('edge_npz'):
                 fail(f'{key}: the bake has no NPZ edge data')
             current[key] = v
+        elif key == MODE_EDITS_KEY:
+            current[MODE_EDITS_KEY] = mode_edits(bake, v)
+        elif key == MUTED_RANGES_KEY:
+            current[MUTED_RANGES_KEY] = muted_ranges(v)
         elif key == WEIGHTS_KEY:
             if not isinstance(v, dict):
                 fail(f'{WEIGHTS_KEY} must map articulation ids to weights')
@@ -662,6 +734,9 @@ def apply_one(tun, bake_path, source):
                   + list(CYMBAL_BAND_KEYS) + list(ENGINE_ONLY_KEYS)
                   + [WEIGHTS_KEY]
                   if k in current and (current[k] != own.get(k) or k in ALWAYS_WRITTEN_KEYS)}
+    for k in (MODE_EDITS_KEY, MUTED_RANGES_KEY):
+        if current.get(k):
+            new_cymbal[k] = current[k]
     new_arts = {}
     for aid, vals in curves.items():
         stick = own_stick(bake['slots'][ids[aid]])

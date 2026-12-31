@@ -756,6 +756,7 @@ private:
     // Per-band ring lengths (docs/TUNING.md): the band factors negLambda_ holds, the ring
     // length the engine was built with, and new coefficients waiting for a control point.
     std::array<double, kExcitationBands> ringBandNow_ = kUnitBands;
+    CymbalTuning modeRingsNow_; // the MODES view's ring edits the decay in use has (decision 52; its other values unused)
     double ringLengthBuilt_ = 1.0;
     DecaySet pendDecay_;
     bool decayPending_ = false;
@@ -773,6 +774,18 @@ private:
     std::array<double, kExcitationBands> cascAct_ {};  // activation per band (0 .. 1)
     std::vector<float> cascW_;               // per mode: its share weight of the moved energy (exc_norm)
     std::vector<double> modeE_;              // per ringing mode: its energy at this block's end (scratch)
+
+    // Mode sharing (docs/TUNING.md, live-engine decision 51). shareOn_: amount > 0 (otherwise none of it runs).
+    // In each band from shareLo_ to shareHi_, a ringing mode whose energy is over shareLimit_ x its band's mean
+    // per mode gives up the excess at rate amount / speed (x the edge amount while an envelope strike plays its
+    // window); it lands on the band's other ringing modes with a share weight, in proportion to 1 / T60
+    // (shareByRing_) or evenly. Energy is kept within the band.
+    bool shareOn_ = false;
+    double shareAmount_ = 0.0, shareEdgeAmount_ = 1.0, shareLimit_ = 1.0, shareSpeedS_ = 1.0 / 3.0;
+    bool shareByRing_ = true;
+    int shareLo_ = 11, shareHi_ = kExcitationBands - 1;
+    std::vector<double> shareOut_;           // per ringing mode: the fraction of its energy it gives up this block (scratch)
+    std::vector<double> shareAdd_;           // per mode: the energy it receives this block (scratch)
 
     // Loud-band damping (docs/TUNING.md). dampOn_: amount > 0.
     bool dampOn_ = false;

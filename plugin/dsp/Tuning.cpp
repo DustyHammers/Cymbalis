@@ -81,6 +81,13 @@ const std::vector<CymbalKey>& cymbalKeys()
         { "cascade_spread", &CymbalTuning::cascadeSpread },
         { "cascade_low_band", &CymbalTuning::cascadeLowBand },
         { "cascade_high_band", &CymbalTuning::cascadeHighBand },
+        { "share_amount", &CymbalTuning::shareAmount },
+        { "share_edge_amount", &CymbalTuning::shareEdgeAmount },
+        { "share_limit_db", &CymbalTuning::shareLimitDb },
+        { "share_speed_ms", &CymbalTuning::shareSpeedMs },
+        { "share_by_ring", &CymbalTuning::shareByRing },
+        { "share_low_band", &CymbalTuning::shareLowBand },
+        { "share_high_band", &CymbalTuning::shareHighBand },
         { "loud_damp_amount", &CymbalTuning::loudDampAmount },
         { "loud_damp_threshold_db", &CymbalTuning::loudDampThresholdDb },
         { "loud_damp_tilt", &CymbalTuning::loudDampTilt },
@@ -143,6 +150,90 @@ void tunedT60(const CymbalTuning& c, const double* pythonT60, const double* freq
 {
     for (int i = 0; i < numModes; ++i)
         out[i] = pythonT60[i] * c.ringLength * c.ringBand[size_t(excitationBand(freqHz[i]))];
+    // MODES view: a mode's own ring factor on top (decision 52).
+    for (int e = 0; e < c.modeEditCount && e < kMaxModeEdits; ++e)
+    {
+        const ModeEdit& m = c.modeEdits[size_t(e)];
+        if (m.mode >= 0 && m.mode < numModes && m.ring != 1.0f)
+            out[m.mode] *= static_cast<double>(m.ring);
+    }
+}
+
+bool hasModeRings(const CymbalTuning& c) noexcept
+{
+    for (int e = 0; e < c.modeEditCount && e < kMaxModeEdits; ++e)
+        if (c.modeEdits[size_t(e)].ring != 1.0f)
+            return true;
+    return false;
+}
+
+bool hasModeOutput(const CymbalTuning& c) noexcept
+{
+    if (c.auditionHiHz > c.auditionLoHz || c.mutedRangeCount > 0)
+        return true;
+    for (int e = 0; e < c.modeEditCount && e < kMaxModeEdits; ++e)
+        if (c.modeEdits[size_t(e)].muted || c.modeEdits[size_t(e)].gainDb != 0.0f)
+            return true;
+    return false;
+}
+
+namespace
+{
+// The edits that act on one side (ring, or output), in order: equal lists act the same.
+template <typename Acts, typename Same>
+bool sameEdits(const CymbalTuning& a, const CymbalTuning& b, Acts acts, Same same) noexcept
+{
+    int i = 0, j = 0;
+    for (;;)
+    {
+        while (i < a.modeEditCount && ! acts(a.modeEdits[size_t(i)]))
+            ++i;
+        while (j < b.modeEditCount && ! acts(b.modeEdits[size_t(j)]))
+            ++j;
+        const bool endA = i >= a.modeEditCount, endB = j >= b.modeEditCount;
+        if (endA || endB)
+            return endA && endB;
+        if (a.modeEdits[size_t(i)].mode != b.modeEdits[size_t(j)].mode || ! same(a.modeEdits[size_t(i)], b.modeEdits[size_t(j)]))
+            return false;
+        ++i;
+        ++j;
+    }
+}
+} // namespace
+
+bool sameModeRings(const CymbalTuning& a, const CymbalTuning& b) noexcept
+{
+    return sameEdits(a, b, [](const ModeEdit& m) { return m.ring != 1.0f; }, [](const ModeEdit& x, const ModeEdit& y) { return x.ring == y.ring; });
+}
+
+bool sameModeOutput(const CymbalTuning& a, const CymbalTuning& b) noexcept
+{
+    const bool audA = a.auditionHiHz > a.auditionLoHz, audB = b.auditionHiHz > b.auditionLoHz;
+    if (audA != audB || (audA && (a.auditionLoHz != b.auditionLoHz || a.auditionHiHz != b.auditionHiHz || a.auditionSolo != b.auditionSolo)))
+        return false;
+    if (a.mutedRangeCount != b.mutedRangeCount)
+        return false;
+    for (int e = 0; e < a.mutedRangeCount && e < kMaxMutedRanges; ++e)
+        if (a.mutedRanges[size_t(e)] != b.mutedRanges[size_t(e)])
+            return false;
+    return sameEdits(a, b, [](const ModeEdit& m) { return m.muted || m.gainDb != 0.0f; },
+                     [](const ModeEdit& x, const ModeEdit& y) { return x.muted == y.muted && (x.muted || x.gainDb == y.gainDb); });
+}
+
+void modeOutputFactors(const CymbalTuning& c, const double* freqHz, int numModes, double* out) noexcept
+{
+    const bool aud = c.auditionHiHz > c.auditionLoHz;
+    for (int k = 0; k < numModes; ++k)
+    {
+        const bool in = aud && freqHz[k] >= c.auditionLoHz && freqHz[k] <= c.auditionHiHz;
+        out[k] = (aud && (c.auditionSolo ? ! in : in)) || inMutedRange(c, freqHz[k]) ? 0.0 : 1.0;
+    }
+    for (int e = 0; e < c.modeEditCount && e < kMaxModeEdits; ++e)
+    {
+        const ModeEdit& m = c.modeEdits[size_t(e)];
+        if (m.mode >= 0 && m.mode < numModes)
+            out[m.mode] *= m.muted ? 0.0 : std::pow(10.0, static_cast<double>(m.gainDb) / 20.0);
+    }
 }
 
 double brightnessTiltDb(const ArticulationTuning& a, double v) noexcept
@@ -277,6 +368,23 @@ void stereoGains(const CymbalTuning& c, const double* pickL, const double* pickR
         const double angle = (moved + 1.0) * quarterPi;
         outL[k] = std::copysign(level * std::cos(angle), l);
         outR[k] = std::copysign(level * std::sin(angle), r);
+    }
+    // MODES view (decision 52): each mode's own level, mute and the audition, on its output gains.
+    if (hasModeOutput(c))
+    {
+        const bool aud = c.auditionHiHz > c.auditionLoHz;
+        for (int k = 0; k < numModes; ++k)
+            if ((aud && (freqHz[k] >= c.auditionLoHz && freqHz[k] <= c.auditionHiHz) != c.auditionSolo) || inMutedRange(c, freqHz[k]))
+                outL[k] = outR[k] = 0.0;
+        for (int e = 0; e < c.modeEditCount && e < kMaxModeEdits; ++e)
+        {
+            const ModeEdit& m = c.modeEdits[size_t(e)];
+            if (m.mode < 0 || m.mode >= numModes)
+                continue;
+            const double g = m.muted ? 0.0 : std::pow(10.0, static_cast<double>(m.gainDb) / 20.0);
+            outL[m.mode] *= g;
+            outR[m.mode] *= g;
+        }
     }
 }
 
@@ -525,7 +633,7 @@ void applyTuning(BakeData& b, const Tuning& t)
 
     // Ring length: every mode's T60 times the multiplier and its band's multiplier, and the
     // contact-phase step with it.
-    if (c.ringLength != py.ringLength || c.ringBand != py.ringBand || b.t60S.size() != n)
+    if (c.ringLength != py.ringLength || c.ringBand != py.ringBand || ! sameModeRings(c, py) || b.t60S.size() != n)
     {
         b.t60S.resize(n);
         tunedT60(c, b.pythonT60S.data(), b.freqHz.data(), static_cast<int>(n), b.t60S.data());
@@ -556,7 +664,7 @@ void applyTuning(BakeData& b, const Tuning& t)
     }
 
     // Stereo: each mode's output gains from its pick vector entries and the stereo values.
-    if (c.panBands != b.tuning.cymbal.panBands || c.widthBands != b.tuning.cymbal.widthBands
+    if (c.panBands != b.tuning.cymbal.panBands || c.widthBands != b.tuning.cymbal.widthBands || ! sameModeOutput(c, b.tuning.cymbal)
         || c.stereoWidth != b.tuning.cymbal.stereoWidth || b.gainL.size() != n)
     {
         b.gainL.resize(n);
@@ -580,6 +688,66 @@ void applyTuning(BakeData& b, const Tuning& t)
     b.tuning = t;
 }
 
+void readModeEdits(const json::Value& list, const BakeData& b, CymbalTuning& c)
+{
+    if (! list.isArray())
+        throw std::runtime_error(std::string("tuning: ") + kModeEditsKey + " must be a list");
+    const auto& items = list.array();
+    if (items.size() > size_t(kMaxModeEdits))
+        throw std::runtime_error(std::string("tuning: ") + kModeEditsKey + " has more than " + std::to_string(kMaxModeEdits) + " modes");
+    c.modeEditCount = 0;
+    int last = -1;
+    for (const auto& it : items)
+    {
+        ModeEdit m;
+        const auto num = [&](const char* key, double fallback) {
+            const auto* v = it.find(key);
+            if (v == nullptr)
+                return fallback;
+            const double x = v->number();
+            if (! std::isfinite(x))
+                throw std::runtime_error(std::string("tuning: ") + kModeEditsKey + "." + key + " is not finite");
+            return x;
+        };
+        const double mode = num("mode", -1.0), hz = num("hz", 0.0);
+        if (mode < 0.0 || mode >= double(b.numModes) || mode != std::floor(mode) || int(mode) <= last)
+            throw std::runtime_error(std::string("tuning: ") + kModeEditsKey + ": modes must be the bake's, in rising order");
+        m.mode = static_cast<std::int16_t>(mode);
+        // Checked against the bake: a file from another version of the preset's data is refused, not misapplied.
+        if (std::fabs(hz - b.freqHz[size_t(m.mode)]) > 0.05)
+            throw std::runtime_error(std::string("tuning: ") + kModeEditsKey + ": mode " + std::to_string(m.mode) + " is at "
+                                     + std::to_string(b.freqHz[size_t(m.mode)]) + " Hz, not " + std::to_string(hz));
+        m.hz = static_cast<float>(b.freqHz[size_t(m.mode)]);
+        m.gainDb = static_cast<float>(std::min(std::max(num("db", 0.0), -60.0), 24.0));
+        m.ring = static_cast<float>(std::min(std::max(num("ring", 1.0), 0.05), 8.0));
+        if (const auto* v = it.find("muted"); v != nullptr)
+            m.muted = v->boolean();
+        c.modeEdits[size_t(c.modeEditCount++)] = m;
+        last = m.mode;
+    }
+}
+
+void readMutedRanges(const json::Value& list, CymbalTuning& c)
+{
+    if (! list.isArray())
+        throw std::runtime_error(std::string("tuning: ") + kMutedRangesKey + " must be a list");
+    const auto& items = list.array();
+    if (items.size() > size_t(kMaxMutedRanges))
+        throw std::runtime_error(std::string("tuning: ") + kMutedRangesKey + " has more than " + std::to_string(kMaxMutedRanges) + " ranges");
+    c.mutedRangeCount = 0;
+    for (const auto& it : items)
+    {
+        const auto* lo = it.find("lo");
+        const auto* hi = it.find("hi");
+        if (lo == nullptr || hi == nullptr)
+            throw std::runtime_error(std::string("tuning: ") + kMutedRangesKey + ": each range needs lo and hi");
+        const double l = lo->number(), h = hi->number();
+        if (! std::isfinite(l) || ! std::isfinite(h) || l < 0.0 || h <= l || h > 48000.0)
+            throw std::runtime_error(std::string("tuning: ") + kMutedRangesKey + ": a range must run from lo up to hi (Hz)");
+        c.mutedRanges[size_t(c.mutedRangeCount++)] = { static_cast<float>(l), static_cast<float>(h) };
+    }
+}
+
 Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tuning& base)
 {
     Tuning t = base;
@@ -593,6 +761,16 @@ Tuning parseTuningBlock(const json::Value& block, const BakeData& b, const Tunin
     {
         for (const auto& kv : cy->object())
         {
+            if (kv.first == kModeEditsKey)
+            {
+                readModeEdits(kv.second, b, t.cymbal);
+                continue;
+            }
+            if (kv.first == kMutedRangesKey)
+            {
+                readMutedRanges(kv.second, t.cymbal);
+                continue;
+            }
             if (kv.first == kFrameDecayRestartKey)
             {
                 t.cymbal.frameDecayRestart = kv.second.boolean();

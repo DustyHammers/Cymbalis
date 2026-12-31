@@ -380,6 +380,12 @@ In the panel, the **BANDS** section below the articulations works like a graphic
 | | Release | `cascade_release_ms` | 10–3000 ms | all | How fast the transfer stops once the band falls below the threshold. Default 150 ms |
 | | Spread | `cascade_spread` | 1–6 bands | all | How far up the energy goes. Default 2 |
 | | Lowest band, highest band | `cascade_low_band`, `cascade_high_band` | band 0–21 | all | The bands that take part (shown as their centre frequencies). Default 0 and 21: all |
+| Mode sharing | Amount | `share_amount` | 0–2 | all | 0 (default) switches it off; 1 hands over at the rate Speed sets, 2 twice as fast. 24" EXTRA PAPER-THIN RIDE's bake: 1. See "Mode sharing" below |
+| | Edge amount | `share_edge_amount` | 0–2 | all | Multiplies Amount while an envelope strike (an edge; every hi-hat strike) plays its envelope window. 0: none then. Default 1 |
+| | Limit | `share_limit_db` | −6 to +18 dB | all | How far a mode may ring above its band's mean energy per mode before it gives any away. Default 0 dB |
+| | Speed | `share_speed_ms` | 50–3000 ms | all | The hand-over's time constant at Amount 1. Default 333 ms |
+| | Share by ring time | `share_by_ring` | 0 or 1 | all | 1 (default): the receiving modes share in proportion to 1 / T60; 0: evenly |
+| | Lowest band, highest band | `share_low_band`, `share_high_band` | band 0–21 | all | The bands that take part. Default 11 and 21 (1.13 kHz up) |
 | Loud-band damping | Amount | `loud_damp_amount` | 0–4 | all | 0 (default) switches it off. See "Loud-band damping" below |
 | | Threshold | `loud_damp_threshold_db` | −40 to 0 dB | all | As the cascade's: per band, relative to a velocity-1.0 BOW strike. Default −12 dB |
 | | Tilt | `loud_damp_tilt` | −1 to +1 | all | Below 0 more effect on the low bands, above 0 on the high bands. Default 0 |
@@ -638,6 +644,25 @@ Limits:
 - The moved energy is held by one strike component of the engine's pool of 24. When the pool holds 24 strikes and none of them has settled (dense playing, every strike still in its onset), nothing moves for that control point.
 - During a strike's contact (20" MEDIUM NOVA RIDE only, about 0.3 ms) nothing moves.
 
+#### Mode sharing
+
+A mode ringing far above the rest of its band gives part of its energy to the band's other modes, so that no mode rings on alone: a plate trades energy between its modes all the time, and the clean, separate tones that otherwise stand out of a high band's tail ("tinnitus ringing") blend into the cymbal. It is a plugin mechanism (`docs/PORT_MAP.md`, live-engine decision 51) and acts on the whole cymbal, whatever struck it. Energy stays within each band; nothing moves between bands.
+
+At every control point (about 2.8 ms) the engine, for each band from the lowest to the highest:
+
+1. **Measures** each ringing mode's energy and the band's mean energy per mode (the modes with an excitation weight, `exc_norm` > 0), every strike together, before the LF and MF build-up scales, as the energy cascade measures.
+2. **Finds** the modes over the **Limit**: at 0 dB, every mode above the band's mean per mode.
+3. **Moves** part of each such mode's excess (its energy above the limit): the fraction 1 − exp(−rate × 2.8 ms) of it, rate = Amount / Speed, times **Edge amount** while an envelope strike plays its envelope window. At Amount 1 and Speed 333 ms, three times a second.
+4. **Shares** what the band's modes gave among its other ringing modes (with an excitation weight, not giving this block): in proportion to 1 / T60 with **Share by ring time** at 1, so each receiver rings out the same amount of sound and the moved energy does not gather in the longest-ringing modes; evenly at 0. It arrives as new ringing energy in each mode, as the cascade's does (into the same strike component, in phase with what it holds there, a new mode with a random phase from the engine's random sequence), and decays with the mode's own T60.
+
+The attack is hardly touched (the hand-over is slow against a strike's onset); the tail is carried by many more of a band's modes. On 24" EXTRA PAPER-THIN RIDE (Amount 1, Limit 0 dB, Speed 333 ms, by ring time, 1.13 kHz up), the tones within 10 dB of each 1.8–9 kHz band's loudest, 1–2.5 s after a velocity-1.0 BOW hit, went from 4–10 to 17–47 (the real cymbal's recording: 13–59).
+
+With Amount 0 it is skipped entirely, and every preset plays exactly as before. In the panel it is the **MODE SHARING** group of the whole-cymbal part. Its values are left out of tuning files and sessions while they equal the bake's, so a file or session from before them loads as it did.
+
+Limits:
+- **Edge amount goes by time, not by strike:** while any envelope strike plays its window, the whole cymbal shares at Amount × Edge amount, a bow hit ringing at the same time too. 24" EXTRA PAPER-THIN RIDE's edge window is 14.2 s, so an edge hit's whole ring.
+- As the cascade's: only ringing modes take part; the moved energy is held by one strike component of the pool of 24 (when none can be freed, nothing moves for that control point); nothing moves during a strike's contact.
+
 #### Loud-band damping
 
 While a band rings above its threshold, its modes decay faster. It is a plugin mechanism (`docs/PORT_MAP.md`, plugin mechanism 11) and acts on the whole cymbal.
@@ -737,6 +762,33 @@ Added 2026-12-20 (`docs/PORT_MAP.md`, "JINGLE RING", and live-engine decision 45
   - its peak, and the RMS of the first 500 ms after the strike, both channels.
 
   The 500 ms include whatever else is ringing. "(measuring)" shows until the 500 ms are over.
+
+### MODES view
+
+**VALUES | MODES**, in the top bar before SAVE..., switch the panel between its rows (VALUES) and the **MODES** view: every mode of the shown preset (on a preset made of parts, of the piece's first part), to find a tone that does not belong and change that mode alone (live-engine decision 52, `docs/PORT_MAP.md`; the approved mockup `MODES_mockup.png`, 2026-12-31). The meters stay above it. Below 920 × 690 pixels the view scrolls; below 760 pixels high the help lines go.
+
+- **Articulation, Hit at, Show:** the strike the levels are estimated for (an articulation of the part, at velocity 0.3 to 1.0), and when: **AT THE HIT** or **IN THE TAIL** (1.75 s after it). A level is the strike's coupling to the mode as the engine figures it at the articulation's base position (`exc_norm` × the position weight × the velocity participation ^ `vel_gain_power` × the band gain), × the mode's output gains, and in the tail less 60 dB per T60. It is an estimate from the data, without onsets, envelopes or the sizzle chain.
+- **Mark:** **LONG RING** (silver, the palette's pedal highlight; approved from `RING_mockup_A1_ring_in_theme.png`, 2026-12-31): a sounding mode above 500 Hz, within 60 dB of the loudest, ringing over 1.5× the median ring time of its sounding neighbours within a quarter octave (at least three of them); a bracket over its line in the band, a dot over it on ALL MODES, its ratio in the RING lane. **STANDS OUT** (orange): a mode above 500 Hz carrying more than a tenth of the power within a critical band (Zwicker) around its pitch, and within 25 dB of the loudest mode; **BEATING** (arcs, with the beat rate in Hz): two strong neighbours in the opened band within 20 Hz and 3 dB of each other, both within 12 dB of the band's loudest; **STACKED** (red marks): two sounding modes closer than 1.5 Hz.
+- **ALL MODES:** every mode from 60 Hz to 16 kHz on one strip, louder taller, the opened band lit. Click the strip to open that band; drag across it to choose a span (any width), then **MUTE RANGE**.
+- **SWEEP:** **ON** mutes a window of the whole range while you play: **<** and **>** step it by its own width across 60 Hz to 16 kHz, **Width** is 1/3 octave, 1/6 octave, 100 Hz or 25 Hz. When the tone goes, narrow the width and **OPEN BAND** shows the window's band. **OFF** ends it.
+- **The band:** one excitation band (the band rows' bands; the lowest and highest take every mode below or above), each mode a line at its level, under a scale in dB from its loudest. Click a mode to choose it; drag across the band to choose a range, then **MUTE RANGE** (kept) or **SOLO RANGE** (only that range sounds, while it is on). **<** and **>** at its top right open the next band down or up.
+- **RING:** under the band, each of its modes as a dot at its ring time (its T60 with RING LENGTH, the ring per band and its own ring), 0.3 to 30 s on a log scale; long ringers silver with how many times their neighbours' median they ring.
+- **Dragging a dot:** a mode's dot in the band dragged up or down sets its level (0.5 dB steps, the band's dB scale held while it moves; acts at once, also on the mode ringing), its dot in the RING lane its ring time (the lane's scale; from the next strike). The value shows beside the dot while it moves; Option (Alt) moves a quarter as far (level in 0.1 dB steps); a double-click puts that value back to the preset's. A drag that starts on empty space still chooses a range. The pointer shows up and down over a dot.
+- **Several modes at once:** Shift-click a dot to add a mode to the picked ones or take it out; a range dragged across the band picks every mode in it (the range stays for MUTE RANGE and SOLO RANGE). Dragging any picked dot moves them all: each level by the same dB, each ring time by the same factor, each from its own value. The MODE panel then names how many are picked and their span; Level − / +, Ring − / +, MUTE (all, or all back when all are muted) and RESET act on all of them; SOLO plays one mode only. A click on a picked dot without moving it chooses that mode alone. Past 64 edited modes a further mode's edit is not taken (the tuning's limit).
+- **MODE:** the chosen mode's frequency; **Level**, its own level edit only (0.0 dB is the preset's: what Level − / + and a drag in the band change); its ring time (its T60 with every ring value) and its own ring factor; **Heard**, read only, its estimated level in the view chosen (at the hit, or in the tail, where a shorter ring lowers it) against the loudest mode, or "nothing: muted"; how much of what you hear around it it carries; and the neighbours it beats with. **Level − / +** changes its output 1 dB a step (−60 to +24 dB), **Ring − / +** its T60 by ×1.25 a step (×0.05 to ×8), **MUTE** silences it (**UNMUTE** gives it back), **SOLO** sounds it alone (while on), **RESET** returns it to the preset's.
+- **EDITED:** a chip for each muted range (click it to unmute the range) and each edited mode (click it to show the mode), and while it is on the audition (SWEEP or SOLO). **RESET ALL** here removes every mode edit and muted range; the top bar's RESET ALL resets everything, these with it.
+
+Level, mute and muted ranges act on the modes' output gains, so they act at once, also on modes ringing; a ring change acts on the next strike. They are whole-cymbal tuning values: saved in tuning files and in the session (`mode_edits`, `muted_ranges`), and they make the preset MODIFIED. The audition (SWEEP, SOLO, SOLO RANGE) is never saved; it ends when the view or the TUNING page closes, the preset or piece changes, or a tuning file is loaded.
+
+In a tuning file's `cymbal` block, both only when there are any:
+
+```json
+"mode_edits": [ { "mode": 292, "hz": 1469.686, "ring": 0.3 }, { "mode": 500, "hz": 3488.976, "db": -6.0 },
+                { "mode": 512, "hz": 3601.204, "muted": true } ],
+"muted_ranges": [ { "lo": 3300.0, "hi": 3450.0 } ]
+```
+
+`mode` is the bake's mode index, in rising order, at most 64; `hz` its frequency, checked against the bake (within 0.05 Hz: a file made for other data is refused, not applied to other modes); `db` −60 to 24 (default 0), `ring` 0.05 to 8 (default 1), `muted` (default false). `muted_ranges`: at most 16, each `lo` < `hi` in Hz; a range mutes every mode between, whatever the bake's modes are. `tools/apply_tuning.py` writes both into a bake's tuning block, where the loader applies them as the plugin does.
 
 ## Tuning files
 
