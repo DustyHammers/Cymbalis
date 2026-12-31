@@ -774,6 +774,18 @@ private:
     std::vector<float> cascW_;               // per mode: its share weight of the moved energy (exc_norm)
     std::vector<double> modeE_;              // per ringing mode: its energy at this block's end (scratch)
 
+    // Mode sharing (docs/TUNING.md, live-engine decision 51). shareOn_: amount > 0 (otherwise none of it runs).
+    // In each band from shareLo_ to shareHi_, a ringing mode whose energy is over shareLimit_ x its band's mean
+    // per mode gives up the excess at rate amount / speed (x the edge amount while an envelope strike plays its
+    // window); it lands on the band's other ringing modes with a share weight, in proportion to 1 / T60
+    // (shareByRing_) or evenly. Energy is kept within the band.
+    bool shareOn_ = false;
+    double shareAmount_ = 0.0, shareEdgeAmount_ = 1.0, shareLimit_ = 1.0, shareSpeedS_ = 1.0 / 3.0;
+    bool shareByRing_ = true;
+    int shareLo_ = 11, shareHi_ = kExcitationBands - 1;
+    std::vector<double> shareOut_;           // per ringing mode: the fraction of its energy it gives up this block (scratch)
+    std::vector<double> shareAdd_;           // per mode: the energy it receives this block (scratch)
+
     // Loud-band damping (docs/TUNING.md). dampOn_: amount > 0.
     bool dampOn_ = false;
     double dampAmount_ = 0.0, dampThrDb_ = -12.0, dampTilt_ = 0.0, dampCoef_ = 0.0;

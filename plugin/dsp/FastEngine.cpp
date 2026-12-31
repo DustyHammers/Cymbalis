@@ -646,6 +646,8 @@ FastEngine::FastEngine(std::shared_ptr<const BakeData> bake)
     // threshold reference), the block gains, and the settings of the bake's tuning.
     cascW_.assign(np, 0.0f);
     modeE_.assign(np, 0.0);
+    shareOut_.assign(np, 0.0);
+    shareAdd_.assign(np, 0.0);
     for (size_t i = 0; i < n; ++i)
         cascW_[i] = static_cast<float>(std::max(b.excNorm[i], 0.0));
     cascSlot_ = -1;
@@ -1831,7 +1833,7 @@ void FastEngine::beginControlBlock() noexcept
         commitBlockGains();
         CYM_PROF_END(blockCommit);
     }
-    if (cascOn_)
+    if (cascOn_ || shareOn_)
     {
         CYM_PROF_BEGIN(blockRenorm);
         renormOscillators();
@@ -1932,7 +1934,7 @@ void FastEngine::beginControlBlock() noexcept
     CYM_PROF_BEGIN(blockSum);
     sumComponents(t0, t1);
     CYM_PROF_END(blockSum);
-    if (cascOn_ || dampOn_)
+    if (cascOn_ || dampOn_ || shareOn_)
     {
         CYM_PROF_BEGIN(blockBands);
         bandBlock();
@@ -4444,6 +4446,13 @@ void FastEngine::setMechanisms(const CymbalTuning& c) noexcept
     dampTilt_ = std::min(std::max(c.loudDampTilt, -1.0), 1.0);
     rehitAmount_ = std::min(std::max(c.rehitDampAmount, 0.0), 1.0);
     rehitTimeS_ = std::max(c.rehitDampTimeMs, 1.0) * 1e-3;
+    shareAmount_ = std::min(std::max(c.shareAmount, 0.0), 4.0);
+    shareEdgeAmount_ = std::min(std::max(c.shareEdgeAmount, 0.0), 4.0);
+    shareLimit_ = std::pow(10.0, c.shareLimitDb / 10.0);
+    shareSpeedS_ = std::max(c.shareSpeedMs, 1.0) * 1e-3;
+    shareByRing_ = c.shareByRing >= 0.5;
+    shareLo_ = band(c.shareLowBand);
+    shareHi_ = band(c.shareHighBand);
     for (size_t s = 0; s < rehitW_.size(); ++s)
         rehitW_[s] = std::max(c.rehitWeight[s], 0.0);
     updateMechanisms();
@@ -4459,6 +4468,7 @@ void FastEngine::updateMechanisms() noexcept
     if (! dampOn_)
         dampX_.fill(0.0);
     rehitOn_ = rehitAmount_ > 0.0;
+    shareOn_ = shareAmount_ > 0.0;
     // Tilt: weight 1 - tilt at the lowest band, 1 + tilt at the highest, linear in between.
     for (int j = 0; j < kExcitationBands; ++j)
         dampTiltW_[size_t(j)] =
@@ -4703,13 +4713,73 @@ void FastEngine::bandBlock() noexcept
                     in[size_t(j + d)] += moved * kCascadeShare[d] / shares;
             moves = true;
         }
+    // Mode sharing: each band's modes over the limit give up part of their excess, which lands on the band's
+    // other ringing modes (share weight > 0), by 1 / T60 or evenly, into the cascade component.
+    bool shareMoves = false;
+    if (shareOn_)
+    {
+        bool envPlaying = false;
+        for (const Component& c : components_)
+            if (c.used && c.envOn)
+            {
+                envPlaying = true;
+                break;
+            }
+        const double rate = shareAmount_ * (envPlaying ? shareEdgeAmount_ : 1.0) / shareSpeedS_;
+        if (rate > 0.0)
+        {
+            std::array<int, kExcitationBands> cnt {}, recv {};
+            std::array<double, kExcitationBands> give {}, wsum {};
+            for (int a = 0; a < na; ++a)
+            {
+                const size_t k = size_t(idx[a]);
+                if (cascW[k] > 0.0f)
+                    ++cnt[modeBand_[k]];
+            }
+            const double f = 1.0 - std::exp(-rate * dt);
+            for (int a = 0; a < na; ++a)
+            {
+                const size_t s = size_t(a), k = size_t(idx[a]), b = modeBand_[k];
+                shareOut_[s] = 0.0;
+                if (int(b) < shareLo_ || int(b) > shareHi_ || cnt[b] < 2 || cascW[k] <= 0.0f || ! (modeE_[s] > 0.0))
+                    continue;
+                const double ex = modeE_[s] - shareLimit_ * energy[b] / cnt[b];
+                if (! (ex > 0.0))
+                    continue;
+                const double moved = f * ex;
+                shareOut_[s] = moved / modeE_[s];
+                give[b] += moved;
+            }
+            auto weightOf = [&](size_t k) { return shareByRing_ ? -negLambda_[k] : 1.0; };
+            for (int a = 0; a < na; ++a)
+            {
+                const size_t s = size_t(a), k = size_t(idx[a]), b = modeBand_[k];
+                if (give[b] > 0.0 && cascW[k] > 0.0f && shareOut_[s] == 0.0)
+                {
+                    ++recv[b];
+                    wsum[b] += weightOf(k);
+                }
+            }
+            for (int a = 0; a < na; ++a)
+            {
+                const size_t s = size_t(a), k = size_t(idx[a]), b = modeBand_[k];
+                shareAdd_[k] = give[b] > 0.0 && recv[b] > 0 && wsum[b] > 0.0 && cascW[k] > 0.0f && shareOut_[s] == 0.0
+                                   ? give[b] * weightOf(k) / wsum[b]
+                                   : 0.0;
+                shareMoves = shareMoves || shareAdd_[k] > 0.0;
+            }
+            moves = moves || shareMoves;
+        }
+    }
     Component* casc = moves ? cascadeComponent() : nullptr;
     if (casc != nullptr)
         // Sources.
         for (int a = 0; a < na; ++a)
         {
             const size_t s = size_t(a), k = size_t(idx[a]);
-            const double f = out[modeBand_[k]];
+            double f = out[modeBand_[k]];
+            if (shareMoves)
+                f = 1.0 - (1.0 - f) * (1.0 - shareOut_[s]);
             if (f > 0.0)
             {
                 gain(s, k, std::sqrt(1.0 - f));
@@ -4731,13 +4801,16 @@ void FastEngine::bandBlock() noexcept
     {
         const size_t s = size_t(a), k = size_t(idx[a]);
         const size_t band = modeBand_[k];
-        if (! (in[band] > 0.0) || cascW[k] <= 0.0f)
+        const double shareE = shareMoves ? shareAdd_[k] : 0.0;
+        if (! (in[band] > 0.0 || shareE > 0.0) || cascW[k] <= 0.0f)
             continue;
         const double y2 = Yr_[s] * Yr_[s] + Yi_[s] * Yi_[s];
         const double d = casc->D[k];
         if (! (y2 > 0.0) || ! (d > 0.0))
             continue;
-        const double add = in[band] * static_cast<double>(cascW[k]) / weight[band] / y2; // relative to the oscillator
+        const double add = shareE > 0.0 // relative to the oscillator
+                               ? ((in[band] > 0.0 ? in[band] * static_cast<double>(cascW[k]) / weight[band] : 0.0) + shareE) / y2
+                               : in[band] * static_cast<double>(cascW[k]) / weight[band] / y2;
         const double br = casc->Br[k], bi = casc->Bi[k];
         const double m2 = (br * br + bi * bi) * d * d;
         double dr, di;

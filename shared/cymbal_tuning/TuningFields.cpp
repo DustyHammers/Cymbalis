@@ -22,6 +22,7 @@ const char* groupName (Group g)
         case Group::edgeEnvelope: return "EDGE ENVELOPE";
         case Group::hitVariation: return "HIT VARIATION";
         case Group::cascade: return "ENERGY CASCADE";
+        case Group::modeShare: return "MODE SHARING";
         case Group::loudDamping: return "LOUD-BAND DAMPING";
         case Group::rehitDamping: return "RE-HIT DAMPING";
         case Group::chain: return "SIZZLE CHAIN";
@@ -202,6 +203,13 @@ const std::vector<Field>& cymbalFields()
         { "cascade_spread", "Spread", "bands", Group::cascade, Needs::always, 1.0, 6.0, 0, &C::cascadeSpread, false, Scope::all, 1.0 },
         { "cascade_low_band", "Lowest band", "", Group::cascade, Needs::always, 0.0, 21.0, 0, &C::cascadeLowBand, false, Scope::all, 1.0, true },
         { "cascade_high_band", "Highest band", "", Group::cascade, Needs::always, 0.0, 21.0, 0, &C::cascadeHighBand, false, Scope::all, 1.0, true },
+        { "share_amount", "Amount (0 = off)", "", Group::modeShare, Needs::always, 0.0, 2.0, 2, &C::shareAmount, false },
+        { "share_edge_amount", "Edge amount (x Amount while an edge rings)", "", Group::modeShare, Needs::always, 0.0, 2.0, 2, &C::shareEdgeAmount, false },
+        { "share_limit_db", "Limit (0 dB = the band's average mode)", "dB", Group::modeShare, Needs::always, -6.0, 18.0, 1, &C::shareLimitDb, false },
+        { "share_speed_ms", "Speed", "ms", Group::modeShare, Needs::always, 50.0, 3000.0, 0, &C::shareSpeedMs, false },
+        { "share_by_ring", "Share by ring time (0 = evenly)", "", Group::modeShare, Needs::always, 0.0, 1.0, 0, &C::shareByRing, false, Scope::all, 1.0 },
+        { "share_low_band", "Lowest band", "", Group::modeShare, Needs::always, 0.0, 21.0, 0, &C::shareLowBand, false, Scope::all, 1.0, true },
+        { "share_high_band", "Highest band", "", Group::modeShare, Needs::always, 0.0, 21.0, 0, &C::shareHighBand, false, Scope::all, 1.0, true },
 
         { "loud_damp_amount", "Amount (0 = off)", "", Group::loudDamping, Needs::always, 0.0, 4.0, 2, &C::loudDampAmount, false },
         { "loud_damp_threshold_db", "Threshold (0 dB = a velocity-1.0 BOW strike)", "dB", Group::loudDamping, Needs::always, -40.0, 0.0, 1, &C::loudDampThresholdDb, false },
@@ -348,6 +356,9 @@ juce::var cymbalObject (const BakeData& b, const Tuning& t, bool onlyChanged)
         // The jingle ring's values (decision 45) only where they differ from the bake's, in both blocks: a missing key
         // loads as the bake's, so a file or session with them untouched stays as a build without the ring reads it.
         if (f.needs == Needs::jingles && ! changed)
+            continue;
+        // MODE SHARING's values (decision 51) the same way: a file or session from before them reads as it did.
+        if (f.group == Group::modeShare && ! changed)
             continue;
         // EDGE VOICE FROM BOW always: a file without it is older, and loads it as 0.
         if (! onlyChanged || changed || f.member == &CymbalTuning::edgeVoiceFromBow)

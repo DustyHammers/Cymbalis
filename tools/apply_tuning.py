@@ -81,7 +81,7 @@ tuning block it already has). Then:
   * every other value that differs from the bake's own value goes into the bake's
     "tuning" block, which the plugin's bake loader applies; per-band cymbal values
     (ring_length_bands) as 22 values. The plugin's own mechanisms (energy cascade
-    cascade_*, loud-band damping loud_damp_*, re-hit damping rehit_damp_* with its weights
+    cascade_*, mode sharing share_*, loud-band damping loud_damp_*, re-hit damping rehit_damp_* with its weights
     per articulation, rehit_damp_weights) have a neutral value as the bake's own (amount 0:
     off; weights 1), and so does the ring length's kept onset on edge envelopes
     (edge_ring_keep_ms, 60 ms) and EDGE VOICE FROM BOW (edge_voice_from_bow, 0 %; a file
@@ -133,6 +133,8 @@ CYMBAL_KEYS = [
     'hh_splash_window_ms', 'hh_splash_reopen', 'hh_foot_rearm', 'hh_foot_shut_ms', 'hh_splash_soften_db',
     'cascade_amount', 'cascade_threshold_db', 'cascade_speed_ms', 'cascade_release_ms',
     'cascade_spread', 'cascade_low_band', 'cascade_high_band',
+    'share_amount', 'share_edge_amount', 'share_limit_db', 'share_speed_ms', 'share_by_ring',
+    'share_low_band', 'share_high_band',
     'loud_damp_amount', 'loud_damp_threshold_db', 'loud_damp_tilt',
     'rehit_damp_amount', 'rehit_damp_time_ms',
     'chain_level_db', 'chain_edge_db', 'chain_bow_db', 'chain_bell_db',
@@ -167,6 +169,13 @@ PLUGIN_KEYS = {
     'cascade_spread': (2.0, (1.0, 6.0, True)),
     'cascade_low_band': (0.0, (0.0, 21.0, True)),
     'cascade_high_band': (21.0, (0.0, 21.0, True)),
+    'share_amount': (0.0, (0.0, 4.0, False)),
+    'share_edge_amount': (1.0, (0.0, 4.0, False)),
+    'share_limit_db': (0.0, (-60.0, 60.0, False)),
+    'share_speed_ms': (1000.0 / 3.0, (1.0, 60000.0, False)),
+    'share_by_ring': (1.0, (0.0, 1.0, True)),
+    'share_low_band': (11.0, (0.0, 21.0, True)),
+    'share_high_band': (21.0, (0.0, 21.0, True)),
     'loud_damp_amount': (0.0, (0.0, 4.0, False)),
     'loud_damp_threshold_db': (-12.0, (-120.0, 40.0, False)),
     'loud_damp_tilt': (0.0, (-1.0, 1.0, False)),

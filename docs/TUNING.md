@@ -380,6 +380,12 @@ In the panel, the **BANDS** section below the articulations works like a graphic
 | | Release | `cascade_release_ms` | 10–3000 ms | all | How fast the transfer stops once the band falls below the threshold. Default 150 ms |
 | | Spread | `cascade_spread` | 1–6 bands | all | How far up the energy goes. Default 2 |
 | | Lowest band, highest band | `cascade_low_band`, `cascade_high_band` | band 0–21 | all | The bands that take part (shown as their centre frequencies). Default 0 and 21: all |
+| Mode sharing | Amount | `share_amount` | 0–2 | all | 0 (default) switches it off; 1 hands over at the rate Speed sets, 2 twice as fast. 24" EXTRA PAPER-THIN RIDE's bake: 1. See "Mode sharing" below |
+| | Edge amount | `share_edge_amount` | 0–2 | all | Multiplies Amount while an envelope strike (an edge; every hi-hat strike) plays its envelope window. 0: none then. Default 1 |
+| | Limit | `share_limit_db` | −6 to +18 dB | all | How far a mode may ring above its band's mean energy per mode before it gives any away. Default 0 dB |
+| | Speed | `share_speed_ms` | 50–3000 ms | all | The hand-over's time constant at Amount 1. Default 333 ms |
+| | Share by ring time | `share_by_ring` | 0 or 1 | all | 1 (default): the receiving modes share in proportion to 1 / T60; 0: evenly |
+| | Lowest band, highest band | `share_low_band`, `share_high_band` | band 0–21 | all | The bands that take part. Default 11 and 21 (1.13 kHz up) |
 | Loud-band damping | Amount | `loud_damp_amount` | 0–4 | all | 0 (default) switches it off. See "Loud-band damping" below |
 | | Threshold | `loud_damp_threshold_db` | −40 to 0 dB | all | As the cascade's: per band, relative to a velocity-1.0 BOW strike. Default −12 dB |
 | | Tilt | `loud_damp_tilt` | −1 to +1 | all | Below 0 more effect on the low bands, above 0 on the high bands. Default 0 |
@@ -637,6 +643,25 @@ Limits:
 - Energy goes only to modes that are ringing. Silent modes (below the skip threshold, 140 dB under a full hit since 2026-11-25; `docs/PORT_MAP.md`, "One silence rule") receive none, and a band with no ringing mode takes no energy.
 - The moved energy is held by one strike component of the engine's pool of 24. When the pool holds 24 strikes and none of them has settled (dense playing, every strike still in its onset), nothing moves for that control point.
 - During a strike's contact (20" MEDIUM NOVA RIDE only, about 0.3 ms) nothing moves.
+
+#### Mode sharing
+
+A mode ringing far above the rest of its band gives part of its energy to the band's other modes, so that no mode rings on alone: a plate trades energy between its modes all the time, and the clean, separate tones that otherwise stand out of a high band's tail ("tinnitus ringing") blend into the cymbal. It is a plugin mechanism (`docs/PORT_MAP.md`, live-engine decision 51) and acts on the whole cymbal, whatever struck it. Energy stays within each band; nothing moves between bands.
+
+At every control point (about 2.8 ms) the engine, for each band from the lowest to the highest:
+
+1. **Measures** each ringing mode's energy and the band's mean energy per mode (the modes with an excitation weight, `exc_norm` > 0), every strike together, before the LF and MF build-up scales, as the energy cascade measures.
+2. **Finds** the modes over the **Limit**: at 0 dB, every mode above the band's mean per mode.
+3. **Moves** part of each such mode's excess (its energy above the limit): the fraction 1 − exp(−rate × 2.8 ms) of it, rate = Amount / Speed, times **Edge amount** while an envelope strike plays its envelope window. At Amount 1 and Speed 333 ms, three times a second.
+4. **Shares** what the band's modes gave among its other ringing modes (with an excitation weight, not giving this block): in proportion to 1 / T60 with **Share by ring time** at 1, so each receiver rings out the same amount of sound and the moved energy does not gather in the longest-ringing modes; evenly at 0. It arrives as new ringing energy in each mode, as the cascade's does (into the same strike component, in phase with what it holds there, a new mode with a random phase from the engine's random sequence), and decays with the mode's own T60.
+
+The attack is hardly touched (the hand-over is slow against a strike's onset); the tail is carried by many more of a band's modes. On 24" EXTRA PAPER-THIN RIDE (Amount 1, Limit 0 dB, Speed 333 ms, by ring time, 1.13 kHz up), the tones within 10 dB of each 1.8–9 kHz band's loudest, 1–2.5 s after a velocity-1.0 BOW hit, went from 4–10 to 17–47 (the real cymbal's recording: 13–59).
+
+With Amount 0 it is skipped entirely, and every preset plays exactly as before. In the panel it is the **MODE SHARING** group of the whole-cymbal part. Its values are left out of tuning files and sessions while they equal the bake's, so a file or session from before them loads as it did.
+
+Limits:
+- **Edge amount goes by time, not by strike:** while any envelope strike plays its window, the whole cymbal shares at Amount × Edge amount, a bow hit ringing at the same time too. 24" EXTRA PAPER-THIN RIDE's edge window is 14.2 s, so an edge hit's whole ring.
+- As the cascade's: only ringing modes take part; the moved energy is held by one strike component of the pool of 24 (when none can be freed, nothing moves for that control point); nothing moves during a strike's contact.
 
 #### Loud-band damping
 

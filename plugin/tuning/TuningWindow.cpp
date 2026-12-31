@@ -968,7 +968,7 @@ void TuningPanel::rebuild()
             return applies (f.needs, *bake) && ! (stack && f.scope != Scope::all && actsOn (f.scope).isEmpty());
         };
         for (auto group : { Group::piece, Group::cymbal, Group::hitVariation, Group::wander, Group::mf, Group::lf,
-                            Group::edgeEnvelope, Group::cascade, Group::loudDamping, Group::rehitDamping })
+                            Group::edgeEnvelope, Group::cascade, Group::modeShare, Group::loudDamping, Group::rehitDamping })
         {
             bool any = false;
             for (const auto& f : cymbalFields())

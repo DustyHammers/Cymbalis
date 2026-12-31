@@ -220,6 +220,14 @@ struct CymbalTuning : ChainSettings, JingleSettings
     double cascadeReleaseMs = 150.0;   // how fast the transfer stops below the threshold
     double cascadeSpread = 2.0;        // how many bands up the energy goes (1 .. 6)
     double cascadeLowBand = 0.0, cascadeHighBand = 21.0; // the bands that take part
+    // Mode sharing (FastEngine, live-engine decision 51): a mode ringing over its band's limit gives part of its
+    // excess to the band's other ringing modes, so no mode rings on alone. Amount 0: off.
+    double shareAmount = 0.0;      // 0 .. 2 (x the hand-over rate)
+    double shareEdgeAmount = 1.0;  // x Amount while an envelope strike (an edge) plays its envelope window
+    double shareLimitDb = 0.0;     // how far a mode may ring over its band's mean per mode before it gives (dB)
+    double shareSpeedMs = 1000.0 / 3.0; // the hand-over's time constant at Amount 1
+    double shareByRing = 1.0;      // 1: receivers share in proportion to 1 / T60; 0: evenly
+    double shareLowBand = 11.0, shareHighBand = 21.0; // the bands that take part
     // Loud-band damping (FastEngine): while a band rings above the threshold its modes decay
     // faster. Amount 0: off.
     double loudDampAmount = 0.0;        // 0 .. 4: decay rate x (1 + amount x how far above, capped)
