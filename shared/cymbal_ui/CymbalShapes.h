@@ -887,16 +887,31 @@ inline constexpr CymbalShape kThinDarkHiHatTopShape = thinDarkHiHat ("thin_dark_
 // from the owner's photo of a top hat: a bell 1.7" across its radius (0.243 R), a dome 0.6" high, the bow falling 0.6"
 // to the rim nearly straight; the bottom cymbal 14" HI HATS' profile. The cross-section under the Blend Position
 // controls follows the top's profile (kMediumThinHiHatTopProfile, above 14" HI HATS: every hats preset's cross-section).
+// 14" MEDIUM-THIN HI HATS' top cymbal in the wireframe since 2027-01-01 (the owner: the bell "slightly larger in the 3d
+// drawings", 2.3" of the mockup's 2.0" and 2.3"): P1 with its bell widened from 1.7" to 2.3" across its radius (the bell's
+// points' radii times 2.3 / 1.7, the dome's heights kept), the bow's points' radii mapped linearly from 1.7"-7" onto
+// 2.3"-7" (their heights kept). The cross-section under the Blend Position controls keeps P1 and its 1.7" bell.
+inline constexpr std::array<ProfilePoint, 13> kMediumThinHiHatWireProfile { {
+    { 0.0, 1.22 }, { 0.541, 1.2 }, { 1.082, 1.13 }, { 1.556, 1.0 }, { 1.962, 0.83 }, { 2.192, 0.68 }, { 2.3, 0.62 },
+    { 2.832, 0.55 }, { 3.896, 0.42 }, { 4.96, 0.29 }, { 5.936, 0.16 }, { 6.557, 0.07 }, { 7.0, 0.0 },
+} };
+
 inline constexpr CymbalShape mediumThinHiHat (const char* key, bool top, const CymbalShape* lower)
 {
     CymbalShape s = kHiHatShapeBase;
     s.key = key;
     if (top)
     {
+        // the wireframe on the 2.3" bell, the cross-section on P1 and its 1.7" bell (2027-01-01)
         for (std::size_t k = 0; k < kMediumThinHiHatTopProfile.size(); ++k)
-            s.profile[k] = kMediumThinHiHatTopProfile[k];
-        s.numProfile = (int) kMediumThinHiHatTopProfile.size();
-        s.bell = 1.7 / 7.0;
+        {
+            s.profile[k] = kMediumThinHiHatWireProfile[k];
+            s.sectionProfile[k] = kMediumThinHiHatTopProfile[k];
+        }
+        s.numProfile = (int) kMediumThinHiHatWireProfile.size();
+        s.numSectionProfile = (int) kMediumThinHiHatTopProfile.size();
+        s.bell = 2.3 / 7.0;
+        s.sectionBell = 1.7 / 7.0;
     }
     // The bell's rings are the mesh's standard ones (Geometry::buildMesh: linspace (0.03, bell, max (4, bell / 0.04))).
     const double b = s.bell;

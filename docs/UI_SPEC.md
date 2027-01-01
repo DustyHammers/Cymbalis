@@ -940,16 +940,16 @@ How the presets are hammered (Kris, 2026-10-28): 22" RAVEN MEDIUM-THIN RIDE and 
 
 | Field | Top cymbal | Bottom cymbal |
 |---|---|---|
-| R, bell | 7"; bell 1.7" (0.243 R), from the photo | 7"; 14" HI HATS' bell, 0.37 |
-| profile | its own, 13 points (`kMediumThinHiHatTopProfile`): a dome 0.6" high, the bow falling 0.6" to the rim nearly straight | 14" HI HATS' 10-point profile, bell down |
+| R, bell | 7"; bell 2.3" (0.329 R) in the wireframe since 2027-01-01 (1.7", 0.243 R, from the photo, until then; the cross-section keeps 1.7") | 7"; 14" HI HATS' bell, 0.37 |
+| profile | its own, 13 points: a dome 0.6" high, the bow falling 0.6" to the rim nearly straight; the wireframe since 2027-01-01 on `kMediumThinHiHatWireProfile` (P1 with the bell widened to 2.3", the dome's heights kept, the bow's radii mapped from 1.7"-7" onto 2.3"-7"), the cross-section on P1 (`kMediumThinHiHatTopProfile`) | 14" HI HATS' 10-point profile, bell down |
 | placement | 14" HI HATS' (centre 787,430, 345 × 7 / 12 design units per radius) | the same |
-| mesh rings | the bell's the mesh's standard ones (6, from 0.03 R); the bow's 18, evenly spaced (`bowRings`, about every 0.042 R) | the bell's 9; the bow's 15 |
+| mesh rings | the bell's the mesh's standard ones (8 since 2027-01-01, 6 before, from 0.03 R); the bow's 16, evenly spaced (`bowRings`, about every 0.042 R; 18 before) | the bell's 9; the bow's 15 |
 | gold | one lathe line halfway between each two rings, on the bell and on the bow (two gold zones, strength 1, no zone edges, each zone's step its ring spacing): rings and lathe lines alternate at one spacing | the same |
 | brightness | the paper-thin photo's table (`kPaperThinPhotoLum`) | the same |
 | rings, dents | none | none |
 | hardware | the clutch and rod (`Hardware::clutch`) | none |
 
-- **The cross-section** under the Blend Position controls follows the top cymbal's profile.
+- **The cross-section** under the Blend Position controls follows the top cymbal's profile P1, with the Blend Positions placed by its 1.7" bell (`sectionProfile`, `sectionBell`), unchanged when the wireframe's bell grew to 2.3" (the owner, 2027-01-01: "leave cross section alone"); every hats preset's section is P1 (above). The hits land on the wireframe's 2.3" bell (BELL at 0.6 × 0.329 R).
 - **Hits:** as 14" HI HATS' (section 10).
 - **The mockups before it** (2026-12-29): lathe spacing A (as now, 0.014 R), B 0.021, C 0.028, D 0.042; then even lathing from C; cross-sections P0 (as now), P1 (the photo) and P2; P1 with the even lathing chosen.
 - **Checked** (on this machine only; no image in the repo, CI or the pull request): the plugin's page for 14" MEDIUM-THIN HI HATS matches the approved mockup (P1) pixel for pixel; every other shape's colours bit for bit as on `61141aa` (`tools/cymbalis_identity/wire.sh`), and every other page pixel for pixel as the mockup build's (`CymbalisSnapshot`).
