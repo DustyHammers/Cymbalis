@@ -106,6 +106,8 @@ const CymbalShape* shapeOf (int preset) noexcept
 // Page coordinates of the section: x at radius fraction rf on a side (-1 left, +1 right), the top surface's
 // height there, and the section's thickness as drawn (thicker at the bell; times the shape's sectionThickness, 1 but on
 // 20" HEAVY EARTH RIDE).
+// The bell's edge the Blend Position controls are placed by: the shape's sectionBell where it has one, else its bell.
+double sectionBell (const CymbalShape& s) noexcept { return s.sectionBell > 0.0 ? s.sectionBell : s.bell; }
 float sectionX (double rf, float side) noexcept { return KnobRow::kCentreX + side * (float) rf * KnobRow::kHalfWidth; }
 float topY (const Profile& p, double rf) noexcept { return KnobRow::kRimY - p.scale * (float) p.height (rf); }
 float thickness (const Profile& p, double rf) noexcept { return p.thick * (7.0f - 4.5f * (float) rf); }
@@ -175,7 +177,7 @@ public:
         const double q = range > 0.0 ? juce::jlimit (0.0, 1.0, (getValue() - getMinimum()) / range) : 0.0;
         const float side = sideOf (i);
         const auto at = [&] (double v) {
-            const double rf = wire::radiusFraction (positionAt (i, v), s->bell);
+            const double rf = wire::radiusFraction (positionAt (i, v), sectionBell (*s));
             return juce::Point<float> (sectionX (rf, side), topY (prof, rf));
         };
         // the whole travel unlit, then lit from its start to the dot, dark bronze to bright gold
@@ -249,8 +251,8 @@ juce::Range<float> KnobRow::travel (int preset, size_t i) noexcept
     const auto* s = shapeOf (preset);
     if (s == nullptr)
         return {};
-    const float a = sectionX (wire::radiusFraction (positionAt (i, 0.0), s->bell), sideOf (i));
-    const float b = sectionX (wire::radiusFraction (positionAt (i, 1.0), s->bell), sideOf (i));
+    const float a = sectionX (wire::radiusFraction (positionAt (i, 0.0), sectionBell (*s)), sideOf (i));
+    const float b = sectionX (wire::radiusFraction (positionAt (i, 1.0), sectionBell (*s)), sideOf (i));
     return { std::min (a, b), std::max (a, b) };
 }
 
@@ -410,7 +412,7 @@ void KnobRow::paint (juce::Graphics& g)
         const char* words[2] { i == 0 ? kPresets[(size_t) preset].blend1Left : "BOW", i == 0 ? "BOW" : "EDGE" };
         for (int e = 0; e < 2; ++e)
         {
-            const double rf = wire::radiusFraction (positionAt (i, (double) e), s->bell);
+            const double rf = wire::radiusFraction (positionAt (i, (double) e), sectionBell (*s));
             const float x = sectionX (rf, sideOf (i)), yb = topY (prof, rf) + thickness (prof, rf);
             g.setColour (palette::secondary);
             g.drawLine (x, yb + 5.0f, x, yb + 12.0f, 1.0f);
