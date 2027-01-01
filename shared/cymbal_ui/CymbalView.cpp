@@ -1621,7 +1621,7 @@ void CymbalView::renderOpenGL()
         top.evaluate (g.hits.data(), g.numHits, nowMs, lift);
         if (hiHat && ! g.lowerEvaluated)
         {
-            bottom.evaluate (nullptr, 0, 0.0, 0.0);
+            bottom.evaluate (nullptr, 0, 0.0, -wire::kHiHatClosedGap); // its edge shows under the top's when closed
             g.lowerEvaluated = true;
         }
         // The stack's other pieces, each with every hit: its own hits flex and flash it, and all of
@@ -2394,7 +2394,7 @@ juce::Image CymbalView::renderStill (float scale) const
     juce::Image hardware;
     if (hiHat)
     {
-        drawCymbal (*shownLower[0], 0.0);
+        drawCymbal (*shownLower[0], -wire::kHiHatClosedGap);
         const auto& geo = *shownGeometry;
         hide (outline (geo, lift), 1.0f); // the top cymbal's outline: its rim, raised
         drawCymbal (geo, lift);
