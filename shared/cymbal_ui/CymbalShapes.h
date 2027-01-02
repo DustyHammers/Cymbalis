@@ -326,6 +326,10 @@ struct CymbalShape
     double goldLum = 0.0;
     std::array<ProfilePoint, 18> sectionProfile {};
     int numSectionProfile = 0;
+    // 2027-01-01 (the hats' cross-sections, all on 14" MEDIUM-THIN HI HATS' top): where sectionBell > 0, the bell's edge
+    // (fraction of R) the cross-section's Blend Position controls are placed by (KnobRow, wire::radiusFraction), in place
+    // of bell, which the wireframe and the hits keep. 0: bell.
+    double sectionBell = 0.0;
     // 2026-12-30 (21" MEDIUM TURK RIDE, approved by the owner from the project session's mockups): where patinaMottle > 0, on
     // the dented mesh, the copper zones' light mottled at random, large blotches and smaller ones: each vertex's light
     // factor times clip (1 + patinaMottle x (2 n - 1), patinaFloor, 1.9), n a fixed value noise over the plate (three
@@ -701,6 +705,16 @@ inline constexpr CymbalShape kStineShape = [] {
     return s;
 }();
 
+// 14" MEDIUM-THIN HI HATS' top cymbal's profile (P1, from the owner's photo of a top hat; its preset below): a bell 1.7"
+// across its radius (0.243 R), a dome 0.6" high, the bow falling 0.6" to the rim nearly straight. Every hats preset's
+// cross-section under the Blend Position controls since 2027-01-01 (the owner: "all hi hats should match medium thin's
+// cross-section"): 14" MEDIUM TURK HI HATS' (kHiHatTopShape) and PRIMAL STACK's 13" hats' (scaled to 13"); their
+// wireframes keep their own profiles.
+inline constexpr std::array<ProfilePoint, 13> kMediumThinHiHatTopProfile { {
+    { 0.0, 1.22 }, { 0.4, 1.20 }, { 0.8, 1.13 }, { 1.15, 1.00 }, { 1.45, 0.83 }, { 1.62, 0.68 }, { 1.7, 0.62 },
+    { 2.3, 0.55 }, { 3.5, 0.42 }, { 4.7, 0.29 }, { 5.8, 0.16 }, { 6.5, 0.07 }, { 7.0, 0.0 },
+} };
+
 // 14" HI HATS (2026-11-20, approved by Kris from mockups; the reference's hihat_draw): 14" hats, R 7",
 // both on one profile (a bell to 2.6", its top 1.1"), drawn at centre 787,430 and 201.25 design
 // units per radius (345 x 7 / 12: 14" at its true size against the others since 2026-12-05; 270
@@ -766,6 +780,11 @@ inline constexpr CymbalShape kHiHatTopShape = [] {
     s.lower = { { &kHiHatBottomShape } };
     s.numLower = 1;
     s.hardware = Hardware::clutch;
+    // its cross-section the medium-thin top's, the Blend Positions placed by that bell (2027-01-01)
+    for (std::size_t k = 0; k < kMediumThinHiHatTopProfile.size(); ++k)
+        s.sectionProfile[k] = kMediumThinHiHatTopProfile[k];
+    s.numSectionProfile = (int) kMediumThinHiHatTopProfile.size();
+    s.sectionBell = 1.7 / 7.0;
     return s;
 }();
 
@@ -867,10 +886,14 @@ inline constexpr CymbalShape kThinDarkHiHatTopShape = thinDarkHiHat ("thin_dark_
 // rings, on the bell and on the bow, so rings and lathe lines alternate at one spacing. The top cymbal's own profile,
 // from the owner's photo of a top hat: a bell 1.7" across its radius (0.243 R), a dome 0.6" high, the bow falling 0.6"
 // to the rim nearly straight; the bottom cymbal 14" HI HATS' profile. The cross-section under the Blend Position
-// controls follows the top's profile.
-inline constexpr std::array<ProfilePoint, 13> kMediumThinHiHatTopProfile { {
-    { 0.0, 1.22 }, { 0.4, 1.20 }, { 0.8, 1.13 }, { 1.15, 1.00 }, { 1.45, 0.83 }, { 1.62, 0.68 }, { 1.7, 0.62 },
-    { 2.3, 0.55 }, { 3.5, 0.42 }, { 4.7, 0.29 }, { 5.8, 0.16 }, { 6.5, 0.07 }, { 7.0, 0.0 },
+// controls follows the top's profile (kMediumThinHiHatTopProfile, above 14" HI HATS: every hats preset's cross-section).
+// 14" MEDIUM-THIN HI HATS' top cymbal in the wireframe since 2027-01-01 (the owner: the bell "slightly larger in the 3d
+// drawings", 2.3" of the mockup's 2.0" and 2.3"): P1 with its bell widened from 1.7" to 2.3" across its radius (the bell's
+// points' radii times 2.3 / 1.7, the dome's heights kept), the bow's points' radii mapped linearly from 1.7"-7" onto
+// 2.3"-7" (their heights kept). The cross-section under the Blend Position controls keeps P1 and its 1.7" bell.
+inline constexpr std::array<ProfilePoint, 13> kMediumThinHiHatWireProfile { {
+    { 0.0, 1.22 }, { 0.541, 1.2 }, { 1.082, 1.13 }, { 1.556, 1.0 }, { 1.962, 0.83 }, { 2.192, 0.68 }, { 2.3, 0.62 },
+    { 2.832, 0.55 }, { 3.896, 0.42 }, { 4.96, 0.29 }, { 5.936, 0.16 }, { 6.557, 0.07 }, { 7.0, 0.0 },
 } };
 
 inline constexpr CymbalShape mediumThinHiHat (const char* key, bool top, const CymbalShape* lower)
@@ -879,10 +902,16 @@ inline constexpr CymbalShape mediumThinHiHat (const char* key, bool top, const C
     s.key = key;
     if (top)
     {
+        // the wireframe on the 2.3" bell, the cross-section on P1 and its 1.7" bell (2027-01-01)
         for (std::size_t k = 0; k < kMediumThinHiHatTopProfile.size(); ++k)
-            s.profile[k] = kMediumThinHiHatTopProfile[k];
-        s.numProfile = (int) kMediumThinHiHatTopProfile.size();
-        s.bell = 1.7 / 7.0;
+        {
+            s.profile[k] = kMediumThinHiHatWireProfile[k];
+            s.sectionProfile[k] = kMediumThinHiHatTopProfile[k];
+        }
+        s.numProfile = (int) kMediumThinHiHatWireProfile.size();
+        s.numSectionProfile = (int) kMediumThinHiHatTopProfile.size();
+        s.bell = 2.3 / 7.0;
+        s.sectionBell = 1.7 / 7.0;
     }
     // The bell's rings are the mesh's standard ones (Geometry::buildMesh: linspace (0.03, bell, max (4, bell / 0.04))).
     const double b = s.bell;
@@ -1028,6 +1057,10 @@ constexpr CymbalShape stackHat (bool top)
                         { 0.40, 0.95, 330, 0.030, 0.046, 0.55, 0.95, 1.1 } } };
     s.dents.numZones = 2;
     s.inverted = ! top;
+    // in PRIMAL STACK's cross-section, the medium-thin top's profile scaled to 13" (2027-01-01; the stand's heights kept)
+    for (std::size_t i = 0; i < kMediumThinHiHatTopProfile.size(); ++i)
+        s.sectionProfile[i] = { kMediumThinHiHatTopProfile[i].r * kStackHatR / 7.0, kMediumThinHiHatTopProfile[i].z * kStackHatR / 7.0 };
+    s.numSectionProfile = (int) kMediumThinHiHatTopProfile.size();
     s.z = kStackZHats / kStackHatR;
     return stackPiece (s);
 }
