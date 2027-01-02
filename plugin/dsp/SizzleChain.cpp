@@ -59,10 +59,19 @@ int bandOf (double f) noexcept
     return std::clamp ((int) std::lround (3.0 * std::log2 (f / 1000.0)), kFirstBand, kLastBand);
 }
 
-// The swing factor's mean square, E[max(0, 1 + SWING u r)^2], for u of the swing's statistics
-// (unit RMS, clipped to +-3; Gaussian here) and r = max(0, 1 + kFlutterSd z) (z Gaussian), independent.
-// The bands are calibrated at env = D g = 1 (the C_b were measured on real sizzle, its flicker
-// included), so the sound divides the factor by the root of this and the swing changes the
+// The swing's depth a for SWING: 3 (SWING / 3)^2 (2027-01-01). The factor max(0, 1 + a u r) is
+// already silent 15 % of the time at a = 1 and 34 % at 3, so a straight SWING used most of its
+// effect by 1; the curve keeps 0 and 3 where they were and makes the settings between gentler
+// (the default 1.2: a = 0.48, silent 3.5 % of the time, where 1.2 was 18 %).
+double swingDepth (double swing) noexcept
+{
+    return swing > 0.0 ? swing * swing / 3.0 : 0.0;
+}
+
+// The swing factor's mean square, E[max(0, 1 + a u r)^2] (a the swing's depth, swingDepth), for
+// u of the swing's statistics (unit RMS, clipped to +-3; Gaussian here) and
+// r = max(0, 1 + kFlutterSd z) (z Gaussian), independent. The bands are calibrated at
+// env = D g = 1 (the C_b were measured on real sizzle, its flicker included), so the sound divides the factor by the root of this and the swing changes the
 // flicker but not the level. For u: E[max(0, 1 + a u)^2] in closed form over the Gaussian, with
 // the mass beyond +-3 at +-3; for r: Simpson's rule over z (with the mass of r = 0 apart).
 double swingMeanSquare (double swing) noexcept
@@ -276,7 +285,8 @@ void SizzleChain::setSettings (const ChainSettings& s) noexcept
     if (s.chainSwing != swingNormFor_)
     {
         swingNormFor_ = s.chainSwing;
-        swingNorm_ = s.chainSwing > 0.0 ? 1.0 / std::sqrt (swingMeanSquare (s.chainSwing)) : 1.0;
+        swingEff_ = swingDepth (s.chainSwing);
+        swingNorm_ = swingEff_ > 0.0 ? 1.0 / std::sqrt (swingMeanSquare (swingEff_)) : 1.0;
     }
     for (int k = 0; k < n_; ++k)
         damp_[(size_t) k] = 1.0 + s.chainDamping * std::pow (freq_[(size_t) k] / 4000.0, 1.5);
@@ -597,7 +607,7 @@ void SizzleChain::process (float* left, float* right, int n) noexcept
             const double r = std::max (0.0, 1.0 + lpScale_ * y);
             const double t = (double) (done + i + 1) / kBlock;
             const double dg = env0_ + (env1_ - env0_) * t;
-            const double e = dg * std::max (0.0, 1.0 + s.chainSwing * u * r);
+            const double e = dg * std::max (0.0, 1.0 + swingEff_ * u * r);
             envSum += e; // the drawing's envelope: the swing as it is
             ++envCount;
             x[i] = (float) (nextUniform() * e * swingNorm_); // the sound's: its swing of mean square 1
