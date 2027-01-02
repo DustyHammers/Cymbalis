@@ -710,3 +710,17 @@ Their data in `presets/` (`presets/hihat/`, `presets/raven_hihats_15/`, `presets
 - **The bank.** The preset builder on the bell tip, bow tip and edge takes: 900 modes (34 Hz–23.9 kHz), then the T60 refit (529 of 732 bow modes, as 18" THIN DARK CRASH's), baked with `T60_UNCAPPED`.
 - **Every row's own envelope data** (decision 25): each row's seven takes on the bank by the builder's edge method (velw, band envelopes in the 22 bands, 20 ms frames), a level per velocity so each row's level (RMS, first 500 ms) is 20 log10 v below its level at 1.0, as the takes' levels give their velocities. EDGE as the builder made it. On the ride's strike positions (BELL and BELL2 at 1.0, BOW and BOW2 at 0.5) the engine plays a row's own data (edge fraction 0.1 or less).
 - **Approval.** The sound by ear by the owner from the project session's velocity ladders ("Sound is good as is"; rendered with a 20" size; the stored trims are those), the drawing from its mockups, the name, the spec line and the sizzle chain (2026-12-30).
+
+# 24" MEDIUM SWISH (2027-01-01)
+
+24" MEDIUM SWISH (`medium_swish_24`): a 24" swish made from the owner's multisampled recordings of it (bow tip, edge and bell shoulder, seven velocity layers each) in the project session, with its own scripts; kept as the pending bake `newswish` (`resources/pending/newswish.bake.json`, MD5 `fa8dac8cfb0fdbbf326e16f70d78e5cb`, 22" placeholder size) until its name, size and drawing came. Neither the recordings, the partial files made from them nor the scripts are in this repo (no SPEAR files, no recorded audio): the bake is the record.
+
+| File | MD5 | What it is |
+|---|---|---|
+| `resources/presets/medium_swish_24.bake.json` | `3672de3ffb023fd192f355c7e43e4f9e` | the bake as compiled in: modes, BOW's, BELL_SHOULDER's, BELL's and BOW_SHOULDER's own envelope data and level tables, the edge's, trims, skip thresholds, size, loudness tables, tuning block (`docs/BUILDS.md`, "24" MEDIUM SWISH") |
+
+## Notes
+
+- **From the pending bake:** its size set to 24", the trims kept as heard except BOW and BOW_SHOULDER, lowered to the peak cap at 24", the skip thresholds and loudness tables measured again, and its `preset` note renamed. Every mode, envelope and tuning value is the pending bake's.
+- **Approval.** The sound by ear by the owner from the project session's velocity ladders (rendered with the 22" size), the drawing from its mockups (revision 3), the name and the spec line (2027-01-01).
+

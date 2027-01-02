@@ -155,7 +155,7 @@ struct PresetInfo
     bool twoLineLabels = false;
 };
 
-constexpr int kNumPresets = 20;
+constexpr int kNumPresets = 21;
 
 // Every EDGE row is SHOULDER only. The other rows choose TIP or SHOULDER: in every preset BELL
 // and BOW start on TIP, BELL2 and BOW2 on SHOULDER (UI_SPEC section 8; Kris, 2026-10-31).
@@ -251,6 +251,20 @@ constexpr std::array<PresetInfo, kNumPresets> kPresets {{
     // 24" EXTRA PAPER-THIN RIDE (EXTRA PAPER THIN 24" until 2026-12-04): as Raven, no overlays; one
     // entry per position, and the shoulder copies of the bell and bow.
     { "paperthin", "24\" EXTRA PAPER-THIN RIDE", "paperthin.bake.json", &ui::kPaperThinShape, {{
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
+        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
+        { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
+        { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::shoulder },
+        kNoRow,
+    }} },
+    // 24" MEDIUM SWISH (docs/PORT_MAP.md, "24\" MEDIUM SWISH"; 2027-01-01; after 24" EXTRA PAPER-THIN RIDE, ninth in the
+    // list, so every preset from 16" THIN CRASH on moved one place): a 24" swish built in the project session from the
+    // owner's multisampled recordings of it (bow tip, edge and bell shoulder), one full bake (900 modes, one engine copy):
+    // BOW and BELL_SHOULDER on their own envelope data from their takes, EDGE on the edge's, BELL a bell tip derived from
+    // the bell shoulder and BOW_SHOULDER a bow shoulder derived from the bow tip, each on its own envelope data. 22"
+    // SWISH's five rows, entries, stick choices and blend knobs; no sizzle chain. Its own wireframe (kMediumSwish24Shape).
+    { "medium_swish_24", "24\" MEDIUM SWISH", "medium_swish_24.bake.json", &ui::kMediumSwish24Shape, {{
         { "BELL", "BELL_SHOULDER", StickDisplay::choice, Stick::tip },
         { "BOW", "BOW_SHOULDER", StickDisplay::choice, Stick::tip },
         { "EDGE", "EDGE", StickDisplay::shoulder, Stick::none },
@@ -451,6 +465,7 @@ constexpr std::array<PresetCategoryLine, kNumPresets> kPresetCategories { {
     { "swish", CymbalCategory::china },              // 22" SWISH (a china in Modalis's kit since 2026-12-16)
     { "raven", CymbalCategory::ride },               // 22" RAVEN MEDIUM-THIN RIDE
     { "paperthin", CymbalCategory::ride },           // 24" EXTRA PAPER-THIN RIDE
+    { "medium_swish_24", CymbalCategory::china },    // 24" MEDIUM SWISH
     { "azcrash", CymbalCategory::crash },            // 16" THIN CRASH
     { "crash18", CymbalCategory::crash },            // 18" MEDIUM-THIN CRASH
     { "primal_stack", CymbalCategory::multi },       // 20" 13" 9" PRIMAL STACK
@@ -622,7 +637,7 @@ inline double rowPosition (int preset, int slot, double blend1) noexcept
 
 // EDGE SWELL (docs/TUNING.md, "EDGE SWELL"; docs/PORT_MAP.md, live-engine decision 43): BLEND POSITION 2
 // swells the bow rows (Blend::bowToEdge: BOW and BOW2) into the edge on a preset of one bake, without a
-// pedal, that has a BOW row and an EDGE row: the rides, the crashes, 22" SWISH, 18" CHINA LOW and the
+// pedal, that has a BOW row and an EDGE row: the rides, the crashes, 22" SWISH, 24" MEDIUM SWISH, 18" CHINA LOW and the
 // splashes; not 14" HI HATS, the stacks or the chimes. There the editor shows the knob.
 inline bool swellKnob (int preset) noexcept
 {

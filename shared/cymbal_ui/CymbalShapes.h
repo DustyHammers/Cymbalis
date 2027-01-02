@@ -1283,6 +1283,45 @@ inline constexpr CymbalShape kMediumTurkRideShape = [] {
     return s;
 }();
 
+// 24" MEDIUM SWISH (2027-01-01, approved by the owner from the project session's mockups, revision 3, drawn by the plugin's
+// own code in a scratch build, from his photo of a hand-hammered swish): 18" CHINA LOW's colouring, lathed all over in an
+// even light gold, no rings; 18" CHINA LOW's squared-off bell shape at 1.80" across (its own 1.53" x 1.176, heights too),
+// its bow and flange 18" CHINA LOW's profile scaled to 24" (radii and heights x 4/3). Hand hammered, the lathe lines
+// following the dents: dents of nearly one size and shape placed at random (more even than 21" MEDIUM TURK RIDE's, not in
+// a spiral like 22" RAVEN MEDIUM-THIN RIDE's) on the bow and on the flange, a little smaller there; the bell unhammered,
+// and a plain band about 1" wide (about 9.4-10.4") just inside where the flange turns up. The rod and sleeve, as 22" SWISH.
+inline constexpr CymbalShape kMediumSwish24Shape = [] {
+    CymbalShape s {};
+    s.key = "medium_swish_24";
+    s.R = 12.0;
+    s.bell = 0.15;
+    s.profile = { { { 0.0, 1.37 }, { 1.35, 1.36 }, { 1.53, 1.30 }, { 1.71, 1.17 }, { 1.94, 1.02 }, { 2.23, 0.90 },
+                    { 2.65, 0.83 }, { 3.00, 0.79 }, { 6.00, 0.57 }, { 8.53, 0.40 }, { 9.73, 0.29 }, { 10.40, 0.27 },
+                    { 11.07, 0.37 }, { 11.60, 0.56 }, { 12.00, 0.77 } } };
+    s.numProfile = 15;
+    s.hammer = Hammer::none;
+    s.gold = { { { 0.0, 1.0, 1.0 } } };
+    s.numGold = 1;
+    s.zoneEdges = false;
+    s.goldStep = 0.014;
+    s.hasEdgeLines = true; // edge_lines []: no rings at all
+    s.numEdgeLines = 0;
+    s.photoLum = &kPaperThinPhotoLum;
+    s.bellLine = false;
+    s.dented = true;
+    s.dents.depth = 1.5;
+    s.dents.contrast = 6.5;
+    s.dents.ringStep = 5;
+    s.dents.zones = { { { 0.165, 0.50, 300, 0.018, 0.026, 0.6, 0.9, 1.0 },      // the inner bow (the bell unhammered)
+                        { 0.50, 0.765, 440, 0.018, 0.026, 0.6, 0.9, 1.0 },     // the outer bow, to 9.2"
+                        { 0.875, 0.985, 300, 0.015, 0.020, 0.6, 0.9, 0.9 } } }; // the flange (about 9.4-10.4" plain)
+    s.dents.numZones = 3;
+    s.dents.linesFollowDents = true;
+    s.hardware = Hardware::rodSleeve; // as 22" SWISH
+    s.drawScale = kTrueSize (s.R);    // true size
+    return s;
+}();
+
 inline constexpr CymbalShape kHeavyEarthRideShape = [] {
     CymbalShape s {};
     s.key = "heavy_earth_ride";
