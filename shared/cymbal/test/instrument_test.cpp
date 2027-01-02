@@ -32,6 +32,8 @@
 //   cymbalis_instrument_test PRESETS_DIR     (resources/presets)
 //
 // In memory, nothing written; prints a line per check; exit status 1 on a failure.
+// Every CymbalInstrument here is on the heap (make_unique): with the tuning code one is about 2 MB, most of it arrays
+// per preset, and several in one function went past the 8 MB main-thread stack on macOS once the plugin had 21 presets.
 #include "BakeUnpack.h"
 #include "CymbalInstrument.h"
 #include "CymbalSpec.h"
@@ -182,7 +184,8 @@ void libraryChecks (const std::string& dir, const std::map<std::string, std::vec
             othersLoad = othersLoad && lib->preset (k).bake != nullptr;
     check (othersLoad, "the other presets load");
     // An instrument on that library plays nothing on the missing preset and says why.
-    CymbalInstrument c (lib);
+    auto cOwned = std::make_unique<CymbalInstrument> (lib);
+    auto& c = *cOwned;
     c.setPreset (2);
     c.prepare (48000.0);
     std::vector<float> l (64), r (64);
@@ -362,7 +365,8 @@ void severalChecks (const std::shared_ptr<const PresetLibrary>& library)
 void noteChecks (const std::shared_ptr<const PresetLibrary>& library)
 {
     std::printf ("notes\n");
-    CymbalInstrument c (library);
+    auto cOwned = std::make_unique<CymbalInstrument> (library);
+    auto& c = *cOwned;
     NoteMap m (c);
     c.prepare (48000.0);
     std::vector<float> l (256), r (256);
@@ -443,7 +447,8 @@ void stackChecks (const std::shared_ptr<const PresetLibrary>& library)
     std::printf ("stack\n");
     const auto& info = kPresets[(std::size_t) kStack];
     {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         StackObserver o;
         o.reports.reserve (16);
         c.setStrikeObserver (&o);
@@ -493,7 +498,8 @@ void stackChecks (const std::shared_ptr<const PresetLibrary>& library)
     // block 20: the same output, bit for bit (CHINA's part is rebuilt, the others ring on), until CHINA TIP
     // is struck at block 60, which then plays at its new pitch.
     const auto play = [&] (bool movePitch) {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (kStack);
         c.prepare (48000.0);
         std::vector<float> l (256), r (256);
@@ -535,7 +541,8 @@ void stackChecks (const std::shared_ptr<const PresetLibrary>& library)
                               "struck later plays at its new pitch");
     // CHINA struck after its PITCH moved plays the bake at 0 (its modes 2^(6/12) higher than at -6).
     {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (kStack);
         c.prepare (48000.0);
         auto t = c.tuning (kStack, 0);
@@ -619,7 +626,8 @@ void formerPartChecks (const std::shared_ptr<const PresetLibrary>& library)
         };
         merged = merged && t && expect (*t);
         // Through the saved state into an instrument, as a session loads.
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         NoteMap m (c);
         auto state = session::fromAttributes ({ { "preset", "primal_stack" } });
         state.tuning[(std::size_t) kStack][(std::size_t) piece] = t;
@@ -645,7 +653,8 @@ void formerPartChecks (const std::shared_ptr<const PresetLibrary>& library)
 void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
 {
     std::printf ("session\n");
-    CymbalInstrument a (library);
+    auto aOwned = std::make_unique<CymbalInstrument> (library);
+    auto& a = *aOwned;
     NoteMap am (a);
     a.setPreset (kHats);
     am.setMidiChannel (3);
@@ -676,7 +685,9 @@ void sessionChecks (const std::shared_ptr<const PresetLibrary>& library)
                && attributes[1].value == "3" && attributes[2].name == "pedalCc" && chainKeys == "chain_stine_flat_ride ",
            "attributes: preset, midiChannel, pedalCc first; a chain key only for a preset with a chain, on");
 
-    CymbalInstrument b (library);
+    auto bOwned = std::make_unique<CymbalInstrument> (library);
+
+    auto& b = *bOwned;
     NoteMap bm (b);
     auto loaded = session::fromAttributes (attributes);
 #if CYMBALIS_TUNING
@@ -1286,7 +1297,8 @@ void splashChecks (const std::string& dir, const std::shared_ptr<const PresetLib
 
         // It plays: BOW and EDGE through the note map, as any preset.
         {
-            CymbalInstrument c (library);
+            auto cOwned = std::make_unique<CymbalInstrument> (library);
+            auto& c = *cOwned;
             NoteMap notes (c);
             c.setPreset (k);
             c.prepare (48000.0);
@@ -1311,7 +1323,8 @@ void splashChecks (const std::string& dir, const std::shared_ptr<const PresetLib
 
         // It tunes on its own: a splash's values never reach the crash, nor the crash's the splash.
         {
-            CymbalInstrument c (library);
+            auto cOwned = std::make_unique<CymbalInstrument> (library);
+            auto& c = *cOwned;
             c.setPreset (k);
             c.prepare (48000.0);
             const int edge = p.bake->slotIndex ("EDGE");
@@ -1432,7 +1445,8 @@ void chinaChecks (const std::string& dir, const std::shared_ptr<const PresetLibr
 
     // It plays: its five rows through the note map, as SWISH.
     {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         NoteMap notes (c);
         c.setPreset (k);
         c.prepare (48000.0);
@@ -1463,7 +1477,8 @@ void chinaChecks (const std::string& dir, const std::shared_ptr<const PresetLibr
 
     // It tunes on its own: the china's values never reach SWISH, nor SWISH's the china.
     {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (k);
         c.prepare (48000.0);
         const auto swishBefore = c.tuning (swish);
@@ -1582,7 +1597,8 @@ void velocityRangeChecks (const std::shared_ptr<const PresetLibrary>& library)
     {
         const int k = presetIndex (x.id);
         const auto render = [&] (double range, double v) {
-            CymbalInstrument c (library);
+            auto cOwned = std::make_unique<CymbalInstrument> (library);
+            auto& c = *cOwned;
             c.setPreset (k);
             for (int part = 0; part < partCount (k); ++part)
             {
@@ -1698,7 +1714,8 @@ void swellChecks (const std::shared_ptr<const PresetLibrary>& library)
     // The instrument: a row struck with BLEND POSITION 2 at `blend2`, 0.5 s at 48 kHz (blocks of 240, L then R).
     constexpr int kBlock = 240, kBlocks = 100;
     const auto render = [&] (int k, int row, double v, double blend2, double blend1 = 0.0) {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (k);
         c.prepare (48000.0);
         std::vector<float> l ((std::size_t) kBlock), r ((std::size_t) kBlock), out;
@@ -1791,7 +1808,8 @@ void velocityMapChecks (const std::shared_ptr<const PresetLibrary>& library)
     };
     std::vector<HitEvent> lastHits;
     const auto render = [&] (int k, const CymbalVelocityMap* map, const Strike& st) {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (k);
         if (map != nullptr)
             c.setVelocityMap (k, *map);
@@ -1988,7 +2006,8 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
         float shakeOn = 0.0f, shakeAfter = 0.0f;
     };
     const auto play = [&] (int preset, auto on, bool values) {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (preset);
         c.prepare (48000.0);
         Out o;
@@ -2066,7 +2085,8 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
     // The stack's two rings are independent: the china's on alone rings on CHINA EDGE and leaves HATS EDGE as never on.
     {
         const auto alone = [&] (int row, bool chinaOn) {
-            CymbalInstrument c (library);
+            auto cOwned = std::make_unique<CymbalInstrument> (library);
+            auto& c = *cOwned;
             c.setPreset (kStack);
             c.prepare (48000.0);
             constexpr int n = 256, blocks = 200;
@@ -2090,7 +2110,8 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
     }
     // The session: a jingles_ value only for a ring of a preset with rings, and only while on.
     {
-        CymbalInstrument a (library);
+        auto aOwned = std::make_unique<CymbalInstrument> (library);
+        auto& a = *aOwned;
         NoteMap m (a);
         a.setJinglesOn (hats, 0, true);   // no ring: not saved
         a.setJinglesOn (kStack, 1, true); // the stack's hats ring
@@ -2101,7 +2122,8 @@ void jingleChecks (const std::shared_ptr<const PresetLibrary>& library)
             if (x.name.rfind ("jingles_", 0) == 0)
                 keys += x.name + " ";
         const auto back = session::fromAttributes (attributes);
-        CymbalInstrument b (library);
+        auto bOwned = std::make_unique<CymbalInstrument> (library);
+        auto& b = *bOwned;
         NoteMap mb (b);
         session::apply (back, b, mb);
         check (keys == "jingles_primal_stack_hats " && b.jinglesOn (kStack, 1) && ! b.jinglesOn (kStack, 0) && ! b.jinglesOn (hats, 0)
@@ -2158,7 +2180,8 @@ void mediumHatsChecks (const std::string& dir, const std::shared_ptr<const Prese
 
     // Fully open (CC 0), a TIP hit at 0.8: its level 9-10 s after (14" HI HATS', removed 2026-12-30, ended at 8 s).
     const auto ringAt = [&] (int preset) {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (preset);
         c.prepare (48000.0);
         constexpr int n = 256, blocks = 1900;
@@ -2190,7 +2213,8 @@ void mediumHatsChecks (const std::string& dir, const std::shared_ptr<const Prese
 
     // The pedal closing from half open in 50 ms fires FOOT, which sounds.
     {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (k);
         c.prepare (48000.0);
         constexpr int n = 256, blocks = 300;
@@ -2268,7 +2292,8 @@ void turkHatsChecks (const std::string& dir, const std::shared_ptr<const PresetL
 
     // Fully open (CC 0), a TIP hit at 0.8: its level 9-10 s after (14" HI HATS', removed 2026-12-30, ended at 8 s).
     const auto ringAt = [&] (int preset) {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (preset);
         c.prepare (48000.0);
         constexpr int n = 256, blocks = 1900;
@@ -2300,7 +2325,8 @@ void turkHatsChecks (const std::string& dir, const std::shared_ptr<const PresetL
 
     // The pedal closing from half open in 50 ms fires FOOT, which sounds.
     {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (k);
         c.prepare (48000.0);
         constexpr int n = 256, blocks = 300;
@@ -2348,7 +2374,8 @@ void pedalMapChecks (const std::shared_ptr<const PresetLibrary>& library)
         int shutBlock = 0;
     };
     const auto play = [&] (const CymbalVelocityMap* map, const Tuning* t, int closeBlocks, bool reopen) {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (k);
         if (map != nullptr)
             c.setVelocityMap (k, *map);
@@ -2432,7 +2459,8 @@ void pedalMapChecks (const std::shared_ptr<const PresetLibrary>& library)
     // FOOT AT SHUT and SPLASH SOFTEN: their defaults bit for bit; at 0 a slow close's FOOT sounds sooner, and its splash
     // plays without the swell.
     {
-        CymbalInstrument probe (library);
+        auto probeOwned = std::make_unique<CymbalInstrument> (library);
+        auto& probe = *probeOwned;
         Tuning t = probe.tuning (k);
         check (t.cymbal.hhFootShutMs == 40.0 && t.cymbal.hhSplashSoftenDb == -30.0,
                "FOOT AT SHUT 40 ms and SPLASH SOFTEN -30 dB by default (decisions 49 and 48's values)");
@@ -2468,7 +2496,8 @@ void chokeChecks (const std::shared_ptr<const PresetLibrary>& library)
     }
     // An EDGE hit at 0.6, then the CC (on MIDI channel 3, not the notes' 16) at `cc` from block 60 (0.32 s) to `lift`.
     const auto play = [&] (int preset, int ccNumber, int cc, int lift, int row) {
-        CymbalInstrument c (library);
+        auto cOwned = std::make_unique<CymbalInstrument> (library);
+        auto& c = *cOwned;
         c.setPreset (preset);
         c.prepare (48000.0);
         NoteMap m (c);
@@ -2517,7 +2546,8 @@ void chokeChecks (const std::shared_ptr<const PresetLibrary>& library)
     // no CC at all), and the CC still chokes it once it moves again.
     {
         const auto playSwitched = [&] (bool chokeFirst, int chokeAfter) {
-            CymbalInstrument c (library);
+            auto cOwned = std::make_unique<CymbalInstrument> (library);
+            auto& c = *cOwned;
             c.setPreset (crash);
             c.prepare (48000.0);
             NoteMap m (c);
@@ -2548,7 +2578,8 @@ void chokeChecks (const std::shared_ptr<const PresetLibrary>& library)
     }
     // The session: chokeCc only when changed, and restored.
     {
-        CymbalInstrument a (library);
+        auto aOwned = std::make_unique<CymbalInstrument> (library);
+        auto& a = *aOwned;
         NoteMap m (a);
         auto attributes = session::toAttributes (session::capture (a, m));
         bool saved = false;
@@ -2560,7 +2591,8 @@ void chokeChecks (const std::shared_ptr<const PresetLibrary>& library)
         for (const auto& x : attributes)
             if (x.name == "chokeCc")
                 value = x.value;
-        CymbalInstrument b (library);
+        auto bOwned = std::make_unique<CymbalInstrument> (library);
+        auto& b = *bOwned;
         NoteMap mb (b);
         session::apply (session::fromAttributes (attributes), b, mb);
         check (! saved && value == "11" && mb.chokeCc() == 11, "the session saves the CHOKE's CC only when changed (" + value + "), and restores it");
