@@ -24,7 +24,7 @@ are not in the repo. Name, size, weight, spec line and drawing are still to come
 
 | Row | Position | Data |
 |---|---|---|
-| BELL | 1.0 | the bank strike, its bell weights from the bell shoulder takes (no bell tip was recorded) |
+| BELL | 1.0 | a bell tip derived from the recorded bell shoulder (no bell tip was recorded): its own envelope data, with a level per velocity ("The bell tip", below) |
 | BOW | 0.5 | its own envelope data from the seven bow tip takes, with a level per velocity |
 | EDGE | 0.0 | `edge_npz` from the seven edge takes |
 | BELL_SHOULDER | 1.0 | its own envelope data from the seven bell shoulder takes, with a level per velocity and a constant gain per band for each layer (round 3, below) |
@@ -51,10 +51,34 @@ are not in the repo. Name, size, weight, spec line and drawing are still to come
   | BOW | +6.40 dB | — | — | no |
   | EDGE | +6.41 dB | +1.32 dB | +4.72 dB | yes |
   | BELL_SHOULDER | +9.30 dB | −1.54 dB | −1.54 dB | no |
-  | BELL | +8.60 dB | −1.54 dB | the bell shoulder's | no |
+  | BELL | −0.74 dB | −11.0 dB (9.5 dB under BELL_SHOULDER at every velocity) | — | no |
   | BOW_SHOULDER | −2.69 dB | 0 | — | no |
 
   Skip thresholds and loudness tables measured on this bake.
+
+**The bell tip** (the owner: "It sounds like the correct articulation"; then the sizzle, below, fixed):
+- **Its character is the swish's own.** The two softest bell shoulder takes sound like tip strikes. Against layers 4–7
+  they have much less low-mid body (225–900 Hz, −3 to −16 dB) and more top (3.6 kHz up, +3 to +5 dB). So BELL's
+  envelope data is BELL_SHOULDER's layer 2 (envelope shape and mode weights) at all seven layers, with the shoulder's
+  velocities and band correction.
+- **Soft to loud, as a real bell tip changes.** 21" MEDIUM TURK RIDE's recorded bell tip takes, each layer against its
+  layers 1–2, are measured in four windows: 0–40 ms, 40–100 ms, 0.1–0.5 s and 0.5–1.5 s. Each window's band level is
+  taken relative to the hit's own 0–0.5 s total. This gives a gain per band and window, smoothed ¼ ½ ¼ over bands and
+  layers, clamped to ±12 dB, with layers 1–2 unchanged. It is applied to each band's envelope as a smooth gain over time:
+  interpolated in log time between the windows' centres (0.02, 0.07, 0.3 and 1.0 s) and held outside them. Nothing is
+  fitted frame by frame, so the envelopes are as smooth as the shoulder's (frame-to-frame jumps over 0.2–3 s: median
+  0.26 dB, 95th percentile 1.17).
+- **Level:** 9.5 dB under BELL_SHOULDER at every velocity from 0.1 to 1.0 (the Turk ride's tip against its shoulder,
+  mean of its seven layers), through the row's level table and trim; peak well under the cap.
+- **The sizzle fix: a derived change with velocity must follow time.** A first version applied the Turk tip's
+  soft-to-loud change as one constant gain per band, from its 0–0.5 s energy, plus a decay speed per band. But the
+  Turk tip brightens with velocity only in its first half-second: at layer 7 against layers 1–2, 9–11 kHz are +5 to
+  +11 dB over 0–0.5 s, then −11 to −16 dB over 0.5–1.5 s. The constant gain kept the highs up through the ring: a high
+  sizzle after the attack, growing with velocity (the owner). At layer 7, 5.7–14 kHz at 1–2.4 s was −29.5 dB re the
+  hit's 0–0.5 s total, against the shoulder's −38.8. Followed over time, it is −43.9: the bright attack kept, and from
+  0.3 s no brighter than the shoulder. Rule: measure any change borrowed from another take or cymbal in several time
+  windows and apply it as a smooth curve over time. Never average a window into one gain for the whole hit, and never
+  fit it frame by frame.
 
 **Known against the recordings:** the strike's impact is weaker than the takes'. In the takes the bell shoulder's impact
 peaks 8–11 dB over its level at 50–100 ms; here it is 3–5 dB. Its ring from there matches its takes. The edge is held
