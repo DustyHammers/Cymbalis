@@ -127,6 +127,9 @@ const Named kShapes[] = {
 #ifndef WIRE_REF_WITHOUT_MEDIUM_TURK_RIDE21 // REF from before 21" MEDIUM TURK RIDE (2026-12-30; wire.sh): new, last
     { &kMediumTurkRideShape, "21\" MEDIUM TURK RIDE" },
 #endif
+#ifndef WIRE_REF_WITHOUT_MEDIUM_SWISH24 // REF from before 24" MEDIUM SWISH (2027-01-01; wire.sh): new, last
+    { &kMediumSwish24Shape, "24\" MEDIUM SWISH" },
+#endif
 };
 
 // The shape's roseK, or 1 where the model has none.

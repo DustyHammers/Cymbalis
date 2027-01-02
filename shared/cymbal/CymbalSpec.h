@@ -27,14 +27,15 @@ struct PresetSpec
 };
 
 // The owner's specs (2026-12-17; 15" RAVEN HIHATS's 2026-12-19, removed with it 2026-12-30; 20" HEAVY EARTH RIDE's 2026-12-22; 14" MEDIUM-THIN HI
-// HATS' 2026-12-29; 21" MEDIUM TURK RIDE's 2026-12-30). The other presets
+// HATS' 2026-12-29; 21" MEDIUM TURK RIDE's 2026-12-30; 24" MEDIUM SWISH's 2027-01-01). The other presets
 // have none yet: theirs come when the owner gives them.
-constexpr std::array<PresetSpec, 6> kPresetSpecs { {
+constexpr std::array<PresetSpec, 7> kPresetSpecs { {
     { "nova_ride", "B20", 2169, { { "TURK TOP / LATHED BOTTOM", nullptr } } },                    // 20" MEDIUM NOVA RIDE
     { "stine_flat_ride", "B20", 1844, { { "HAND HAMMERED", "LATHED TOP / BOTTOM" } } },           // 20" THIN FLAT RIDE
     { "hammered_thin_ride", "B20", 1587, { { "HAND HAMMERED", "LATHED TOP / BOTTOM" } } },        // 20" PAPER-THIN RIDE
     { "heavy_earth_ride", "B20", 3150, { { "RAW", nullptr } } },                                   // 20" HEAVY EARTH RIDE
     { "medium_turk_ride_21", "B20", 2200, { { "TURK TOP / LATHED BOTTOM", nullptr } } },          // 21" MEDIUM TURK RIDE
+    { "medium_swish_24", "B8", 2995, { { "HAND HAMMERED", "LATHED TOP / BOTTOM" } } },              // 24" MEDIUM SWISH
     { "medium_thin_hihats_14", "B20", 938, { { "LATHED TOP / LATHED BOTTOM", nullptr } }, 1220 },  // 14" MEDIUM-THIN HI HATS
 } };
 

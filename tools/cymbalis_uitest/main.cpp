@@ -27,12 +27,12 @@
 //   azcrash   click the CYMBAL box, then 16" THIN CRASH (the eighth)       -> preset azcrash
 //   crash18   click the CYMBAL box, then 18" MEDIUM-THIN CRASH (the ninth)        -> preset crash18
 //   (since 2026-12-30 every step that picks a preset picks it by id, pickPreset: the wheel up or down over the list first,
-//   then its row in view; the list is nineteen rows, seventeen in view)
+//   then its row in view; the list is twenty-one rows, seventeen in view)
 //   hihat     14" MEDIUM-THIN HI HATS, the hi-hat steps' hi-hat (14" HI HATS until it was removed, 2026-12-30)
 //                                                                     -> preset medium_thin_hihats_14
-//   splash10, splash8, splash6, china, thindark, earthride, turkride, mediumhats, turkhats: 10" SPLASH, 8" SPLASH, 6" SPLASH,
-//             18" CHINA LOW, 18" THIN DARK CRASH, 20" HEAVY EARTH RIDE, 21" MEDIUM TURK RIDE, 14" MEDIUM-THIN HI HATS,
-//             14" MEDIUM TURK HI HATS (the last)                                         -> their presets
+//   splash10, splash8, splash6, china, thindark, earthride, turkride, mediumswish, mediumhats, turkhats: 10" SPLASH, 8"
+//             SPLASH, 6" SPLASH, 18" CHINA LOW, 18" THIN DARK CRASH, 20" HEAVY EARTH RIDE, 21" MEDIUM TURK RIDE, 24" MEDIUM
+//             SWISH, 14" MEDIUM-THIN HI HATS, 14" MEDIUM TURK HI HATS (the last)       -> their presets
 //   hihatplay (on the hi-hat) MIDI through the host into the plugin, on the session's channel and
 //             pedal CC: notes 42 and 46 (its rows' defaults, BOW and EDGE), each must sound;
 //             the pedal open (CC 0; CC 127 closed since 2026-12-28), 46 must ring on long after a closed one has gone; the pedal
@@ -2880,6 +2880,14 @@ private:
             s.actions = pickPreset ("medium_turk_ride_21");
             s.key = "preset";
             s.expected = "medium_turk_ride_21";
+            s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
+        }
+        else if (name == "mediumswish")
+        {
+            // The CYMBAL list, by id (pickPreset): 24" MEDIUM SWISH (2027-01-01).
+            s.actions = pickPreset ("medium_swish_24");
+            s.key = "preset";
+            s.expected = "medium_swish_24";
             s.probe = [this] { return actionError.isNotEmpty() ? "the wheel failed: " + actionError : attribute (sessionNow(), "preset"); };
         }
         else if (name == "mediumhats")

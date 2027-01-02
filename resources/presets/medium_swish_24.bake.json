@@ -9,7 +9,7 @@
     "scipy": "1.18.1",
     "platform": "Linux-6.18.44-fc-v5796-x86_64-with-glibc2.39"
   },
-  "preset": "newswish (working name; built in the project session from the owner's recordings; data not in the repo)",
+  "preset": "medium_swish_24 (newswish while pending; built in the project session from the owner's recordings; data not in the repo)",
   "overrides": {
     "nl_amount": 0.0
   },
@@ -384,12 +384,15 @@
       "contact_force_python": null,
       "level_trim": {
         "gain_db": -0.7394466928994072,
-        "note": "BELL tip (version B2) 9.5 dB under BELL_SHOULDER"
+        "note": "BELL tip (version B2) 9.5 dB under BELL_SHOULDER",
+        "measured_at_24in_db": -0.02,
+        "heard_gain_db": -0.74,
+        "kept_reason": "the trim as heard at the placeholder 22\" size; at 24\" it peaks at 0.081, under the house cap 0.25365"
       },
       "skip_threshold": {
-        "rel": 1.392e-07,
+        "rel": 1.361e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 2.87,
+        "full_hit_peak_db_re_level": 2.68,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -399,7 +402,7 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-68.356,-61.853,-58.631,-57.701,-56.511,-55.018,-53.353,-51.888,-50.58,-49.4],
+        "db": [-68.325,-61.827,-58.608,-57.675,-56.483,-54.99,-53.325,-51.859,-50.551,-49.371],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
@@ -645,7 +648,7 @@
         }
       },
       "level_trim": {
-        "gain_db": 6.4,
+        "gain_db": 5.99,
         "spear_target_db": 0,
         "measured_gain_db": 6.40029633126175,
         "level_db": 0.0,
@@ -663,12 +666,15 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "measured_at_24in_db": 6.42,
+        "heard_gain_db": 6.4,
+        "kept_reason": "the trim as heard at the placeholder 22\" size (+6.40 dB) would peak at 0.266 at 24\" (99th percentile of 1024 hits at 1.0), over the house cap 0.25365: lowered to the cap"
       },
       "skip_threshold": {
-        "rel": 1.84e-07,
+        "rel": 1.953e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 5.3,
+        "full_hit_peak_db_re_level": 5.81,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -678,7 +684,7 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-61.957,-55.447,-51.889,-48.754,-47.02,-44.797,-43.292,-42.195,-41.273,-40.496],
+        "db": [-61.957,-55.447,-51.891,-48.757,-47.021,-44.798,-43.295,-42.199,-41.279,-40.504],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
@@ -849,12 +855,15 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "measured_at_24in_db": 6.93,
+        "heard_gain_db": 6.41,
+        "kept_reason": "the trim as heard at the placeholder 22\" size; at 24\" it peaks at 0.239, under the house cap 0.25365"
       },
       "skip_threshold": {
-        "rel": 1.875e-07,
+        "rel": 1.763e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 5.46,
+        "full_hit_peak_db_re_level": 4.92,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -864,7 +873,7 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-59.393,-53.832,-49.144,-44.907,-43.493,-40.843,-38.786,-37.833,-37.976,-38.847],
+        "db": [-59.397,-53.832,-49.147,-44.912,-43.501,-40.844,-38.787,-37.833,-37.976,-38.847],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
@@ -1087,12 +1096,15 @@
         "peak_limit": 0.25365,
         "peak_hits": 1024,
         "peak_percentile": 99.0,
-        "peak_window_s": 1.0
+        "peak_window_s": 1.0,
+        "measured_at_24in_db": 9.23,
+        "heard_gain_db": 9.3,
+        "kept_reason": "the trim as heard at the placeholder 22\" size; at 24\" it peaks at 0.236, under the house cap 0.25365"
       },
       "skip_threshold": {
-        "rel": 1.26e-07,
+        "rel": 1.238e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 2.01,
+        "full_hit_peak_db_re_level": 1.85,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -1102,7 +1114,7 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-68.875,-62.482,-58.747,-56.249,-54.208,-52.533,-51.044,-49.754,-48.653,-47.738],
+        "db": [-68.829,-62.453,-58.74,-56.238,-54.192,-52.515,-51.027,-49.74,-48.642,-47.732],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
@@ -1253,13 +1265,16 @@
       },
       "contact_force_python": null,
       "level_trim": {
-        "gain_db": 2.98,
-        "note": "BOW_SHOULDER (derived): the house peak cap 0.25365 (+0.65 dB over BOW at 1.0; the Turk relation asks +10.6)"
+        "gain_db": 2.61,
+        "note": "BOW_SHOULDER (derived): the house peak cap 0.25365 (+0.65 dB over BOW at 1.0; the Turk relation asks +10.6)",
+        "measured_at_24in_db": 2.61,
+        "heard_gain_db": 2.98,
+        "kept_reason": "the trim as heard at the placeholder 22\" size (+2.98 dB) would peak at 0.265 at 24\" (99th percentile of 1024 hits at 1.0), over the house cap 0.25365: lowered to the cap"
       },
       "skip_threshold": {
-        "rel": 2.759e-07,
+        "rel": 2.882e-07,
         "below_full_hit_db": 140.0,
-        "full_hit_peak_db_re_level": 8.82,
+        "full_hit_peak_db_re_level": 9.19,
         "measured_by": "tools/cymbalis_trims --skip-thresholds (FastEngine)",
         "sample_rate": 44100,
         "velocity": 1.0,
@@ -1269,7 +1284,7 @@
       },
       "loudness_db_by_velocity": {
         "velocities": [0.1,0.2,0.3,0.4,0.5,0.6,0.7,0.8,0.9,1.0],
-        "db": [-70.821,-62.28,-57.045,-50.569,-47.865,-43.747,-40.903,-38.792,-36.863,-35.081],
+        "db": [-70.825,-62.282,-57.049,-50.572,-47.868,-43.75,-40.907,-38.797,-36.868,-35.087],
         "window_s": [0.2,1.5],
         "measured_by": "tools/cymbalis_trims --loudness (FastEngine)",
         "sample_rate": 44100
@@ -1457,7 +1472,7 @@
     }
   },
   "geometry": {
-    "diameter_in": 22,
+    "diameter_in": 24,
     "set_by": "tools/set_geometry.py"
   }
 }

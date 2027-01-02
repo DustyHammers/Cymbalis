@@ -4765,6 +4765,88 @@ At its next pin move of the Cymbalis submodule, Modalis gets:
 - **Chain:** a seventh preset with a chain block.
 - **Nothing else:** no parameters, no saved-state format change, no dhpool change.
 
+## 24" MEDIUM SWISH
+
+Added 2027-01-01 (kept as the pending bake `newswish` on this pull request first, `docs/PENDING_PRESETS.md`). One preset of one bake: **24" MEDIUM SWISH** (id `medium_swish_24`), a 24" swish made from the owner's multisampled recordings of it: bow tip, edge and bell shoulder, seven velocities each (hits at 2.40 + 6.6 k s, 48 kHz). A full bake of its own (not a delta), `resources/presets/medium_swish_24.bake.json`, made in the project session (`docs/BUILDS.md`, "24" MEDIUM SWISH"; `docs/BASELINE_MANIFEST.md`, "24" MEDIUM SWISH"). Neither the recordings, their partial data nor the build scripts are in this repo. The owner chose the sound by ear from the project session's velocity ladders (round 3: "Better overall"; the bell tip: "It sounds like the correct articulation", then its sizzle fixed; the bow shoulder: "good enough"), and gave its name, size, weight, spec line and drawing.
+
+### Rows and notes
+
+22" SWISH's five rows: BELL and BOW on TIP, EDGE SHOULDER only, BELL2 and BOW2 on SHOULDER, RIM none; the cymbals' shared notes; stick choices its own (`stick_medium_swish_24_<row>`). Ninth in the list (index 8), after 24" EXTRA PAPER-THIN RIDE: every preset from 16" THIN CRASH on is one place further down. A CHINA (`CymbalCategory::china`), as 22" SWISH and 18" CHINA LOW. No sizzle chain. EDGE SWELL's knob (BLEND POSITION 2), as on every preset with a BOW and an EDGE row. The spec line **B8 · 2995 G / HAND HAMMERED / LATHED TOP / BOTTOM**.
+
+| Row | Position | Data |
+|---|---|---|
+| BELL | 1.0 | a bell tip derived from the recorded bell shoulder (no bell tip was recorded): its own envelope data, with a level per velocity ("The bell tip", below) |
+| BOW | 0.5 | its own envelope data from the seven bow tip takes, with a level per velocity |
+| EDGE | 0.0 | `edge_npz` from the seven edge takes |
+| BELL_SHOULDER | 1.0 | its own envelope data from the seven bell shoulder takes, with a level per velocity and a constant gain per band for each layer (round 3, below) |
+| BOW_SHOULDER | 0.5 | a bow shoulder derived from the recorded bow tip (no bow shoulder was recorded): its own envelope data, with a level per velocity ("The bow shoulder", below) |
+
+On the swish's strike positions (BELL and BELL2 at 1.0, BOW and BOW2 at 0.5) the engine plays a row's own data (decision 25; edge fraction 0.1 or less).
+
+### The data
+
+- **Partial data and bank:** each hit's partials (Hann 1024 samples for the first 0.12 s, 2048 to 0.3 s, then 4096; 4096 always below 450 Hz; 10 ms hop). The bank is 900 modes, with clusters within ±0.15 % kept where at least two captures support them. Velocities were placed by level: bow 0.077 / 0.124 / 0.299 / 0.347 / 0.516 / 0.632 / 1.0; edge 0.096 / 0.194 / 0.283 / 0.369 / 0.485 / 0.608 / 1.0; bell shoulder 0.099 / 0.145 / 0.234 / 0.326 / 0.423 / 0.563 / 1.0.
+- **Bake:** each mode's T60 refitted from the bow takes (baked uncapped), then `bake_preset.py` with `{"nl_amount": 0.0}`. BOW and BELL_SHOULDER each carry their own envelope data (decision 25).
+- **Round 3:** BELL_SHOULDER's balance between bands corrected per layer. Each layer's envelope takes a constant gain per band: the take's energy share over 0.06–1.5 s against the plugin's, 5 passes. Each gain is the same at every frame, so the envelopes' frame-to-frame changes are untouched. The level per velocity was kept through the row's level table. Against the takes, band shape 1.0–1.7 dB at layers 3, 5 and 7 (3.3–7.5 dB before). (A round 2 that fitted the envelopes frame by frame to the takes copied their wobble into them and beat; the owner rejected it.)
+- **Tuning block:** output gain −11 dB, HIT VARIATION on, fixed phases, spaced stereo, and EDGE SWELL D on `bow` and `bow_shoulder` (100 %, from 0.4, 15–90 ms, +5.75 dB, cap 1.0).
+
+### The bell tip
+
+- **Its character is the swish's own.** The two softest bell shoulder takes sound like tip strikes. Against layers 4–7 they have much less low-mid body (225–900 Hz, −3 to −16 dB) and more top (3.6 kHz up, +3 to +5 dB). So BELL's envelope data is BELL_SHOULDER's layer 2 (envelope shape and mode weights) at all seven layers, with the shoulder's velocities and band correction.
+- **Soft to loud, as a real bell tip changes.** 21" MEDIUM TURK RIDE's recorded bell tip takes, each layer against its layers 1–2, are measured in four windows: 0–40 ms, 40–100 ms, 0.1–0.5 s and 0.5–1.5 s. Each window's band level is taken relative to the hit's own 0–0.5 s total. This gives a gain per band and window, smoothed ¼ ½ ¼ over bands and layers, clamped to ±12 dB, with layers 1–2 unchanged. It is applied to each band's envelope as a smooth gain over time: interpolated in log time between the windows' centres (0.02, 0.07, 0.3 and 1.0 s) and held outside them. Nothing is fitted frame by frame, so the envelopes are as smooth as the shoulder's (frame-to-frame jumps over 0.2–3 s: median 0.26 dB, 95th percentile 1.17).
+- **Level:** 9.5 dB under BELL_SHOULDER at every velocity from 0.1 to 1.0 (the Turk ride's tip against its shoulder, mean of its seven layers), through the row's level table and trim; peak well under the cap.
+- **The sizzle fix: a derived change with velocity must follow time.** A first version applied the Turk tip's soft-to-loud change as one constant gain per band, from its 0–0.5 s energy. But the Turk tip brightens with velocity only in its first half-second: at layer 7 against layers 1–2, 9–11 kHz are +5 to +11 dB over 0–0.5 s, then −11 to −16 dB over 0.5–1.5 s. The constant gain kept the highs up through the ring: a high sizzle after the attack, growing with velocity (the owner). Followed over time, the bright attack is kept and from 0.3 s it is no brighter than the shoulder. Rule: measure any change borrowed from another take or cymbal in several time windows and apply it as a smooth curve over time; never average a window into one gain for the whole hit, and never fit it frame by frame.
+
+### The bow shoulder
+
+- **Base:** BOW's own envelope data, each layer its own recorded bow tip take, with BOW's velocities, mode weights and band correction. The swish has no shoulder-sounding bow take, so its character comes from the relation below alone.
+- **The change:** 21" MEDIUM TURK RIDE's recorded bow shoulder against its bow tip, same rank, measured in the same four windows and applied as the same smooth gain over time per band. Early, the shoulder is darker (7–11 kHz −5 to −16 dB in the first 100 ms at soft and medium hits); more body around 450 Hz at soft and medium hits; at the loudest hit its upper mids come up later (2.9 kHz +4 to +6 dB after 0.1 s). Frame-to-frame jumps over 0.2–3 s: median 0.29 dB, 95th percentile 1.03, equal to BOW's.
+- **Level:** BOW's at each velocity plus the Turk shoulder-vs-tip level of the same rank (−3.2 / −2.1 / +1.0 / +3.9 / +5.6 / +7.6 / +10.6 dB, smoothed over layers), through the row's level table; the peak cap then holds it at 1.0 (below).
+
+### Levels (`docs/BUILDS.md`, "24" MEDIUM SWISH")
+
+Against NOVA's BOW at 1.0, capped at the house's 0.25365 peak after the output gain. The trims are the ones heard by the owner, measured with a placeholder 22" size, except where the 24" size's spaced stereo puts a row's peak over the cap: BOW and BOW_SHOULDER, lowered to it (−0.41 and −0.37 dB). Each slot's `level_trim` records the trim heard (`heard_gain_db`) and the one measured at 24" (`measured_at_24in_db`).
+
+| Row | Trim | Heard (22") | Measured at 24" | Note |
+|---|---|---|---|---|
+| BELL | −0.74 dB | −0.74 | −0.02 (for −11.0 dB against BOW) | 9.5 dB under BELL_SHOULDER as heard at 22"; at 24", −11.3 dB against BOW, 10.3 under BELL_SHOULDER |
+| BOW | +5.99 dB | +6.40 | +6.42 | lowered to the cap (0.266 at the heard trim) |
+| EDGE | +6.41 dB | +6.41 | +6.93 (capped) | +1.7 dB over BOW at 24"; the recordings have it 4.7 dB over the bow |
+| BELL_SHOULDER | +9.30 dB | +9.30 | +9.23 | −1.0 dB against BOW at 24" (recorded −1.54; BOW lowered) |
+| BOW_SHOULDER | +2.61 dB | +2.98 | +2.61 (capped) | lowered to the cap (0.265 at the heard trim); +0.7 dB over BOW |
+
+### Checks (2027-01-01; the Linux build machine, in memory)
+
+1. **Every other preset as on `main`:** no engine change (nothing under `plugin/` differs from `main`); the new bake, slot table entry, category, spec and shape. Every other wireframe bit for bit (`tools/cymbalis_identity/wire.sh`; the new shape new in the working tree).
+2. **The instrument test:** its rows, category (a china), spec rows, bake; every check passed.
+3. **The pack:** 2,701,750 bytes packed, from 7,017,113 bytes of JSON (`CymbalisPackBake`).
+
+### Cost (`cymbalis_bench --bake`, every slot playing)
+
+60 s, 256-sample blocks, on the x86 Linux build machine (single runs), % of one core: 6.64 % at 44.1 kHz, 7.40 % at 48 kHz, 11.85 % at 96 kHz (13.5× real time at 48 kHz, 8.4× at 96 kHz). CI's CPU benchmark step runs it at 44.1, 48 and 96 kHz, and with EDGE SWELL.
+
+### Anything that looks wrong
+
+Reported, not changed:
+
+- **The strike's impact is weaker than the takes'.** In the takes the bell shoulder's impact peaks 8–11 dB over its level at 50–100 ms; here it is 3–5 dB. Its ring from there matches its takes.
+- **EDGE is held under its recorded level** against the bow by the peak cap (as other presets' edges).
+- **The 24" size moved BELL's level more than the other rows'.** With the trims as heard, BELL is 10.3 dB under BELL_SHOULDER at 24" where it was 9.5 at 22" (the spaced stereo's spread follows the size). Kept as heard; a BELL trim of −0.02 dB would put it back at 9.5 under.
+- **BOW_SHOULDER at 1.0 is held by the cap** to about +0.7 dB over BOW, where the derivation asks +10.6; the whole row keeps its trend with velocity (21" MEDIUM TURK RIDE's own BOW_SHOULDER is capped too).
+- **The packed bake is 2.7 MB,** the largest in the plugin (four rows with their own envelope data and the edge's).
+
+### Merge impact (Modalis)
+
+At its next pin move of the Cymbalis submodule, Modalis gets:
+
+- **One more one-bake preset,** 24" MEDIUM SWISH, `medium_swish_24`, a CHINA (`CymbalCategory::china`). Modalis's `MODALIS_CYMBAL_PRESETS` (its root `CMakeLists.txt`) needs `medium_swish_24`: its host test fails on a preset of `kPresets` it doesn't pack.
+- **Preset indices:** `kNumPresets` 20 → 21, the new swish at index 8: every preset from 16" THIN CRASH on moves one place down. Modalis's kit stores preset ids.
+- **The engine:** unchanged.
+- **Bakes:** one full bake, 2,701,750 bytes packed: the plugin grows by about 2.7 MB.
+- **UI:** a new shape, `kMediumSwish24Shape`, which the KIT page draws as any shape (no new shape field).
+- **Spec:** `kPresetSpecs` 6 → 7 entries.
+- **Nothing else:** no parameters, no saved-state format change, no dhpool change, no chain.
+
 ## Mode sharing, and 24" EXTRA PAPER-THIN RIDE from a recording (2026-12-30)
 
 Live-engine decision 51 (`docs/TUNING.md`, "Mode sharing"). The owner heard the high tones of 24" EXTRA PAPER-THIN RIDE's tail as "the sound of tinnitus ringing", tones that did not belong to the rest of the cymbal, and none of the single-mode removals the project session tried removed them: in each high band a few clean modes carried the tail (4–10 tones within 10 dB of each 1.8–9 kHz band's loudest, 1–2.5 s after a BOW hit), where a recording of the real cymbal has dozens (13–59). Mode sharing hands a loud mode's excess to its band's other modes as the plate rings. The owner chose it by ear ("D4") over a data-only fit of each mode to the recording ("Fitted doesn't sound right").
