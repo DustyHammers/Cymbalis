@@ -2618,7 +2618,7 @@ The project session measured the owner's captures of two sizzle cymbals, a 22″
   - `v` is the velocity as the engine gets it.
   - Each strike is kept as a record (up to 32; then the weakest is replaced): its low modes' weighted squared amplitudes over its displacement² at 0.5 s, and their decay per block. The weights are applied when the drive is summed, so new settings act on ringing strikes too.
 - **The total and the gate**, every 32 samples: `D = sqrt(Σ d_s²)`, `g = clamp((20 log10 D − STOPS AT) / 6 dB, 0, 1)`; linear across the 32 samples.
-- **The swing.** `u(t)` is the plate's displacement waveform from its 16 largest low modes (by the bake's coupling × 300 Hz / f), each strike adding its own amplitudes and phases scaled as its drive; over its own RMS, clipped to ±3. `r(t)` is white noise through a 2nd-order Butterworth low-pass at 60 Hz, scaled to mean 1 and standard deviation 0.45 and clipped at 0 (25 Hz and 0.7 until 2026-12-19; "Finer, higher sizzle" below). The envelope is `env = D · g · max(0, 1 + SWING · u · r) / sqrt(E[max(0, 1 + SWING · u · r)²])`: the swing factor has mean square 1, so SWING changes the flicker but not the level (#81's level fix). The chain's drawing takes the factor as it is (`envelope()`).
+- **The swing.** `u(t)` is the plate's displacement waveform from its 16 largest low modes (by the bake's coupling × 300 Hz / f), each strike adding its own amplitudes and phases scaled as its drive; over its own RMS, clipped to ±3. `r(t)` is white noise through a 2nd-order Butterworth low-pass at 60 Hz, scaled to mean 1 and standard deviation 0.45 and clipped at 0 (25 Hz and 0.7 until 2026-12-19; "Finer, higher sizzle" below). The envelope is `env = D · g · max(0, 1 + a · u · r) / sqrt(E[max(0, 1 + a · u · r)²])`, `a = 3 · (SWING / 3)²` the swing's depth (SWING itself until 2027-01-01; "A gentler SWING" below): the swing factor has mean square 1, so SWING changes the flicker but not the level (#81's level fix). The chain's drawing takes the factor as it is (`envelope()`).
 - **The sizzle** rings on the preset's own modes from 3.5 to 16 kHz, a resonator each, 4 at a time in float SIMD. Re-measured on today's bakes:
 
   | Preset | Resonators | Of its modes |
@@ -2806,6 +2806,22 @@ The owner, on 20" THIN FLAT RIDE: the sizzle "sounds mostly correct", but like l
 - **What differs in processor identity:** only cases with the chain on (`chain`, `session/ref_chain`).
 - **The chain's drawing:** the beads' lift follows the chain's envelope (`docs/UI_SPEC.md`, "Sizzle chain beads"), so they flutter a little faster and less deeply. No UI code changes.
 - **Merge impact for Modalis:** the kit's cymbals play this engine, so a kit cymbal with its chain on sizzles the same way once Modalis takes `plugin/dsp/SizzleChain.cpp`. Nothing else changes.
+
+### A gentler SWING (2027-01-01)
+
+The owner, on the chain: "mostly correct", but it should "sit on the cymbal more" and "be less jumpy until the swing setting is pushed farther up"; at the default it "jumps around to much rather than creating a sizzle over the cymbal sound".
+
+- **Why.** The swing factor `max(0, 1 + SWING · u · r)` uses most of its effect by SWING 1: with `u` and `r` as the chain has them (`swingMeanSquare`'s statistics), the sizzle is fully silent 14.9 % of the time at SWING 1.0, 18.4 % at the default 1.20 and 33.7 % at 3, and the factor's standard deviation (at mean square 1) is 0.63, 0.67 and 0.79. So the default sat near the top of what SWING could do, and pushing it up changed little.
+- **The change.** The factor takes the swing's depth `a = 3 · (SWING / 3)²` in place of SWING (`swingDepth` in `plugin/dsp/SizzleChain.cpp`), and `swingMeanSquare` is taken at `a`, so the level is kept as before. 0 and 3 are where they were. At the default 1.20, `a` = 0.48: silent 3.5 % of the time and a standard deviation of 0.44 (before: 18.4 % and 0.67). The square is the project session's pick from scratch renders of 20" MEDIUM NOVA RIDE at powers 1 (as before), 1.5, 2 and 2.5, and at 2 with SWING 3, for the owner to judge by ear; this change plays the same as the render at 2, bit for bit.
+- **Unchanged:**
+  - the drive, the gate, the flutter, the waveform `u(t)`, the resonators, the seed and the level calibration (SWING 0);
+  - the damping, the switch and its fade, and off is off;
+  - the eight tuning values: the same keys, ranges and defaults. A tuning file or session with a SWING other than 0 or 3 keeps its value and now flickers less at it.
+- **Level** (20" MEDIUM NOVA RIDE, 5–16 kHz, mono mean, against before): a lone BOW at 0.9, 1–4 s after it, +0.1 dB; a ride pattern of BOW strikes, 0.0 dB; EDGE at 0.95, 1–5.6 s after it, −0.1 dB.
+- **The chain's drawing:** the beads' lift follows the chain's envelope (`docs/UI_SPEC.md`, "Sizzle chain beads"), so at the default they flutter less deeply. No UI code changes.
+- **Cost:** none: `a` is worked out when SWING changes; the per-sample loop is the same.
+- **The jingle ring's SWING** (PRIMAL STACK, "JINGLE RING") keeps its straight form; it is its own code.
+- **Merge impact for Modalis:** the kit's cymbals play this engine, so a kit cymbal with its chain on flickers less at the default once Modalis's Cymbalis pin moves past this change. Nothing else changes; a kit cymbal's chain off plays as before.
 
 ### Levels at the defaults (in memory, 2026-12-04)
 
