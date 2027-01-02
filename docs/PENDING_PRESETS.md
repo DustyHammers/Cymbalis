@@ -28,7 +28,7 @@ are not in the repo. Name, size, weight, spec line and drawing are still to come
 | BOW | 0.5 | its own envelope data from the seven bow tip takes, with a level per velocity |
 | EDGE | 0.0 | `edge_npz` from the seven edge takes |
 | BELL_SHOULDER | 1.0 | its own envelope data from the seven bell shoulder takes, with a level per velocity and a constant gain per band for each layer (round 3, below) |
-| BOW_SHOULDER | 0.5 | a copy of BOW (no bow shoulder was recorded) |
+| BOW_SHOULDER | 0.5 | a bow shoulder derived from the recorded bow tip (no bow shoulder was recorded): its own envelope data, with a level per velocity ("The bow shoulder", below) |
 
 **How it was built:**
 - **Partial data and bank:** each hit's partials (Hann 1024 samples for the first 0.12 s, 2048 to 0.3 s, then 4096; 4096
@@ -52,7 +52,7 @@ are not in the repo. Name, size, weight, spec line and drawing are still to come
   | EDGE | +6.41 dB | +1.32 dB | +4.72 dB | yes |
   | BELL_SHOULDER | +9.30 dB | −1.54 dB | −1.54 dB | no |
   | BELL | −0.74 dB | −11.0 dB (9.5 dB under BELL_SHOULDER at every velocity) | — | no |
-  | BOW_SHOULDER | −2.69 dB | 0 | — | no |
+  | BOW_SHOULDER | +2.98 dB | +0.65 dB (the derivation asks +10.6 at 1.0) | — | yes |
 
   Skip thresholds and loudness tables measured on this bake.
 
@@ -79,6 +79,20 @@ are not in the repo. Name, size, weight, spec line and drawing are still to come
   0.3 s no brighter than the shoulder. Rule: measure any change borrowed from another take or cymbal in several time
   windows and apply it as a smooth curve over time. Never average a window into one gain for the whole hit, and never
   fit it frame by frame.
+
+**The bow shoulder** (the owner: "good enough"), made as the bell tip:
+- **Base:** BOW's own envelope data, each layer its own recorded bow tip take, with BOW's velocities, mode weights and
+  band correction. The swish has no shoulder-sounding bow take, so its character comes from the relation below alone.
+- **The change:** 21" MEDIUM TURK RIDE's recorded bow shoulder against its bow tip, same rank. It is measured in the
+  same four windows and applied as the same smooth gain over time per band (the sizzle-fix rule, under "The bell tip").
+  - Early, the shoulder is darker: 7–11 kHz −5 to −16 dB in the first 100 ms at soft and medium hits.
+  - More body around 450 Hz at soft and medium hits.
+  - At the loudest hit, its upper mids come up later: 2.9 kHz +4 to +6 dB after 0.1 s.
+  - Frame-to-frame jumps over 0.2–3 s: median 0.29 dB, 95th percentile 1.03, equal to BOW's.
+- **Level:** BOW's at each velocity plus the Turk shoulder-vs-tip level of the same rank (−3.2 / −2.1 / +1.0 / +3.9 /
+  +5.6 / +7.6 / +10.6 dB, smoothed over layers), through the row's level table. The peak cap then holds it to +0.65 dB
+  over BOW at 1.0, so the whole row sits about 10 dB under that, keeping its trend with velocity; the Turk ride's own
+  BOW_SHOULDER is capped too. EDGE SWELL D on `bow_shoulder` as before.
 
 **Known against the recordings:** the strike's impact is weaker than the takes'. In the takes the bell shoulder's impact
 peaks 8–11 dB over its level at 50–100 ms; here it is 3–5 dB. Its ring from there matches its takes. The edge is held
