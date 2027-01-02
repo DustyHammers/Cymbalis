@@ -366,6 +366,10 @@ Rgb surfaceColour (const SurfaceVertex& v, double ytl, double roseK, Rgb copperC
 // rod sit on the top cymbal's axis, above its bell top zb (its height at the centre, raised with
 // it), and rise with it.
 constexpr double kHiHatMaxGap = 0.7 / 7.0;
+// The hats closed: the bottom cymbal sits this far under the top one's rest (0.15" on 14" hats, in the hats' radii),
+// so its edge still shows under the top cymbal's; the top cymbal rises by kHiHatMaxGap from its rest (the owner,
+// 2027-01-01, from renders at 0, 0.15" and 0.3"; until then both rims met and the top hid the bottom when closed).
+constexpr double kHiHatClosedGap = 0.15 / 7.0;
 
 // A line of the clutch or rod, its ends in the cymbal's frame (z above zb), its colour and width
 // (design units).
